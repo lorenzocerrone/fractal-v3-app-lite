@@ -1,0 +1,338 @@
+"""The harness and the four system tasks on a real folder, OME-Zarr 0.5, with the
+tasks of ``mini_tasks.py`` as real processes."""
+
+import json
+import sys
+import uuid
+from pathlib import Path
+
+import pytest
+from fractal_disk.changes import provenance_of
+from fractal_harness import JobFailed, run_job
+from fractal_hash import DATASET_HASH, node_hash, provenance_hash, scan_node_hash
+from fractal_spec.models.apply.common import ApplyInput
+from fractal_spec.models.clear.common import ClearInput
+from fractal_spec.models.delete.common import DeleteInput
+from fractal_spec.models.node.db import DatasetRecord
+from fractal_spec.models.sync.common import SyncInput
+from fractal_spec.models.task.common import Job, ProbeJob
+from fractal_system_tasks.apply import apply
+from fractal_system_tasks.cli import run as run_system_task
+from fractal_system_tasks.delete import clear, delete
+from fractal_system_tasks.sync import sync
+
+MINI = f"{sys.executable} {Path(__file__).with_name('mini_tasks.py')}"
+RUN = uuid.uuid4()
+
+
+def task(name):
+    return {"package": "mini", "name": name, "version": "1.0.0"}
+
+
+def with_hash(model, fields):
+    job = model.model_validate(fields | {"hash": "0" * 64})
+    return job.model_copy(update={"hash": provenance_hash(provenance_of(job))})
+
+
+def probe_job(folder, **parameters):
+    return with_hash(
+        ProbeJob,
+        {
+            "run": uuid.uuid4(),
+            "job": uuid.uuid4(),
+            "scan": "init",
+            "ome_zarr_version": "0.5",
+            "dataset_folder": str(folder),
+            "task": task("scan"),
+            "command": f"{MINI} scan",
+            "exact": ["plate"],
+            "parameters": {"plate_name": "plate", **parameters},
+        },
+    )
+
+
+def step_job(folder, name, exact, primary, secondary=None, **parameters):
+    return with_hash(
+        Job,
+        {
+            "run": RUN,
+            "job": uuid.uuid4(),
+            "step": name,
+            "ome_zarr_version": "0.5",
+            "dataset_folder": str(folder),
+            "task": task(name),
+            "command": f"{MINI} {name}",
+            "exact": [exact],
+            "primary": primary,
+            "secondary": secondary or {},
+            "parameters": parameters,
+        },
+    )
+
+
+def node(record):
+    return {"path": record.path, "id": record.id, "hash": record.hash, "value": record.value}
+
+
+def exact(job, output, type, name, path, parent):
+    return {
+        output: {
+            "type": type,
+            "role": type,
+            "name": name,
+            "path": path,
+            "parent": {"path": parent},
+            "hash": node_hash(job.hash, output, None),
+        }
+    }
+
+
+class Dataset:
+    def __init__(self, folder: Path):
+        self.folder, self.work = folder / "screen", str(folder / "work")
+        self.record = DatasetRecord(name="screen", folder=str(self.folder), ome_zarr_version="0.5")
+        self.records = {}
+
+    def apply(self, *jobs):
+        """``jobs`` holds pairs of a job and its exact outputs."""
+        document = {
+            "dataset": self.record.model_dump(),
+            "jobs": [
+                {"job": job.model_dump(mode="json"), "outputs": outputs} for job, outputs in jobs
+            ],
+        }
+        result = apply(ApplyInput.model_validate(document), self.work)
+        self.records |= {(one.path, one.id): one for one in result.records}
+        return result
+
+    def sync(self):
+        return sync(SyncInput(dataset=self.record))
+
+    def attributes(self, path):
+        return json.loads((self.folder / path / "zarr.json").read_text())["attributes"]
+
+    def ledger(self):
+        return (self.folder / "fractal" / "ledger.jsonl").read_text()
+
+
+@pytest.fixture
+def data(tmp_path):
+    """A dataset after a probe, two jobs of convert and their apply."""
+    data = Dataset(tmp_path)
+    data.sync()
+    probe = probe_job(data.folder, wells=["A/1", "B/3"])
+    run_job(probe, data.work)
+    plate = {
+        "plate": {
+            "type": "plate",
+            "role": "plate",
+            "name": "plate",
+            "path": "plate.zarr",
+            "parent": {"path": "."},
+            "hash": scan_node_hash("plate", "plate", "plate", "plate.zarr"),
+        }
+    }
+    data.scan = data.apply((probe, plate)).scans[0]
+    data.converts = []
+    for well in ("plate.zarr/A/1", "plate.zarr/B/3"):
+        unit, holder = data.records[(well, "unit/0")], data.records[(well, None)]
+        job = step_job(
+            data.folder,
+            "convert",
+            "image",
+            {"name": "unit", "node": node(unit)},
+            {"well": node(holder)},
+        )
+        run_job(job, data.work)
+        data.converts.append((job, exact(job, "image", "image", "0", f"{well}/0", well)))
+    data.apply(*data.converts)
+    return data
+
+
+def segment(data, image, **parameters):
+    record = data.records[(image, None)]
+    job = step_job(
+        data.folder,
+        "segment",
+        "label",
+        {"name": "image", "node": node(record)},
+        label_name="nuclei",
+        **parameters,
+    )
+    return job, exact(job, "label", "label", "nuclei", f"{image}/labels/nuclei", image)
+
+
+def test_a_new_dataset(tmp_path):
+    data = Dataset(tmp_path)
+    result = data.sync()
+    assert [one.hash for one in result.records] == [DATASET_HASH]
+    assert json.loads((data.folder / "fractal_dataset.json").read_text())["fractal"]["nodes"] == []
+
+
+def test_the_probe_and_the_lists(data):
+    assert len(data.scan.new) == 5 and data.scan.same == 0
+    plate = data.attributes("plate.zarr")
+    assert plate["ome"]["plate"]["wells"] == [
+        {"path": "A/1", "rowIndex": 0, "columnIndex": 0},
+        {"path": "B/3", "rowIndex": 1, "columnIndex": 1},
+    ]
+    assert plate["ome"]["plate"]["acquisitions"] == [{"id": 0}]
+    assert plate["fractal"]["provenance"]["scan"] == "init"
+    assert data.attributes("plate.zarr/B/3")["ome"]["well"]["images"] == [
+        {"path": "0", "acquisition": 0}
+    ]
+    image = data.records[("plate.zarr/A/1/0", None)]
+    assert data.attributes("plate.zarr/A/1/0")["fractal"]["hash"] == image.hash
+    assert image.fractal.values == {"acquisition": 0} and image.key is None
+
+
+def test_a_second_probe(data):
+    probe = probe_job(data.folder, wells=["A/1", "C/2"], stamp="t1")
+    run_job(probe, data.work)
+    scan = data.apply((probe, {})).scans[0]
+    # A/1: the plate and the well are the same, and the value of the unit changed.
+    assert scan.same == 2
+    assert [(one.path, one.id) for one in scan.changed] == [("plate.zarr/A/1", "unit/0")]
+    assert {(one.path, one.id) for one in scan.new} == {
+        ("plate.zarr/C/2", None),
+        ("plate.zarr/C/2", "unit/0"),
+    }
+    assert {(one.path, one.id) for one in scan.not_seen} == {
+        ("plate.zarr/B/3", None),
+        ("plate.zarr/B/3", "unit/0"),
+    }
+    listed = data.sync().scans[0]
+    assert len(listed.nodes) == 7 and len(listed.probe.nodes) == 5
+
+
+def test_a_failed_job_and_an_apply_that_runs_again(data):
+    good, bad = (
+        segment(data, "plate.zarr/A/1/0"),
+        segment(data, "plate.zarr/B/3/0", fail_on="plate.zarr/B/3/0"),
+    )
+    run_job(good[0], data.work)
+    with pytest.raises(JobFailed, match="has no channel DAPI"):
+        run_job(bad[0], data.work)
+    first = data.apply(good, bad)
+    assert [line.hash for line in first.jobs] == [good[0].hash] and not first.refused
+    assert data.attributes("plate.zarr/A/1/0/labels")["ome"]["labels"] == ["nuclei"]
+    ledger = data.ledger()
+    assert data.apply(good, bad) == first and data.ledger() == ledger
+
+
+def test_the_refusals(data):
+    first, second = segment(data, "plate.zarr/A/1/0"), segment(data, "plate.zarr/A/1/0", sigma=2)
+    run_job(first[0], data.work)
+    data.apply(first)
+    # Another job writes the label of the same image at the same path.
+    run_job(second[0], data.work)
+    refused = data.apply(second).refused
+    assert [one.reason for one in refused] == ["path_exists"]
+    # The node of an exact output is not the node that the prediction states.
+    third = segment(data, "plate.zarr/B/3/0")
+    run_job(third[0], data.work)
+    wrong = {"label": third[1]["label"] | {"name": "cells"}}
+    assert [one.reason for one in data.apply((third[0], wrong)).refused] == ["not_exact"]
+    assert data.apply((third[0], {})).refused == ()
+    # A label does not go inside a well.
+    table = step_job(
+        data.folder,
+        "measure",
+        "table",
+        {"name": "image", "node": node(data.records[("plate.zarr/A/1", None)])},
+    )
+    (data.folder / "plate.zarr/A/1/tables").mkdir()
+    run_job(table, data.work)
+    assert data.apply((table, {})).refused == ()  # a table can go inside a well
+    assert ("plate.zarr/A/1/tables/nuclei", None) in data.records
+
+
+def test_the_sync_returns_the_records_of_the_apply(data):
+    job = segment(data, "plate.zarr/A/1/0")
+    run_job(job[0], data.work)
+    data.apply(job)
+    result = data.sync()
+    assert {(one.path, one.id): one for one in result.records if one.path != "."} == data.records
+    applied = {one[0].hash for one in [*data.converts, job]}
+    assert {line.hash for line in result.jobs} == applied
+    assert result.missing == () and result.unlisted == ()
+    # Without the ledger, the nodes with a document come back, and the units do not.
+    (data.folder / "fractal" / "ledger.jsonl").unlink()
+    again = data.sync()
+    assert {(one.path, one.id) for one in again.records} == {
+        ref for ref in [(".", None), *data.records] if ref[1] is None
+    }
+    # One job line for each provenance that a document holds.
+    assert {line.hash for line in again.jobs} == applied
+
+
+def test_missing_and_unlisted(data):
+    import shutil
+
+    shutil.rmtree(data.folder / "plate.zarr/B/3")
+    job, _ = segment(data, "plate.zarr/A/1/0")
+    run_job(job, data.work)  # a job with no apply leaves a label that no list names
+    result = data.sync()
+    assert [one.path for one in result.missing] == ["plate.zarr/B/3"]
+    assert result.unlisted == ("plate.zarr/A/1/0/labels/nuclei",)
+    # The sync returns no record for the unit and the image of the missing well.
+    assert not [one for one in result.records if one.path.startswith("plate.zarr/B/3")]
+
+
+def test_the_clear_and_the_job_that_makes_the_data_again(data):
+    job = segment(data, "plate.zarr/A/1/0")
+    run_job(job[0], data.work)
+    data.apply(job)
+    label = "plate.zarr/A/1/0/labels/nuclei"
+    request = ClearInput(dataset=data.record, nodes=[{"path": label}])
+    assert [one.path for one in clear(request).cleared] == [label]
+    assert clear(request).cleared == clear(request).cleared != ()
+    assert not (data.folder / label).exists()
+    assert data.attributes("plate.zarr/A/1/0/labels")["ome"]["labels"] == []
+    assert {one.path: one.state for one in data.sync().records}[label] == "no_data"
+    # The job runs again with the same hash and a new id.
+    again = job[0].model_copy(update={"job": uuid.uuid4()})
+    run_job(again, data.work)
+    result = data.apply((again, job[1]))
+    assert not result.refused and result.records[0].state == "data"
+    assert {one.path: one.state for one in data.sync().records}[label] == "data"
+    assert data.attributes("plate.zarr/A/1/0/labels")["ome"]["labels"] == ["nuclei"]
+
+
+def test_the_delete(data):
+    job = segment(data, "plate.zarr/A/1/0")
+    run_job(job[0], data.work)
+    data.apply(job)
+    request = DeleteInput(dataset=data.record, nodes=[{"path": "plate.zarr/A/1/0"}])
+    first = delete(request)
+    assert {one.path for one in first.removed} == {
+        "plate.zarr/A/1/0",
+        "plate.zarr/A/1/0/labels/nuclei",
+    }
+    assert set(first.job_hashes) == {data.converts[0][0].hash, job[0].hash}
+    assert not (data.folder / "plate.zarr/A/1/0").exists()
+    assert data.attributes("plate.zarr/A/1")["ome"]["well"]["images"] == []
+    second = delete(request)
+    assert set(second.removed) == set(first.removed)
+    assert set(second.job_hashes) == set(first.job_hashes)
+    # A well: its unit and its image are inside it. The rows and the columns stay.
+    well = delete(DeleteInput(dataset=data.record, nodes=[{"path": "plate.zarr/B/3"}]))
+    assert {(one.path, one.id) for one in well.removed} == {
+        ("plate.zarr/B/3", None),
+        ("plate.zarr/B/3", "unit/0"),
+        ("plate.zarr/B/3/0", None),
+    }
+    plate = data.attributes("plate.zarr")["ome"]["plate"]
+    assert [one["path"] for one in plate["wells"]] == ["A/1"] and len(plate["rows"]) == 2
+    remaining = {(one.path, one.id) for one in data.sync().records}
+    assert remaining == {
+        (".", None),
+        ("plate.zarr", None),
+        ("plate.zarr/A/1", None),
+        ("plate.zarr/A/1", "unit/0"),
+    }
+
+
+def test_the_command(data, tmp_path):
+    text = run_system_task("sync", SyncInput(dataset=data.record).model_dump_json())
+    assert len(json.loads(text)["records"]) == 8

@@ -1,0 +1,446 @@
+"""The part of the server: the requests of a user. See docs/server.md.
+
+The application holds no logic of a run. The engine decides which jobs run, and the
+runner reaches the disk: the application opens no file of a dataset.
+"""
+
+import os
+import threading
+import uuid
+from datetime import UTC, datetime
+from pathlib import Path
+
+import jsonschema
+from fractal_engine import Loop, analyse, delete_cascade
+from fractal_hash import provenance_hash
+from fractal_predictor import Refused as PredictRefused
+from fractal_predictor import predict_scan
+from fractal_runner_local import LocalRunner
+from fractal_spec.models.apply.common import ApplyInput, ApplyResult, JobToApply
+from fractal_spec.models.changeset.common import ProbeProvenance
+from fractal_spec.models.delete.common import DeleteInput, DeleteResult
+from fractal_spec.models.node.common import NodeRef
+from fractal_spec.models.node.db import DatasetRecord
+from fractal_spec.models.run.common import RunRequest
+from fractal_spec.models.run.db import JobUpdate, ProbeRecord, RunRecord, StoredDelete
+from fractal_spec.models.sync.common import SyncInput, SyncResult
+from fractal_spec.models.task.common import Manifest, ProbeJob
+from fractal_spec.models.workflow.common import Workflow
+from pydantic import ValidationError
+
+from fractal_app_lite.store import Store
+
+
+class Refused(Exception):
+    """The application refuses a request. The text is the reason, for a user."""
+
+
+def home_folder() -> Path:
+    return Path(os.environ.get("FRACTAL_LITE_HOME") or Path.home() / ".fractal-v3-lite")
+
+
+def tasks_environment() -> Path:
+    """The folder ``bin`` of the environment of the place: where the harness, the
+    system tasks and the task packages are."""
+    if os.environ.get("FRACTAL_LITE_TASKS_BIN"):
+        return Path(os.environ["FRACTAL_LITE_TASKS_BIN"])
+    for start in [Path.cwd(), *Path(__file__).resolve().parents]:
+        candidate = start / ".pixi" / "envs" / "tasks" / "bin"
+        if (candidate / "fractal-harness").exists():
+            return candidate
+    raise Refused("no environment of the tasks: set FRACTAL_LITE_TASKS_BIN")
+
+
+def reasons_of(error: ValidationError) -> str:
+    parts = [f"{'.'.join(map(str, one['loc']))}: {one['msg']}" for one in error.errors()[:5]]
+    return "; ".join(parts)
+
+
+class Application:
+    def __init__(self, home: str | Path | None = None, runner=None, max_workers: int = 4):
+        self.home = Path(home) if home else home_folder()
+        self.home.mkdir(parents=True, exist_ok=True)
+        self.store = Store(self.home / "db.sqlite")
+        self.runner = runner or LocalRunner(self.home / "work", tasks_environment(), max_workers)
+        self._lock = threading.Lock()
+        self._busy: dict[str, str] = {}  # the request that changes each dataset now
+        self._stops: dict[uuid.UUID, threading.Event] = {}
+        self._threads: dict[uuid.UUID, threading.Thread] = {}
+        self.changes: dict[str, int] = {}  # a count of the writes, for the listeners
+        self._recover()
+
+    # One request changes a dataset at one time -------------------------------------
+
+    def _take(self, dataset: str, what: str) -> None:
+        with self._lock:
+            if dataset in self._busy:
+                raise Refused(f"{self._busy[dataset]} changes the dataset {dataset} now")
+            if self.store.runs(dataset, state="active"):
+                raise Refused(f"a run of the dataset {dataset} is active")
+            if any(
+                probe.state in ("submitted", "running")
+                or (probe.state == "done" and not probe.applied)
+                for probe in self.store.probes(dataset)
+            ):
+                raise Refused(f"a probe of the dataset {dataset} has not ended")
+            self._busy[dataset] = what
+
+    def _release(self, dataset: str) -> None:
+        with self._lock:
+            self._busy.pop(dataset, None)
+        self._changed(dataset)
+
+    def _changed(self, dataset: str) -> None:
+        self.changes[dataset] = self.changes.get(dataset, 0) + 1
+
+    def busy(self, dataset: str) -> str | None:
+        if dataset in self._busy:
+            return self._busy[dataset]
+        return "a run" if self.store.runs(dataset, state="active") else None
+
+    def _recover(self) -> None:
+        """The application starts again: no loop holds an active run. Each job that did
+        not end gets its state from the runner, and the run ends as ``stopped``."""
+        for found in self.store.runs(state="active"):
+            record = found["record"]
+            dataset = self.store.dataset(record.dataset)
+            for job in self.store.job_records(record.run):
+                if job.state in ("submitted", "running"):
+                    self.store.update_job(self.runner.state(dataset, job.run, job.job))
+            self.store.end_run(
+                record.run, "stopped", datetime.now(UTC), "the application stopped during the run"
+            )
+        for dataset in self.store.datasets():
+            for probe in self.store.probes(dataset.name):
+                if probe.state in ("submitted", "running"):
+                    self.store.update_job(self.runner.state(dataset, probe.run, probe.job))
+                    probe = self.store.job(probe.job)
+                if probe.state == "done" and not probe.applied:
+                    # The scan request ended in the middle: the user sends it again.
+                    self._fail(probe.job, "the application stopped before the apply")
+
+    def _fail(self, job: uuid.UUID, text: str) -> None:
+        update = JobUpdate(job=job, state="failed", time=datetime.now(UTC), error=text)
+        self.store.update_job(update)
+
+    # The datasets -----------------------------------------------------------------
+
+    def register_dataset(self, name: str, folder: str, ome_zarr_version: str = "0.5"):
+        if ome_zarr_version != "0.5":
+            raise Refused("this application works on OME-Zarr 0.5 only")
+        if not name or "/" in name:
+            raise Refused(f"{name!r} is not a name for a dataset")
+        if any(one.name == name for one in self.store.datasets()):
+            raise Refused(f"a dataset with the name {name} exists")
+        if not Path(folder).is_absolute():
+            raise Refused(f"the folder of a dataset is absolute, not {folder}")
+        record = DatasetRecord(name=name, folder=folder, ome_zarr_version=ome_zarr_version)
+        self.store.add_dataset(record)
+        try:
+            self.sync(name)
+        except Exception:
+            self.store.remove_dataset(name)
+            raise
+        return record
+
+    def sync(self, dataset: str) -> SyncResult:
+        record = self.store.dataset(dataset)
+        self._take(dataset, "a sync")
+        try:
+            text = self.runner.system_task(record, "sync", SyncInput(dataset=record))
+            result = SyncResult.model_validate_json(text)
+            self.store.sync(dataset, result)
+            return result
+        except Refused:
+            raise
+        except Exception as error:
+            raise Refused(str(error)) from error
+        finally:
+            self._release(dataset)
+
+    def forget_dataset(self, dataset: str) -> None:
+        self._take(dataset, "a request")
+        try:
+            self.store.remove_dataset(dataset)
+        finally:
+            self._release(dataset)
+
+    # The task packages ------------------------------------------------------------
+
+    def register_manifest(self, manifest: dict | str) -> Manifest:
+        try:
+            if isinstance(manifest, str):
+                parsed = Manifest.model_validate_json(manifest)
+            else:
+                parsed = Manifest.model_validate(manifest)
+        except ValidationError as error:
+            raise Refused(f"the manifest is not valid: {reasons_of(error)}") from error
+        self.store.add_manifest(parsed)
+        return parsed
+
+    def register_command(self, command: str) -> Manifest:
+        """Register the package of the environment of the place whose command prints
+        its manifest: ``<command> manifest``."""
+        try:
+            return self.register_manifest(self.runner.command([command, "manifest"]))
+        except Refused:
+            raise
+        except Exception as error:
+            raise Refused(str(error)) from error
+
+    # The workflow -----------------------------------------------------------------
+
+    def write_workflow(self, dataset: str, workflow: dict) -> None:
+        """Store the workflow as the user sends it. A run request checks it."""
+        self.store.dataset(dataset)
+        self.store.write_workflow(dataset, workflow)
+        self._changed(dataset)
+
+    def _workflow(self, dataset: str, draft: dict | None = None) -> Workflow:
+        try:
+            return Workflow.model_validate(self.store.workflow(dataset) if draft is None else draft)
+        except ValidationError as error:
+            raise Refused(f"the workflow is not valid: {reasons_of(error)}") from error
+
+    def check(self, dataset: str, draft: dict | None = None) -> list[str]:
+        """The reasons why a run request is refused for the workflow, except that
+        another request changes the dataset."""
+        record = self.store.dataset(dataset)
+        try:
+            workflow = self._workflow(dataset, draft)
+        except Refused as reason:
+            return [str(reason)]
+        reasons = []
+        version = record.ome_zarr_version
+        definitions, scan_tasks = self.store.definitions(version), self.store.scan_tasks(version)
+        declared: dict[str, tuple[set[str], bool]] = {}
+        for scan in workflow.scans:
+            task = scan_tasks.get((scan.task.package, scan.task.name, scan.task.version))
+            if task is None:
+                reasons.append(
+                    f"the scan {scan.id} names a scan task that no manifest has for "
+                    f"OME-Zarr {version}: {scan.task.package} {scan.task.name} "
+                    f"{scan.task.version}"
+                )
+                continue
+            declared[scan.id] = (set(task.outputs), task.other_outputs)
+            reasons += self._parameters(f"the scan {scan.id}", task, scan.parameters)
+        for step in workflow.steps:
+            task = definitions.get((step.task.package, step.task.name, step.task.version))
+            if task is None:
+                reasons.append(
+                    f"the step {step.id} names a task that no manifest has for "
+                    f"OME-Zarr {version}: {step.task.package} {step.task.name} "
+                    f"{step.task.version}"
+                )
+                continue
+            declared[step.id] = (set(task.outputs), task.other_outputs)
+            reasons += self._parameters(f"the step {step.id}", task, step.parameters)
+
+        # An entry of ``from`` names an output that its task declares.
+        def entries_of(selection):
+            parts = selection.related if hasattr(selection, "related") else [selection]
+            for part in parts:
+                for entry in part.from_:
+                    if hasattr(entry, "source"):
+                        yield from workflow.sources.get(entry.source, ())
+                    else:
+                        yield entry
+
+        for step in workflow.steps:
+            for selection in [step.primary, *step.secondary.values()]:
+                for entry in entries_of(selection):
+                    name = getattr(entry, "scan", None) or getattr(entry, "step", None)
+                    output = getattr(entry, "output", None)
+                    if name in declared and output and output not in declared[name][0]:
+                        reasons.append(
+                            f"the step {step.id} names the output {output}, which "
+                            f"{name} does not declare"
+                        )
+        # A scan has probed since its id, its task or its parameters changed.
+        probes = {one.scan: one.probe.provenance for one in self.store.scan_lists(dataset)}
+        for scan in workflow.scans:
+            last = probes.get(scan.id)
+            if last is None or last.task != scan.task or last.parameters != scan.parameters:
+                reasons.append(f"the scan {scan.id} has not probed: send a scan request")
+        return list(dict.fromkeys(reasons))
+
+    @staticmethod
+    def _parameters(what: str, task, parameters: dict) -> list[str]:
+        try:
+            jsonschema.validate(parameters, task.parameters)
+        except jsonschema.ValidationError as error:
+            return [f"the parameters of {what}: {error.message}"]
+        except jsonschema.SchemaError as error:
+            return [f"the schema of the task {task.name} is not valid: {error.message}"]
+        return []
+
+    def analysis(self, dataset: str, draft: dict | None = None):
+        """One reading of the workflow, or of a draft, on the records as they are now.
+        It changes nothing."""
+        return analyse(self.store, dataset, self._workflow(dataset, draft))
+
+    # The scan request -------------------------------------------------------------
+
+    def scan(self, dataset: str, scans: list[str] | None = None) -> list[ProbeRecord]:
+        """Start a probe of each scan, apply it, and return the probe records."""
+        record = self.store.dataset(dataset)
+        workflow = self._workflow(dataset)
+        by_id = {scan.id: scan for scan in workflow.scans}
+        scan_tasks = self.store.scan_tasks(record.ome_zarr_version)
+        todo = []
+        for name in scans if scans is not None else list(by_id):
+            if name not in by_id:
+                raise Refused(f"the workflow has no scan {name}")
+            scan = by_id[name]
+            task = scan_tasks.get((scan.task.package, scan.task.name, scan.task.version))
+            if task is None:
+                raise Refused(
+                    f"no registered scan task {scan.task.package} {scan.task.name} "
+                    f"{scan.task.version} for OME-Zarr {record.ome_zarr_version}"
+                )
+            for reason in self._parameters(f"the scan {name}", task, scan.parameters):
+                raise Refused(reason)
+            try:
+                outputs = predict_scan(task, scan.parameters)
+            except PredictRefused as reason:
+                raise Refused(str(reason)) from reason
+            todo.append((scan, task, outputs))
+        self._take(dataset, "a scan request")
+        try:
+            request = uuid.uuid4()
+            done = []
+            for scan, task, outputs in todo:
+                provenance = ProbeProvenance(
+                    scheme=1, scan=scan.id, task=scan.task, parameters=scan.parameters
+                )
+                job = ProbeJob(
+                    run=request,
+                    job=uuid.uuid4(),
+                    hash=provenance_hash(provenance),
+                    scan=scan.id,
+                    ome_zarr_version=record.ome_zarr_version,
+                    dataset_folder=record.folder,
+                    task=scan.task,
+                    command=task.command,
+                    exact=[
+                        name for name, output in task.outputs.items() if output.promise == "exact"
+                    ],
+                    parameters=scan.parameters,
+                )
+                self.store.add_jobs(
+                    [
+                        ProbeRecord(
+                            run=request,
+                            job=job.job,
+                            hash=job.hash,
+                            state="submitted",
+                            dataset=dataset,
+                            scan=scan,
+                        )
+                    ]
+                )
+                for update in self.runner.run(record, [job], lambda: False):
+                    self.store.update_job(update)
+                    self._changed(dataset)
+                if self.store.job(job.job).state == "done":
+                    document = ApplyInput(
+                        dataset=record, jobs=[JobToApply(job=job, outputs=outputs)]
+                    )
+                    try:
+                        text = self.runner.system_task(record, "apply", document)
+                    except Exception as error:
+                        self._fail(job.job, str(error))
+                        raise Refused(str(error)) from error
+                    result = ApplyResult.model_validate_json(text)
+                    self.store.end_apply(dataset, result, [job.job])
+                    if result.refused:
+                        texts = "; ".join(one.text for one in result.refused[:3])
+                        raise Refused(f"the apply refused the probe of {scan.id}: {texts}")
+                done.append(self.store.job(job.job))
+            return done
+        finally:
+            self._release(dataset)
+
+    # The run ----------------------------------------------------------------------
+
+    def start_run(self, dataset: str) -> RunRecord:
+        self.store.dataset(dataset)
+        reasons = self.check(dataset)
+        if reasons:
+            raise Refused(reasons[0])
+        self._take(dataset, "a run")
+        try:
+            record = RunRecord(
+                run=uuid.uuid4(),
+                dataset=dataset,
+                request=RunRequest(dataset=dataset),
+                workflow=self._workflow(dataset),
+                state="active",
+                started=datetime.now(UTC),
+            )
+            self.store.start_run(record)
+        except BaseException:
+            self._release(dataset)
+            raise
+        stop = self._stops[record.run] = threading.Event()
+        loop = Loop(self.store, self.runner, record, stop.is_set, lambda: self._changed(dataset))
+
+        def work() -> None:
+            try:
+                loop.run()
+                if loop.error:
+                    self.store.set_run_error(record.run, loop.error)
+            except Exception as error:  # a mistake of the application, not of a job
+                self.store.end_run(
+                    record.run, "stopped", datetime.now(UTC), f"{type(error).__name__}: {error}"
+                )
+            finally:
+                self._stops.pop(record.run, None)
+                self._release(dataset)
+
+        thread = self._threads[record.run] = threading.Thread(target=work, daemon=True)
+        thread.start()
+        return record
+
+    def stop_run(self, run: uuid.UUID | str) -> None:
+        stop = self._stops.get(uuid.UUID(str(run)))
+        if stop is None:
+            raise Refused("the run is not active")
+        stop.set()
+
+    def wait(self, run: uuid.UUID | str, timeout: float | None = None) -> RunRecord:
+        """Wait for the end of a run, and return its record."""
+        thread = self._threads.pop(uuid.UUID(str(run)), None)
+        if thread is not None:
+            thread.join(timeout)
+        return self.store.run(run)["record"]
+
+    def run(self, dataset: str) -> RunRecord:
+        """A run from its start to its end."""
+        return self.wait(self.start_run(dataset).run)
+
+    # The delete that a user starts ------------------------------------------------
+
+    def nodes_to_delete(self, dataset: str, nodes: list[dict]) -> list[NodeRef]:
+        refs = [NodeRef.model_validate(node) for node in nodes]
+        return delete_cascade(self.store.node_records(dataset), refs)
+
+    def delete_nodes(self, dataset: str, nodes: list[dict]) -> DeleteResult:
+        record = self.store.dataset(dataset)
+        self._take(dataset, "a delete")
+        try:
+            stored = StoredDelete(
+                dataset=dataset, system_task="delete", nodes=self.nodes_to_delete(dataset, nodes)
+            )
+            self.store.store_delete(stored)
+            document = DeleteInput(dataset=record, nodes=stored.nodes)
+            try:
+                text = self.runner.system_task(record, "delete", document)
+            except Exception as error:
+                raise Refused(str(error)) from error
+            result = DeleteResult.model_validate_json(text)
+            self.store.end_delete(stored, result)
+            return result
+        finally:
+            self._release(dataset)

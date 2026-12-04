@@ -1,0 +1,69 @@
+"""The hashes that the pages of the specification print (v0.1.0a0)."""
+
+import hashlib
+import json
+
+from fractal_hash import (
+    DATASET_HASH,
+    hash_document,
+    node_hash,
+    provenance_hash,
+    provenance_inputs,
+    scan_node_hash,
+)
+from fractal_spec.models.changeset.common import JobProvenance, ProbeProvenance
+
+SEGMENT = {
+    "scheme": 1,
+    "task": {"package": "example-tasks", "name": "segment", "version": "1.0.0"},
+    "parameters": {"label_name": "nuclei", "threshold": 0.5},
+    "primary": {
+        "name": "image",
+        "node": "3369021edd6d2b9ae6e2df0c36874d0557aadcc8c378688cc8077f86901d5c76",
+    },
+    "secondary": {"container": "9917a9ae7b85a38edda16ce60781c2b5c1fcc3730bd68d632a4f5598cfe2e563"},
+}
+SEGMENT_JOB = "4a8a615e920c0c49a59eaa9c3f1e30ce800ea9b974d831c1954a42d91fc26448"
+PROBE = {
+    "scheme": 1,
+    "scan": "convert_init",
+    "task": {"package": "example-tasks", "name": "convert_init", "version": "1.0.0"},
+    "parameters": {"raw_path": "/raw/scan1", "plate_name": "plate"},
+}
+
+
+def test_the_dataset():
+    # docs/sync.md prints the hash of the dataset in its sync result.
+    assert DATASET_HASH == "76136dee758e894146c620e9cc38a53313bc470daacca979fd856e2f905bc3e1"
+
+
+def test_a_job_and_its_node():
+    # docs/node.md, "The hash".
+    provenance = JobProvenance.model_validate(SEGMENT)
+    assert provenance_hash(provenance) == SEGMENT_JOB
+    label = "c100d623c54de1b3fbe8e9e365c00e58371c869be0841aa2dff7f6c5eeecd708"
+    assert node_hash(SEGMENT_JOB, "label", None) == label
+    assert len(provenance_inputs(provenance)) == 2
+
+
+def test_a_node_of_a_scan():
+    well = "c35d71304455357df27fbe12e8d8dcb34e24b22b528ed38929bc4c413ac3bf05"
+    assert scan_node_hash("collection", "well", "A1", "plate/A1") == well
+    # docs/ledger.md: the unit of the probe, an auxiliary node with a value.
+    unit = "9d38e162a9f3e0a9296526b34fcc111ff78b6fab93af2a4993cf3f4c2d6e0bf2"
+    value = {"files": "/raw/scan1/B3_f0", "stamp": "2026-11-30T10:12:00"}
+    assert scan_node_hash("auxiliary", "unit", "0", "plate/B3", value) == unit
+
+
+def test_a_probe():
+    probe = "d6db314eb38272855f3910db234c58c11a7b912d7c345ff2532abb17d1c512e5"
+    assert provenance_hash(ProbeProvenance.model_validate(PROBE)) == probe
+    assert provenance_inputs(ProbeProvenance.model_validate(PROBE)) == []
+
+
+def test_the_canonical_form_is_rfc_8785():
+    # For the examples of the pages, sorted keys and no white space give the same
+    # text. A number has one form: 1 and 1.0 give the same hash.
+    text = json.dumps(SEGMENT, sort_keys=True, separators=(",", ":"))
+    assert hashlib.sha256(text.encode()).hexdigest() == SEGMENT_JOB
+    assert hash_document({"a": 1}) == hash_document({"a": 1.0})

@@ -1,0 +1,286 @@
+"""The tasks. Each one follows the contract of docs/task.md: it creates new nodes only,
+and returns one changeset for each new node."""
+
+import re
+from datetime import UTC, datetime
+from pathlib import Path
+
+import numpy as np
+import zarr
+from fractal_task_lib import (
+    Node,
+    Package,
+    add_image,
+    add_label,
+    add_plate,
+    add_table,
+    add_value,
+    add_well,
+)
+
+package = Package("example-tasks", "1.0.0", command="example-tasks")
+
+RAW_FILE = re.compile(r"^([A-Z]+)(\d+)_f(\d+)\.npy$")
+AXES = [
+    {"name": "y", "type": "space", "unit": "micrometer"},
+    {"name": "x", "type": "space", "unit": "micrometer"},
+]
+
+
+def _multiscales(name: str, levels: int) -> list[dict]:
+    datasets = [
+        {
+            "path": str(level),
+            "coordinateTransformations": [{"type": "scale", "scale": [0.65 * 2**level] * 2}],
+        }
+        for level in range(levels)
+    ]
+    return [{"name": name, "axes": AXES, "datasets": datasets}]
+
+
+def _write_pyramid(folder: Path, name: str, data: np.ndarray, extra: dict | None = None):
+    """An OME-Zarr 0.5 image with two levels."""
+    ome = {"version": "0.5", "multiscales": _multiscales(name, 2)} | (extra or {})
+    group = zarr.open_group(str(folder), mode="w", zarr_format=3, attributes={"ome": ome})
+    group.create_array("0", data=data, chunks=(64, 64))
+    group.create_array("1", data=np.ascontiguousarray(data[::2, ::2]), chunks=(64, 64))
+
+
+def _read(folder: Path | str, array: str = "0") -> np.ndarray:
+    return zarr.open_array(f"{folder}/{array}", mode="r")[:]
+
+
+@package.scan_task(
+    outputs={
+        "plate": {
+            "promise": "exact",
+            "type": "plate",
+            "role": "plate",
+            "name": "{plate_name}",
+            "path": "{plate_name}.zarr",
+            "description": "The plate of the raw folder.",
+        },
+        "well": {
+            "promise": "maybe",
+            "type": "well",
+            "role": "well",
+            "description": "One well for each well of the raw folder.",
+        },
+        "unit": {
+            "promise": "maybe",
+            "type": "auxiliary",
+            "role": "unit",
+            "description": "One unit for each field of view: the raw file to convert.",
+        },
+    }
+)
+def convert_init(dataset: Node, raw_path: str, plate_name: str):
+    """Read a folder of raw files, and return the plate, its wells and one unit for
+    each field of view."""
+    files = sorted(Path(raw_path).glob("*.npy"))
+    plate = add_plate(dataset, plate_name, output="plate")
+    if not (plate.folder / "zarr.json").exists():
+        ome = {
+            "version": "0.5",
+            "plate": {"name": plate_name, "rows": [], "columns": [], "wells": []},
+        }
+        zarr.open_group(str(plate.folder), mode="w", zarr_format=3, attributes={"ome": ome})
+    nodes, wells = [plate], {}
+    for file in files:
+        match = RAW_FILE.match(file.name)
+        if match is None:
+            continue
+        row, column, number = match.groups()
+        if (row, column) not in wells:
+            well = wells[(row, column)] = add_well(plate, row, column, output="well")
+            if not (well.folder / "zarr.json").exists():
+                ome = {"version": "0.5", "well": {"images": []}}
+                zarr.open_group(str(well.folder), mode="w", zarr_format=3, attributes={"ome": ome})
+            nodes.append(well)
+        stat = file.stat()
+        # A text, and not a number of nanoseconds: the hash of a value follows RFC 8785,
+        # which takes no integer above 2**53.
+        modified = datetime.fromtimestamp(stat.st_mtime, UTC).isoformat()
+        value = {"file": str(file), "size": stat.st_size, "modified": modified}
+        nodes.append(
+            add_value(wells[(row, column)], str(int(number)), value, output="unit", role="unit")
+        )
+    return nodes
+
+
+@package.task(
+    primary={
+        "name": "unit",
+        "accepts": {"type": "auxiliary", "role": "unit"},
+        "description": "The field of view to convert.",
+    },
+    secondary={
+        "well": {
+            "accepts": {"type": "well"},
+            "writable": True,
+            "default": {"parent_of": "unit"},
+            "description": "The well that gets the image.",
+        }
+    },
+    outputs={
+        "image": {
+            "promise": "exact",
+            "type": "image",
+            "role": "image",
+            "in": "well",
+            "name": "{unit.name}",
+            "path": "{unit.name}",
+        }
+    },
+)
+def convert_compute(unit: Node, well: Node):
+    """Convert the raw file of one field of view to an image of its well."""
+    image = add_image(well, unit.name, output="image")
+    _write_pyramid(image.folder, unit.name, np.load(unit.value["file"]))
+    return [image]
+
+
+def _label(mask: np.ndarray) -> np.ndarray:
+    """The connected parts of a mask, with 4 neighbours."""
+    labels = np.zeros(mask.shape, dtype="uint32")
+    count = 0
+    for start in zip(*np.nonzero(mask), strict=True):
+        if labels[start]:
+            continue
+        count += 1
+        labels[start] = count
+        todo = [start]
+        while todo:
+            y, x = todo.pop()
+            for near in ((y - 1, x), (y + 1, x), (y, x - 1), (y, x + 1)):
+                inside = 0 <= near[0] < mask.shape[0] and 0 <= near[1] < mask.shape[1]
+                if inside and mask[near] and not labels[near]:
+                    labels[near] = count
+                    todo.append(near)
+    return labels
+
+
+@package.task(
+    primary={
+        "name": "image",
+        "accepts": {"type": "image", "role": "image"},
+        "writable": True,
+        "description": "The image to segment.",
+    },
+    outputs={
+        "label": {
+            "promise": "exact",
+            "type": "label",
+            "role": "label",
+            "in": "image",
+            "name": "{label_name}",
+            "path": "labels/{label_name}",
+        }
+    },
+)
+def segment(image: Node, label_name: str, threshold: float = 0.5, min_size: int = 4):
+    """Segment the bright objects of an image. ``threshold`` is a part of the range of
+    the image, from 0 to 1."""
+    if not 0 < threshold < 1:
+        raise ValueError(f"the threshold is between 0 and 1, not {threshold}")
+    label = add_label(image, label_name, output="label")  # reads the list first
+    data = _read(image.folder).astype("float64")
+    low, high = float(data.min()), float(data.max())
+    labels = _label(data > low + threshold * (high - low))
+    sizes = np.bincount(labels.ravel())
+    small = np.nonzero(sizes < min_size)[0]
+    labels[np.isin(labels, small)] = 0
+    _write_pyramid(label.folder, label_name, labels, {"image-label": {"version": "0.5"}})
+    return [label]
+
+
+def _write_table(folder: Path, columns: dict[str, np.ndarray]) -> None:
+    attributes = {"table": {"version": "example-1", "columns": list(columns)}}
+    group = zarr.open_group(str(folder), mode="w", zarr_format=3, attributes=attributes)
+    for name, values in columns.items():
+        group.create_array(name, data=np.asarray(values))
+
+
+def _read_table(folder: Path | str) -> dict[str, np.ndarray]:
+    group = zarr.open_group(str(folder), mode="r")
+    return {name: group[name][:] for name in group.attrs["table"]["columns"]}
+
+
+@package.task(
+    primary={
+        "name": "image",
+        "accepts": {"type": "image", "role": "image"},
+        "writable": True,
+        "description": "The image to measure.",
+    },
+    secondary={
+        "label": {"accepts": {"type": "label"}, "description": "The label that names the objects."}
+    },
+    outputs={
+        "table": {
+            "promise": "exact",
+            "type": "table",
+            "role": "table",
+            "in": "image",
+            "name": "{table_name}",
+            "path": "tables/{table_name}",
+        }
+    },
+)
+def measure(image: Node, label: Node, table_name: str):
+    """Measure the area and the mean intensity of each object of a label."""
+    data, labels = _read(image.folder).astype("float64"), _read(label.folder)
+    area = np.bincount(labels.ravel())
+    total = np.bincount(labels.ravel(), weights=data.ravel())
+    ids = np.nonzero(area)[0]
+    ids = ids[ids > 0]
+    table = add_table(image, table_name, output="table")
+    _write_table(
+        table.folder,
+        {
+            "label": ids.astype("uint32"),
+            "area": area[ids].astype("uint32"),
+            "mean_intensity": (total[ids] / area[ids]).astype("float32"),
+        },
+    )
+    return [table]
+
+
+@package.task(
+    primary={
+        "name": "well",
+        "accepts": {"type": "well"},
+        "writable": True,
+        "description": "The well that gets the table.",
+    },
+    secondary={
+        "tables": {
+            "accepts": {"type": "table"},
+            "many": True,
+            "description": "The tables of the images of the well.",
+        }
+    },
+    outputs={
+        "table": {
+            "promise": "exact",
+            "type": "table",
+            "role": "table",
+            "in": "well",
+            "name": "{table_name}",
+            "path": "tables/{table_name}",
+        }
+    },
+)
+def well_table(well: Node, tables: list[Node], table_name: str):
+    """Join the tables of the images of a well in one table of the well."""
+    parts = [(Path(one.path).parts[-3], _read_table(one.folder)) for one in tables]
+    columns = {
+        name: np.concatenate([part[name] for _, part in parts])
+        for name in ("label", "area", "mean_intensity")
+    }
+    columns["image"] = np.concatenate(
+        [np.full(len(part["label"]), int(image), dtype="uint32") for image, part in parts]
+    )
+    table = add_table(well, table_name, output="table")
+    _write_table(table.folder, columns)
+    return [table]

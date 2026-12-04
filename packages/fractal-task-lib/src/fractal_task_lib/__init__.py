@@ -1,0 +1,281 @@
+"""A task library for Fractal v3, OME-Zarr 0.5. Nothing here binds: the contract of a
+task is the command and the two documents, see docs/task.md.
+
+With this library a task is a Python function. The node arguments and the parameters
+are in the signature, and the function returns its new nodes::
+
+    package = Package("my-tasks", "1.0.0", command="my-tasks")
+
+    @package.task(
+        primary={"name": "image", "accepts": {"type": "image"}, "writable": True},
+        outputs={"label": {"promise": "exact", "type": "label", "role": "label",
+                           "in": "image", "name": "{label_name}",
+                           "path": "labels/{label_name}"}},
+    )
+    def segment(image: Node, label_name: str, threshold: float = 0.5):
+        label = add_label(image, label_name, output="label")
+        ...  # write the label at label.folder
+        return [label]
+
+``package.main`` is the command of every task: ``my-tasks segment <input> <output>``.
+"""
+
+import contextvars
+import inspect
+import json
+import posixpath
+import shutil
+import sys
+import traceback
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from fractal_disk import v05
+from fractal_spec.models.changeset.v0x import TaskOutput0x
+from fractal_spec.models.task.common import Manifest, ScanTask, TaskDefinition
+from pydantic import ConfigDict, ValidationError, create_model
+
+_KEEP = contextvars.ContextVar("keep", default=False)  # a scan task keeps a node that exists
+
+
+class ParametersNotValid(ValueError):
+    """The values of the parameters do not follow the schema of the task."""
+
+
+class NodeExists(Exception):
+    """A list names the new node: another job created it. The task changes nothing."""
+
+
+@dataclass(frozen=True)
+class Node:
+    """A node of the task input."""
+
+    path: str
+    absolute_path: str
+    dataset_folder: str
+    id: str | None = None
+    value: dict | None = None
+
+    @property
+    def folder(self) -> Path:
+        return Path(self.absolute_path)
+
+    @property
+    def name(self) -> str:
+        return (self.id or self.path).rsplit("/", 1)[-1]
+
+
+@dataclass
+class New:
+    """A new node: where the task writes it, and its changeset."""
+
+    path: str
+    dataset_folder: str
+    changeset: dict = field(repr=False)
+    exists: bool = False  # a list names the node already: only for a scan task
+
+    @property
+    def folder(self) -> Path:
+        return Path(self.dataset_folder) / self.path
+
+    @property
+    def absolute_path(self) -> str:
+        return str(self.folder)
+
+
+def _new(type, holder_role, parent, name, path, output, values=None) -> New:
+    """Read the list before the task writes at the folder of a new node."""
+    dataset = Path(parent.dataset_folder)
+    path = v05.safe(posixpath.normpath(path))
+    listed = any(one == path for _, _, one in v05.listed_in(dataset, holder_role, parent.path))
+    if listed and not _KEEP.get():
+        raise NodeExists(f"a node exists at {path}")
+    if not listed and (dataset / path).exists():
+        shutil.rmtree(dataset / path)  # a job that stopped in the middle left the data
+    changeset = {
+        "type": type,
+        "output": output,
+        "name": name,
+        "path": path,
+        "parent": {"path": parent.path},
+        "values": values or {},
+    }
+    return New(path, parent.dataset_folder, changeset, exists=listed)
+
+
+def add_plate(dataset: Node, name: str, path: str | None = None, *, output=None, values=None):
+    return _new("add_plate", "dataset", dataset, name, path or f"{name}.zarr", output, values)
+
+
+def add_well(plate, row: str, column: str, *, output=None, values=None) -> New:
+    values = {"row": row, "column": column} | (values or {})
+    name = f"{row}/{column}"
+    return _new("add_well", "plate", plate, name, f"{plate.path}/{name}", output, values)
+
+
+def add_image(parent, name: str, *, output=None, values=None) -> New:
+    """An image in a well, or at the root of the dataset."""
+    if parent.path == ".":
+        return _new("add_image", "dataset", parent, name, f"{name}.zarr", output, values)
+    return _new("add_image", "well", parent, name, f"{parent.path}/{name}", output, values)
+
+
+def add_label(image, name: str, *, output=None, values=None) -> New:
+    return _new("add_label", "image", image, name, f"{image.path}/labels/{name}", output, values)
+
+
+def add_table(parent, name: str, *, output=None, values=None) -> New:
+    return _new("add_table", "well", parent, name, f"{parent.path}/tables/{name}", output, values)
+
+
+def add_value(parent, key: str, value: dict, *, output: str, role: str, values=None) -> dict:
+    """An auxiliary node: a value with no folder."""
+    return {
+        "type": "add_value",
+        "output": output,
+        "key": key,
+        "parent": {"path": parent.path},
+        "fractal": {"role": role, "values": values or {}},
+        "value": value,
+    }
+
+
+@dataclass
+class _Task:
+    function: Callable
+    definition: TaskDefinition | ScanTask
+    parameters: type
+    nodes: tuple[str, ...]
+
+
+class Package:
+    def __init__(self, name: str, version: str, command: str, ome_zarr_version: str = "0.5"):
+        self.name, self.version, self.command = name, version, command
+        self.ome_zarr_version = ome_zarr_version
+        self.tasks: dict[str, _Task] = {}
+
+    def _add(self, function, model, nodes: tuple[str, ...], **fields) -> Callable:
+        parameters = {
+            name: (
+                parameter.annotation,
+                ... if parameter.default is inspect.Parameter.empty else parameter.default,
+            )
+            for name, parameter in inspect.signature(function).parameters.items()
+            if name not in nodes
+        }
+        Parameters = create_model(
+            f"{function.__name__}_parameters", __config__=ConfigDict(extra="forbid"), **parameters
+        )
+        schema = Parameters.model_json_schema()
+        schema.pop("title", None)
+        definition = model.model_validate(
+            {
+                "name": function.__name__,
+                "description": inspect.getdoc(function),
+                "command": f"{self.command} {function.__name__}",
+                "ome_zarr_version": self.ome_zarr_version,
+                "parameters": schema,
+                **{name: value for name, value in fields.items() if value is not None},
+            }
+        )
+        self.tasks[function.__name__] = _Task(function, definition, Parameters, nodes)
+        return function
+
+    def task(
+        self, *, primary: dict, secondary=None, outputs=None, other_outputs=False, resources=None
+    ):
+        """A task of a step. ``primary``, ``secondary`` and ``outputs`` are the parts of
+        the task definition, see docs/task.md and docs/output.md."""
+        nodes = (primary["name"], *(secondary or {}))
+        return lambda function: self._add(
+            function,
+            TaskDefinition,
+            nodes,
+            primary=primary,
+            secondary=secondary or {},
+            outputs=outputs or {},
+            other_outputs=other_outputs,
+            resources=resources,
+        )
+
+    def scan_task(self, *, outputs=None, other_outputs=False):
+        """A scan task: the function takes ``dataset`` and the parameters."""
+        return lambda function: self._add(
+            function, ScanTask, ("dataset",), outputs=outputs or {}, other_outputs=other_outputs
+        )
+
+    def manifest(self) -> Manifest:
+        definitions = [task.definition for task in self.tasks.values()]
+        return Manifest(
+            package=self.name,
+            version=self.version,
+            tasks=[one for one in definitions if isinstance(one, TaskDefinition)],
+            scan_tasks=[one for one in definitions if isinstance(one, ScanTask)],
+        )
+
+    # The command ------------------------------------------------------------------
+
+    def run(self, name: str, task_input: dict) -> dict:
+        """Call the function of a task with a task input, and return the task output."""
+        task = self.tasks[name]
+        try:
+            values = task.parameters.model_validate(task_input["parameters"])  # T4
+        except ValidationError as error:
+            reasons = [f"{'.'.join(map(str, one['loc']))}: {one['msg']}" for one in error.errors()]
+            raise ParametersNotValid(f"the parameters of {name}: " + "; ".join(reasons)) from None
+        arguments = {key: getattr(values, key) for key in task.parameters.model_fields}
+
+        def node(document):
+            if document is None:
+                return None
+            if isinstance(document, list):
+                return [node(one) for one in document]
+            return Node(**document)
+
+        scan = isinstance(task.definition, ScanTask)
+        if scan:
+            folder = task_input["dataset_folder"]
+            arguments["dataset"] = Node(path=".", absolute_path=folder, dataset_folder=folder)
+        else:
+            arguments[task_input["primary"]["name"]] = node(task_input["primary"]["node"])
+            for key in task.definition.secondary:
+                arguments[key] = node(task_input.get("secondary", {}).get(key))
+        token = _KEEP.set(scan)
+        try:
+            returned = task.function(**arguments) or []
+        finally:
+            _KEEP.reset(token)
+        changesets = [one.changeset if isinstance(one, New) else one for one in returned]
+        output = TaskOutput0x.model_validate({"changesets": changesets})
+        return json.loads(output.model_dump_json(by_alias=True))
+
+    def main(self, argv: list[str] | None = None) -> None:
+        """``<command> <task> <task input> <task output>``, or ``<command> manifest``."""
+        argv = sys.argv[1:] if argv is None else argv
+        if argv[:1] == ["manifest"]:
+            print(self.manifest().model_dump_json(indent=2, by_alias=True, exclude_none=True))
+            return
+        name, input_file, output_file = argv[:3]
+        try:
+            output = self.run(name, json.loads(Path(input_file).read_text()))
+            Path(output_file).write_text(json.dumps(output))
+        except Exception as error:
+            # The command prints a short text of the error last (T9).
+            traceback.print_exc()
+            print(f"{type(error).__name__}: {error}", file=sys.stderr)
+            sys.exit(1)
+
+
+__all__ = [
+    "New",
+    "Node",
+    "NodeExists",
+    "Package",
+    "add_image",
+    "add_label",
+    "add_plate",
+    "add_table",
+    "add_value",
+    "add_well",
+]

@@ -1,0 +1,136 @@
+"""The harness: runs the task of one job. See docs/task.md and docs/changeset.md.
+
+The harness and the task are two processes. They exchange two JSON documents: the
+task input, which the harness writes, and the task output, which the task writes.
+This harness is for OME-Zarr 0.5.
+"""
+
+import shlex
+import subprocess
+from pathlib import Path, PurePosixPath
+
+from fractal_disk import v05
+from fractal_disk.changes import job_mark_of, new_node, provenance_of, result_file
+from fractal_spec.models.changeset.v0x import FractalBlock0x, JobResult0x, TaskOutput0x
+from fractal_spec.models.node.common import ResolvedNodeRef
+from fractal_spec.models.task.common import (
+    Job,
+    JobNode,
+    ProbeJob,
+    ResolvedPrimaryNode,
+    ScanInput,
+    TaskInput,
+)
+from pydantic import ValidationError
+
+ERROR_LINES = 20
+
+
+class JobFailed(Exception):
+    """The task ended with an error, or the harness refuses the job. The text is the
+    error text of the job."""
+
+
+def _resolved(node: JobNode, folder: str) -> ResolvedNodeRef:
+    return ResolvedNodeRef(
+        path=node.path,
+        id=node.id,
+        dataset_folder=folder,
+        absolute_path=str(PurePosixPath(folder) / node.path),
+        value=node.value,
+    )
+
+
+def task_input(job: Job | ProbeJob) -> TaskInput | ScanInput:
+    """The task input of a job, or the scan input of the job of a probe."""
+    if isinstance(job, ProbeJob):
+        return ScanInput(dataset_folder=job.dataset_folder, parameters=job.parameters)
+    folder = job.dataset_folder
+    secondary = {}
+    for name, node in job.secondary.items():
+        if isinstance(node, tuple):
+            secondary[name] = tuple(_resolved(one, folder) for one in node)
+        else:
+            secondary[name] = None if node is None else _resolved(node, folder)
+    primary = ResolvedPrimaryNode(name=job.primary.name, node=_resolved(job.primary.node, folder))
+    return TaskInput(primary=primary, secondary=secondary, parameters=job.parameters)
+
+
+def run_job(job: Job | ProbeJob, work: str) -> JobResult0x:
+    """Run the task of ``job``. The task input, the task output and the log go in
+    ``<work>/jobs/<id of the job>``, and the job result in
+    ``<work>/results/<id of the run>/<id of the job>.json``."""
+    if job.ome_zarr_version != "0.5":
+        raise JobFailed(f"this harness is for OME-Zarr 0.5, not {job.ome_zarr_version}")
+    dataset = Path(job.dataset_folder)
+
+    # 1. Write the task input in a file.
+    folder = Path(work) / "jobs" / str(job.job)
+    folder.mkdir(parents=True, exist_ok=True)
+    input_file, output_file, log_file = (
+        folder / "input.json",
+        folder / "output.json",
+        folder / "log.txt",
+    )
+    input_file.write_text(task_input(job).model_dump_json(indent=2) + "\n")
+    output_file.unlink(missing_ok=True)
+
+    # 2. Run the command with two more arguments. What the task prints goes in the log.
+    command = [*shlex.split(job.command), str(input_file), str(output_file)]
+    try:
+        with open(log_file, "w") as log:
+            done = subprocess.run(command, stdout=log, stderr=subprocess.STDOUT, check=False)
+    except OSError as error:
+        raise JobFailed(f"the command {job.command} did not start: {error}") from None
+    if done.returncode != 0:
+        # A task that fails writes no task output: the error text is the end of its
+        # error output.
+        lines = log_file.read_text(errors="replace").strip().splitlines()[-ERROR_LINES:]
+        raise JobFailed("\n".join(lines) or f"{job.command} ended with the code {done.returncode}")
+
+    # 3. Read the task output. It must hold the changesets of the version of the job.
+    try:
+        output = TaskOutput0x.model_validate_json(output_file.read_text())
+    except FileNotFoundError:
+        raise JobFailed(f"{job.command} wrote no task output") from None
+    except ValidationError as error:
+        raise JobFailed(f"the task output of {job.command} is not valid: {error}") from None
+
+    # 4. Write the Fractal block on each new node: the role, the free values, the
+    #    hash, the output, the path key, the provenance and the job mark. The harness
+    #    writes nothing for an auxiliary node, and changes no document that holds a hash.
+    provenance, job_mark = provenance_of(job), job_mark_of(job)
+    for change in output.changesets:
+        node = new_node(change, job)
+        if node.auxiliary:
+            continue
+        try:
+            attributes = v05.read_attributes(dataset, node.path)
+        except ValueError as error:
+            raise JobFailed(str(error)) from None
+        if attributes is None:
+            raise JobFailed(f"{job.command} names the node {node.path}, which is not on disk")
+        if (attributes.get("fractal") or {}).get("hash"):
+            continue
+        block = FractalBlock0x(
+            role=node.role,
+            values=node.values,
+            hash=node.hash,
+            output=node.output,
+            key=node.key,
+            provenance=provenance,
+            job_mark=job_mark,
+        )
+        v05.write_block(dataset, node.path, block.model_dump(mode="json"))
+
+    # 5. The job result: the job mark, the provenance, the changesets and the warnings.
+    result = JobResult0x(
+        job_mark=job_mark,
+        provenance=provenance,
+        changesets=output.changesets,
+        warnings=output.warnings,
+    )
+    file = Path(result_file(work, job))
+    file.parent.mkdir(parents=True, exist_ok=True)
+    file.write_text(result.model_dump_json(indent=2) + "\n")
+    return result

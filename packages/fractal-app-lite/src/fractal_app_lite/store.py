@@ -1,0 +1,394 @@
+"""The database of the application: one SQLite file. See docs/server.md, "What the
+server stores", and docs/run-records.md.
+
+Each record is a JSON document of the specification. Each write is one transaction,
+so the store is the ``Database`` of the loop.
+"""
+
+import json
+import sqlite3
+import threading
+import uuid
+from pathlib import Path
+
+from fractal_spec.models.changeset.common import ProbeProvenance
+from fractal_spec.models.ledger.common import JobLine
+from fractal_spec.models.node.db import DatasetRecord, NodeRecord
+from fractal_spec.models.run.db import JobRecord, ProbeRecord, RunRecord, StoredDelete
+from fractal_spec.models.sync.common import ScanList, SyncResult
+from fractal_spec.models.task.common import Manifest
+
+SCHEMA = """
+create table if not exists datasets (name text primary key, document text not null);
+create table if not exists workflows (dataset text primary key, document text not null);
+create table if not exists manifests (
+    package text, version text, document text not null, primary key (package, version));
+create table if not exists nodes (
+    dataset text, path text, id text, document text not null,
+    primary key (dataset, path, id));
+create table if not exists job_lines (
+    dataset text, hash text, document text not null, primary key (dataset, hash));
+create table if not exists scan_lists (
+    dataset text, scan text, document text not null, primary key (dataset, scan));
+create table if not exists runs (
+    run text primary key, dataset text, state text, number integer, error text,
+    document text not null);
+create table if not exists jobs (
+    job text primary key, run text, dataset text, kind text, number integer,
+    document text not null);
+create table if not exists deletes (
+    number integer primary key autoincrement, dataset text, document text not null);
+create index if not exists jobs_of_run on jobs (run);
+"""
+
+
+def _text(model) -> str:
+    return model.model_dump_json(by_alias=True)
+
+
+class Store:
+    def __init__(self, file: str | Path = ":memory:"):
+        self.db = sqlite3.connect(str(file), check_same_thread=False, isolation_level=None)
+        self.lock = threading.RLock()
+        self.db.executescript(SCHEMA)
+
+    def _rows(self, sql: str, *values) -> list[tuple]:
+        with self.lock:
+            return self.db.execute(sql, values).fetchall()
+
+    def _write(self):
+        """One whole operation of the database."""
+        store = self
+
+        class Write:
+            def __enter__(self):
+                store.lock.acquire()
+                store.db.execute("begin")
+                return store.db
+
+            def __exit__(self, kind, *_):
+                store.db.execute("rollback" if kind else "commit")
+                store.lock.release()
+
+        return Write()
+
+    # The datasets, the workflows and the manifests ---------------------------------
+
+    def add_dataset(self, record: DatasetRecord) -> None:
+        with self._write() as db:
+            db.execute("insert into datasets values (?, ?)", (record.name, _text(record)))
+            db.execute(
+                "insert into workflows values (?, ?)", (record.name, json.dumps({"steps": []}))
+            )
+
+    def datasets(self) -> list[DatasetRecord]:
+        rows = self._rows("select document from datasets order by name")
+        return [DatasetRecord.model_validate_json(row[0]) for row in rows]
+
+    def dataset(self, name: str) -> DatasetRecord:
+        rows = self._rows("select document from datasets where name = ?", name)
+        if not rows:
+            raise KeyError(f"no dataset {name}")
+        return DatasetRecord.model_validate_json(rows[0][0])
+
+    def remove_dataset(self, name: str) -> None:
+        """Forget a dataset. Its folder stays as it is."""
+        with self._write() as db:
+            for table, column in [
+                ("datasets", "name"),
+                ("workflows", "dataset"),
+                ("nodes", "dataset"),
+                ("job_lines", "dataset"),
+                ("scan_lists", "dataset"),
+                ("runs", "dataset"),
+                ("jobs", "dataset"),
+                ("deletes", "dataset"),
+            ]:
+                db.execute(f"delete from {table} where {column} = ?", (name,))
+
+    def workflow(self, dataset: str) -> dict:
+        """The workflow as the user sent it. The server checks it at a run request."""
+        rows = self._rows("select document from workflows where dataset = ?", dataset)
+        return json.loads(rows[0][0]) if rows else {"steps": []}
+
+    def write_workflow(self, dataset: str, workflow: dict) -> None:
+        with self._write() as db:
+            db.execute(
+                "insert or replace into workflows values (?, ?)", (dataset, json.dumps(workflow))
+            )
+
+    def add_manifest(self, manifest: Manifest) -> None:
+        with self._write() as db:
+            db.execute(
+                "insert or replace into manifests values (?, ?, ?)",
+                (manifest.package, manifest.version, _text(manifest)),
+            )
+
+    def manifests(self) -> list[Manifest]:
+        rows = self._rows("select document from manifests order by package, version")
+        return [Manifest.model_validate_json(row[0]) for row in rows]
+
+    def definitions(self, ome_zarr_version: str) -> dict:
+        return {
+            (manifest.package, task.name, manifest.version): task
+            for manifest in self.manifests()
+            for task in manifest.tasks
+            if task.ome_zarr_version == ome_zarr_version
+        }
+
+    def scan_tasks(self, ome_zarr_version: str) -> dict:
+        return {
+            (manifest.package, task.name, manifest.version): task
+            for manifest in self.manifests()
+            for task in manifest.scan_tasks
+            if task.ome_zarr_version == ome_zarr_version
+        }
+
+    # What the loop reads ----------------------------------------------------------
+
+    def node_records(self, dataset: str) -> list[NodeRecord]:
+        rows = self._rows("select document from nodes where dataset = ? order by path, id", dataset)
+        return [NodeRecord.model_validate_json(row[0]) for row in rows]
+
+    def job_lines(self, dataset: str) -> list[JobLine]:
+        rows = self._rows("select document from job_lines where dataset = ?", dataset)
+        return [JobLine.model_validate_json(row[0]) for row in rows]
+
+    def scan_lists(self, dataset: str) -> list[ScanList]:
+        rows = self._rows("select document from scan_lists where dataset = ?", dataset)
+        return [ScanList.model_validate_json(row[0]) for row in rows]
+
+    def stored_deletes(self, dataset: str) -> list[StoredDelete]:
+        rows = self._rows("select document from deletes where dataset = ? order by number", dataset)
+        return [StoredDelete.model_validate_json(row[0]) for row in rows]
+
+    def job_records(self, run: uuid.UUID) -> list[JobRecord]:
+        rows = self._rows(
+            "select document from jobs where run = ? and kind = 'job' order by number", str(run)
+        )
+        return [JobRecord.model_validate_json(row[0]) for row in rows]
+
+    def unapplied(self, dataset: str) -> list[JobRecord]:
+        rows = self._rows(
+            "select document from jobs where dataset = ? and kind = 'job' order by number", dataset
+        )
+        records = [JobRecord.model_validate_json(row[0]) for row in rows]
+        return [
+            record
+            for record in records
+            if record.state == "done" and not record.applied and record.to_apply is not None
+        ]
+
+    # What the loop writes ---------------------------------------------------------
+
+    def start_run(self, record: RunRecord) -> None:
+        with self._write() as db:
+            number = db.execute(
+                "select count(*) from runs where dataset = ?", (record.dataset,)
+            ).fetchone()[0]
+            db.execute(
+                "insert into runs values (?, ?, ?, ?, ?, ?)",
+                (str(record.run), record.dataset, record.state, number + 1, None, _text(record)),
+            )
+
+    def _change_run(self, db, run, **change) -> None:
+        row = db.execute("select document from runs where run = ?", (str(run),)).fetchone()
+        if row is None:
+            return
+        record = RunRecord.model_validate_json(row[0])
+        if "deleted" in change:
+            change["deleted"] += record.deleted
+        record = record.model_copy(update=change)
+        db.execute(
+            "update runs set state = ?, document = ? where run = ?",
+            (record.state, _text(record), str(run)),
+        )
+
+    def store_delete(self, stored: StoredDelete) -> None:
+        with self._write() as db:
+            db.execute(
+                "insert into deletes (dataset, document) values (?, ?)",
+                (stored.dataset, _text(stored)),
+            )
+
+    def _remove_stored(self, db, stored: StoredDelete) -> None:
+        db.execute(
+            "delete from deletes where dataset = ? and document = ?",
+            (stored.dataset, _text(stored)),
+        )
+
+    def end_delete(self, stored, result) -> None:
+        with self._write() as db:
+            for ref in [*result.removed, *stored.nodes]:
+                db.execute(
+                    "delete from nodes where dataset = ? and path = ? and id = ?",
+                    (stored.dataset, ref.path, ref.id or ""),
+                )
+            for hash_ in result.job_hashes:
+                db.execute(
+                    "delete from job_lines where dataset = ? and hash = ?", (stored.dataset, hash_)
+                )
+            self._remove_stored(db, stored)
+            if stored.run is not None:
+                self._change_run(db, stored.run, deleted=len(result.removed))
+
+    def _put_node(self, db, dataset: str, record: NodeRecord) -> None:
+        db.execute(
+            "insert or replace into nodes values (?, ?, ?, ?)",
+            (dataset, record.path, record.id or "", _text(record)),
+        )
+
+    def end_clear(self, stored, result) -> None:
+        with self._write() as db:
+            for ref in result.cleared:
+                row = db.execute(
+                    "select document from nodes where dataset = ? and path = ? and id = ?",
+                    (stored.dataset, ref.path, ref.id or ""),
+                ).fetchone()
+                if row is not None:
+                    record = NodeRecord.model_validate_json(row[0])
+                    self._put_node(
+                        db, stored.dataset, record.model_copy(update={"state": "no_data"})
+                    )
+            self._remove_stored(db, stored)
+
+    def _put_job(self, db, record, dataset: str | None = None) -> None:
+        kind = "probe" if isinstance(record, ProbeRecord) else "job"
+        row = db.execute(
+            "select number, dataset from jobs where job = ?", (str(record.job),)
+        ).fetchone()
+        if row is None:
+            number = db.execute("select coalesce(max(number), 0) + 1 from jobs").fetchone()[0]
+        else:
+            number, dataset = row
+        db.execute(
+            "insert or replace into jobs values (?, ?, ?, ?, ?, ?)",
+            (str(record.job), str(record.run), dataset, kind, number, _text(record)),
+        )
+
+    def _job(self, db, job) -> JobRecord | ProbeRecord | None:
+        row = db.execute("select kind, document from jobs where job = ?", (str(job),)).fetchone()
+        if row is None:
+            return None
+        return (ProbeRecord if row[0] == "probe" else JobRecord).model_validate_json(row[1])
+
+    def add_jobs(self, records) -> None:
+        with self._write() as db:
+            for record in records:
+                dataset = getattr(record, "dataset", None)
+                if dataset is None:
+                    dataset = db.execute(
+                        "select dataset from runs where run = ?", (str(record.run),)
+                    ).fetchone()[0]
+                self._put_job(db, record, dataset)
+
+    def update_job(self, update) -> None:
+        with self._write() as db:
+            record = self._job(db, update.job)
+            if record is None:
+                return
+            change = {"state": update.state, "error": update.error}
+            if update.state == "running":
+                change["started"] = update.time
+            if update.state in ("done", "failed"):
+                change["ended"] = update.time
+            self._put_job(db, record.model_copy(update=change))
+
+    def end_apply(self, dataset: str, result, read) -> None:
+        with self._write() as db:
+            for record in result.records:
+                self._put_node(db, dataset, record)
+            for line in result.jobs:
+                if isinstance(line.provenance, ProbeProvenance):
+                    scan = line.provenance.scan
+                    row = db.execute(
+                        "select document from scan_lists where dataset = ? and scan = ?",
+                        (dataset, scan),
+                    ).fetchone()
+                    old = ScanList.model_validate_json(row[0]).nodes if row else ()
+                    listed = ScanList(scan=scan, probe=line, nodes=sorted({*old, *line.nodes}))
+                    db.execute(
+                        "insert or replace into scan_lists values (?, ?, ?)",
+                        (dataset, scan, _text(listed)),
+                    )
+                else:
+                    db.execute(
+                        "insert or replace into job_lines values (?, ?, ?)",
+                        (dataset, line.hash, _text(line)),
+                    )
+            results = {scan.scan: scan for scan in result.scans}
+            for job in read:
+                record = self._job(db, job)
+                if record is None:
+                    continue
+                change: dict = {"applied": True}
+                if isinstance(record, ProbeRecord):
+                    change["result"] = results.get(record.scan.id)
+                else:
+                    change["to_apply"] = None
+                self._put_job(db, record.model_copy(update=change))
+
+    def write_counts(self, run, counts) -> None:
+        with self._write() as db:
+            self._change_run(db, run, counts=tuple(counts))
+
+    def end_run(self, run, state, time, error: str | None = None) -> None:
+        with self._write() as db:
+            self._change_run(db, run, state=state, ended=time)
+            db.execute("update runs set error = ? where run = ?", (error, str(run)))
+
+    # What only the application uses -----------------------------------------------
+
+    def sync(self, dataset: str, result: SyncResult) -> None:
+        """The disk is authoritative: the records of the sync take the place of the
+        node records, of the job lines and of the lists of the scans."""
+        with self._write() as db:
+            for table in ("nodes", "job_lines", "scan_lists"):
+                db.execute(f"delete from {table} where dataset = ?", (dataset,))
+            for record in result.records:
+                self._put_node(db, dataset, record)
+            for line in result.jobs:
+                if not isinstance(line.provenance, ProbeProvenance):
+                    db.execute(
+                        "insert or replace into job_lines values (?, ?, ?)",
+                        (dataset, line.hash, _text(line)),
+                    )
+            for scan in result.scans:
+                db.execute(
+                    "insert or replace into scan_lists values (?, ?, ?)",
+                    (dataset, scan.scan, _text(scan)),
+                )
+
+    def runs(self, dataset: str | None = None, state: str | None = None) -> list[dict]:
+        """Each run record, the newest first, with its number and its error text."""
+        rows = self._rows(
+            "select document, number, error, dataset, state from runs order by rowid desc"
+        )
+        return [
+            {"record": RunRecord.model_validate_json(row[0]), "number": row[1], "error": row[2]}
+            for row in rows
+            if (dataset is None or row[3] == dataset) and (state is None or row[4] == state)
+        ]
+
+    def run(self, run) -> dict | None:
+        found = [one for one in self.runs() if str(one["record"].run) == str(run)]
+        return found[0] if found else None
+
+    def probes(self, dataset: str) -> list[ProbeRecord]:
+        rows = self._rows(
+            "select document from jobs where dataset = ? and kind = 'probe' order by number desc",
+            dataset,
+        )
+        return [ProbeRecord.model_validate_json(row[0]) for row in rows]
+
+    def job(self, job) -> JobRecord | ProbeRecord | None:
+        with self.lock:
+            return self._job(self.db, job)
+
+    def dataset_of_job(self, job) -> str | None:
+        rows = self._rows("select dataset from jobs where job = ?", str(job))
+        return rows[0][0] if rows else None
+
+    def set_run_error(self, run, text: str) -> None:
+        with self._write() as db:
+            db.execute("update runs set error = ? where run = ?", (text, str(run)))

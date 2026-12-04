@@ -1,0 +1,13 @@
+[project]
+name = "fractal-hash"
+version = "0.1.0a0"
+description = "The rules of the hash of Fractal v3, scheme 1"
+requires-python = ">=3.12"
+dependencies = ["fractal-spec", "rfc8785"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/fractal_hash"]

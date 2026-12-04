@@ -1,0 +1,87 @@
+# fractal-v3-app-lite
+
+A prototype of a local Fractal app on the
+[Fractal v3 specification](https://github.com/fractal-analytics-platform/fractal-v3-spec),
+tag `v0.1.0a0`. The specification gives the documents and the shapes (`fractal-spec`); this
+repository implements the components, one package for each, and an app on top.
+
+Status: a prototype. OME-Zarr 0.5 only. See "Milestones" and "What is not here".
+
+## Packages
+
+Each boundary between two packages is a JSON document of `fractal_spec.models`.
+
+| package | component of the spec | depends on | status |
+| --- | --- | --- | --- |
+| `fractal-hash` | the rules of the hash, scheme 1 | `fractal-spec` | done |
+| `fractal-predictor` | predictor | `fractal-hash` | done |
+| `fractal-engine` | engine: selection, plan, preview, counts, loop | `fractal-hash`, `fractal-predictor` | done |
+| `fractal-runner-local` | runner for the local machine | `fractal-spec` | done |
+| `fractal-disk` | the dataset on disk: documents, lists, ledger | `fractal-hash` | done, 0.5 |
+| `fractal-harness` | harness | `fractal-hash`, `fractal-disk` | done, 0.5 |
+| `fractal-system-tasks` | apply, delete, clear, sync | `fractal-hash`, `fractal-disk` | done, 0.5 |
+| `fractal-task-lib` | task library | `fractal-disk` | done, 0.5 |
+| `example-tasks` | a task package | `fractal-task-lib` | done |
+| `fractal-app-lite` | the part of the server, HTTP API, UI | `fractal-engine`, `fractal-predictor`, `fractal-runner-local` | done |
+
+Two sides never import each other, and `tests/test_boundaries.py` checks it:
+
+- **the app** (`fractal-engine`, `fractal-runner-local`, `fractal-app-lite`) opens no file of
+  a dataset,
+- **where the dataset is** (`fractal-disk`, `fractal-harness`, `fractal-system-tasks`,
+  `fractal-task-lib`, `example-tasks`) knows no engine and no database.
+
+The runner starts the harness and the system tasks as commands, and imports neither.
+
+## Run
+
+```
+pixi run -e app build-ui  # build the UI one time (SvelteKit, static files)
+pixi run -e app serve     # the API and the UI on http://127.0.0.1:8765
+```
+
+In the page, "Create the demo dataset" writes synthetic raw data, registers the example
+task package and writes a workflow with four steps. Then: Scan, Run, change a parameter
+and read the gate in the tab Runs.
+
+The app keeps its database and its work folders in `~/.fractal-v3-lite`
+(`FRACTAL_LITE_HOME`). It starts the harness, the system tasks and the tasks from the
+`bin` of the environment `tasks` (`FRACTAL_LITE_TASKS_BIN`). For the UI in development:
+`pixi run -e app dev-ui`, beside `serve`.
+
+```
+pixi run -e app test      # hash, predictor, engine (plan and loop, records only)
+pixi run -e tasks test    # hash, disk, harness, system tasks, task library, example tasks
+pixi run -e dev test      # the boundary test, the story with real processes, the API
+pixi run -e dev lint
+```
+
+| environment | holds |
+| --- | --- |
+| `app` | the packages of the app. No harness, no system task, no task package. |
+| `tasks` | the packages that run where the dataset is. No engine, no app. |
+| `dev` | everything, with ruff. |
+
+## Milestones
+
+- [x] M0 the workspace, the package skeletons, the boundary test
+- [x] M1 `fractal-hash`, `fractal-predictor`
+- [x] M2 `fractal-disk`, `fractal-harness`, `fractal-system-tasks` (0.5)
+- [x] M3 `fractal-engine`: selection, plan, preview, selection counts, temporary steps
+- [x] M4 the loop, `fractal-runner-local`, the store and the requests of the app
+- [x] M5 `fractal-task-lib`, `example-tasks`
+- [x] M6 the HTTP API
+- [x] M7 the UI
+
+## What is not here
+
+- OME-Zarr 1.x, foreign nodes and the import.
+- Streaming rounds: a round waits for all its jobs before the apply.
+- A runner for another place, and one environment for each task package: every package
+  runs in the environment `tasks`.
+- An Electron shell.
+- The UI edits the conditions `exists`, `=` and `in`, with `not`. Other conditions, the
+  filters and the sources are edited as JSON.
+
+`docs/spec-notes.md` holds the points of the specification that this implementation had to
+settle.

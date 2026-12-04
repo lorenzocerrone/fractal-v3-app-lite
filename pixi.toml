@@ -1,0 +1,75 @@
+[workspace]
+name = "fractal-v3-app-lite"
+channels = ["conda-forge"]
+platforms = ["osx-arm64", "osx-64", "linux-64"]
+
+# The app: the part of the server, the engine and the runner. No harness, no system
+# task, no disk code and no task package is installed here (principle 6).
+[feature.app.dependencies]
+python = "3.13.*"
+pytest = ">=8"
+nodejs = ">=22"
+
+[feature.app.pypi-dependencies]
+fractal-spec = { git = "https://github.com/fractal-analytics-platform/fractal-v3-spec", tag = "v0.1.0a0" }
+httpx = "*"
+fractal-hash = { path = "packages/fractal-hash", editable = true }
+fractal-predictor = { path = "packages/fractal-predictor", editable = true }
+fractal-engine = { path = "packages/fractal-engine", editable = true }
+fractal-runner-local = { path = "packages/fractal-runner-local", editable = true }
+fractal-app-lite = { path = "packages/fractal-app-lite", editable = true }
+
+[feature.app.tasks]
+test = "pytest -q packages/fractal-hash packages/fractal-predictor packages/fractal-engine packages/fractal-runner-local packages/fractal-app-lite"
+serve = "uvicorn fractal_app_lite.api:app --host 127.0.0.1 --port 8765"
+build-ui = { cmd = "npm install && npm run build", cwd = "packages/fractal-app-lite/ui" }
+dev-ui = { cmd = "npm install && npm run dev", cwd = "packages/fractal-app-lite/ui" }
+
+# Where the dataset is: the harness, the system tasks, the task library and the
+# example tasks. No engine and no app is installed here.
+[feature.tasks.dependencies]
+python = "3.13.*"
+pytest = ">=8"
+
+[feature.tasks.pypi-dependencies]
+fractal-spec = { git = "https://github.com/fractal-analytics-platform/fractal-v3-spec", tag = "v0.1.0a0" }
+fractal-hash = { path = "packages/fractal-hash", editable = true }
+fractal-disk = { path = "packages/fractal-disk", editable = true }
+fractal-harness = { path = "packages/fractal-harness", editable = true }
+fractal-system-tasks = { path = "packages/fractal-system-tasks", editable = true }
+fractal-task-lib = { path = "packages/fractal-task-lib", editable = true }
+example-tasks = { path = "packages/example-tasks", editable = true }
+
+[feature.tasks.tasks]
+test = "pytest -q packages/fractal-hash packages/fractal-disk packages/fractal-harness packages/fractal-system-tasks packages/fractal-task-lib packages/example-tasks"
+
+# Everything, for the lint, the boundary test and the end-to-end story.
+[feature.dev.dependencies]
+python = "3.13.*"
+pytest = ">=8"
+ruff = "*"
+
+[feature.dev.pypi-dependencies]
+fractal-spec = { git = "https://github.com/fractal-analytics-platform/fractal-v3-spec", tag = "v0.1.0a0" }
+httpx = "*"
+fractal-hash = { path = "packages/fractal-hash", editable = true }
+fractal-predictor = { path = "packages/fractal-predictor", editable = true }
+fractal-engine = { path = "packages/fractal-engine", editable = true }
+fractal-runner-local = { path = "packages/fractal-runner-local", editable = true }
+fractal-app-lite = { path = "packages/fractal-app-lite", editable = true }
+fractal-disk = { path = "packages/fractal-disk", editable = true }
+fractal-harness = { path = "packages/fractal-harness", editable = true }
+fractal-system-tasks = { path = "packages/fractal-system-tasks", editable = true }
+fractal-task-lib = { path = "packages/fractal-task-lib", editable = true }
+example-tasks = { path = "packages/example-tasks", editable = true }
+
+[feature.dev.tasks]
+test = "pytest -q tests"
+test-all = "pytest -q"
+lint = "ruff check . && ruff format --check ."
+format = "ruff format . && ruff check --fix ."
+
+[environments]
+app = { features = ["app"], no-default-feature = true }
+tasks = { features = ["tasks"], no-default-feature = true }
+dev = { features = ["dev"], no-default-feature = true }

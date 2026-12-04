@@ -1,0 +1,11 @@
+__pycache__/
+*.py[cod]
+.pixi/
+.venv/
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+node_modules/
+packages/fractal-app-lite/ui/build/
+packages/fractal-app-lite/ui/.svelte-kit/
+.DS_Store

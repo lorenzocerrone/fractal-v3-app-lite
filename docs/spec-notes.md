@@ -1,0 +1,49 @@
+# Notes on the specification (v0.1.0a0)
+
+Points that the pages leave open or state in two ways, and what this implementation does.
+Each one is a question for the specification, not a decision of it.
+
+1. **The canonical form.** `docs/node.md` says RFC 8785; the mock uses `json.dumps` with
+   sorted keys. `fractal-hash` uses RFC 8785. The two agree on every hash that a page
+   prints (`packages/fractal-hash/tests/test_hash.py`), and differ for `1` and `1.0`.
+2. **The `..` of a filled path.** `docs/output.md` refuses a filled `path` that "holds
+   `..`". The predictor refuses the two characters anywhere in the path, also in a name
+   such as `a..b`.
+3. **The order of `ancestors` in a predict request.** The page does not say it. The
+   predictor reads the nearest node first, so `parent_of` is the first entry.
+4. **A secondary node argument with no node, in the provenance.** The predictor writes
+   `null` for it, as the mock does, so the name is in the hash of the job.
+5. **The exact output of a scan task** has no predict request. `predict_scan` fills its
+   templates from the parameters, for an output with a folder. An exact auxiliary output
+   of a scan cannot be predicted, because its hash holds its value.
+
+6. **An integer of a value above 2**53.** RFC 8785 writes a number as an IEEE 754
+   double, so the canonical form has no integer above 2**53. A scan task that puts a
+   time in nanoseconds in the value of a unit gets no hash. The example converter writes
+   the time as a text. This harness fails the job with the error of the hash.
+7. **Which jobs a job waits for.** The page leaves the rule to the engine. This engine
+   adds a predicted node for each exact output of a job that is not applied, so a later
+   step counts it and its job waits for that one job. An answer is final when the nodes
+   of each step that the selection names are known: the step is closed, or its task has
+   only exact outputs and each of its candidates has a job or a final reason. A
+   `has_derived` is final only when each step that it names is closed. See
+   `fractal_engine/selection.py`.
+8. **The selection counts before a run** hold the predicted nodes, and `final` is false
+   until each named step is closed, because a job of a predicted node can still fail.
+9. **A job with one hash starts one time in a run**, and a temporary step can need its
+   data two times in one run. The loop starts a job again only when the earlier job of
+   the run with that hash is applied and the plan needs the data of its cleared node.
+10. **The key of a node of a scan.** The hash of a scan node does not hold the key. The
+    apply stores the key of the changeset for an auxiliary node, and no key for a node
+    with a folder.
+11. **A clear that runs again.** `docs/clear.md` returns the cleared nodes. This clear
+    returns a node also when an earlier clear removed its data, so that the server sets
+    `no_data` after a clear that stopped in the middle.
+12. **End a delete.** The store also removes the node record of each stored node that
+    the delete result does not name: a record with no ledger entry would stay for ever.
+13. **The list of a scan in the database.** The server keeps one list for each scan: the
+    nodes of every probe, with the job line of the last probe. A job line of a probe does
+    not take the place of an earlier one with the same hash, because the two can name
+    different nodes.
+14. **A scan request waits** for its probes and their apply, and returns the probe
+    records. The mark `foreign` on disk is open in the specification, and is not here.

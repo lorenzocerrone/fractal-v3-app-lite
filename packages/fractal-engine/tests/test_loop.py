@@ -1,0 +1,175 @@
+"""The loop with a database in memory and a runner that starts no process."""
+
+import threading
+import uuid
+from datetime import UTC, datetime
+
+from fractal_engine import FrameworkFailed, Loop
+from fractal_engine.memory import MemoryDatabase
+from fractal_hash import provenance_hash
+from fractal_spec.models.apply.common import ApplyResult
+from fractal_spec.models.changeset.common import ProbeProvenance
+from fractal_spec.models.clear.common import ClearResult
+from fractal_spec.models.delete.common import DeleteResult
+from fractal_spec.models.ledger.common import JobLine
+from fractal_spec.models.run.db import JobUpdate, StoredDelete
+from fractal_spec.models.sync.common import ScanList
+
+from .world import DEFINITIONS, World, workflow
+
+
+class FakeRunner:
+    """The disk is a ``World``: its records are the truth that the system tasks read."""
+
+    def __init__(self, world, fails=lambda job: False):
+        self.world, self.fails, self.results, self.calls = world, fails, {}, []
+        self.broken = None
+
+    def run(self, dataset, jobs, stop):
+        for job in jobs:
+            now = datetime.now(UTC)
+            if stop():
+                yield JobUpdate(job=job.job, state="failed", time=now, error="cancelled")
+                continue
+            yield JobUpdate(job=job.job, state="running", time=now)
+            if self.fails(job):
+                yield JobUpdate(job=job.job, state="failed", time=now, error="ValueError: no")
+            else:
+                self.results[job.job] = job
+                yield JobUpdate(job=job.job, state="done", time=now)
+
+    def system_task(self, dataset, name, document):
+        self.calls.append(name)
+        if name == self.broken:
+            raise FrameworkFailed(f"the {name} failed")
+        world = self.world
+        if name == "apply":
+            records, lines = [], []
+            for one in document.jobs:
+                provenance, made = world._apply(self.results[one.job.job])
+                records += [one for one in world.records.values() if one.hash in made]
+                lines.append(
+                    JobLine(
+                        line="job",
+                        hash=one.job.hash,
+                        provenance=provenance,
+                        job_mark={"run": one.job.run, "job": one.job.job},
+                        nodes=sorted(made),
+                    )
+                )
+            return ApplyResult(records=records, jobs=lines, refused=[]).model_dump_json()
+        if name == "delete":
+            nodes = [ref for ref in document.nodes if (ref.path, ref.id) in world.records]
+            gone = {world.records[(ref.path, ref.id)].hash for ref in nodes}
+            hashes = [hash_ for hash_, made in world.nodes_of_job.items() if made & gone]
+            world._delete(nodes)
+            return DeleteResult(removed=nodes, job_hashes=hashes).model_dump_json()
+        for ref in document.nodes:
+            record = world.records[(ref.path, ref.id)]
+            world.records[(ref.path, ref.id)] = record.model_copy(update={"state": "no_data"})
+        return ClearResult(cleared=document.nodes).model_dump_json()
+
+
+def setup(fails=lambda job: False):
+    world = World(rows="AB", columns=[1, 2], fields=2)
+    database = MemoryDatabase(world.dataset, DEFINITIONS)
+    database.records = dict(world.records)
+    provenance = ProbeProvenance.model_validate(world.probe)
+    probe = JobLine(
+        line="job",
+        hash=provenance_hash(provenance),
+        provenance=provenance,
+        job_mark={"run": uuid.uuid4(), "job": uuid.uuid4()},
+        nodes=world.probe_nodes,
+    )
+    database.scans = {
+        "convert_init": ScanList(scan="convert_init", probe=probe, nodes=world.probe_nodes)
+    }
+    return world, database, FakeRunner(world, fails)
+
+
+def run(database, runner, flow, **options):
+    record = database.start_run(flow)
+    loop = Loop(database, runner, record, **options)
+    return loop.run(), database.runs[record.run], loop
+
+
+def counts(record):
+    return {one.step: (one.done, one.failed, one.waiting, one.closed) for one in record.counts}
+
+
+def test_a_failed_job_and_the_runs_after_it():
+    bad = {"plate.zarr/B/1/0", "plate.zarr/B/1/1"}
+    _world, database, runner = setup(
+        lambda job: job.step == "segment" and job.primary.node.path in bad
+    )
+    state, record, _ = run(database, runner, workflow())
+    assert state == "incomplete" and record.ended is not None
+    assert counts(record) == {
+        "convert": (8, 0, 0, True),
+        "segment": (6, 2, 0, False),
+        "measure": (6, 0, 2, False),
+        "well_table": (3, 0, 1, False),
+    }
+    assert all(one.applied for one in database.job_records(record.run) if one.state == "done")
+    runner.fails = lambda job: False
+    state, record, _ = run(database, runner, workflow())
+    assert state == "complete"
+    assert counts(record)["segment"] == (2, 0, 0, True)
+    assert sum(one.exist for one in record.counts) == 8 + 8 + 8 + 4
+    state, record, _ = run(database, runner, workflow())
+    assert state == "complete" and not database.job_records(record.run) and record.deleted == 0
+    # A new parameter: 8 labels, 8 tables of measure and 4 tables of the wells.
+    state, record, _ = run(database, runner, workflow(threshold=0.2))
+    assert state == "complete" and record.deleted == 20
+    assert record.workflow.steps[1].parameters["threshold"] == 0.2
+
+
+def test_a_temporary_step_and_the_data_that_comes_again():
+    _world, database, runner = setup()
+    state, record, _ = run(database, runner, workflow(temporary=True))
+    assert state == "complete" and runner.calls.count("clear") == 1
+    assert sum(one.state == "no_data" for one in database.node_records("screen")) == 8
+    flow = workflow(temporary=True).model_dump(mode="json", by_alias=True)
+    flow["steps"][3]["parameters"] = {"table_name": "summary"}
+    state, record, _ = run(database, runner, type(workflow()).model_validate(flow))
+    assert state == "complete" and record.deleted == 4
+    assert counts(record)["measure"] == (8, 0, 0, True)
+    assert sum(one.state == "no_data" for one in database.node_records("screen")) == 8
+
+
+def test_a_stop_and_the_apply_of_the_next_run():
+    _world, database, runner = setup()
+    stop = threading.Event()
+    updates = iter(range(100))
+    # The user stops the run after the first jobs of convert ended.
+    state, record, _ = run(
+        database, runner, workflow(), stop=lambda: next(updates) > 6 or stop.is_set()
+    )
+    assert state == "stopped"
+    mine = database.job_records(record.run)
+    assert {one.error for one in mine if one.state == "failed"} == {"cancelled"}
+    waiting = [one for one in mine if one.state == "done"]
+    assert waiting and not any(one.applied for one in waiting)
+    # The next run starts the apply of these job results before its first plan.
+    state, record, _ = run(database, runner, workflow())
+    assert state == "complete" and runner.calls[0] == "apply"
+    assert counts(record)["convert"][0] == 8 - len(waiting)
+
+
+def test_a_stored_delete_and_a_system_task_that_fails():
+    _world, database, runner = setup()
+    run(database, runner, workflow())
+    runner.broken = "delete"
+    state, record, loop = run(database, runner, workflow(threshold=0.2))
+    assert state == "stopped" and loop.error == "the delete failed"
+    assert len(database.deletes) == 1 and database.deletes[0].run == record.run
+    # A delete that started is finished, also with another workflow.
+    runner.broken = None
+    extra = StoredDelete(
+        dataset="screen", system_task="delete", nodes=[{"path": "plate.zarr/A/1/0/labels/nuclei"}]
+    )
+    database.store_delete(extra)
+    state, record, _ = run(database, runner, workflow())
+    assert state == "complete" and not database.deletes
+    assert counts(record)["segment"][0] == 8 and record.deleted == 0

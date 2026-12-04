@@ -1,0 +1,263 @@
+{
+  "package": "example-tasks",
+  "version": "1.0.0",
+  "tasks": [
+    {
+      "name": "convert_compute",
+      "description": "Convert the raw file of one field of view to an image of its well.",
+      "command": "example-tasks convert_compute",
+      "ome_zarr_version": "0.5",
+      "parameters": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "other_outputs": false,
+      "primary": {
+        "name": "unit",
+        "description": "The field of view to convert.",
+        "accepts": {
+          "type": "auxiliary",
+          "role": "unit",
+          "where": []
+        },
+        "writable": false
+      },
+      "secondary": {
+        "well": {
+          "description": "The well that gets the image.",
+          "accepts": {
+            "type": "well",
+            "where": []
+          },
+          "optional": false,
+          "many": false,
+          "writable": true,
+          "default": {
+            "parent_of": "unit"
+          }
+        }
+      },
+      "outputs": {
+        "image": {
+          "type": "image",
+          "role": "image",
+          "foreign": false,
+          "promise": "exact",
+          "name": "{unit.name}",
+          "path": "{unit.name}",
+          "in": "well"
+        }
+      }
+    },
+    {
+      "name": "segment",
+      "description": "Segment the bright objects of an image. ``threshold`` is a part of the range of\nthe image, from 0 to 1.",
+      "command": "example-tasks segment",
+      "ome_zarr_version": "0.5",
+      "parameters": {
+        "additionalProperties": false,
+        "properties": {
+          "label_name": {
+            "title": "Label Name",
+            "type": "string"
+          },
+          "threshold": {
+            "default": 0.5,
+            "title": "Threshold",
+            "type": "number"
+          },
+          "min_size": {
+            "default": 4,
+            "title": "Min Size",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "label_name"
+        ],
+        "type": "object"
+      },
+      "other_outputs": false,
+      "primary": {
+        "name": "image",
+        "description": "The image to segment.",
+        "accepts": {
+          "type": "image",
+          "role": "image",
+          "where": []
+        },
+        "writable": true
+      },
+      "secondary": {},
+      "outputs": {
+        "label": {
+          "type": "label",
+          "role": "label",
+          "foreign": false,
+          "promise": "exact",
+          "name": "{label_name}",
+          "path": "labels/{label_name}",
+          "in": "image"
+        }
+      }
+    },
+    {
+      "name": "measure",
+      "description": "Measure the area and the mean intensity of each object of a label.",
+      "command": "example-tasks measure",
+      "ome_zarr_version": "0.5",
+      "parameters": {
+        "additionalProperties": false,
+        "properties": {
+          "table_name": {
+            "title": "Table Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "table_name"
+        ],
+        "type": "object"
+      },
+      "other_outputs": false,
+      "primary": {
+        "name": "image",
+        "description": "The image to measure.",
+        "accepts": {
+          "type": "image",
+          "role": "image",
+          "where": []
+        },
+        "writable": true
+      },
+      "secondary": {
+        "label": {
+          "description": "The label that names the objects.",
+          "accepts": {
+            "type": "label",
+            "where": []
+          },
+          "optional": false,
+          "many": false,
+          "writable": false
+        }
+      },
+      "outputs": {
+        "table": {
+          "type": "table",
+          "role": "table",
+          "foreign": false,
+          "promise": "exact",
+          "name": "{table_name}",
+          "path": "tables/{table_name}",
+          "in": "image"
+        }
+      }
+    },
+    {
+      "name": "well_table",
+      "description": "Join the tables of the images of a well in one table of the well.",
+      "command": "example-tasks well_table",
+      "ome_zarr_version": "0.5",
+      "parameters": {
+        "additionalProperties": false,
+        "properties": {
+          "table_name": {
+            "title": "Table Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "table_name"
+        ],
+        "type": "object"
+      },
+      "other_outputs": false,
+      "primary": {
+        "name": "well",
+        "description": "The well that gets the table.",
+        "accepts": {
+          "type": "well",
+          "where": []
+        },
+        "writable": true
+      },
+      "secondary": {
+        "tables": {
+          "description": "The tables of the images of the well.",
+          "accepts": {
+            "type": "table",
+            "where": []
+          },
+          "optional": false,
+          "many": true,
+          "writable": false
+        }
+      },
+      "outputs": {
+        "table": {
+          "type": "table",
+          "role": "table",
+          "foreign": false,
+          "promise": "exact",
+          "name": "{table_name}",
+          "path": "tables/{table_name}",
+          "in": "well"
+        }
+      }
+    }
+  ],
+  "scan_tasks": [
+    {
+      "name": "convert_init",
+      "description": "Read a folder of raw files, and return the plate, its wells and one unit for\neach field of view.",
+      "command": "example-tasks convert_init",
+      "ome_zarr_version": "0.5",
+      "parameters": {
+        "additionalProperties": false,
+        "properties": {
+          "raw_path": {
+            "title": "Raw Path",
+            "type": "string"
+          },
+          "plate_name": {
+            "title": "Plate Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "raw_path",
+          "plate_name"
+        ],
+        "type": "object"
+      },
+      "other_outputs": false,
+      "outputs": {
+        "plate": {
+          "description": "The plate of the raw folder.",
+          "type": "plate",
+          "role": "plate",
+          "foreign": false,
+          "promise": "exact",
+          "name": "{plate_name}",
+          "path": "{plate_name}.zarr"
+        },
+        "well": {
+          "description": "One well for each well of the raw folder.",
+          "type": "well",
+          "role": "well",
+          "foreign": false,
+          "promise": "maybe"
+        },
+        "unit": {
+          "description": "One unit for each field of view: the raw file to convert.",
+          "type": "auxiliary",
+          "role": "unit",
+          "foreign": false,
+          "promise": "maybe"
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,171 @@
+"""The runner of one place: this machine. See docs/runner.md.
+
+The runner reads no workflow, no step and no record. It starts one process of the
+harness for each job, and one process for each system task. It imports neither: it
+starts the commands ``fractal-harness`` and ``fractal-system-task`` of the environment
+of the place.
+"""
+
+import os
+import queue
+import subprocess
+import uuid
+from collections.abc import Callable, Iterator, Sequence
+from concurrent.futures import ThreadPoolExecutor
+from datetime import UTC, datetime
+from pathlib import Path
+
+from fractal_spec.models.base import Model
+from fractal_spec.models.node.db import DatasetRecord
+from fractal_spec.models.run.db import JobUpdate
+from fractal_spec.models.task.common import Job, ProbeJob
+
+ERROR_LINES = 8
+
+
+class CommandFailed(Exception):
+    """A process of the place ended with an error. The text is its error output."""
+
+
+def _last_lines(text: str) -> str:
+    lines = [line for line in text.strip().splitlines() if line.strip()]
+    return "\n".join(lines[-ERROR_LINES:]) or "the process ended with an error"
+
+
+class LocalRunner:
+    def __init__(self, work: str | Path, environment: str | Path, max_workers: int = 4):
+        """``work`` holds one work folder for each dataset. ``environment`` is the
+        folder ``bin`` of the default environment of the task packages."""
+        self.work_root, self.default = Path(work), Path(environment)
+        self.max_workers = max_workers
+        self.environments: dict[tuple[str, str], Path] = {}  # by package and version
+
+    def work(self, dataset: DatasetRecord | str) -> Path:
+        name = dataset if isinstance(dataset, str) else dataset.name
+        return self.work_root / name
+
+    def bin_of(self, task=None) -> Path:
+        if task is None:
+            return self.default
+        return self.environments.get((task.package, task.version), self.default)
+
+    def _environment(self, folder: Path) -> dict[str, str]:
+        return os.environ | {"PATH": f"{folder}{os.pathsep}{os.environ.get('PATH', '')}"}
+
+    def command(self, arguments: Sequence[str], task=None) -> str:
+        """Run a command of an environment to its end, and return what it prints."""
+        folder = self.bin_of(task)
+        try:
+            done = subprocess.run(
+                [str(folder / arguments[0]), *arguments[1:]],
+                capture_output=True,
+                text=True,
+                env=self._environment(folder),
+                check=False,
+            )
+        except OSError as error:
+            raise CommandFailed(f"{arguments[0]} cannot start: {error}") from error
+        if done.returncode != 0:
+            raise CommandFailed(_last_lines(done.stderr))
+        return done.stdout
+
+    # The jobs ---------------------------------------------------------------------
+
+    def job_folder(self, dataset: DatasetRecord | str, job: uuid.UUID | str) -> Path:
+        return self.work(dataset) / "jobs" / str(job)
+
+    def _one(self, dataset, job, stop, updates: queue.Queue) -> None:
+        def update(state: str, error: str | None = None) -> None:
+            updates.put(JobUpdate(job=job.job, state=state, time=datetime.now(UTC), error=error))
+
+        try:
+            if stop():
+                return update("failed", "cancelled")
+            folder = self.job_folder(dataset, job.job)
+            folder.mkdir(parents=True, exist_ok=True)
+            (folder / "job.json").write_text(job.model_dump_json(indent=2, by_alias=True))
+            environment = self.bin_of(job.task)
+            with open(folder / "harness.err", "w") as errors:
+                process = subprocess.Popen(
+                    [
+                        str(environment / "fractal-harness"),
+                        str(folder / "job.json"),
+                        str(self.work(dataset)),
+                    ],
+                    stdout=subprocess.DEVNULL,
+                    stderr=errors,
+                    env=self._environment(environment),
+                )
+                update("running")
+                while True:
+                    try:
+                        code = process.wait(timeout=0.1)
+                        break
+                    except subprocess.TimeoutExpired:
+                        if stop():
+                            process.terminate()
+                            process.wait()
+                            return update("failed", "cancelled")
+            if code == 0:
+                update("done")
+            else:
+                update("failed", _last_lines((folder / "harness.err").read_text()))
+        except Exception as error:  # a job that cannot start is a failed job
+            update("failed", f"{type(error).__name__}: {error}")
+
+    def run(
+        self, dataset: DatasetRecord, jobs: Sequence[Job | ProbeJob], stop: Callable[[], bool]
+    ) -> Iterator[JobUpdate]:
+        """Start each job, and give each job update until every job has ended."""
+        updates: queue.Queue = queue.Queue()
+        with ThreadPoolExecutor(max_workers=self.max_workers) as pool:
+            for job in jobs:
+                yield JobUpdate(job=job.job, state="submitted", time=datetime.now(UTC))
+                pool.submit(self._one, dataset, job, stop, updates)
+            ended = 0
+            while ended < len(jobs):
+                update = updates.get()
+                ended += update.state in ("done", "failed")
+                yield update
+
+    def state(self, dataset: DatasetRecord, run: uuid.UUID, job: uuid.UUID) -> JobUpdate:
+        """The state of a job whose process this runner no longer holds."""
+        now = datetime.now(UTC)
+        if (self.work(dataset) / "results" / str(run) / f"{job}.json").exists():
+            return JobUpdate(job=job, state="done", time=now)
+        return JobUpdate(job=job, state="failed", time=now, error="the process is gone")
+
+    def log(self, dataset: DatasetRecord | str, job: uuid.UUID | str) -> str:
+        """What the task of a job printed."""
+        text = ""
+        for name in ("log.txt", "harness.err"):
+            file = self.job_folder(dataset, job) / name
+            if file.exists():
+                text += file.read_text(errors="replace")
+        return text
+
+    # The system tasks -------------------------------------------------------------
+
+    def system_task(self, dataset: DatasetRecord, name: str, document: Model) -> str:
+        """Run a system task to its end, and return its result as JSON."""
+        folder = self.work(dataset) / "system"
+        folder.mkdir(parents=True, exist_ok=True)
+        stem = folder / f"{name}-{uuid.uuid4().hex}"
+        input_file, result_file = Path(f"{stem}.in.json"), Path(f"{stem}.out.json")
+        input_file.write_text(document.model_dump_json(by_alias=True))
+        try:
+            self.command(
+                [
+                    "fractal-system-task",
+                    name,
+                    str(input_file),
+                    str(result_file),
+                    str(self.work(dataset)),
+                ]
+            )
+            return result_file.read_text()
+        except CommandFailed as error:
+            raise CommandFailed(f"the {name} failed: {error}") from error
+        finally:
+            input_file.unlink(missing_ok=True)
+            result_file.unlink(missing_ok=True)
