@@ -1,0 +1,222 @@
+# Roadmap: from proof of concept to a working implementation
+
+The prototype runs the demo story end to end on OME-Zarr 0.5. This page lists what is
+missing before someone can trust it with real data, in the order I would do it. Each
+phase has a check that says when it is done.
+
+The order follows one idea: first make what exists trustworthy, then put real data
+through it, then widen the scope. Phases 1 and 2 are the ones that decide whether the
+later ones are worth doing.
+
+A review of each package on 2026-12-04 changed this page. `docs/bugs.md` holds what it
+found, each bug with an id; the ids in brackets below are of that file. The review added
+phase 0, the grades below, and several items of phases 1, 2, 4 and 5.
+
+## The grades of the review
+
+From 1 to 10, where 10 is a reference implementation for production and 5 works on the
+main story with clear gaps.
+
+| package | complete | engineering | follows the spec | robust | can be used again |
+| --- | --- | --- | --- | --- | --- |
+| `fractal-hash` | 7 | 7 | 9 | 6 | 8 |
+| `fractal-predictor` | 7 | 6 | 6 | 4 | 7 |
+| `fractal-engine` | 7 | 6 | 6 | 5 | 6 |
+| `fractal-runner-local` | 6 | 5 | 5 | 4 | 5 |
+| `fractal-disk` | 7 | 5 | 6 | 3 | 4 |
+| `fractal-harness` | 7 | 6 | 8 | 5 | 4 |
+| `fractal-system-tasks` | 7 | 6 | 6 | 4 | 4 |
+| `fractal-task-lib` | 6 | 5 | 7 | 3 | 5 |
+| `example-tasks` | 7 | 6 | 8 | 5 | 5 |
+| `fractal-app-lite` | 8 | 6 | 8 | 5 | 5 |
+
+Robustness is the weak column in every row. The side of the app (hash, predictor,
+engine) does not depend on the OME-Zarr version; the side of the disk is written for 0.5
+with no interface between the two.
+
+## Where the prototype is weak today
+
+| area | what is known | what is not known |
+| --- | --- | --- |
+| Safety of the data | A `..` and an absolute path are refused in the harness, the delete and the clear. | The review removed data in four ways: through the name of a new node in the task library (T1), through the case of `fractal` (D1), through a symbolic link (D2), and through a sync on a damaged dataset document (S2). A path is not normalised before it is a node reference (D3). |
+| Conformance | The numbers of the spec pages reproduce for the main story. The selection language is complete. | The engine creates a job (E1) and deletes a node (E2) before an answer is final. `maybe` outputs, `other_outputs`, `has_derived`, anchors, `sibling_of` and `ancestor_of`, and the group "not seen" have little or no test. |
+| Crash safety | Delete and apply can run again and give the same ledger; a stored delete is finished by the next run; a kill of the app in a run recovers at the next start. | A clear that stopped is not finished (S1). An error that is not `FrameworkFailed` leaves the run active for ever (E3). A refused user delete blocks every later run (A1). One damaged job result blocks the apply (S3), and one damaged ledger line blocks every system task (D5). The ledger is appended with no `fsync` and no lock (D4, D7, D8). |
+| Runner | Jobs run and cancel on one machine. | The runner keeps no process id on disk, so after a restart it reports "the process is gone" for a job that still runs (R2). A cancel ends the harness, and the task goes on writing (R1). No time limit anywhere (R4, HA1). |
+| Scale | A plan takes about 0.9 s on 13.8 thousand node records, and grows with their number. A ledger of 50 thousand nodes opens in 0.4 s. | Nothing is measured in the UI or above these sizes. Every preview reads and validates every node record from SQLite, and the UI asks for one on each edit. The `Database` protocol returns whole tables. |
+| Tasks | Five synthetic tasks. | No real analysis task has run. Every package shares one environment. The task library returns no warning and does not check what a function returns (T2, T3). |
+| UI | The demo story works in a browser. | No UI test. Filters, sources and nested conditions are raw JSON. No way to look at an image. Each component reads one global state, so none can move to another app. |
+| Safety of the local server | Binds to 127.0.0.1. The files of the UI and the log of a job cannot leave their folder. | No check of the origin of a request. The request that registers a package runs any program (A2), and two requests write outside the home folder (A3, A4). No body has a type (A6). |
+| Tests | 55 tests pass, and the spec numbers are in them. | Four packages have no test of their own: disk, harness, task library and runner (N3). Almost no test gives a bad input. |
+| Project | Lint and three test suites, run by hand. | No CI, no type check, no release. |
+
+## Phase 0. Stop the loss of data
+
+Small changes, each with a test that fails today. Until they are in, the prototype
+should run on a copy of the data only.
+
+1. **One function for a safe path** in `fractal-disk`, used by every reader and writer
+   of the disk side: it normalises, compares `fractal` with no case, and refuses a path
+   that a symbolic link takes out of the dataset. The apply, the delete and the clear
+   use the path that it returns, and not the path of the document (D1, D2, D3, D9, D10).
+2. **The task library checks the name of a new node**, and removes a folder only when it
+   is at the place of the new node and inside its parent (T1). The predictor refuses a
+   path that is not in its normal form (P6).
+3. **The ledger.** An append starts on a new line, a line that is not valid is an error
+   with a text and a way to repair, the repair writes through a rename, and a system
+   task takes a file lock (D4, D5, D6, D7, D8).
+4. **A cancel ends the process group**, with a `kill()` after a time (R1, R4).
+5. **A user delete that fails is not left stored**, or a request can remove it (A1). The
+   loop ends the run on any error, with the text (E3, E4).
+6. **The sync changes no document that it cannot read** (S2). The clear finishes a clear
+   that stopped (S1).
+7. **The API** refuses a package command that is not a name in the `bin` of the tasks,
+   and checks the name of a dataset before it writes (A2, A3, A4, R9, R10).
+
+Done when: each bug of "Fix first" in `docs/bugs.md` has a test, and the tests pass.
+
+## Phase 1. Make it trustworthy
+
+Nothing new for the user; this is the base for everything after.
+
+1. **CI.** Lint, the three suites and the UI build on each push, on Linux and macOS.
+2. **Conformance tests from the spec.** Turn each example of the spec pages into a test,
+   and run the engine against the spec's mock on the same inputs where the mock covers
+   them. Cover the untested parts listed above. Start with the two rules that the engine
+   breaks today: no job (E1) and no delete (E2) before an answer is final. The mock is
+   right for E2, so it is the first comparison to write.
+3. **Property tests of the invariants.** After a complete run, a second run starts no
+   job and deletes no node. A sync after any sequence of run, delete and clear returns
+   the records the store holds. Apply, delete and clear give the same result when they
+   run twice. Generate small random workflows and plates for these.
+4. **Crash tests.** Kill the app, the harness and each system task at chosen points, and
+   check that the next start and the next run bring the disk and the records back in
+   agreement. Add `fsync` to the ledger. Write each job result and each task output
+   through a rename, and let the apply refuse one damaged result and go on with the
+   others (HA4, S3). A job that fails leaves no Fractal block (HA2).
+5. **Runner that survives a restart.** Store the process id and the start time of each
+   job in the work folder; find the process again at start (R2). `done` only when the
+   job result exists (R3). One limit of workers for the runner, and not for each call
+   (R5). The recovery of the app waits for a job that still runs (A5). Put `state`,
+   `log` and `command` in the `Runner` protocol, since the app calls them (E7).
+6. **Guard the local API.** Refuse a request whose `Origin` is not the app, and check a
+   token for requests that change something. Give each body a model of the
+   specification, so that a bad body is a 422 with a text and never a 500 (A6, A7), and
+   answer 409 for a dataset that is busy (A8).
+7. **Tests for the four packages that have none**: disk, harness, task library and
+   runner (N3). For each package, tests with bad inputs: the tables of `docs/bugs.md`
+   are the list.
+8. **Refusals where a traceback is today.** A value that the hash cannot take is a
+   refusal of the predictor and an error with a text of the hash (H1, P3, P4). The
+   predictor writes a number in a template in one way (P1), checks a template in a
+   value (P2) and the type of a value (P5). A time limit for a task (HA1).
+9. **A type check** (pyright or mypy) in CI. The review found weak types at each edge:
+   `hasattr` to tell two models apart, functions with no annotation, roles and states
+   as bare texts.
+
+Done when: CI is green, each bug of `docs/bugs.md` with the severity data loss, wrong
+or stuck is closed or has a note that says why not, and the crash tests pass 100 times
+in a row.
+
+## Phase 2. Real data
+
+This phase answers the question the prototype cannot: does the model hold on a real
+plate with real tasks.
+
+1. **Measure first.** Time the preview, the plan and a sync on 1, 10 and 100 thousand
+   node records. The review has two numbers: a plan takes 0.9 s on 13.8 thousand
+   records and grows with their number, and an apply of 100 jobs on a ledger of 50
+   thousand nodes takes 1.6 s. So the plan is over the aim of half a second at the
+   size of a few plates, before the store and the UI are counted.
+2. **Fix what the numbers show.** Likely: keep the index of the records in memory and
+   update it on each write instead of reading SQLite for each preview; avoid validating
+   each record with pydantic on each read; a `Database` protocol that can give a part
+   of the records; a store that finds one run and the jobs with no apply through a
+   query (A11); a UI that asks only for what changed (A13); virtual scrolling in the
+   node tree.
+3. **Real tasks.** Port two or three real tasks to the task library on 0.5: a converter
+   for one microscope format, a segmentation and a measurement. `ngio` is the natural
+   base for reading and writing the images, labels and tables. This will show what the
+   task library lacks: nested parameter models, resources, progress and warnings. The
+   review found some of it already: no warning (T2), no check of what a function
+   returns (T3), a parameter check that is wider than the schema (T4), a task input
+   that a new field breaks (T6), and poor error texts for the author (T7).
+4. **Valid OME-Zarr.** Check what the tasks and the apply write with an external
+   validator and a viewer, including the plate metadata and the acquisitions.
+5. **One environment for each task package.** Register a package from a pixi or PyPI
+   name; the runner creates and stores its environment, as the spec describes.
+
+Done when: one real plate goes from raw files to a table of measurements, a second
+run does nothing, and the preview answers in under half a second while editing.
+
+## Phase 3. Usable every day
+
+1. **Streaming rounds.** Apply the results while other jobs run, so that a later step
+   starts as soon as its nodes exist. Today a round waits for its slowest job.
+2. **Live run view.** Counts that are current during a run, the log of a running job,
+   and a clear message for a failure of the framework.
+3. **Workflow editing.** An editor for filters and sources, nested conditions, the
+   rename of a step with its references, undo, and the import and export of a workflow.
+4. **Look at the data.** Open an image or a label from the node tree, in a viewer in the
+   page or in napari.
+5. **UI tests.** The demo story as a Playwright test in CI.
+6. **Runs.** A history that survives many runs, the comparison of the workflow of two
+   runs, and the removal of old work folders.
+
+Done when: a person who did not write the app completes the story of phase 2 with no
+help.
+
+## Phase 4. The rest of the specification
+
+1. **OME-Zarr 1.x** in `fractal-disk`, behind the same interface as 0.5. That interface
+   does not exist today: `v05` is a module of functions that the harness, the system
+   tasks and the task library call by name, with `"0.5"` compared as a text. The first
+   step is to write the interface and move 0.5 behind it, with the delete and the clear
+   reading the version of the dataset (S5). The review found no assumption of 0.5 in
+   the hash, the predictor or the engine, so they should need no change; if they do,
+   that is a finding for the spec.
+2. **Foreign nodes and the import**, with the two refusals of the apply that are not
+   implemented.
+3. **A second runner**, for Slurm. It tests the claim that a runner for a new place is
+   small, and the rule that the server opens no file of the dataset. `Runner.run` holds
+   one whole round in one call, which Slurm can serve by asking the queue inside it.
+   What it lacks is a way to find a job again after a restart, and the `state`, `log`
+   and `command` of phase 1. `state()` and `log()` of the local runner read the work
+   folder, so a place with no shared file system needs them through the runner.
+4. **Send the open points to the specification.** `docs/spec-notes.md` holds fourteen;
+   each should become an issue or a change upstream, so that a second implementation
+   makes the same choices. Correct note 1 and note 3 first (N1, N2). Note 1 matters
+   upstream: the mock and RFC 8785 give different hashes for each name that is not
+   ASCII, so the mock or `docs/node.md` has to change. Add what the review found open:
+   the limit of 16 KiB has no owner (H4), and `docs/node.md` and `docs/task.md` do not
+   agree on the path key of an exact auxiliary output.
+
+## Phase 5. Distribution
+
+1. **Split the packages.** Move the ones other implementations will share (hash,
+   predictor, engine, disk, harness, system tasks, task library) to their own
+   repositories or to one shared one, with versions and releases. Before the split:
+   move the rule of the path key to `fractal-hash` (H3) and pin `rfc8785` (H5); give
+   each package a public surface with `__all__` and `py.typed`; move `result_file` and
+   `read_job` out of `fractal-disk`, since they are conventions of the harness; let the
+   engine take the predictor as an argument. Hash and predictor are ready first, and
+   the disk side waits for the interface of phase 4.
+2. **A desktop app.** An installer that brings the app and the environment of the tasks,
+   with updates.
+3. **Documentation** for a user and for a task developer.
+
+## What I would start with
+
+Phase 0, since each of its bugs can remove data of a user and each fix is small. Then
+phase 1, items 1 to 4, and item 1 of phase 2 at the same time. The tests say whether
+the engine is right, and the measurements say whether the design holds at the size of a
+real screen. If either answer is bad, it changes the plan for everything below it, so
+it is cheaper to learn it before building more UI. The review gave a first answer to
+both: the engine breaks the rule of the final answer in two places (E1, E2), and a plan
+is slower than the aim at 14 thousand records.
+
+Two decisions are yours and change the order:
+
+- **Who uses it first.** If the aim is a tool for users, phase 3 moves up. If the aim is
+  to test the specification, phase 4 moves up, and the UI stays as it is.
+- **Which tasks are real.** Phase 2 depends on which converter and which analysis you
+  want to see run first.
