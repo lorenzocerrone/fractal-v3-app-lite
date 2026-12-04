@@ -336,3 +336,79 @@ def test_the_delete(data):
 def test_the_command(data, tmp_path):
     text = run_system_task("sync", SyncInput(dataset=data.record).model_dump_json())
     assert len(json.loads(text)["records"]) == 8
+
+
+# The safe path: D1, D2, D3, D9 and D10 of docs/bugs.md --------------------------
+
+
+def plate_at(data, path):
+    """A probe of the scan ``at`` that returns one plate at ``path``."""
+    fields = probe_job(data.folder).model_dump(mode="json") | {
+        "scan": "at",
+        "task": task("plate_at"),
+        "command": f"{MINI} plate_at",
+        "exact": [],
+        "parameters": {"path": path},
+    }
+    return with_hash(ProbeJob, fields)
+
+
+def test_d1_a_delete_of_the_folder_fractal_in_another_case(data):
+    ledger = data.ledger()
+    nodes = [{"path": "plate.zarr/A/1/0"}, {"path": "Fractal"}]
+    with pytest.raises(ValueError, match="not the path of a node"):
+        delete(DeleteInput(dataset=data.record, nodes=nodes))
+    # The delete checks each node before its first write: nothing changed.
+    assert data.ledger() == ledger and (data.folder / "plate.zarr/A/1/0").exists()
+    with pytest.raises(ValueError, match="not the path of a node"):
+        clear(ClearInput(dataset=data.record, nodes=[{"path": "FRACTAL"}]))
+    assert data.ledger() == ledger
+
+
+def test_d2_a_delete_and_a_harness_write_through_a_link(data, tmp_path):
+    outside = tmp_path / "outside"
+    (outside / "precious").mkdir(parents=True)
+    document = {"zarr_format": 3, "node_type": "group", "attributes": {"ome": {"plate": {}}}}
+    (outside / "plate.zarr").mkdir()
+    (outside / "plate.zarr" / "zarr.json").write_text(json.dumps(document))
+    (data.folder / "link").symlink_to(outside, target_is_directory=True)
+    (data.folder / "linked.zarr").symlink_to(outside / "plate.zarr", target_is_directory=True)
+    for path in ("link/precious", "link", "linked.zarr"):
+        with pytest.raises(ValueError, match="not the path of a node"):
+            delete(DeleteInput(dataset=data.record, nodes=[{"path": path}]))
+    assert (outside / "precious").is_dir()
+    # The harness writes no Fractal block in a document outside the dataset.
+    with pytest.raises(JobFailed, match="not the path of a node"):
+        run_job(plate_at(data, "linked.zarr"), data.work)
+    assert json.loads((outside / "plate.zarr" / "zarr.json").read_text()) == document
+
+
+def test_d3_one_folder_is_one_node(data):
+    (data.folder / "x").mkdir()
+    for path in ("./p2.zarr", "x/../p2.zarr", "p2.zarr/"):
+        probe = plate_at(data, path)
+        run_job(probe, data.work)
+        assert data.apply((probe, {})).refused == ()
+    live = [one for one in data.sync().records if one.name == "p"]
+    assert [one.path for one in live] == ["p2.zarr"]
+    listed = json.loads((data.folder / "fractal_dataset.json").read_text())["fractal"]["nodes"]
+    assert [one["path"]["href"] for one in listed] == ["plate.zarr", "p2.zarr"]
+    assert data.attributes("p2.zarr")["fractal"]["hash"] == live[0].hash
+
+
+def test_d9_and_d10_the_folder_of_a_root_node(data):
+    inner = plate_at(data, "plate.zarr/A/1/0/inner.zarr")
+    run_job(inner, data.work)
+    refused = data.apply((inner, {})).refused
+    assert [one.reason for one in refused] == ["not_valid"]
+    assert "inside the node" in refused[0].text
+    named = plate_at(data, "fractal_plate.zarr")
+    run_job(named, data.work)
+    assert data.apply((named, {})).refused == ()
+    # A path that is no node refuses its job, and the apply goes on with the others.
+    bad = plate_at(data, "elsewhere.zarr")
+    run_job(bad, data.work)
+    result = Path(data.work) / "results" / str(bad.run) / f"{bad.job}.json"
+    result.write_text(result.read_text().replace("elsewhere.zarr", "Fractal/x.zarr"))
+    refused = data.apply((bad, {})).refused
+    assert [one.reason for one in refused] == ["not_valid"]

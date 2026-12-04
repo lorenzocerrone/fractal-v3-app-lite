@@ -101,13 +101,13 @@ def run_job(job: Job | ProbeJob, work: str) -> JobResult0x:
     #    writes nothing for an auxiliary node, and changes no document that holds a hash.
     provenance, job_mark = provenance_of(job), job_mark_of(job)
     for change in output.changesets:
-        node = new_node(change, job)
-        if node.auxiliary:
-            continue
         try:
-            attributes = v05.read_attributes(dataset, node.path)
+            node = new_node(change, job)
         except ValueError as error:
             raise JobFailed(str(error)) from None
+        if node.auxiliary:
+            continue
+        attributes = v05.read_attributes(dataset, node.path)
         if attributes is None:
             raise JobFailed(f"{job.command} names the node {node.path}, which is not on disk")
         if (attributes.get("fractal") or {}).get("hash"):

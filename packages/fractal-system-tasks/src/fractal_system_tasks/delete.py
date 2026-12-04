@@ -25,8 +25,18 @@ def _unlist(dataset: Path, exists: dict, line: NodeLine) -> None:
     v05.unlist_node(dataset, line.fractal.role, parent_role, line.parent.path, line.path, line.name)
 
 
+def _safe_paths(dataset: Path, nodes, what: str) -> list[str]:
+    """The safe path of each node of the input. The check of every node comes before
+    the first write, so an input that is refused changes nothing."""
+    paths = [v05.safe(dataset, ref.path) for ref in nodes]
+    if any(path == "." and ref.id is None for path, ref in zip(paths, nodes, strict=True)):
+        raise ValueError(f"the dataset is not a node to {what}")
+    return paths
+
+
 def delete(delete_input: DeleteInput) -> DeleteResult:
     dataset = Path(delete_input.dataset.folder)
+    paths = _safe_paths(dataset, delete_input.nodes, "delete")
     writer = LedgerWriter(dataset)
     ledger = writer.ledger
     removed: dict[tuple, NodeRef] = {}
@@ -38,8 +48,7 @@ def delete(delete_input: DeleteInput) -> DeleteResult:
         removed[(entry.path, entry.id)] = NodeRef(path=entry.path, id=entry.id)
         gone.add(entry.hash)
 
-    for ref in delete_input.nodes:
-        path = v05.safe(ref.path)
+    for ref, path in zip(delete_input.nodes, paths, strict=True):
         exists = ledger.exists_at()
         line = exists.get((path, ref.id))
         if ref.id is not None:
@@ -50,8 +59,6 @@ def delete(delete_input: DeleteInput) -> DeleteResult:
                 if (entry.path, entry.id) == (path, ref.id):
                     end(entry, write=False)
             continue
-        if path == ".":
-            raise ValueError("the dataset is not a node to delete")
         # 1. Ledger: the node, and each ledger entry inside the node.
         #    An entry that an earlier delete ended is in the result too, so that a
         #    delete that runs again gives the same delete result.
@@ -89,11 +96,11 @@ def delete(delete_input: DeleteInput) -> DeleteResult:
 
 def clear(clear_input: ClearInput) -> ClearResult:
     dataset = Path(clear_input.dataset.folder)
+    paths = _safe_paths(dataset, clear_input.nodes, "clear")
     writer = LedgerWriter(dataset)
     ledger = writer.ledger
     cleared: list[NodeRef] = []
-    for ref in clear_input.nodes:
-        path = v05.safe(ref.path)
+    for ref, path in zip(clear_input.nodes, paths, strict=True):
         exists = ledger.exists_at()
         line = exists.get((path, ref.id))
         # An auxiliary node has no data, and the clear does nothing for a node that

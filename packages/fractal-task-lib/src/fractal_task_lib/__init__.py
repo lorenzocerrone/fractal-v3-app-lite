@@ -23,7 +23,6 @@ are in the signature, and the function returns its new nodes::
 import contextvars
 import inspect
 import json
-import posixpath
 import shutil
 import sys
 import traceback
@@ -87,7 +86,7 @@ class New:
 def _new(type, holder_role, parent, name, path, output, values=None) -> New:
     """Read the list before the task writes at the folder of a new node."""
     dataset = Path(parent.dataset_folder)
-    path = v05.safe(posixpath.normpath(path))
+    path = v05.safe(dataset, path)
     listed = any(one == path for _, _, one in v05.listed_in(dataset, holder_role, parent.path))
     if listed and not _KEEP.get():
         raise NodeExists(f"a node exists at {path}")

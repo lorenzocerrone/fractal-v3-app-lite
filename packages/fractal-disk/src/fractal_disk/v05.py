@@ -31,12 +31,40 @@ HOLDS = {  # the roles that a node of a role can hold
 }
 
 
-def safe(path: str) -> str:
-    """A path relative to the dataset and inside it, or an error."""
+def safe(dataset: Path, path: str) -> str:
+    """The normal form of a path of a node: relative to the dataset and inside it, or
+    an error. Each reader and each writer of the disk side uses the path that this
+    function returns, so one folder has one path.
+
+    The folder ``fractal`` is no node, in any case of its letters: a file system can
+    ignore the case. A symbolic link that takes the path out of the dataset, or into
+    the folder ``fractal``, is refused. The dataset is ``.``.
+    """
+    refused = ValueError(f"{path} is not the path of a node of the dataset")
     clean = posixpath.normpath(path)
-    if clean.startswith(("/", "..")) or clean == "fractal" or clean.startswith("fractal/"):
-        raise ValueError(f"{path} is not the path of a node of the dataset")
+    if "\x00" in path or clean.startswith(("/", "..")):
+        raise refused
+    if clean.split("/")[0].casefold() == "fractal":
+        raise refused
+    root = Path(dataset).resolve()
+    real = (root / clean).resolve()
+    if clean != "." and (real == root or root not in real.parents):
+        raise refused
+    below = real.relative_to(root).parts
+    if below and below[0].casefold() == "fractal":
+        raise refused
     return clean
+
+
+def node_above(dataset: Path, path: str) -> str | None:
+    """The nearest folder above ``path`` that holds the document of a node, or None."""
+    above = posixpath.dirname(safe(dataset, path))
+    while above:
+        document = _read(dataset / above / "zarr.json") or {}
+        if is_node_document(document.get("attributes") or {}):
+            return above
+        above = posixpath.dirname(above)
+    return None
 
 
 def _read(file: Path) -> dict | None:
@@ -74,7 +102,7 @@ def write_dataset_document(dataset: Path, name: str) -> None:
 
 def read_attributes(dataset: Path, path: str) -> dict | None:
     """The attributes of the group of a node, or None when the node is not on disk."""
-    document = _read(dataset / safe(path) / "zarr.json")
+    document = _read(dataset / safe(dataset, path) / "zarr.json")
     return None if document is None else document.get("attributes") or {}
 
 
@@ -85,7 +113,7 @@ def read_block(dataset: Path, path: str) -> dict | None:
 
 def write_block(dataset: Path, path: str, block: dict | None) -> None:
     """Write the Fractal block of a node, or remove it with None."""
-    file = dataset / safe(path) / "zarr.json"
+    file = dataset / safe(dataset, path) / "zarr.json"
     document = json.loads(file.read_text())
     attributes = document.setdefault("attributes", {})
     if block is None:
@@ -96,7 +124,7 @@ def write_block(dataset: Path, path: str, block: dict | None) -> None:
 
 
 def remove_folder(dataset: Path, path: str) -> None:
-    clean = safe(path)
+    clean = safe(dataset, path)
     if clean == ".":
         raise ValueError("the dataset is not a node to remove")
     shutil.rmtree(dataset / clean, ignore_errors=True)
@@ -121,8 +149,13 @@ def check_rule(dataset: Path, role: str, parent_role: str, parent: str, path: st
         return f"the folder of the {role} {name} is {folder}, not {path}"
     if role == "well" and len(name.split("/")) != 2:
         return f"the name of a well is <row>/<column>, not {name}"
-    if parent_role == "dataset" and (path == "." or path.startswith("fractal")):
-        return f"{path} is not a folder for a {role}"
+    if parent_role == "dataset":
+        # Free, and inside no node. ``safe`` refuses the folder ``fractal``.
+        if safe(dataset, path) == ".":
+            return f"{path} is not a folder for a {role}"
+        above = node_above(dataset, path)
+        if above is not None:
+            return f"{path} is inside the node {above}"
     attributes = read_attributes(dataset, path)
     if attributes is None:
         return f"{path} has no document"
@@ -140,7 +173,7 @@ def check_rule(dataset: Path, role: str, parent_role: str, parent: str, path: st
 
 def _edit(dataset: Path, path: str, key: str, change) -> None:
     """Change ``attributes.ome.<key>`` of the document of a node."""
-    file = dataset / safe(path) / "zarr.json"
+    file = dataset / safe(dataset, path) / "zarr.json"
     document = json.loads(file.read_text())
     ome = document.setdefault("attributes", {}).setdefault("ome", {"version": "0.5"})
     before = json.dumps(ome.get(key), sort_keys=True)
@@ -151,7 +184,7 @@ def _edit(dataset: Path, path: str, key: str, change) -> None:
 
 def _edit_names(dataset: Path, folder: str, role: str, change) -> None:
     """Change the list of names of the group ``<node>/labels`` or ``<node>/tables``."""
-    file = dataset / safe(folder) / "zarr.json"
+    file = dataset / safe(dataset, folder) / "zarr.json"
     if role == "label":
         group = _group(file, {"ome": {"version": "0.5", "labels": []}})
         names = group["attributes"].setdefault("ome", {"version": "0.5"}).setdefault("labels", [])
@@ -247,10 +280,10 @@ def unlist_node(
         return
     if role in ("label", "table"):
         folder = f"{parent}/{'labels' if role == 'label' else 'tables'}"
-        if (dataset / safe(folder) / "zarr.json").exists():
+        if (dataset / safe(dataset, folder) / "zarr.json").exists():
             _edit_names(dataset, folder, role, lambda names: name in names and names.remove(name))
         return
-    if not (dataset / safe(parent) / "zarr.json").exists():
+    if not (dataset / safe(dataset, parent) / "zarr.json").exists():
         return
     key, listed = ("plate", "wells") if role == "well" else ("well", "images")
 
