@@ -2,7 +2,8 @@
 
 import copy
 
-from fractal_predictor import predict, predict_scan
+import pytest
+from fractal_predictor import Refused, predict, predict_scan
 from fractal_spec.models.task.common import PredictRequest, ScanTask
 
 REQUEST = {
@@ -148,3 +149,39 @@ def test_the_exact_output_of_a_scan_task():
     outputs = predict_scan(scan_task, {"raw_path": "/raw", "plate_name": "plate"})
     assert outputs["plate"].path == "plate.zarr"
     assert set(outputs) == {"plate"}
+
+
+@pytest.mark.parametrize("name", ["a//b", "a/./b", "a\nb", "a\x00b"])
+def test_p6_a_filled_path_is_in_its_normal_form(name):
+    """P6 of docs/bugs.md: the predictor refuses a path that is not in normal form."""
+    answer = ask(parameters={"label_name": name})
+    assert answer["type"] == "refusal" and "not a relative path" in answer["text"]
+
+
+@pytest.mark.parametrize("name", [".", "./p", "p/", "p//q", "p/./q"])
+def test_p6_the_path_of_a_scan_output_is_in_its_normal_form(name):
+    scan_task = ScanTask.model_validate(
+        {
+            "name": "init",
+            "command": "init",
+            "ome_zarr_version": "0.5",
+            "parameters": {
+                "type": "object",
+                "required": ["plate_name"],
+                "properties": {"plate_name": {"type": "string"}},
+            },
+            "outputs": {
+                "plate": {
+                    "promise": "exact",
+                    "type": "plate",
+                    "role": "plate",
+                    "name": "plate",
+                    "path": "{plate_name}",
+                }
+            },
+            "other_outputs": False,
+        }
+    )
+    with pytest.raises(Refused, match="not a relative path"):
+        predict_scan(scan_task, {"plate_name": name})
+    assert predict_scan(scan_task, {"plate_name": "p/q.zarr"})["plate"].path == "p/q.zarr"
