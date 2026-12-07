@@ -1,6 +1,8 @@
 """The canonical form and the hashes. See docs/node.md of the specification."""
 
 import hashlib
+import json
+from functools import lru_cache
 from typing import Any
 
 import rfc8785
@@ -9,17 +11,82 @@ from fractal_spec.models.changeset.common import JobProvenance, ProbeProvenance
 SCHEME = 1
 
 
+def _plain(document: Any) -> bool:
+    """True for a document of ASCII texts, None, lists and objects with ASCII keys.
+    For such a document ``json.dumps`` with sorted keys and no space writes the
+    canonical form of RFC 8785: no number is in it, and the order of ASCII keys is
+    the same in the two."""
+    kind = type(document)
+    if kind is str:
+        return document.isascii()
+    if document is None:
+        return True
+    if kind is list or kind is tuple:
+        return all(_plain(one) for one in document)
+    if kind is dict:
+        return all(
+            type(key) is str and key.isascii() and _plain(value) for key, value in document.items()
+        )
+    return False
+
+
+def canonical(document: Any) -> bytes:
+    """The RFC 8785 canonical form of ``document``."""
+    if _plain(document):
+        # ``ensure_ascii`` would write the character 127 as an escape, and RFC 8785 does not.
+        text = json.dumps(document, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+        return text.encode()
+    return rfc8785.dumps(document)
+
+
 def hash_document(document: Any) -> str:
     """The SHA-256 of the RFC 8785 canonical form of ``document``, as 64 hex characters."""
-    return hashlib.sha256(rfc8785.dumps(document)).hexdigest()
+    return hashlib.sha256(canonical(document)).hexdigest()
 
 
 DATASET_HASH = hash_document({"dataset": True, "scheme": SCHEME})
 
 
+@lru_cache(maxsize=4096)
+def _canonical_of(text: str) -> bytes:
+    """The canonical form of a JSON text. The jobs of a step share their parameters,
+    so the form of the parameters is computed one time for a step."""
+    return rfc8785.dumps(json.loads(text))
+
+
+# The members of a provenance beside ``parameters``. They hold texts, lists of texts
+# and None, and one small integer: for these, ``json.dumps`` with sorted keys and no
+# space writes the canonical form of RFC 8785 when every character is ASCII.
+_NO_NUMBER = {"primary", "scan", "secondary", "task"}
+
+
 def provenance_hash(provenance: JobProvenance | ProbeProvenance) -> str:
     """The hash of a job, or of a probe: the hash of its provenance."""
-    return hash_document(provenance.model_dump(mode="json"))
+    document = provenance.model_dump(mode="json")
+    form = None
+    scheme = document.get("scheme")
+    if (
+        type(scheme) is int
+        and abs(scheme) < 2**53
+        and document.keys() - _NO_NUMBER
+        == {
+            "parameters",
+            "scheme",
+        }
+    ):
+        # The canonical form of an object is its members in the order of their keys,
+        # each in its canonical form, and ``parameters`` is the first key.
+        rest = {key: value for key, value in document.items() if key != "parameters"}
+        text = json.dumps(rest, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+        if text.isascii():
+            try:
+                parameters = _canonical_of(json.dumps(document["parameters"], sort_keys=True))
+                form = b'{"parameters":' + parameters + b"," + text[1:].encode()
+            except (TypeError, ValueError):
+                form = None  # the whole document below gives the error of the value
+    if form is None:
+        form = rfc8785.dumps(document)
+    return hashlib.sha256(form).hexdigest()
 
 
 def node_hash(job: str, output: str | None, key: str | None) -> str:

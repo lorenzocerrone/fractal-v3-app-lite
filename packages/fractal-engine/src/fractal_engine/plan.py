@@ -34,6 +34,7 @@ from fractal_spec.models.task.common import (
 )
 from fractal_spec.models.workflow.common import Step, Workflow
 
+from fractal_engine.collector import paused
 from fractal_engine.index import Records, Ref, ref_of
 from fractal_engine.selection import Answer, Resolver
 
@@ -116,8 +117,6 @@ class Analysis:
         self.applied, self.lists = applied, lists
         self.run = run or uuid.uuid4()
         self.last_probe = last_probe or {}
-        self.index = Records(records)
-        self.resolver = Resolver(workflow, self.index, lists)
         self.required: dict[str, str] = {}  # the hash of each required job, with its step
         self.made: dict[str, Job] = {}  # the job of each required hash
         self.outputs: dict[str, dict] = {}  # the predicted exact outputs of each job
@@ -128,11 +127,18 @@ class Analysis:
         self.predicted: dict[str, NodeRecord] = {}  # by hash: nodes of jobs not applied
         self._again: set[str] = set()  # the jobs that make the data of a node again
         self._valid: dict[tuple, str | None] = {}
-        for step in workflow.steps:
-            self._step(step)
-        self._make_data_again()
-        self.groups = self._not_current()
-        self.clears = self._clears()
+        # One plan asks for the same node many times: a well is above each of its
+        # images. The records do not change in one reading, so each shape is made once.
+        self._known: dict[int, KnownNode] = {}
+        self._job_node: dict[int, JobNode] = {}
+        with paused():
+            self.index = Records(records)
+            self.resolver = Resolver(workflow, self.index, lists)
+            for step in workflow.steps:
+                self._step(step)
+            self._make_data_again()
+            self.groups = self._not_current()
+            self.clears = self._clears()
 
     # The jobs ---------------------------------------------------------------------
 
@@ -145,6 +151,16 @@ class Analysis:
         if not self.resolver.holds(accepts.where, record):
             return f"{record.path} is not what {name} accepts"
         return None
+
+    def known(self, record: NodeRecord) -> KnownNode:
+        if id(record) not in self._known:
+            self._known[id(record)] = known(record)
+        return self._known[id(record)]
+
+    def job_node(self, record: NodeRecord) -> JobNode:
+        if id(record) not in self._job_node:
+            self._job_node[id(record)] = job_node(record)
+        return self._job_node[id(record)]
 
     def _parameters(self, definition: TaskDefinition, parameters: dict) -> str | None:
         """The message of the schema when the values do not follow it, or None."""
@@ -260,14 +276,14 @@ class Analysis:
             task=step.task,
             definition=definition,
             parameters=step.parameters,
-            primary=KnownPrimaryNode(name=definition.primary.name, node=known(candidate)),
-            ancestors=[known(node) for node in self.index.ancestors(candidate)],
+            primary=KnownPrimaryNode(name=definition.primary.name, node=self.known(candidate)),
+            ancestors=[self.known(node) for node in self.index.ancestors(candidate)],
             secondary={
                 name: None
                 if node is None
-                else [known(one) for one in node]
+                else [self.known(one) for one in node]
                 if isinstance(node, list)
-                else known(node)
+                else self.known(node)
                 for name, node in nodes.items()
             },
         )
@@ -292,13 +308,13 @@ class Analysis:
             exact=[
                 name for name, output in definition.outputs.items() if output.promise == "exact"
             ],
-            primary=PrimaryNode(name=definition.primary.name, node=job_node(candidate)),
+            primary=PrimaryNode(name=definition.primary.name, node=self.job_node(candidate)),
             secondary={
                 name: None
                 if node is None
-                else [job_node(one) for one in node]
+                else [self.job_node(one) for one in node]
                 if isinstance(node, list)
-                else job_node(node)
+                else self.job_node(node)
                 for name, node in nodes.items()
             },
             parameters=prediction.parameters,

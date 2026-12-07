@@ -11,6 +11,7 @@ import threading
 import uuid
 from pathlib import Path
 
+from fractal_engine.collector import paused
 from fractal_spec.models.changeset.common import ProbeProvenance
 from fractal_spec.models.ledger.common import JobLine
 from fractal_spec.models.node.db import DatasetRecord, NodeRecord
@@ -148,7 +149,8 @@ class Store:
 
     def node_records(self, dataset: str) -> list[NodeRecord]:
         rows = self._rows("select document from nodes where dataset = ? order by path, id", dataset)
-        return [NodeRecord.model_validate_json(row[0]) for row in rows]
+        with paused():  # many new objects and no cycle: see fractal_engine.collector
+            return [NodeRecord.model_validate_json(row[0]) for row in rows]
 
     def job_lines(self, dataset: str) -> list[JobLine]:
         rows = self._rows("select document from job_lines where dataset = ?", dataset)

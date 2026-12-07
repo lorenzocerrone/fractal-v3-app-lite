@@ -311,3 +311,25 @@ def test_e2_no_delete_while_a_step_with_the_task_of_the_node_can_get_a_job():
     plans = world.run(flow)
     assert [len(plan.deletes) for plan in plans] == [0, 3, 0]
     assert world.count("label") == 1
+
+
+def test_the_pause_of_the_collector_leaves_it_as_it_was():
+    import gc
+
+    from fractal_engine.collector import paused
+
+    assert gc.isenabled()
+    with paused():
+        assert not gc.isenabled()
+        with paused():
+            assert not gc.isenabled()
+        assert not gc.isenabled()  # the first pause is still open
+    assert gc.isenabled()
+    try:
+        with paused():
+            raise ValueError
+    except ValueError:
+        pass
+    assert gc.isenabled()
+    World(rows="A", columns=[1], fields=1).analysis(workflow())
+    assert gc.isenabled()
