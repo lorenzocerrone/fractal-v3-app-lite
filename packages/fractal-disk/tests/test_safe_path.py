@@ -1,4 +1,4 @@
-"""The safe path of ``fractal_disk.v05``: D1, D2, D9 and D10 of docs/bugs.md.
+"""The safe path of ``fractal_disk.v05``: D1, D2, D9, D10 and D13 of docs/bugs.md.
 
 Every folder is below ``tmp_path``. "Outside the dataset" is a folder beside it.
 """
@@ -83,3 +83,42 @@ def test_d10_a_name_that_starts_with_fractal_is_a_node(dataset):
     group(dataset / "fractal_plate.zarr", version="0.5", plate={})
     path = "fractal_plate.zarr"
     assert v05.check_rule(dataset, "plate", "dataset", ".", path, "fractal_plate") is None
+
+
+def test_d13_a_link_inside_the_dataset_is_no_second_path(dataset):
+    group(dataset / "plate.zarr", version="0.5", plate={})
+    group(dataset / "plate.zarr/A/1", version="0.5", well={})
+    (dataset / "alias").symlink_to(dataset / "plate.zarr", target_is_directory=True)
+    (dataset / "plate.zarr/A/one").symlink_to(dataset / "plate.zarr/A/1")
+    for path in ("alias", "alias/A/1", "plate.zarr/A/one"):
+        with pytest.raises(ValueError, match=r"not the path of a node.*symbolic link"):
+            v05.safe(dataset, path)
+        with pytest.raises(ValueError, match="not the path of a node"):
+            v05.remove_folder(dataset, path)
+    assert (dataset / "plate.zarr/A/1/zarr.json").exists()
+    assert v05.safe(dataset, "plate.zarr/A/1") == "plate.zarr/A/1"
+    # A path with no folder on disk yet is the path of a new node.
+    assert v05.safe(dataset, "plate.zarr/B/2/0") == "plate.zarr/B/2/0"
+
+
+def test_d13_another_case_of_the_letters_is_no_second_path(dataset):
+    group(dataset / "plate.zarr", version="0.5", plate={})
+    group(dataset / "plate.zarr/A/1", version="0.5", well={})
+    if not (dataset / "PLATE.zarr").exists():
+        pytest.skip("this file system does not ignore the case of the letters")
+    for path in ("PLATE.zarr", "plate.zarr/a/1", "Plate.zarr/A/1"):
+        with pytest.raises(ValueError, match=r"not the path of a node.*another spelling"):
+            v05.remove_folder(dataset, path)
+    assert (dataset / "plate.zarr/A/1/zarr.json").exists()
+
+
+def test_the_two_unicode_forms_of_a_name_are_not_refused(dataset):
+    """A file system can store a name in another Unicode form than it received. The
+    check of the spelling does not refuse the node for it."""
+    import unicodedata
+
+    name = unicodedata.normalize("NFC", "pl\u00e4te.zarr")
+    group(dataset / name, version="0.5", plate={})
+    for form in ("NFC", "NFD"):
+        spelled = unicodedata.normalize(form, name)
+        assert v05.safe(dataset, spelled) == spelled

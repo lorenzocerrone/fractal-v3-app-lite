@@ -474,3 +474,63 @@ def test_s1_a_clear_finishes_a_clear_that_stopped(data):
     assert result.unlisted == () and result.missing == ()
     ledger = data.ledger()
     assert [one.path for one in clear(request).cleared] == [label] and data.ledger() == ledger
+
+
+# Found in phase 0: D12, D11 and S10 of docs/bugs.md -------------------------------
+
+
+def test_d12_the_apply_changes_no_list_that_it_cannot_read(data):
+    """A ``labels`` group that is not a JSON document is not an absent document: the
+    apply refuses the job, and writes no new list over the names of the old one."""
+    image = "plate.zarr/A/1/0"
+    job, outputs = segment(data, image)
+    run_job(job, data.work)
+    file = data.folder / image / "labels" / "zarr.json"
+    damaged = '{"zarr_format": 3, "attributes": {"ome": {"labels": ["old", "nu'
+    file.write_text(damaged)
+    ledger = data.ledger()
+    refused = data.apply((job, outputs)).refused
+    assert [one.reason for one in refused] == ["not_valid"]
+    assert "is not a JSON document" in refused[0].text
+    assert file.read_text() == damaged and data.ledger() == ledger
+    # After the repair of the file, the same apply lists the label beside the old name.
+    file.write_text(damaged + 'clei2"]}}}')
+    assert data.apply((job, outputs)).refused == ()
+    assert data.attributes(f"{image}/labels")["ome"]["labels"] == ["old", "nuclei2", "nuclei"]
+    # A delete leaves a list that it cannot read as it is, and removes the folder.
+    file.write_text(damaged)
+    delete(DeleteInput(dataset=data.record, nodes=[{"path": f"{image}/labels/nuclei"}]))
+    assert file.read_text() == damaged
+    assert not (data.folder / image / "labels" / "nuclei").exists()
+
+
+def test_d11_a_dataset_document_with_no_list_refuses_a_root_node(data):
+    file = data.folder / "fractal_dataset.json"
+    for document in ('{"fractal": {"nodes": 3}}', "{}", "[1, 2"):
+        file.write_text(document)
+        probe = plate_at(data, "p2.zarr")
+        run_job(probe, data.work)
+        refused = data.apply((probe, {})).refused
+        assert [one.reason for one in refused] == ["not_valid"]
+        assert file.read_text() == document
+
+
+def test_s10_a_list_entry_that_is_no_path_of_a_node_does_not_stop_the_sync(data, tmp_path):
+    """S10 of docs/bugs.md: the sync names such an entry as missing, reads nothing
+    there, and returns the other nodes."""
+    before = data.sync()
+    outside = tmp_path / "outside.zarr"
+    outside.mkdir()
+    document = {"zarr_format": 3, "node_type": "group", "attributes": {"ome": {"plate": {}}}}
+    (outside / "zarr.json").write_text(json.dumps(document))
+    (data.folder / "linked.zarr").symlink_to(outside, target_is_directory=True)
+    file = data.folder / "fractal_dataset.json"
+    listed = json.loads(file.read_text())
+    for path in ("linked.zarr", "../outside.zarr", "fractal"):
+        href = {"type": "zarr", "format": "relative", "href": path}
+        listed["fractal"]["nodes"].append({"type": "plate", "name": "x", "path": href})
+    file.write_text(json.dumps(listed))
+    result = data.sync()
+    assert [one.path for one in result.missing] == ["linked.zarr", "../outside.zarr", "fractal"]
+    assert result.records == before.records and result.jobs == before.jobs
+    assert json.loads((outside / "zarr.json").read_text()) == document

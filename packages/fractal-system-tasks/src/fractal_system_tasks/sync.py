@@ -41,6 +41,14 @@ def sync(sync_input: SyncInput) -> SyncResult:
     # 1. Follow the lists, from each node to the nodes that it lists.
     def follow(role: str, path: str) -> None:
         for _, name, child in v05.listed_in(dataset, role, path):
+            try:
+                child = v05.safe(dataset, child)
+            except ValueError:
+                # The list names a path that is not the path of a node: a link, or a
+                # path out of the dataset. The sync reads nothing there, names the
+                # entry as missing, and goes on.
+                missing.append(NodeRef(path=child))
+                continue
             listed.add(child)
             attributes = v05.read_attributes(dataset, child)
             if attributes is None:
