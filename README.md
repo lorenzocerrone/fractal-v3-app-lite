@@ -90,3 +90,5 @@ the others; start a sync after it.
 
 `docs/spec-notes.md` holds the points of the specification that this implementation had to
 settle.
+`docs/spec-feedback.md` holds the issues that this implementation proposes for the
+specification, `docs/bugs.md` the known bugs, and `docs/roadmap.md` the plan.
