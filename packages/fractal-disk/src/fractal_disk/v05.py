@@ -13,6 +13,7 @@ import json
 import os
 import posixpath
 import shutil
+import stat
 import unicodedata
 from collections.abc import Iterator
 from pathlib import Path
@@ -51,20 +52,40 @@ def safe(dataset: Path, path: str) -> str:
     parts = [] if clean == "." else clean.split("/")
     if parts and parts[0].casefold() == "fractal":
         raise ValueError(refused)
-    at = Path(dataset)
+    at = os.fspath(dataset)
     for part in parts:
-        if not os.path.lexists(at / part):
-            break  # nothing is on disk from here on
-        if (at / part).is_symlink():
-            raise ValueError(f"{refused}: {part} is a symbolic link")
+        below = os.path.join(at, part)
         try:
-            names = os.listdir(at)
+            is_link = stat.S_ISLNK(os.lstat(below).st_mode)
+        except (FileNotFoundError, NotADirectoryError):
+            break  # nothing is on disk from here on
         except OSError as error:
             raise ValueError(f"{refused}: {error}") from None
-        if part not in names and _nfc(part) not in map(_nfc, names):
+        if is_link:
+            raise ValueError(f"{refused}: {part} is a symbolic link")
+        if not _spelled(at, part):
             raise ValueError(f"{refused}: the folder on disk has another spelling of {part}")
-        at = at / part
+        at = below
     return clean
+
+
+_NAMES: dict[str, set[str]] = {}  # the names in a folder, in the two Unicode forms
+
+
+def _spelled(folder: str, name: str) -> bool:
+    """True when the folder holds ``name`` with this spelling. The names of a folder
+    are read one time for each process, and again before a refusal: a process of the
+    disk side is short, and another process can add a name."""
+    for read_again in (False, True):
+        if read_again or folder not in _NAMES:
+            try:
+                names = os.listdir(folder)
+            except OSError:
+                return False
+            _NAMES[folder] = set(names) | {_nfc(one) for one in names}
+        if name in _NAMES[folder] or _nfc(name) in _NAMES[folder]:
+            return True
+    return False
 
 
 def _nfc(name: str) -> str:
