@@ -182,7 +182,7 @@ help.
    What it lacks is a way to find a job again after a restart, and the `state`, `log`
    and `command` of phase 1. `state()` and `log()` of the local runner read the work
    folder, so a place with no shared file system needs them through the runner.
-4. **Send the open points to the specification.** `docs/spec-notes.md` holds fourteen;
+4. **Send the open points to the specification.** `docs/spec-notes.md` holds eighteen;
    each should become an issue or a change upstream, so that a second implementation
    makes the same choices. Correct note 1 and note 3 first (N1, N2). Note 1 matters
    upstream: the mock and RFC 8785 give different hashes for each name that is not

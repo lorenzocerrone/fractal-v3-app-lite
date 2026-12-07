@@ -117,7 +117,8 @@ folder is one node.
   this, and lets implementations differ again.
 - *This does not solve all of it.* The rule is on the text. A file system that ignores
   case, a symbolic link inside the dataset and the two Unicode forms of one name on
-  macOS still give two paths for one folder (D13, open here). Issue 2 covers a part.
+  macOS still give two paths for one folder (D13). This implementation now refuses the
+  first two on disk; the Unicode forms are open. Issue 2 covers a part.
 
 ### 2. The folder `fractal`, the case of letters, and symbolic links
 
@@ -149,8 +150,9 @@ the text is wrong on the two most common desktop file systems.
 **Risk, and who it can hurt.**
 
 - *Users who link data in.* A plate that is a link to other storage is a real practice,
-  to avoid a copy. With rule 2 such a dataset cannot be registered at all in this
-  implementation today (S10). Before making this normative, decide whether a linked
+  to avoid a copy. With rule 2 the plate is no node of the dataset: this
+  implementation refuses every symbolic link in a node path (D13), and its sync names
+  the plate as missing (S10). Before making this normative, decide whether a linked
   node is a supported case; if it is, the answer is the foreign node and the import,
   and rule 2 needs an exception that I have not designed.
 - *Users on Linux* lose the name `Fractal` for a root node, for a case that their file
@@ -288,7 +290,7 @@ the one place that needs the guard.
 **Risk, and who it can hurt.** Small. A user with a cut file must repair it by hand,
 and the specification gives no tool; the root nodes are still on disk and a sync after
 the repair names what is unlisted. The same fault exists in the apply for a `labels`
-or a `tables` group that cannot be read (D12, open here), so the sentence may belong in
+or a `tables` group that cannot be read (D12, fixed here with a refusal `not_valid`), so the sentence may belong in
 a general rule: no component writes over a document that it cannot read.
 
 ### 7. What a cancel ends
@@ -686,7 +688,8 @@ server with users; this is about the "application on one machine" that they also
 **What the implementation hit.** The requests change and delete data. The first
 application ran any absolute path as a "package command" (A2). A manifest that is
 registered as a document can still give any text as the command of a task, and the
-harness starts it (A14, open).
+harness starts it (A14). This implementation now asks that the first word is a program
+of the environment of the tasks, which `python -c` still passes.
 
 **Proposal.** One paragraph: an application that listens on a port checks who sends a
 request, and the command of a manifest is trusted input. Say where a manifest may come

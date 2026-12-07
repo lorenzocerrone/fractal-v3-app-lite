@@ -22,7 +22,8 @@ The severity:
 A bug that is fixed keeps its row, with the commit of the fix. "Partly fixed" says what
 is still open. Phase 0 of `docs/roadmap.md` worked on the bugs of "Fix first", on
 2026-12-07: each one is fixed, but A2, which is fixed in part. Each fix has a test that
-names the id of its bug.
+names the id of its bug. The four rows that phase 0 added (D12, D13, S10, A14) had
+their fixes after it, on the same day, with D11 in part.
 
 ## Fix first
 
@@ -38,7 +39,7 @@ nothing runs.
 | D4 | data loss | An append after a last ledger line with no newline loses the two lines. **Fixed in `6b39783`.** |
 | R1 | data loss | A cancel ends the harness and not the task, which keeps writing. **Fixed in `6b600b9`.** |
 | A1 | stuck | A refused user delete stays stored, and every later run fails on it. **Fixed in `0306148`.** A system task that refuses its input ends with the exit code 2, and the application removes the stored delete only then. |
-| A2 | data loss | The API runs any command and writes outside the home folder, with no check of who asks. **Partly fixed in `04ee19b`:** a package command must be the name of a file in the `bin` of the tasks, so the request starts no other program. Still open: no request is checked for its `Host` or its `Origin` (phase 1), and see A14. |
+| A2 | data loss | The API runs any command and writes outside the home folder, with no check of who asks. **Partly fixed in `04ee19b`:** a package command must be the name of a file in the `bin` of the tasks, so the request starts no other program. Still open: no request is checked for its `Host` or its `Origin` (phase 1), and see A14, which is fixed in part. |
 
 ## fractal-hash
 
@@ -106,9 +107,9 @@ nothing runs.
 | D8 | wrong | run | No lock, and one fixed name `.tmp`. Two processes that each add 200 root entries left 229 of 401, with 100 errors. The server is the guard in the specification, and nothing guards on disk. | `fractal_disk/v05.py:49-54` |
 | D9 | wrong | run | A plate inside an image is accepted (`plate.zarr/A/1/0/inner.zarr`). `docs/apply.md`: "free, and inside no node". **Fixed in `e69b08b`.** | `fractal_disk/v05.py:124` |
 | D10 | wrong | run | A root node named `fractal_plate.zarr` is refused: the check is `startswith("fractal")`. **Fixed in `e69b08b`.** | `fractal_disk/v05.py:124` |
-| D11 | crash | run | An apply of a root node on a dataset document that is not valid raises `TypeError`. The document is never checked against `DatasetDocument0x`. | `fractal_disk/v05.py:181` |
-| D12 | data loss | run | `_group` reads a `labels` or a `tables` group document that is not valid JSON as "no document", and the apply writes a new list over it: the names that the old document listed are lost. The same fault as S2, in the apply. Found in phase 0, not fixed. | `fractal_disk/v05.py`, `_group`, `_edit_names` |
-| D13 | wrong | run | One folder still has two safe paths in two cases: a symbolic link that stays inside the dataset (`alias` to `plate.zarr`), and a second spelling on a file system that ignores case (`PLATE.zarr`). `safe` refuses only a link that leaves the dataset or reaches the folder `fractal`. A delete through such a path removes the folder of a node whose ledger entry stays. Found in phase 0, not fixed. | `fractal_disk/v05.py`, `safe` |
+| D11 | crash | run | An apply of a root node on a dataset document that is not valid raises `TypeError`. The document is never checked against `DatasetDocument0x`. **Partly fixed in `23bac18`:** a document with no list of nodes refuses the root node with `not_valid`, before any write. Still open: the entries of the list are not checked. | `fractal_disk/v05.py:181` |
+| D12 | data loss | run | `_group` reads a `labels` or a `tables` group document that is not valid JSON as "no document", and the apply writes a new list over it: the names that the old document listed are lost. The same fault as S2, in the apply. Found in phase 0. **Fixed in `23bac18`.** The apply reads the list of each new node before its first write, and refuses the job with `not_valid` when it cannot. A delete leaves such a list as it is, and removes the folder. | `fractal_disk/v05.py`, `_group`, `_edit_names` |
+| D13 | wrong | run | One folder still has two safe paths in two cases: a symbolic link that stays inside the dataset (`alias` to `plate.zarr`), and a second spelling on a file system that ignores case (`PLATE.zarr`). `safe` refuses only a link that leaves the dataset or reaches the folder `fractal`. A delete through such a path removes the folder of a node whose ledger entry stays. Found in phase 0. **Fixed in `23bac18`.** `safe` refuses a path with a part that is a symbolic link, and a part that the disk spells in another way. Still two paths for one folder: the two Unicode forms of a name, on a file system that takes them as one. A dataset with a linked plate cannot hold that plate as a node (see S10). | `fractal_disk/v05.py`, `safe` |
 
 ## fractal-harness
 
@@ -133,7 +134,7 @@ nothing runs.
 | S7 | wrong | run | `fractal-system-task apply in out`, with no work folder, ends with 0 and an empty result: it reads `None/results/...`. | `fractal_system_tasks/cli.py:27`, `cli.py:35` |
 | S8 | wrong | run | A delete of a folder that is not a node (`plate.zarr/A`) removes the folder and ends the entries, and the well stays in the list of the plate. | `fractal_system_tasks/delete.py` |
 | S9 | minor | read | The tests import `fractal_harness`, and the package does not declare it. | `fractal-system-tasks/tests/test_disk_side.py` |
-| S10 | stuck | run | A sync fails as a whole when a list names a path that `safe` refuses (`../x.zarr`, a link out of the dataset, `fractal`): one `ValueError` and no sync result, so the dataset cannot be registered. Before phase 0 only `..` and an absolute path did this; a linked plate does it now too. Found in phase 0, not fixed. | `fractal_system_tasks/sync.py`, `follow` |
+| S10 | stuck | run | A sync fails as a whole when a list names a path that `safe` refuses (`../x.zarr`, a link out of the dataset, `fractal`): one `ValueError` and no sync result, so the dataset cannot be registered. Before phase 0 only `..` and an absolute path did this; a linked plate does it now too. Found in phase 0. **Fixed in `23bac18`.** The sync names such a list entry as `missing`, reads nothing there, and returns the other nodes. No request removes the entry from the list: a delete refuses the path. | `fractal_system_tasks/sync.py`, `follow` |
 
 ## fractal-task-lib
 
@@ -176,7 +177,7 @@ nothing runs.
 | A11 | minor | read | `run()` reads and validates every run to find one. `unapplied()` reads every job of the dataset in each round. | `fractal_app_lite/store.py:171`, `:373` |
 | A12 | minor | read | The UI cannot delete a missing node or unlisted data; it prints them only. `docs/delete.md` lets the user name them, and the API accepts them. | `ui/src/lib/Dataset.svelte:124-131` |
 | A13 | minor | read | The UI does not show the workflow copy of a run, which `docs/server.md` asks for. On each event it asks again for the datasets, the nodes, the runs, the probes and the preview: 243 KB for 324 nodes. | `ui/src/lib/app.svelte.js` |
-| A14 | data loss | read | A manifest that is registered as a document (`POST /api/packages {"manifest": ...}`) can give any text as the `command` of a task, and the harness starts it with `shlex.split`. The check of A2 covers only the request with `command`. Found in phase 0, not fixed. | `fractal_app_lite/application.py`, `register_manifest`; `fractal_harness/__init__.py:79` |
+| A14 | data loss | read | A manifest that is registered as a document (`POST /api/packages {"manifest": ...}`) can give any text as the `command` of a task, and the harness starts it with `shlex.split`. The check of A2 covers only the request with `command`. Found in phase 0. **Partly fixed in `41d7722`:** the first word of the command of a task must be the name of a file in the `bin` of the tasks. The application refuses a manifest that names another program, and the runner starts no harness for such a job. Still open: a program of the `bin` that runs code from its arguments (`python -c ...`) passes, so the fix needs the check of the origin of a request (phase 1). | `fractal_app_lite/application.py`, `register_manifest`; `fractal_harness/__init__.py:79` |
 
 ## The notes and the tests
 
