@@ -7,6 +7,7 @@ with the same input.
 from pathlib import Path
 
 from fractal_disk import v05
+from fractal_disk.errors import Refused
 from fractal_disk.ledger import LedgerWriter
 from fractal_hash import provenance_inputs
 from fractal_spec.models.clear.common import ClearInput, ClearResult
@@ -28,9 +29,12 @@ def _unlist(dataset: Path, exists: dict, line: NodeLine) -> None:
 def _safe_paths(dataset: Path, nodes, what: str) -> list[str]:
     """The safe path of each node of the input. The check of every node comes before
     the first write, so an input that is refused changes nothing."""
-    paths = [v05.safe(dataset, ref.path) for ref in nodes]
+    try:
+        paths = [v05.safe(dataset, ref.path) for ref in nodes]
+    except ValueError as error:
+        raise Refused(str(error)) from None
     if any(path == "." and ref.id is None for path, ref in zip(paths, nodes, strict=True)):
-        raise ValueError(f"the dataset is not a node to {what}")
+        raise Refused(f"the dataset is not a node to {what}")
     return paths
 
 

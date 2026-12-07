@@ -30,6 +30,8 @@ from pydantic import ValidationError
 
 from fractal_app_lite.store import Store
 
+REFUSED = 2  # the exit code of a system task that refuses its input before a write
+
 
 class Refused(Exception):
     """The application refuses a request. The text is the reason, for a user."""
@@ -438,6 +440,10 @@ class Application:
             try:
                 text = self.runner.system_task(record, "delete", document)
             except Exception as error:
+                if getattr(error, "code", None) == REFUSED:
+                    # The delete refused its input and changed nothing: a delete that
+                    # stays stored would start again, and fail again, in each run.
+                    self.store.remove_delete(stored)
                 raise Refused(str(error)) from error
             result = DeleteResult.model_validate_json(text)
             self.store.end_delete(stored, result)

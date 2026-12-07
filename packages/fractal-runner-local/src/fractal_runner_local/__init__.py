@@ -26,7 +26,13 @@ ERROR_LINES = 8
 
 
 class CommandFailed(Exception):
-    """A process of the place ended with an error. The text is its error output."""
+    """A process of the place ended with an error. The text is its error output, and
+    ``code`` is its exit code, or None when it did not start. A system task ends with
+    2 when it refuses its input and changed nothing."""
+
+    def __init__(self, text: str, code: int | None = None):
+        super().__init__(text)
+        self.code = code
 
 
 def _last_lines(text: str) -> str:
@@ -75,7 +81,7 @@ class LocalRunner:
         except OSError as error:
             raise CommandFailed(f"{arguments[0]} cannot start: {error}") from error
         if done.returncode != 0:
-            raise CommandFailed(_last_lines(done.stderr))
+            raise CommandFailed(_last_lines(done.stderr), done.returncode)
         return done.stdout
 
     # The jobs ---------------------------------------------------------------------
@@ -202,7 +208,7 @@ class LocalRunner:
             )
             return result_file.read_text()
         except CommandFailed as error:
-            raise CommandFailed(f"the {name} failed: {error}") from error
+            raise CommandFailed(f"the {name} failed: {error}", error.code) from error
         finally:
             input_file.unlink(missing_ok=True)
             result_file.unlink(missing_ok=True)

@@ -217,6 +217,11 @@ class Store:
             (stored.dataset, _text(stored)),
         )
 
+    def remove_delete(self, stored: StoredDelete) -> None:
+        """Remove a stored delete whose system task changed nothing."""
+        with self._write() as db:
+            self._remove_stored(db, stored)
+
     def end_delete(self, stored, result) -> None:
         with self._write() as db:
             for ref in [*result.removed, *stored.nodes]:

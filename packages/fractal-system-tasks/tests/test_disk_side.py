@@ -17,7 +17,7 @@ from fractal_spec.models.node.db import DatasetRecord
 from fractal_spec.models.sync.common import SyncInput
 from fractal_spec.models.task.common import Job, ProbeJob
 from fractal_system_tasks.apply import apply
-from fractal_system_tasks.cli import repair
+from fractal_system_tasks.cli import main, repair
 from fractal_system_tasks.cli import run as run_system_task
 from fractal_system_tasks.delete import clear, delete
 from fractal_system_tasks.sync import sync
@@ -428,3 +428,17 @@ def test_d5_a_ledger_that_is_not_valid_stops_each_system_task_until_the_repair(d
     assert (data.folder / "plate.zarr/A/1/0").exists()
     assert repair(str(data.folder)).startswith("moved 1 lines")
     assert file.read_text() == whole and len(data.sync().records) == 8
+
+
+def test_a1_the_command_ends_with_2_for_an_input_that_it_refuses(data, tmp_path, monkeypatch):
+    """A refusal comes before the first write, and has its own exit code: the server
+    can then remove the stored delete. Another failure ends with 1."""
+    files = tmp_path / "in.json", tmp_path / "out.json"
+    for nodes, code in ([{"path": "Fractal"}], 2), ([{"path": "plate.zarr/A/1/0"}], 1):
+        files[0].write_text(DeleteInput(dataset=data.record, nodes=nodes).model_dump_json())
+        monkeypatch.setattr(sys, "argv", ["fractal-system-task", "delete", *map(str, files)])
+        # The second delete fails in the middle: the list of the well cannot be read.
+        (data.folder / "plate.zarr/A/1/zarr.json").write_text("{" if code == 1 else "{}")
+        with pytest.raises(SystemExit) as end:
+            main()
+        assert end.value.code == code

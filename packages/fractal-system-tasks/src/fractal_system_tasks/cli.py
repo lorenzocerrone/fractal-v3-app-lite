@@ -8,11 +8,15 @@ moves each such line to ``fractal/ledger.rejected.jsonl`` and keeps the others.
 
 A system task receives one JSON document and returns one. The apply also needs the
 work folder, where the harness wrote the job results.
+
+The command ends with 0, with 2 when the system task refuses its input before its
+first write, and with 1 for each other error.
 """
 
 import sys
 from pathlib import Path
 
+from fractal_disk.errors import Refused
 from fractal_disk.ledger import REJECTED, repair_ledger
 from fractal_spec.models.apply.common import ApplyInput
 from fractal_spec.models.clear.common import ClearInput
@@ -23,6 +27,7 @@ from fractal_system_tasks.apply import apply
 from fractal_system_tasks.delete import clear, delete
 from fractal_system_tasks.sync import sync
 
+REFUSED = 2  # the exit code of a refusal: nothing changed
 INPUT = {"apply": ApplyInput, "delete": DeleteInput, "clear": ClearInput, "sync": SyncInput}
 
 
@@ -56,4 +61,4 @@ def main() -> None:
         Path(result_file).write_text(run(name, Path(input_file).read_text(), work))
     except Exception as error:
         print(f"{type(error).__name__}: {error}", file=sys.stderr)
-        sys.exit(1)
+        sys.exit(REFUSED if isinstance(error, Refused) else 1)

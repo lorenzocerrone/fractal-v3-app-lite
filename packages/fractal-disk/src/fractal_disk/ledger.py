@@ -16,12 +16,14 @@ from pathlib import Path
 
 from fractal_spec.models.ledger.common import JobLine, LedgerLine, NodeLine, StateLine
 
+from fractal_disk.errors import Refused
+
 Ref = tuple[str, str | None]
 Line = JobLine | NodeLine | StateLine
 REJECTED = "ledger.rejected.jsonl"
 
 
-class LedgerNotValid(ValueError):
+class LedgerNotValid(Refused):
     """A line of the ledger is not a ledger line. The text names the line and the
     command that repairs the file."""
 
