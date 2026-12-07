@@ -6,6 +6,7 @@ before the apply. The loop holds no state that the next run needs: the records a
 the database.
 """
 
+import contextlib
 from collections import Counter
 from collections.abc import Callable
 from datetime import UTC, datetime
@@ -18,7 +19,7 @@ from fractal_spec.models.ledger.common import JobLine
 from fractal_spec.models.node.common import NodeRef
 from fractal_spec.models.node.db import NodeRecord
 from fractal_spec.models.run.common import Plan, StepCounts
-from fractal_spec.models.run.db import JobRecord, RunRecord, StoredDelete
+from fractal_spec.models.run.db import JobRecord, JobUpdate, RunRecord, StoredDelete
 from fractal_spec.models.sync.common import ScanList
 
 from fractal_engine.plan import Analysis
@@ -86,7 +87,10 @@ class Loop:
             text = self.runner.system_task(self.dataset, name, document)
         except Exception as error:  # a system task that fails: the framework failed
             raise FrameworkFailed(str(error)) from error
-        return result.model_validate_json(text)
+        try:
+            return result.model_validate_json(text)
+        except ValueError as error:
+            raise FrameworkFailed(f"the result of the {name} is not valid: {error}") from error
 
     def finish(self, stored: StoredDelete) -> None:
         """Run a stored delete or a stored clear to its end."""
@@ -120,6 +124,16 @@ class Loop:
                 self.refused[record.step] += 1
                 self.refused_hashes.add(record.hash)
         self.notify()
+
+    def _end_jobs(self, text: str) -> None:
+        """A run has ended only when each of its job records is ``done`` or ``failed``
+        (docs/run-records.md): a job that the runner gave no end state fails."""
+        for record in self.database.job_records(self.record.run):
+            if record.state in ("submitted", "running"):
+                update = JobUpdate(
+                    job=record.job, state="failed", time=datetime.now(UTC), error=text
+                )
+                self.database.update_job(update)
 
     # The round --------------------------------------------------------------------
 
@@ -174,12 +188,19 @@ class Loop:
                 ]
             )
             self.notify()
+            # The runner cancels its jobs when the user stops the run, and when the
+            # loop fails in the middle of the job updates.
+            updates = self.runner.run(self.dataset, jobs, lambda: self._failed or self.stop())
             try:
-                for update in self.runner.run(self.dataset, jobs, self.stop):
+                for update in updates:
                     database.update_job(update)
                     self.notify()
             except Exception as error:  # the loop cannot reach the runner
+                self._failed = True
+                with contextlib.suppress(Exception):
+                    getattr(updates, "close", lambda: None)()  # the runner ends its jobs
                 raise FrameworkFailed(f"the runner failed: {error}") from error
+            self._end_jobs("the runner gave no end state for the job")
             if self.stop():
                 return False  # the next run starts the apply of the jobs that ended
             started = {job.job for job in jobs}
@@ -194,6 +215,7 @@ class Loop:
         self.write_counts()
         return True
 
+    _failed: bool = False
     _before: tuple = ((), ())
     _last_round: frozenset = frozenset()
 
@@ -235,8 +257,14 @@ class Loop:
                 closed = all(step.closed for step in self.plan.steps)
                 state = "complete" if closed else "incomplete"
             self.write_counts()
-        except FrameworkFailed as error:
-            state, self.error = "stopped", str(error)
+        except Exception as error:
+            # Any error ends the run, with its text: a run that stays ``active``
+            # locks the dataset. No job record stays ``submitted`` or ``running``.
+            framework = isinstance(error, FrameworkFailed)
+            self.error = str(error) if framework else f"{type(error).__name__}: {error}"
+            state, self._failed = "stopped", True
+            with contextlib.suppress(Exception):
+                self._end_jobs(f"the run ended: {self.error}")
         database.end_run(self.record.run, state, datetime.now(UTC))
         self.notify()
         return state

@@ -173,3 +173,68 @@ def test_a_stored_delete_and_a_system_task_that_fails():
     state, record, _ = run(database, runner, workflow())
     assert state == "complete" and not database.deletes
     assert counts(record)["segment"][0] == 8 and record.deleted == 0
+
+
+# The loop always ends its run: E3 and E4 of docs/bugs.md ---------------------------
+
+
+def unended(database, record):
+    return [one for one in database.job_records(record.run) if one.state not in ("done", "failed")]
+
+
+def test_e3_a_result_of_a_system_task_that_is_not_valid_ends_the_run():
+    _world, database, runner = setup()
+    answer = runner.system_task
+    runner.system_task = lambda dataset, name, document: (
+        '{"records": 5}' if name == "apply" else answer(dataset, name, document)
+    )
+    state, record, loop = run(database, runner, workflow())
+    assert state == "stopped" and record.state == "stopped" and record.ended is not None
+    assert loop.error.startswith("the result of the apply is not valid")
+    assert not unended(database, record)
+
+
+def test_e3_an_error_of_the_database_ends_the_run():
+    _world, database, runner = setup()
+
+    def end_apply(*_):
+        raise RuntimeError("the disk is full")
+
+    database.end_apply = end_apply
+    state, record, loop = run(database, runner, workflow())
+    assert state == "stopped" and record.state == "stopped" and record.ended is not None
+    assert loop.error == "RuntimeError: the disk is full"
+
+
+def test_e4_a_runner_that_fails_leaves_no_job_submitted_or_running():
+    _world, database, runner = setup()
+    asked = []
+
+    def broken(dataset, jobs, stop):
+        asked.append(stop)
+        yield JobUpdate(job=jobs[0].job, state="running", time=datetime.now(UTC))
+        raise OSError("the place is gone")
+
+    runner.run = broken
+    state, record, loop = run(database, runner, workflow())
+    assert state == "stopped" and loop.error == "the runner failed: the place is gone"
+    mine = database.job_records(record.run)
+    assert len(mine) == 8 and not unended(database, record)
+    assert {one.error for one in mine} == {"the run ended: the runner failed: the place is gone"}
+    # The loop tells the runner to cancel what can still run.
+    assert asked[0]() is True
+
+
+def test_e4_a_runner_that_ends_early_leaves_no_job_submitted_or_running():
+    _world, database, runner = setup()
+
+    def early(dataset, jobs, stop):
+        for job in jobs:
+            yield JobUpdate(job=job.job, state="running", time=datetime.now(UTC))
+
+    runner.run = early
+    state, record, _ = run(database, runner, workflow())
+    assert state == "incomplete" and record.ended is not None
+    mine = database.job_records(record.run)
+    assert len(mine) == 8 and not unended(database, record)
+    assert {one.error for one in mine} == {"the runner gave no end state for the job"}
