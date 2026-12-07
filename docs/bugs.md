@@ -19,6 +19,11 @@ The severity:
 - **crash**: a traceback where a refusal or an error text belongs.
 - **minor**: the rest.
 
+A bug that is fixed keeps its row, with the commit of the fix. "Partly fixed" says what
+is still open. Phase 0 of `docs/roadmap.md` worked on the bugs of "Fix first", on
+2026-12-07: each one is fixed, but A2, which is fixed in part. Each fix has a test that
+names the id of its bug.
+
 ## Fix first
 
 These remove data, or let a process write to the dataset when the records say that
@@ -26,14 +31,14 @@ nothing runs.
 
 | id | severity | what |
 | --- | --- | --- |
-| T1 | data loss | The task library removes a node that exists when the name of a new node is `.`, `..` or holds `..`. |
-| D1 | data loss | A delete of the path `Fractal` removes the ledger on a file system that ignores case. |
-| D2 | data loss | A delete or a harness write follows a symbolic link out of the dataset. |
-| D3 | wrong | A path is not normalised, so one folder gets several live nodes. |
-| D4 | data loss | An append after a last ledger line with no newline loses the two lines. |
-| R1 | data loss | A cancel ends the harness and not the task, which keeps writing. |
-| A1 | stuck | A refused user delete stays stored, and every later run fails on it. |
-| A2 | data loss | The API runs any command and writes outside the home folder, with no check of who asks. |
+| T1 | data loss | The task library removes a node that exists when the name of a new node is `.`, `..` or holds `..`. **Fixed in `da4670d`.** |
+| D1 | data loss | A delete of the path `Fractal` removes the ledger on a file system that ignores case. **Fixed in `e69b08b`.** |
+| D2 | data loss | A delete or a harness write follows a symbolic link out of the dataset. **Fixed in `e69b08b`.** A link that stays inside the dataset is not refused, see D13. |
+| D3 | wrong | A path is not normalised, so one folder gets several live nodes. **Fixed in `e69b08b`.** |
+| D4 | data loss | An append after a last ledger line with no newline loses the two lines. **Fixed in `6b39783`.** |
+| R1 | data loss | A cancel ends the harness and not the task, which keeps writing. **Fixed in `6b600b9`.** |
+| A1 | stuck | A refused user delete stays stored, and every later run fails on it. **Fixed in `0306148`.** A system task that refuses its input ends with the exit code 2, and the application removes the stored delete only then. |
+| A2 | data loss | The API runs any command and writes outside the home folder, with no check of who asks. **Partly fixed in `04ee19b`:** a package command must be the name of a file in the `bin` of the tasks, so the request starts no other program. Still open: no request is checked for its `Host` or its `Origin` (phase 1), and see A14. |
 
 ## fractal-hash
 
@@ -54,7 +59,7 @@ nothing runs.
 | P3 | crash | run | A parameter of 2**53 or more raises `IntegerDomainError`. The command ends with a traceback and writes no answer. | `fractal_predictor/__init__.py`, `cli.py` |
 | P4 | crash | run | `required_parameters` raises `AttributeError` on a schema that the model accepts (`"properties": {"a": "str"}`), and reads `"required": "abc"` as three names. | `fractal_predictor/__init__.py:46-51` |
 | P5 | wrong | run | A value that is not a text or a number becomes a path: `0_None.zarr`, `0_True.zarr`, `0_['a'].zarr`. An empty value gives `0_.zarr`. | `fractal_predictor/__init__.py:88-89` |
-| P6 | wrong | run | The path check refuses `..` and a first `/` only. It accepts `a//b`, `./x`, a name with `/`, a NUL or a new line, two exact outputs at one path, and an output at the path of the primary node. The path of a bound node is not checked: `/etc` gives `/etc/0_nuclei.zarr`. | `fractal_predictor/__init__.py:92-96` |
+| P6 | wrong | run | The path check refuses `..` and a first `/` only. It accepts `a//b`, `./x`, a name with `/`, a NUL or a new line, two exact outputs at one path, and an output at the path of the primary node. The path of a bound node is not checked: `/etc` gives `/etc/0_nuclei.zarr`. **Partly fixed in `da4670d`:** the predictor refuses a filled path that is not in its normal form (`a//b`, `./x`, a `/` at the end, `.`) or holds a control character. Still open: a name with `/`, two exact outputs at one path, an output at the path of the primary node, and the path of a bound node. | `fractal_predictor/__init__.py:92-96` |
 | P7 | wrong | run | A secondary argument that is not optional and has no node still gets a prediction. A bound name that is no argument is ignored (`docs/task.md`). A list where one node belongs is accepted, and a `many` list is not sorted. | `fractal_predictor/__init__.py:66-74` |
 | P8 | minor | read | `predict` returns a refusal and `predict_scan` raises `Refused`. `scheme=1` is written at line 147 and does not use `fractal_hash.SCHEME`. | `fractal_predictor/__init__.py:147` |
 | P9 | minor | run | The command is `fractal-predict`, and the specification names `predict`. It has no usage text and no error text for a missing file, a bad JSON or a wrong number of arguments. | `fractal_predictor/cli.py:12` |
@@ -65,8 +70,8 @@ nothing runs.
 | --- | --- | --- | --- | --- |
 | E1 | wrong | run | A job is created on an answer that is not final. `docs/selection.md`: an answer is not final when a predicate reads a free value. The engine takes the answer as final when the nodes of the named step are predicted. With an optional `label` and `where values.qc == ok`, the plan holds the `measure` job with `label: null` beside the `segment` job. A later round then deletes a node that the same run created. | `fractal_engine/selection.py:236-238` |
 | E2 | wrong | run | A node is deleted before its answer is final (`docs/run.md`, "The current node"). The group `maybe_overwrite` is given only when the old primary node is a blind candidate now. After the delete of one `check` verdict, the label of the image is in `plan.deletes` when the `check` job has not run. The mock of the specification is safer here. | `fractal_engine/plan.py:434-441` |
-| E3 | stuck | run | The loop catches `FrameworkFailed` only, and `model_validate_json` is outside the `try` of `_system`. A system task result that is not valid, or an error of the database, leaves `run()` with no `end_run`. The run stays `active` and the dataset is locked. The next run fails at the same apply. | `fractal_engine/loop.py:89`, `loop.py:238` |
-| E4 | wrong | run | A run ends when some of its job records are `submitted` or `running` (`docs/run-records.md`). It happens after an error of the runner, and when the iterator of the runner ends early. | `fractal_engine/loop.py:177-185` |
+| E3 | stuck | run | The loop catches `FrameworkFailed` only, and `model_validate_json` is outside the `try` of `_system`. A system task result that is not valid, or an error of the database, leaves `run()` with no `end_run`. The run stays `active` and the dataset is locked. The next run fails at the same apply. **Fixed in `6b96216`.** | `fractal_engine/loop.py:89`, `loop.py:238` |
+| E4 | wrong | run | A run ends when some of its job records are `submitted` or `running` (`docs/run-records.md`). It happens after an error of the runner, and when the iterator of the runner ends early. **Fixed in `6b96216`.** | `fractal_engine/loop.py:177-185` |
 | E5 | minor | run | `update_job` is inside the `try` of the runner, so an error of the database reads "the runner failed". | `fractal_engine/loop.py:177-182` |
 | E6 | stuck | run | A cycle of parents in the node records never ends in `Analysis`: `ancestors` keeps no set of the nodes it saw. | `fractal_engine/index.py:66-71` |
 | E7 | minor | read | The `Runner` protocol has no "state of a job" (`docs/runner.md` names three actions). The app calls `.state`, `.command` and `.log`, and the protocol holds none of them. | `fractal_engine/protocols.py:30-42` |
@@ -76,32 +81,34 @@ nothing runs.
 
 | id | severity | known by | what | where |
 | --- | --- | --- | --- | --- |
-| R1 | data loss | run | A cancel calls `terminate()` on the harness only (`docs/runner.md`: "The runner ends the process"). Four task processes went on writing after each job said `failed`, `cancelled`. The run reads `stopped`, and a new run can start on the same dataset. | `fractal_runner_local/__init__.py:106` |
+| R1 | data loss | run | A cancel calls `terminate()` on the harness only (`docs/runner.md`: "The runner ends the process"). Four task processes went on writing after each job said `failed`, `cancelled`. The run reads `stopped`, and a new run can start on the same dataset. **Fixed in `6b600b9`.** | `fractal_runner_local/__init__.py:106` |
 | R2 | wrong | run | The runner stores no process id (`docs/runner.md`: "stores what it needs to find a process in a place that outlives the server"). After a kill of the app, `state()` says "the process is gone" for a harness and a task that still run. | `fractal_runner_local/__init__.py:131-136` |
 | R3 | wrong | run | `done` comes from the exit code 0, with no check that the job result exists. A harness that ends with 0 and no result is `done` in `run()` and `failed` in `state()`. | `fractal_runner_local/__init__.py:109-110` |
-| R4 | stuck | run | No time limit for a job, a system task or a command. After `terminate()` the runner waits with no `kill()`, so a harness that ignores the signal holds the cancel. | `fractal_runner_local/__init__.py:107` |
+| R4 | stuck | run | No time limit for a job, a system task or a command. After `terminate()` the runner waits with no `kill()`, so a harness that ignores the signal holds the cancel. **Partly fixed in `6b600b9`:** a cancel kills the process group after `kill_after` seconds (10 by default). Still open: no time limit for a job, a system task or a command. | `fractal_runner_local/__init__.py:107` |
 | R5 | wrong | run | Each call of `run()` makes its own pool. Two calls with `max_workers=4` ran 8 tasks at one time. | `fractal_runner_local/__init__.py:121` |
 | R6 | crash | run | A byte that is not UTF-8 in `harness.err` turns the error of the job into a `UnicodeDecodeError`. | `fractal_runner_local/__init__.py:112` |
 | R7 | minor | run | A harness that a signal ended gives "the process ended with an error", with no name of the signal. | `fractal_runner_local/__init__.py:29` |
 | R8 | minor | run | `log()` reads the whole file in memory: 61 MB of log is a text of 61 MB. No code removes a job folder. | `fractal_runner_local/__init__.py:138-145` |
-| R9 | wrong | run | `work()` joins the name of the dataset with no check: `../../escaped` is outside the work folder. See A4. | `fractal_runner_local/__init__.py:45` |
-| R10 | wrong | run | `command()` joins `bin` with the first argument. An absolute path replaces `bin`, so any program runs. See A2. | `fractal_runner_local/__init__.py:60` |
+| R9 | wrong | run | `work()` joins the name of the dataset with no check: `../../escaped` is outside the work folder. See A4. **Fixed in `04ee19b`.** | `fractal_runner_local/__init__.py:45` |
+| R10 | wrong | run | `command()` joins `bin` with the first argument. An absolute path replaces `bin`, so any program runs. See A2. **Fixed in `04ee19b`.** | `fractal_runner_local/__init__.py:60` |
 
 ## fractal-disk
 
 | id | severity | known by | what | where |
 | --- | --- | --- | --- | --- |
-| D1 | data loss | run | `safe()` compares `fractal` with the case of the letters. On macOS, a delete of the path `Fractal` removed `fractal/ledger.jsonl`. | `fractal_disk/v05.py:34-39` |
-| D2 | data loss | run | `safe()` does not look at symbolic links. A delete of `link/precious`, where `link` points outside the dataset, removed the folder outside. The harness wrote a Fractal block in a `zarr.json` outside through a plate that is a link. | `fractal_disk/v05.py:34-39`, `v05.py:102` |
-| D3 | wrong | run | `safe()` returns the clean path, and the apply uses the path of the changeset as it is. `./p2.zarr`, `x/../p2.zarr` and `p2.zarr/` became three live nodes at one folder. | `fractal_disk/v05.py:34-39`, `fractal_system_tasks/apply.py` |
-| D4 | data loss | run | A full last line of the ledger with no new line at its end: the next append joins it. A reader drops the two lines. An applied job lost its job line, and a new label had a job line and no node line. | `fractal_disk/ledger.py:95-112` |
-| D5 | stuck | run | A ledger line that is JSON and not a line (`{"x":1}`, `[]`, `3`), or bytes that are not UTF-8, raises in every system task, and in the sync too. No path repairs it. | `fractal_disk/ledger.py:43-56` |
-| D6 | wrong | read | The reader skips each line that is not JSON. `docs/ledger.md` lets a reader ignore the last line only, so a damaged line in the middle is lost with no word. | `fractal_disk/ledger.py:36-39` |
-| D7 | data loss | read | The repair of a cut last line writes the whole ledger again in place, with no rename. No code calls `fsync`. | `fractal_disk/ledger.py:102` |
+| D1 | data loss | run | `safe()` compares `fractal` with the case of the letters. On macOS, a delete of the path `Fractal` removed `fractal/ledger.jsonl`. **Fixed in `e69b08b`.** | `fractal_disk/v05.py:34-39` |
+| D2 | data loss | run | `safe()` does not look at symbolic links. A delete of `link/precious`, where `link` points outside the dataset, removed the folder outside. The harness wrote a Fractal block in a `zarr.json` outside through a plate that is a link. **Fixed in `e69b08b`.** A link that stays inside the dataset is not refused, see D13. | `fractal_disk/v05.py:34-39`, `v05.py:102` |
+| D3 | wrong | run | `safe()` returns the clean path, and the apply uses the path of the changeset as it is. `./p2.zarr`, `x/../p2.zarr` and `p2.zarr/` became three live nodes at one folder. **Fixed in `e69b08b`.** | `fractal_disk/v05.py:34-39`, `fractal_system_tasks/apply.py` |
+| D4 | data loss | run | A full last line of the ledger with no new line at its end: the next append joins it. A reader drops the two lines. An applied job lost its job line, and a new label had a job line and no node line. **Fixed in `6b39783`.** | `fractal_disk/ledger.py:95-112` |
+| D5 | stuck | run | A ledger line that is JSON and not a line (`{"x":1}`, `[]`, `3`), or bytes that are not UTF-8, raises in every system task, and in the sync too. No path repairs it. **Fixed in `6b39783`.** `fractal-system-task repair-ledger <dataset folder>` repairs the file. | `fractal_disk/ledger.py:43-56` |
+| D6 | wrong | read | The reader skips each line that is not JSON. `docs/ledger.md` lets a reader ignore the last line only, so a damaged line in the middle is lost with no word. **Fixed in `6b39783`.** | `fractal_disk/ledger.py:36-39` |
+| D7 | data loss | read | The repair of a cut last line writes the whole ledger again in place, with no rename. No code calls `fsync`. **Fixed in `6b39783`.** The rename has an `fsync`; an append has none yet. | `fractal_disk/ledger.py:102` |
 | D8 | wrong | run | No lock, and one fixed name `.tmp`. Two processes that each add 200 root entries left 229 of 401, with 100 errors. The server is the guard in the specification, and nothing guards on disk. | `fractal_disk/v05.py:49-54` |
-| D9 | wrong | run | A plate inside an image is accepted (`plate.zarr/A/1/0/inner.zarr`). `docs/apply.md`: "free, and inside no node". | `fractal_disk/v05.py:124` |
-| D10 | wrong | run | A root node named `fractal_plate.zarr` is refused: the check is `startswith("fractal")`. | `fractal_disk/v05.py:124` |
+| D9 | wrong | run | A plate inside an image is accepted (`plate.zarr/A/1/0/inner.zarr`). `docs/apply.md`: "free, and inside no node". **Fixed in `e69b08b`.** | `fractal_disk/v05.py:124` |
+| D10 | wrong | run | A root node named `fractal_plate.zarr` is refused: the check is `startswith("fractal")`. **Fixed in `e69b08b`.** | `fractal_disk/v05.py:124` |
 | D11 | crash | run | An apply of a root node on a dataset document that is not valid raises `TypeError`. The document is never checked against `DatasetDocument0x`. | `fractal_disk/v05.py:181` |
+| D12 | data loss | run | `_group` reads a `labels` or a `tables` group document that is not valid JSON as "no document", and the apply writes a new list over it: the names that the old document listed are lost. The same fault as S2, in the apply. Found in phase 0, not fixed. | `fractal_disk/v05.py`, `_group`, `_edit_names` |
+| D13 | wrong | run | One folder still has two safe paths in two cases: a symbolic link that stays inside the dataset (`alias` to `plate.zarr`), and a second spelling on a file system that ignores case (`PLATE.zarr`). `safe` refuses only a link that leaves the dataset or reaches the folder `fractal`. A delete through such a path removes the folder of a node whose ledger entry stays. Found in phase 0, not fixed. | `fractal_disk/v05.py`, `safe` |
 
 ## fractal-harness
 
@@ -117,8 +124,8 @@ nothing runs.
 
 | id | severity | known by | what | where |
 | --- | --- | --- | --- | --- |
-| S1 | wrong | run | A clear that stopped after its ledger write is not finished by the next clear. `had_data` is false, so the list and the folder stay. After it the folder exists, the list names it, the ledger says `no_data`, and a sync returns `data`. Note 11 covers the result only. | `fractal_system_tasks/delete.py:103-111` |
-| S2 | data loss | run | A sync writes an empty `fractal_dataset.json` over one that is not valid JSON. Every root node is then "unlisted". `docs/sync.md`: "The sync lists nothing and removes nothing." | `fractal_system_tasks/sync.py:24-26` |
+| S1 | wrong | run | A clear that stopped after its ledger write is not finished by the next clear. `had_data` is false, so the list and the folder stay. After it the folder exists, the list names it, the ledger says `no_data`, and a sync returns `data`. Note 11 covers the result only. **Fixed in `6037d7c`.** | `fractal_system_tasks/delete.py:103-111` |
+| S2 | data loss | run | A sync writes an empty `fractal_dataset.json` over one that is not valid JSON. Every root node is then "unlisted". `docs/sync.md`: "The sync lists nothing and removes nothing." **Fixed in `6037d7c`.** | `fractal_system_tasks/sync.py:24-26` |
 | S3 | stuck | run | One job result that is not valid stops the apply of the whole set with a `ValidationError`. The set never applies. | `fractal_system_tasks/apply.py:164` |
 | S4 | wrong | run | A delete of unlisted data changes other documents: the delete of `plate.zarr/A/1/0/0` added `"well": {}` to the `ome` of the image and `"plate": {}` to the well. `docs/delete.md`: "The delete removes the folder." | `fractal_system_tasks/delete.py:65`, `fractal_disk/v05.py:265-277` |
 | S5 | wrong | run | The delete and the clear run the rules of 0.5 on a dataset record that says `1.0`. The apply and the sync refuse it. | `fractal_system_tasks/delete.py:28`, `delete.py:90` |
@@ -126,12 +133,13 @@ nothing runs.
 | S7 | wrong | run | `fractal-system-task apply in out`, with no work folder, ends with 0 and an empty result: it reads `None/results/...`. | `fractal_system_tasks/cli.py:27`, `cli.py:35` |
 | S8 | wrong | run | A delete of a folder that is not a node (`plate.zarr/A`) removes the folder and ends the entries, and the well stays in the list of the plate. | `fractal_system_tasks/delete.py` |
 | S9 | minor | read | The tests import `fractal_harness`, and the package does not declare it. | `fractal-system-tasks/tests/test_disk_side.py` |
+| S10 | stuck | run | A sync fails as a whole when a list names a path that `safe` refuses (`../x.zarr`, a link out of the dataset, `fractal`): one `ValueError` and no sync result, so the dataset cannot be registered. Before phase 0 only `..` and an absolute path did this; a linked plate does it now too. Found in phase 0, not fixed. | `fractal_system_tasks/sync.py`, `follow` |
 
 ## fractal-task-lib
 
 | id | severity | known by | what | where |
 | --- | --- | --- | --- | --- |
-| T1 | data loss | run | `_new` normalises the path and removes what is there when no list names it. The name is not checked. With `segment`: `label_name=".."` removes the input image, `"../../1"` removes the next image, and `"."` removes the whole group `labels`. `docs/task.md`: a task creates nodes only. The predictor refuses `..` and not `.`, so the last case is likely open from the app; no experiment ran through the app. | `fractal_task_lib/__init__.py:87-95` |
+| T1 | data loss | run | `_new` normalises the path and removes what is there when no list names it. The name is not checked. With `segment`: `label_name=".."` removes the input image, `"../../1"` removes the next image, and `"."` removes the whole group `labels`. `docs/task.md`: a task creates nodes only. The predictor refuses `..` and not `.`, so the last case is likely open from the app; no experiment ran through the app. **Fixed in `da4670d`.** | `fractal_task_lib/__init__.py:87-95` |
 | T2 | wrong | read | A task has no way to return a warning (`docs/changeset.md`, story T9). | `fractal_task_lib/__init__.py:249-250` |
 | T3 | wrong | run | No check that the function returned each exact output, or that a name and a path follow the template. A task that returns nothing ends with 0 and no changeset. | `fractal_task_lib/__init__.py:240-250` |
 | T4 | wrong | run | The check of the parameters accepts more than the schema: `threshold: "0.3"` and `min_size: true` pass. | `fractal_task_lib/__init__.py:223` |
@@ -155,10 +163,10 @@ nothing runs.
 
 | id | severity | known by | what | where |
 | --- | --- | --- | --- | --- |
-| A1 | stuck | run | A user delete stores its delete, and a delete that the system task refuses stays stored. Each later run starts with it and ends `stopped`. The preview says that the run can start. No request removes it; only "forget the dataset" does. | `fractal_app_lite/application.py:436` |
-| A2 | data loss | run | `POST /api/packages {"command": "/bin/echo"}` runs any absolute path with the argument `manifest`. No request is checked for its `Host` or its `Origin`, and the websocket accepts any `Origin`. A cross-site form is refused; a DNS rebinding is not. | `fractal_app_lite/api.py`, `application.py:185` |
-| A3 | data loss | run | `POST /api/demo {"name": "../../escape"}` wrote raw data outside the home folder before the name was refused. | `fractal_app_lite/demo.py:86-88` |
-| A4 | wrong | run | A dataset with the name `..` is accepted: only `/` is refused. Its work folder is the home folder. | `fractal_app_lite/application.py:131` |
+| A1 | stuck | run | A user delete stores its delete, and a delete that the system task refuses stays stored. Each later run starts with it and ends `stopped`. The preview says that the run can start. No request removes it; only "forget the dataset" does. **Fixed in `0306148`.** A system task that refuses its input ends with the exit code 2, and the application removes the stored delete only then. | `fractal_app_lite/application.py:436` |
+| A2 | data loss | run | `POST /api/packages {"command": "/bin/echo"}` runs any absolute path with the argument `manifest`. No request is checked for its `Host` or its `Origin`, and the websocket accepts any `Origin`. A cross-site form is refused; a DNS rebinding is not. **Partly fixed in `04ee19b`:** a package command must be the name of a file in the `bin` of the tasks, so the request starts no other program. Still open: no request is checked for its `Host` or its `Origin` (phase 1), and see A14. | `fractal_app_lite/api.py`, `application.py:185` |
+| A3 | data loss | run | `POST /api/demo {"name": "../../escape"}` wrote raw data outside the home folder before the name was refused. **Fixed in `04ee19b`.** | `fractal_app_lite/demo.py:86-88` |
+| A4 | wrong | run | A dataset with the name `..` is accepted: only `/` is refused. Its work folder is the home folder. **Fixed in `04ee19b`.** | `fractal_app_lite/application.py:131` |
 | A5 | wrong | read | The recovery at start ends an active run at once, and `state()` looks for a result file only. `docs/server.md`: the server ends the run "when each of its jobs has ended". A harness that lived through the kill is `failed` when it can still write. Needs R2. | `fractal_app_lite/application.py:101-120` |
 | A6 | crash | run | No body has a type. An answer 500 comes from `POST /api/demo {"columns": "x"}`, `POST /api/datasets {"name": 5}`, a delete with nodes that are not node references, and `POST /api/runs/not-a-uuid/stop`. | `fractal_app_lite/api.py:217`, `application.py:131`, `:407`, `:426` |
 | A7 | wrong | run | The body of a scan request is not read as `ScanRequest`. No `scans` means every scan, where the model asks for one or more. `{"scans": "convert_init"}` is read letter by letter. | `fractal_app_lite/application.py` |
@@ -168,6 +176,7 @@ nothing runs.
 | A11 | minor | read | `run()` reads and validates every run to find one. `unapplied()` reads every job of the dataset in each round. | `fractal_app_lite/store.py:171`, `:373` |
 | A12 | minor | read | The UI cannot delete a missing node or unlisted data; it prints them only. `docs/delete.md` lets the user name them, and the API accepts them. | `ui/src/lib/Dataset.svelte:124-131` |
 | A13 | minor | read | The UI does not show the workflow copy of a run, which `docs/server.md` asks for. On each event it asks again for the datasets, the nodes, the runs, the probes and the preview: 243 KB for 324 nodes. | `ui/src/lib/app.svelte.js` |
+| A14 | data loss | read | A manifest that is registered as a document (`POST /api/packages {"manifest": ...}`) can give any text as the `command` of a task, and the harness starts it with `shlex.split`. The check of A2 covers only the request with `command`. Found in phase 0, not fixed. | `fractal_app_lite/application.py`, `register_manifest`; `fractal_harness/__init__.py:79` |
 
 ## The notes and the tests
 
@@ -175,4 +184,4 @@ nothing runs.
 | --- | --- | --- | --- | --- |
 | N1 | minor | run | Note 1 says that RFC 8785 and the `json.dumps` of the mock differ for `1` and `1.0`. They differ also for each text that is not ASCII (`"é"`), for `1e-7`, `1e16` and `-0.0`, and in the order of some keys. A dataset with such a name has other hashes than the mock gives. | `docs/spec-notes.md`, note 1 |
 | N2 | minor | read | Note 3 says that no page gives the order of `ancestors`. The docstring of `PredictRequest.ancestors` gives it: the nearest first. | `docs/spec-notes.md`, note 3 |
-| N3 | minor | run | `fractal-disk`, `fractal-harness`, `fractal-task-lib` and `fractal-runner-local` have no test of their own. `pixi run -e tasks test` names two of these folders and collects nothing there. | `packages/*/tests` |
+| N3 | minor | run | `fractal-disk`, `fractal-harness`, `fractal-task-lib` and `fractal-runner-local` have no test of their own. `pixi run -e tasks test` names two of these folders and collects nothing there. **Partly fixed in `04ee19b`:** `fractal-disk`, `fractal-task-lib`, `fractal-runner-local` and `fractal-app-lite` have tests of their own since phase 0. Still open: `fractal-harness` has none, its tests are in `fractal-system-tasks`. | `packages/*/tests` |
