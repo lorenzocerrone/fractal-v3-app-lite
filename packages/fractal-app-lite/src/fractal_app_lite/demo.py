@@ -3,6 +3,8 @@ with the example task package of the environment of the place."""
 
 from pathlib import Path
 
+from fractal_app_lite.application import check_name
+
 PACKAGE = "example-tasks"
 VERSION = "1.0.0"
 
@@ -77,7 +79,9 @@ def workflow(raw: str) -> dict:
 def create(
     application, name: str = "demo", rows: str = "ABC", columns: int = 4, fields: int = 2
 ) -> str:
-    """Create the demo dataset, and return its name."""
+    """Create the demo dataset, and return its name. The name is checked before the
+    first write: the folder of the demo holds it."""
+    check_name(name)
     names = {record.name for record in application.store.datasets()}
     unique, number = name, 1
     while unique in names:

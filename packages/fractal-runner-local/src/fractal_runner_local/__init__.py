@@ -40,6 +40,17 @@ def _last_lines(text: str) -> str:
     return "\n".join(lines[-ERROR_LINES:]) or "the process ended with an error"
 
 
+def one_name(name: object) -> bool:
+    """True for one name of a file or of a folder: not ``.`` or ``..``, and with no
+    separator and no control character. A path that is joined with such a name stays
+    inside its folder."""
+    return (
+        isinstance(name, str)
+        and name not in ("", ".", "..")
+        and not any(letter in "/\\" or ord(letter) < 32 for letter in name)
+    )
+
+
 class LocalRunner:
     def __init__(
         self,
@@ -57,6 +68,8 @@ class LocalRunner:
 
     def work(self, dataset: DatasetRecord | str) -> Path:
         name = dataset if isinstance(dataset, str) else dataset.name
+        if not one_name(name):
+            raise ValueError(f"{name!r} is not a name for the work folder of a dataset")
         return self.work_root / name
 
     def bin_of(self, task=None) -> Path:
@@ -68,8 +81,12 @@ class LocalRunner:
         return os.environ | {"PATH": f"{folder}{os.pathsep}{os.environ.get('PATH', '')}"}
 
     def command(self, arguments: Sequence[str], task=None) -> str:
-        """Run a command of an environment to its end, and return what it prints."""
+        """Run a command of an environment to its end, and return what it prints.
+        The command is the name of a file in the folder ``bin`` of the environment:
+        the runner starts no other program."""
         folder = self.bin_of(task)
+        if not one_name(arguments[0]) or not (folder / arguments[0]).is_file():
+            raise CommandFailed(f"{arguments[0]} is not a command of the environment {folder}")
         try:
             done = subprocess.run(
                 [str(folder / arguments[0]), *arguments[1:]],

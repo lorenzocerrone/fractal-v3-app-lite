@@ -91,3 +91,33 @@ def test_the_story_through_http(client):
     assert synced == {"records": len(nodes) - 3, "missing": [], "unlisted": []}
     assert client.delete(f"/api/datasets/{name}").json() == {"forgotten": name}
     assert client.get("/api/datasets").json() == []
+
+
+def test_a2_a_package_command_is_a_name_in_the_bin_of_the_tasks(client, tmp_path):
+    """A2 of docs/bugs.md: the request starts no program that is outside the ``bin``."""
+    script, marker = tmp_path / "any-program", tmp_path / "it-ran"
+    script.write_text(f"#!{sys.executable}\nopen({str(marker)!r}, 'w').close()\n")
+    script.chmod(0o755)
+    for command in (str(script), "../any-program", "/bin/echo"):
+        answer = client.post("/api/packages", json={"command": command})
+        assert answer.status_code == 422
+        assert "is not a command of the environment" in answer.json()["detail"]
+    assert not marker.exists()
+    assert client.post("/api/packages", json={"command": "example-tasks"}).status_code == 200
+
+
+def test_a3_and_a4_the_name_of_a_dataset_is_checked_before_a_write(client, tmp_path):
+    """A3: the demo wrote raw data outside the home folder. A4: the name ``..``."""
+    home = tmp_path / "home"
+    before = sorted(path.name for path in tmp_path.iterdir())
+    for name in ("../../escape", "..", ".", "a/b", "a\\b", "a\nb", ""):
+        answer = client.post("/api/demo", json={"name": name, "rows": "A", "columns": 1})
+        assert answer.status_code == 422, name
+        assert "is not a name for a dataset" in answer.json()["detail"]
+        body = {"name": name, "folder": str(tmp_path / "data")}
+        answer = client.post("/api/datasets", json=body)
+        assert answer.status_code == 422, name
+        assert "is not a name for a dataset" in answer.json()["detail"]
+    assert sorted(path.name for path in tmp_path.iterdir()) == before
+    assert not (home / "demo").exists() and not (tmp_path / "data").exists()
+    assert client.get("/api/datasets").json() == []

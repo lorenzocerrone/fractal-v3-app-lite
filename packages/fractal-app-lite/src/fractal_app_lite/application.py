@@ -53,6 +53,13 @@ def tasks_environment() -> Path:
     raise Refused("no environment of the tasks: set FRACTAL_LITE_TASKS_BIN")
 
 
+def check_name(name: object) -> None:
+    """The name of a dataset is the name of its work folder: one name of a folder."""
+    bad = not isinstance(name, str) or name in ("", ".", "..")
+    if bad or any(letter in "/\\" or ord(letter) < 32 for letter in name):
+        raise Refused(f"{name!r} is not a name for a dataset")
+
+
 def reasons_of(error: ValidationError) -> str:
     parts = [f"{'.'.join(map(str, one['loc']))}: {one['msg']}" for one in error.errors()[:5]]
     return "; ".join(parts)
@@ -130,8 +137,7 @@ class Application:
     def register_dataset(self, name: str, folder: str, ome_zarr_version: str = "0.5"):
         if ome_zarr_version != "0.5":
             raise Refused("this application works on OME-Zarr 0.5 only")
-        if not name or "/" in name:
-            raise Refused(f"{name!r} is not a name for a dataset")
+        check_name(name)
         if any(one.name == name for one in self.store.datasets()):
             raise Refused(f"a dataset with the name {name} exists")
         if not Path(folder).is_absolute():
