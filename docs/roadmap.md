@@ -76,6 +76,10 @@ Done when: each bug of "Fix first" in `docs/bugs.md` has a test, and the tests p
 
 ## Phase 1. Make it trustworthy
 
+Started on 2026-12-07: item 1 is in (`.github/workflows/ci.yml`, not yet run on
+GitHub), and of item 2 the two rules that the engine broke (E1, E2) have tests. The
+comparison with the mock of the specification is not written.
+
 Nothing new for the user; this is the base for everything after.
 
 1. **CI.** Lint, the three suites and the UI build on each push, on Linux and macOS.
