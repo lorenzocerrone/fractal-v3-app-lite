@@ -131,6 +131,26 @@ plate with real tasks.
    records and grows with their number, and an apply of 100 jobs on a ledger of 50
    thousand nodes takes 1.6 s. So the plan is over the aim of half a second at the
    size of a few plates, before the store and the UI are counted.
+   Measured on 2026-12-07 with `pixi run -e dev bench` (`benchmarks/scale.py`), on one
+   laptop with macOS, in seconds. The dataset is `screen` with more wells, after a
+   complete run of the workflow with four steps:
+
+   | seconds | 1010 records | 10010 records | 100010 records |
+   | --- | ---: | ---: | ---: |
+   | preview, new dataset | 0.06 | 0.64 | 12.89 |
+   | preview, nothing to do | 0.05 | 0.62 | 7.98 |
+   | preview, new parameter | 0.07 | 0.80 | 10.34 |
+   | sync, on disk | 0.31 | 5.70 | 52.84 |
+   | store, write a sync | 0.01 | 0.13 | 1.32 |
+   | store, read the records | 0.01 | 0.10 | 3.01 |
+
+   A preview in the application is "read the records" and then "preview". It is over
+   the aim of half a second from about 8 thousand records, and it grows faster than
+   the records above 10 thousand. A profile at 10 thousand: about half of a preview is
+   the canonical form and the hash in the predictor, one call for each candidate, and
+   about a quarter is the index of the records, which writes the provenance of each
+   record as JSON. In the sync, the time is the read of one document for each node.
+   Not measured: the UI, the apply, a plan in the middle of a run, and a second laptop.
 2. **Fix what the numbers show.** Likely: keep the index of the records in memory and
    update it on each write instead of reading SQLite for each preview; avoid validating
    each record with pydantic on each read; a `Database` protocol that can give a part
