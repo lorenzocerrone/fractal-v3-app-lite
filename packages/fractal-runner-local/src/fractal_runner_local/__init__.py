@@ -8,7 +8,9 @@ of the place.
 
 import os
 import queue
+import signal
 import subprocess
+import time
 import uuid
 from collections.abc import Callable, Iterator, Sequence
 from concurrent.futures import ThreadPoolExecutor
@@ -33,11 +35,18 @@ def _last_lines(text: str) -> str:
 
 
 class LocalRunner:
-    def __init__(self, work: str | Path, environment: str | Path, max_workers: int = 4):
+    def __init__(
+        self,
+        work: str | Path,
+        environment: str | Path,
+        max_workers: int = 4,
+        kill_after: float = 10.0,
+    ):
         """``work`` holds one work folder for each dataset. ``environment`` is the
-        folder ``bin`` of the default environment of the task packages."""
+        folder ``bin`` of the default environment of the task packages. A cancel asks
+        the processes of a job to end, and kills them after ``kill_after`` seconds."""
         self.work_root, self.default = Path(work), Path(environment)
-        self.max_workers = max_workers
+        self.max_workers, self.kill_after = max_workers, kill_after
         self.environments: dict[tuple[str, str], Path] = {}  # by package and version
 
     def work(self, dataset: DatasetRecord | str) -> Path:
@@ -74,6 +83,29 @@ class LocalRunner:
     def job_folder(self, dataset: DatasetRecord | str, job: uuid.UUID | str) -> Path:
         return self.work(dataset) / "jobs" / str(job)
 
+    @staticmethod
+    def _signal(process: subprocess.Popen, number: int) -> bool:
+        """Send a signal to the process group of the harness: the harness, its task
+        and what the task started. False when the group holds no process."""
+        try:
+            os.killpg(process.pid, number)
+        except OSError:  # no such group, or only processes that have ended
+            return False
+        return True
+
+    def _end_group(self, process: subprocess.Popen) -> None:
+        """End every process of the job, and return when none is left: a job that
+        has ended writes nothing. First SIGTERM, and SIGKILL after ``kill_after``."""
+        number, limit = signal.SIGTERM, time.monotonic() + self.kill_after
+        while self._signal(process, number):
+            number = 0  # then only ask whether a process is left
+            process.poll()
+            if time.monotonic() > limit:
+                self._signal(process, signal.SIGKILL)
+                limit = float("inf")
+            time.sleep(0.02)
+        process.wait()
+
     def _one(self, dataset, job, stop, updates: queue.Queue) -> None:
         def update(state: str, error: str | None = None) -> None:
             updates.put(JobUpdate(job=job.job, state=state, time=datetime.now(UTC), error=error))
@@ -95,17 +127,22 @@ class LocalRunner:
                     stdout=subprocess.DEVNULL,
                     stderr=errors,
                     env=self._environment(environment),
+                    start_new_session=True,  # its own process group, for the cancel
                 )
                 update("running")
-                while True:
-                    try:
-                        code = process.wait(timeout=0.1)
-                        break
-                    except subprocess.TimeoutExpired:
-                        if stop():
-                            process.terminate()
-                            process.wait()
-                            return update("failed", "cancelled")
+                try:
+                    while True:
+                        try:
+                            code = process.wait(timeout=0.1)
+                            break
+                        except subprocess.TimeoutExpired:
+                            if stop():
+                                self._end_group(process)
+                                return update("failed", "cancelled")
+                finally:
+                    # No process of the job is left when the job has its end state,
+                    # also when the harness ended and its task did not.
+                    self._end_group(process)
             if code == 0:
                 update("done")
             else:
