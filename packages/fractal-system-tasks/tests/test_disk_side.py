@@ -17,6 +17,7 @@ from fractal_spec.models.node.db import DatasetRecord
 from fractal_spec.models.sync.common import SyncInput
 from fractal_spec.models.task.common import Job, ProbeJob
 from fractal_system_tasks.apply import apply
+from fractal_system_tasks.cli import repair
 from fractal_system_tasks.cli import run as run_system_task
 from fractal_system_tasks.delete import clear, delete
 from fractal_system_tasks.sync import sync
@@ -412,3 +413,18 @@ def test_d9_and_d10_the_folder_of_a_root_node(data):
     result.write_text(result.read_text().replace("elsewhere.zarr", "Fractal/x.zarr"))
     refused = data.apply((bad, {})).refused
     assert [one.reason for one in refused] == ["not_valid"]
+
+
+def test_d5_a_ledger_that_is_not_valid_stops_each_system_task_until_the_repair(data):
+    """D5 and D6: an error with a text and a way to repair, not a crash or a skip."""
+    file = data.folder / "fractal" / "ledger.jsonl"
+    whole = file.read_text()
+    lines = whole.splitlines()
+    file.write_text("\n".join([*lines[:3], '{"x": 1}', *lines[3:]]) + "\n")
+    request = DeleteInput(dataset=data.record, nodes=[{"path": "plate.zarr/A/1/0"}])
+    for start in (data.sync, lambda: delete(request), lambda: data.apply(*data.converts)):
+        with pytest.raises(ValueError, match=r"line 4 .*fractal-system-task repair-ledger"):
+            start()
+    assert (data.folder / "plate.zarr/A/1/0").exists()
+    assert repair(str(data.folder)).startswith("moved 1 lines")
+    assert file.read_text() == whole and len(data.sync().records) == 8
