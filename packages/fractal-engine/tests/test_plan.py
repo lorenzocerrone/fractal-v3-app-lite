@@ -206,3 +206,108 @@ def test_a_new_step_with_the_same_task():
     assert [one.text for one in plans[-1].refused] == [
         "a job of the step segment has the same hash"
     ]
+
+
+# The final answer: E1 and E2 of docs/bugs.md -------------------------------------
+
+QC_OK = {"type": "equals", "attribute": "values.qc", "value": "ok"}
+
+
+def test_e1_no_job_on_an_answer_that_reads_a_free_value_of_a_node_to_come():
+    """docs/selection.md, "The three answers": an answer is not final while a
+    predicate reads a free value of a node whose job is not applied. ``segment`` sets
+    ``qc`` on its label when it runs, and ``measure`` takes the label only with
+    ``qc: ok``, or no label."""
+    world = World(rows="A", columns=[1], fields=2)
+    world.values = lambda job, output: (
+        {"qc": "ok" if job.primary.node.path.endswith("/0") else "bad"}
+        if job.step == "segment"
+        else {}
+    )
+    flow = workflow().model_dump(mode="json", by_alias=True)
+    flow["steps"][2]["task"] = task("measure_optional")
+    flow["steps"][2]["secondary"]["label"]["related"][0]["where"] = QC_OK
+    flow = Workflow.model_validate(flow)
+    plans = world.run(flow)
+    # While the jobs of segment are not applied, the jobs of measure wait.
+    assert [states(plan)["measure"][:3] for plan in plans[:2]] == [(0, 0, 2), (0, 0, 2)]
+    # The run deletes no node that it created, and starts one job for each image.
+    assert not any(plan.deletes for plan in plans)
+    labels = {
+        job.primary.node.path: job.secondary["label"]
+        for job in world.started
+        if job.step == "measure"
+    }
+    assert sum(job.step == "measure" for job in world.started) == 2
+    assert labels["plate.zarr/A/1/0"].path == "plate.zarr/A/1/0/labels/nuclei"
+    assert labels["plate.zarr/A/1/1"] is None
+    assert all(state[-1] for state in states(plans[-1]).values())
+    again = world.run(flow)
+    assert len(again) == 1 and not again[0].jobs and not again[0].deletes
+
+
+def test_e1_the_nodes_of_a_step_are_not_known_while_its_primary_reads_a_free_value():
+    """``segment`` takes an image with ``qc: ok``, a value that ``convert`` sets when
+    it runs. Before that, ``segment`` has no candidate and can still get one: a later
+    step does not take "no label" as a final answer."""
+    world = World(rows="A", columns=[1], fields=2)
+    world.values = lambda job, output: {"qc": "ok"} if job.step == "convert" else {}
+    flow = workflow(segment_where=QC_OK).model_dump(mode="json", by_alias=True)
+    labels = {"type": "descendant_of", "from": [{"step": "segment", "output": "label"}]}
+    flow["steps"][2:] = [
+        {
+            "id": "well_labels",
+            "name": "Labels of a well",
+            "task": task("well_labels"),
+            "parameters": {"table_name": "labels"},
+            "primary": {"from": [{"scan": "convert_init", "output": "well"}]},
+            "secondary": {"labels": {"related": [labels]}},
+        }
+    ]
+    flow = Workflow.model_validate(flow)
+    plans = world.run(flow)
+    assert states(plans[0])["well_labels"][:3] == (0, 0, 1)
+    assert not any(plan.deletes for plan in plans)
+    jobs = [job for job in world.started if job.step == "well_labels"]
+    assert len(jobs) == 1 and len(jobs[0].secondary["labels"]) == 2
+
+
+def test_e2_no_delete_while_a_step_with_the_task_of_the_node_can_get_a_job():
+    """docs/run.md, "The current node": a run deletes the node when the answer is
+    final. ``segment`` takes an image that has a verdict ``qc: ok`` of ``check``.
+    The user deletes one verdict: until its job is applied again, the engine does not
+    know whether the workflow requires the label of the image."""
+    world = World(rows="A", columns=[1], fields=2)
+    world.values = lambda job, output: {"qc": "ok"} if job.step == "check" else {}
+    check = {
+        "id": "check",
+        "name": "Check",
+        "task": task("check"),
+        "parameters": {"table_name": "verdict"},
+        "primary": IMAGES,
+    }
+    verdict = {"type": "has_derived", "from": [{"step": "check"}], "where": QC_OK}
+    flow = workflow().model_dump(mode="json", by_alias=True)
+    flow["steps"][1]["primary"]["where"] = verdict
+    flow["steps"].insert(1, check)
+    flow = Workflow.model_validate(flow)
+    world.run(flow)
+    assert (world.count("label"), world.count("table")) == (2, 2 + 2 + 1)
+    started = len(world.started)
+    world._delete([NodeRef(path="plate.zarr/A/1/0/tables/verdict")])
+    analysis = world.analysis(flow)
+    assert not analysis.plan().deletes
+    assert "plate.zarr/A/1/0/labels/nuclei" in {
+        ref.path for ref in analysis.preview().maybe_overwrite
+    }
+    # The run creates the verdict again, and the label and its tables stay.
+    plans = world.run(flow)
+    assert not any(plan.deletes for plan in plans)
+    assert [job.step for job in world.started[started:]] == ["check"]
+    assert all(state[-1] for state in states(plans[-1]).values())
+    # A verdict that is not ok is a final answer: the run deletes the label then.
+    world._delete([NodeRef(path="plate.zarr/A/1/0/tables/verdict")])
+    world.values = lambda job, output: {"qc": "bad"} if job.step == "check" else {}
+    plans = world.run(flow)
+    assert [len(plan.deletes) for plan in plans] == [0, 3, 0]
+    assert world.count("label") == 1

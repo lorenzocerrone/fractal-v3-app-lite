@@ -204,8 +204,20 @@ class Analysis:
             and not definition.other_outputs
             and all(output.promise == "exact" for output in definition.outputs.values())
         )
+        # A candidate to come has no free value yet. While the step can still get a
+        # candidate, an answer that reads one can change: the nodes are not known.
+        free = resolver.reads_free(step.primary.where) or (
+            definition is not None
+            and any(
+                resolver.reads_free(argument.accepts.where)
+                for argument in [definition.primary, *definition.secondary.values()]
+            )
+        )
         resolver.known[step.id] = work.closed or (
-            exact_only and not work.blind and resolver.all_known(names)
+            exact_only
+            and not work.blind
+            and resolver.all_known(names)
+            and (work.can_close or not free)
         )
 
     def _candidate(self, work: StepWork, definition, candidate: NodeRecord) -> tuple[str, str]:
@@ -433,10 +445,20 @@ class Analysis:
                 # answer waits while a step with the task can still require the job.
                 steps = by_task.get((provenance.task.package, provenance.task.name), [])
                 kinds = [work.outcome.get(provenance.primary.node) for work in steps]
+                # A step that does not take the primary node of the job now, and can
+                # still get a candidate, can still require the job.
+                can_come = any(
+                    kind is None and (work.waiting or not work.can_close)
+                    for work, kind in zip(steps, kinds, strict=True)
+                )
                 if any(kind == "blind" for kind in kinds):
                     groups[ref_of(record)] = 3
-                elif any(kind is not None for kind in kinds):
+                elif any(kind in ("jobs", "waiting", "exist") for kind in kinds):
                     groups[ref_of(record)] = 2  # the job of the node runs again
+                elif can_come:
+                    groups[ref_of(record)] = 3  # the answer is not final
+                elif any(kind is not None for kind in kinds):
+                    groups[ref_of(record)] = 2  # a final reason for no job
                 else:
                     groups[ref_of(record)] = 0
 
