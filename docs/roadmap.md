@@ -151,6 +151,25 @@ plate with real tasks.
    about a quarter is the index of the records, which writes the provenance of each
    record as JSON. In the sync, the time is the read of one document for each node.
    Not measured: the UI, the apply, a plan in the middle of a run, and a second laptop.
+   Measured again on the same day, after three small changes (`9c4b4e8`): a shorter
+   way to the hash of a provenance, one shape for each node in a reading, and a pause
+   of the garbage collector of Python during a reading and a read of the records:
+
+   | seconds | 1010 records | 10010 records | 100010 records |
+   | --- | ---: | ---: | ---: |
+   | preview, new dataset | 0.05 | 0.51 | 5.44 |
+   | preview, nothing to do | 0.04 | 0.44 | 4.75 |
+   | preview, new parameter | 0.05 | 0.61 | 8.32 |
+   | sync, on disk | 0.27 | 3.31 | 54.67 |
+   | store, write a sync | 0.01 | 0.11 | 1.35 |
+   | store, read the records | 0.01 | 0.09 | 1.04 |
+
+   The preview is 1.2 to 1.4 times faster at 10 thousand records and 1.2 to 2.4 times
+   at 100 thousand, and the read of the records 3 times at 100 thousand. The sync did
+   not change: its two numbers at 10 thousand differ by the state of the file cache.
+   What is left of a preview is about 50 microseconds of Python for each candidate,
+   with no single large part. The next gain needs a reading that keeps its answers
+   between two requests, or another language.
 2. **Fix what the numbers show.** Likely: keep the index of the records in memory and
    update it on each write instead of reading SQLite for each preview; avoid validating
    each record with pydantic on each read; a `Database` protocol that can give a part
