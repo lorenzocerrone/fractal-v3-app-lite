@@ -106,6 +106,22 @@ def test_a2_a_package_command_is_a_name_in_the_bin_of_the_tasks(client, tmp_path
     assert client.post("/api/packages", json={"command": "example-tasks"}).status_code == 200
 
 
+def test_a14_the_command_of_a_task_of_a_manifest_is_a_name_in_the_bin(client):
+    """A14 of docs/bugs.md: a manifest that is registered as a document names no
+    program outside the ``bin`` of the tasks."""
+    assert client.post("/api/packages", json={"command": "example-tasks"}).status_code == 200
+    manifest = client.get("/api/packages").json()[0]
+    for command in ("/bin/sh -c 'echo x'", "../any-program", "sh -c x", ""):
+        changed = manifest | {"package": "other", "tasks": [dict(manifest["tasks"][0])]}
+        changed["tasks"][0]["command"] = command
+        answer = client.post("/api/packages", json={"manifest": changed})
+        assert answer.status_code == 422, command
+        assert "is not a command of the environment" in answer.json()["detail"]
+    assert [one["package"] for one in client.get("/api/packages").json()] == ["example-tasks"]
+    again = manifest | {"package": "other"}
+    assert client.post("/api/packages", json={"manifest": again}).status_code == 200
+
+
 def test_a3_and_a4_the_name_of_a_dataset_is_checked_before_a_write(client, tmp_path):
     """A3: the demo wrote raw data outside the home folder. A4: the name ``..``."""
     home = tmp_path / "home"

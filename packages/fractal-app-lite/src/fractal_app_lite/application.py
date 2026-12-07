@@ -183,6 +183,12 @@ class Application:
                 parsed = Manifest.model_validate(manifest)
         except ValidationError as error:
             raise Refused(f"the manifest is not valid: {reasons_of(error)}") from error
+        # The command of a task starts a program of the environment of the tasks, and
+        # no other: the harness starts what the manifest names.
+        for task in parsed.tasks:
+            refused = self.runner.refuses(task.command, parsed)
+            if refused is not None:
+                raise Refused(f"the task {task.name}: {refused}")
         self.store.add_manifest(parsed)
         return parsed
 

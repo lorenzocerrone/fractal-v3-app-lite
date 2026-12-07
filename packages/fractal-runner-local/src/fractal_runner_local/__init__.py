@@ -8,6 +8,7 @@ of the place.
 
 import os
 import queue
+import shlex
 import signal
 import subprocess
 import time
@@ -80,12 +81,32 @@ class LocalRunner:
     def _environment(self, folder: Path) -> dict[str, str]:
         return os.environ | {"PATH": f"{folder}{os.pathsep}{os.environ.get('PATH', '')}"}
 
+    def is_command(self, name: object, task=None) -> bool:
+        """True for the name of a file in the folder ``bin`` of the environment."""
+        return one_name(name) and (self.bin_of(task) / name).is_file()
+
+    def refuses(self, command: object, task=None) -> str | None:
+        """Why the runner starts no job with this command of a task, or None. The
+        first word of the command is the name of a file in the folder ``bin`` of the
+        environment of the task: a manifest names no other program."""
+        try:
+            words = shlex.split(command) if isinstance(command, str) else []
+        except ValueError:
+            words = []
+        if words and self.is_command(words[0], task):
+            return None
+        first = words[0] if words else command
+        return (
+            f"the command {command!r} of a task: {first!r} is not a command of the "
+            f"environment {self.bin_of(task)}"
+        )
+
     def command(self, arguments: Sequence[str], task=None) -> str:
         """Run a command of an environment to its end, and return what it prints.
         The command is the name of a file in the folder ``bin`` of the environment:
         the runner starts no other program."""
         folder = self.bin_of(task)
-        if not one_name(arguments[0]) or not (folder / arguments[0]).is_file():
+        if not self.is_command(arguments[0], task):
             raise CommandFailed(f"{arguments[0]} is not a command of the environment {folder}")
         try:
             done = subprocess.run(
@@ -140,6 +161,9 @@ class LocalRunner:
             folder.mkdir(parents=True, exist_ok=True)
             (folder / "job.json").write_text(job.model_dump_json(indent=2, by_alias=True))
             environment = self.bin_of(job.task)
+            refused = self.refuses(job.command, job.task)
+            if refused is not None:
+                return update("failed", refused)
             with open(folder / "harness.err", "w") as errors:
                 process = subprocess.Popen(
                     [

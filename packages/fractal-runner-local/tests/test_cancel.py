@@ -60,6 +60,7 @@ def place(tmp_path):
     harness = bin_ / "fractal-harness"
     harness.write_text(HARNESS.format(python=sys.executable, task=TASK))
     harness.chmod(0o755)
+    (bin_ / "scan").write_text("")  # the command of the job is a file of the bin
     yield bin_
     if (bin_ / "pids").exists():
         for pid in (bin_ / "pids").read_text().split():
