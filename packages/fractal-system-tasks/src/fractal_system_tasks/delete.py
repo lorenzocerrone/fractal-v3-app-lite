@@ -107,19 +107,18 @@ def clear(clear_input: ClearInput) -> ClearResult:
     for ref, path in zip(clear_input.nodes, paths, strict=True):
         exists = ledger.exists_at()
         line = exists.get((path, ref.id))
-        # An auxiliary node has no data, and the clear does nothing for a node that
-        # has no data already.
+        # An auxiliary node has no data.
         if line is None or ref.id is not None:
             continue
-        had_data = ledger.state[line.hash] == "data"
         for entry in ledger.inside(path):
             if entry.type == "auxiliary":
                 continue
             if ledger.state[entry.hash] == "data":
                 writer.state(entry.hash, "no_data")
             cleared.append(NodeRef(path=entry.path))
-        if not had_data:
-            continue
+        # 2. List, 3. folder: also for a node that has no data already. A clear that
+        #    stopped after its ledger write left them, and both steps change nothing
+        #    when the list and the folder are gone.
         _unlist(dataset, exists, line)
         v05.remove_folder(dataset, path)
     return ClearResult(cleared=cleared)

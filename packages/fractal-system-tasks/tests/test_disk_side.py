@@ -8,6 +8,7 @@ from pathlib import Path
 
 import pytest
 from fractal_disk.changes import provenance_of
+from fractal_disk.ledger import LedgerWriter
 from fractal_harness import JobFailed, run_job
 from fractal_hash import DATASET_HASH, node_hash, provenance_hash, scan_node_hash
 from fractal_spec.models.apply.common import ApplyInput
@@ -442,3 +443,34 @@ def test_a1_the_command_ends_with_2_for_an_input_that_it_refuses(data, tmp_path,
         with pytest.raises(SystemExit) as end:
             main()
         assert end.value.code == code
+
+
+def test_s2_the_sync_changes_no_document_that_it_cannot_read(data):
+    """S2 of docs/bugs.md: "The sync lists nothing and removes nothing." """
+    file = data.folder / "fractal_dataset.json"
+    damaged = file.read_text()[:40]
+    file.write_text(damaged)
+    ledger = data.ledger()
+    with pytest.raises(ValueError, match=r"fractal_dataset\.json is not a JSON document"):
+        data.sync()
+    assert file.read_text() == damaged and data.ledger() == ledger
+
+
+def test_s1_a_clear_finishes_a_clear_that_stopped(data):
+    """S1 of docs/bugs.md: a clear that stopped after its ledger write left the list
+    and the folder. The next clear with the same input removes them."""
+    job = segment(data, "plate.zarr/A/1/0")
+    run_job(job[0], data.work)
+    data.apply(job)
+    label = "plate.zarr/A/1/0/labels/nuclei"
+    LedgerWriter(data.folder).state(data.records[(label, None)].hash, "no_data")
+    assert (data.folder / label).exists()
+    request = ClearInput(dataset=data.record, nodes=[{"path": label}])
+    assert [one.path for one in clear(request).cleared] == [label]
+    assert not (data.folder / label).exists()
+    assert data.attributes("plate.zarr/A/1/0/labels")["ome"]["labels"] == []
+    result = data.sync()
+    assert {one.path: one.state for one in result.records}[label] == "no_data"
+    assert result.unlisted == () and result.missing == ()
+    ledger = data.ledger()
+    assert [one.path for one in clear(request).cleared] == [label] and data.ledger() == ledger
