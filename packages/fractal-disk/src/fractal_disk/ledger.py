@@ -15,7 +15,6 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from fractal_spec.models.ledger.common import JobLine, LedgerLine, NodeLine, StateLine
-from pydantic import ValidationError
 
 Ref = tuple[str, str | None]
 Line = JobLine | NodeLine | StateLine
@@ -39,7 +38,7 @@ def _parse(raw: bytes) -> Line:
         raise ValueError("it is not UTF-8") from None
     try:
         return LedgerLine.model_validate_json(text).root
-    except ValidationError as error:
+    except ValueError as error:  # the validation error of the model is a ValueError
         first = error.errors()[0]
         where = ".".join(str(part) for part in first["loc"])
         raise ValueError(f"{where}: {first['msg']}" if where else first["msg"]) from None
