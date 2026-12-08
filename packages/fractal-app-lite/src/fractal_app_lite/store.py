@@ -313,7 +313,9 @@ class Store:
                         (dataset, scan),
                     ).fetchone()
                     old = ScanList.model_validate_json(row[0]).nodes if row else ()
-                    listed = ScanList(scan=scan, probe=line, nodes=sorted({*old, *line.nodes}))
+                    listed = ScanList(
+                        scan=scan, probe=line, nodes=tuple(sorted({*old, *line.nodes}))
+                    )
                     db.execute(
                         "insert or replace into scan_lists values (?, ?, ?)",
                         (dataset, scan, _text(listed)),

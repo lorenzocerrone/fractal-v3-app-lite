@@ -25,7 +25,8 @@ def _unlist(dataset: Path, exists: dict, line: NodeLine) -> None:
     else:
         parent = exists.get((line.parent.path, line.parent.id))
         parent_role = parent.fractal.role if parent else ""
-    v05.unlist_node(dataset, line.fractal.role, parent_role, line.parent.path, line.path, line.name)
+    role = line.fractal.role or ""
+    v05.unlist_node(dataset, role, parent_role or "", line.parent.path, line.path, line.name)
 
 
 def _safe_paths(dataset: Path, nodes, what: str) -> list[str]:
@@ -109,7 +110,7 @@ def delete(delete_input: DeleteInput) -> DeleteResult:
             or (not job.nodes and gone & set(provenance_inputs(job.provenance)))
         )
     ]
-    return DeleteResult(removed=list(removed.values()), job_hashes=job_hashes)
+    return DeleteResult(removed=tuple(removed.values()), job_hashes=tuple(job_hashes))
 
 
 def clear(clear_input: ClearInput) -> ClearResult:
@@ -136,4 +137,4 @@ def clear(clear_input: ClearInput) -> ClearResult:
         #    when the list and the folder are gone.
         _unlist(dataset, exists, line)
         v05.remove_folder(dataset, path)
-    return ClearResult(cleared=cleared)
+    return ClearResult(cleared=tuple(cleared))

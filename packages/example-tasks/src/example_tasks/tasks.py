@@ -4,7 +4,7 @@ and returns one changeset for each new node."""
 import re
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Any
 
 import numpy as np
 import zarr
@@ -49,7 +49,7 @@ def _write_pyramid(folder: Path, name: str, data: np.ndarray, extra: dict | None
 
 
 def _read(folder: Path | str, array: str = "0") -> np.ndarray:
-    return zarr.open_array(f"{folder}/{array}", mode="r")[:]
+    return np.asarray(zarr.open_array(f"{folder}/{array}", mode="r")[:])
 
 
 @package.scan_task(
@@ -90,7 +90,8 @@ def convert_init(dataset: Node, raw_path: str, plate_name: str):
             "plate": {"name": plate_name, "rows": [], "columns": [], "wells": []},
         }
         zarr.open_group(str(plate.folder), mode="w", zarr_format=3, attributes={"ome": ome})
-    nodes, wells = [plate], {}
+    nodes: list[Any] = [plate]  # new nodes, and the dicts of the values
+    wells = {}
     for file in files:
         match = RAW_FILE.match(file.name)
         if match is None:
@@ -141,6 +142,8 @@ def convert_init(dataset: Node, raw_path: str, plate_name: str):
 def convert_compute(unit: Node, well: Node):
     """Convert the raw file of one field of view to an image of its well."""
     image = add_image(well, unit.name, output="image")
+    if unit.value is None:
+        raise ValueError(f"the unit {unit.name} has no value")
     _write_pyramid(image.folder, unit.name, np.load(unit.value["file"]))
     return [image]
 
@@ -203,15 +206,15 @@ def segment(
 
 
 def _write_table(folder: Path, columns: dict[str, np.ndarray]) -> None:
-    attributes = {"table": {"version": "example-1", "columns": list(columns)}}
+    attributes: dict[str, Any] = {"table": {"version": "example-1", "columns": list(columns)}}
     group = zarr.open_group(str(folder), mode="w", zarr_format=3, attributes=attributes)
     for name, values in columns.items():
         group.create_array(name, data=np.asarray(values))
 
 
 def _read_table(folder: Path | str) -> dict[str, np.ndarray]:
-    group = zarr.open_group(str(folder), mode="r")
-    return {name: group[name][:] for name in group.attrs["table"]["columns"]}
+    table: Any = zarr.open_group(str(folder), mode="r").attrs["table"]
+    return {name: _read(folder, name) for name in table["columns"]}
 
 
 @package.task(

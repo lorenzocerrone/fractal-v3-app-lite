@@ -25,10 +25,11 @@ import uuid
 from collections.abc import Callable, Iterator, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import TypeGuard
 
 from fractal_spec.models.base import Model
 from fractal_spec.models.node.db import DatasetRecord
-from fractal_spec.models.run.db import JobUpdate
+from fractal_spec.models.run.db import JobState, JobUpdate
 from fractal_spec.models.task.common import Job, ProbeJob
 
 ERROR_LINES = 8
@@ -49,7 +50,7 @@ def _last_lines(text: str) -> str:
     return "\n".join(lines[-ERROR_LINES:]) or "the process ended with an error"
 
 
-def one_name(name: object) -> bool:
+def one_name(name: object) -> TypeGuard[str]:
     """True for one name of a file or of a folder: not ``.`` or ``..``, and with no
     separator and no control character. A path that is joined with such a name stays
     inside its folder."""
@@ -131,7 +132,7 @@ class LocalRunner:
     def _environment(self, folder: Path) -> dict[str, str]:
         return os.environ | {"PATH": f"{folder}{os.pathsep}{os.environ.get('PATH', '')}"}
 
-    def is_command(self, name: object, task=None) -> bool:
+    def is_command(self, name: object, task=None) -> TypeGuard[str]:
         """True for the name of a file in the folder ``bin`` of the environment."""
         return one_name(name) and (self.bin_of(task) / name).is_file()
 
@@ -304,7 +305,7 @@ class LocalRunner:
             self._todo.get()()
 
     def _one(self, dataset, job, stop, updates: queue.Queue) -> None:
-        def update(state: str, error: str | None = None) -> None:
+        def update(state: JobState, error: str | None = None) -> None:
             updates.put(JobUpdate(job=job.job, state=state, time=datetime.now(UTC), error=error))
 
         try:

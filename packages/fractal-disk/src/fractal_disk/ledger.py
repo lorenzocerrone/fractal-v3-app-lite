@@ -13,6 +13,7 @@ import json
 import os
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import cast
 
 from fractal_spec.models.changeset.common import ProbeProvenance
 from fractal_spec.models.ledger.common import (
@@ -22,7 +23,6 @@ from fractal_spec.models.ledger.common import (
     NodeLine,
     StateLine,
 )
-from pydantic import ValidationError
 
 from fractal_disk.errors import Refused
 
@@ -48,8 +48,10 @@ def _parse(raw: bytes) -> Line:
         raise ValueError("it is not UTF-8") from None
     try:
         return LedgerLine.model_validate_json(text).root
-    except ValidationError as error:
-        first = error.errors()[0]
+    except ValueError as error:  # the validation error of the model is a ValueError
+        errors = getattr(error, "errors", None)
+        found = cast("list[dict]", errors()) if callable(errors) else []
+        first = found[0] if found else {"loc": (), "msg": str(error)}
         where = ".".join(str(part) for part in first["loc"])
         raise ValueError(f"{where}: {first['msg']}" if where else first["msg"]) from None
 
@@ -116,7 +118,7 @@ class Ledger:
     """What a reader knows from the lines: the entries that are not gone, and the job lines."""
 
     nodes: dict[str, NodeLine] = field(default_factory=dict)  # by node hash, not gone
-    state: dict[str, str] = field(default_factory=dict)  # by node hash
+    state: dict[str, EntryState] = field(default_factory=dict)  # by node hash
     jobs: dict[str, JobLine] = field(default_factory=dict)  # the last job line of each hash
     job_lines: list[JobLine] = field(default_factory=list)  # every job line, in order
     ended: list[NodeLine] = field(default_factory=list)  # the node lines of the gone entries

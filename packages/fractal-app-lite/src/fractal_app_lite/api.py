@@ -146,9 +146,9 @@ def create_app(application: Application | None = None) -> FastAPI:
             request = PackageRequest.model_validate(body)
         else:
             request = PackageRequest(manifest=body)
-        if request.command is not None:
-            return _json(core.register_command(request.command), exclude_none=True)
-        return _json(core.register_manifest(request.manifest), exclude_none=True)
+        if request.manifest is not None:
+            return _json(core.register_manifest(request.manifest), exclude_none=True)
+        return _json(core.register_command(request.command or ""), exclude_none=True)
 
     # The workflow, the preview and the selection counts ---------------------------
 
@@ -216,7 +216,7 @@ def create_app(application: Application | None = None) -> FastAPI:
     @api.post("/api/datasets/{dataset}/runs")
     def start_run(dataset: str):
         record = core.start_run(dataset)
-        return _run(core.store.run(record.run))
+        return _run(core.store.run(record.run) or {"record": record, "number": None, "error": None})
 
     @api.get("/api/datasets/{dataset}/runs")
     def runs(dataset: str):

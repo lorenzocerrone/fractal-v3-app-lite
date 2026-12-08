@@ -209,8 +209,12 @@ class Package:
             for name, parameter in inspect.signature(function).parameters.items()
             if name not in nodes
         }
-        Parameters = create_model(
-            f"{function.__name__}_parameters", __config__=ConfigDict(extra="forbid"), **parameters
+        # The fields come from the signature of the function: no type checker can
+        # tell them from the options of ``create_model``.
+        Parameters = create_model(  # pyright: ignore[reportCallIssue]
+            f"{function.__name__}_parameters",
+            __config__=ConfigDict(extra="forbid"),
+            **parameters,  # pyright: ignore[reportArgumentType]
         )
         schema = Parameters.model_json_schema()
         schema.pop("title", None)
@@ -255,8 +259,8 @@ class Package:
         return Manifest(
             package=self.name,
             version=self.version,
-            tasks=[one for one in definitions if isinstance(one, TaskDefinition)],
-            scan_tasks=[one for one in definitions if isinstance(one, ScanTask)],
+            tasks=tuple(one for one in definitions if isinstance(one, TaskDefinition)),
+            scan_tasks=tuple(one for one in definitions if isinstance(one, ScanTask)),
         )
 
     # The command ------------------------------------------------------------------
@@ -284,13 +288,14 @@ class Package:
             # of the specification: the task goes on without it (T6).
             return Node(**{key: document[key] for key in NODE_FIELDS if key in document})
 
-        scan = isinstance(task.definition, ScanTask)
-        if scan:
+        definition = task.definition
+        scan = isinstance(definition, ScanTask)
+        if isinstance(definition, ScanTask):
             folder = task_input["dataset_folder"]
             arguments["dataset"] = Node(path=".", absolute_path=folder, dataset_folder=folder)
         else:
             arguments[task_input["primary"]["name"]] = node(task_input["primary"]["node"])
-            for key in task.definition.secondary:
+            for key in definition.secondary:
                 arguments[key] = node(task_input.get("secondary", {}).get(key))
         token, warnings = _KEEP.set(scan), _WARNINGS.set([])
         try:
@@ -311,7 +316,7 @@ class Package:
     def _check(name: str, definition, changesets: list, dataset: Path) -> None:
         """The checks of what a function returned, before the task output is written:
         the harness and the apply would refuse the same, later and with less to read."""
-        counts: dict[str, int] = {}
+        counts: dict[str | None, int] = {}
         for changeset in changesets:
             if not isinstance(changeset, dict):
                 raise OutputNotValid(f"{name} returned {changeset!r}, which is no new node")

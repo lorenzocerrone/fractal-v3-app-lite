@@ -79,22 +79,26 @@ def sync(sync_input: SyncInput) -> SyncResult:
     # 2. The ledger. A node with a document and no ledger entry gets its lines.
     writer = LedgerWriter(dataset)
     ledger = writer.ledger
-    documents = [one for one in records.values() if one.provenance is not None]
-    for one in documents:
-        job_hash = provenance_hash(one.provenance)
+    documents = [
+        (one, one.provenance, one.job_mark)
+        for one in records.values()
+        if one.provenance is not None and one.job_mark is not None
+    ]
+    for one, provenance, job_mark in documents:
+        job_hash = provenance_hash(provenance)
         if one.hash not in ledger.nodes:
             fields = one.model_dump(exclude={"provenance", "job_mark", "state"})
             writer.write(NodeLine(line="node", state="data", job_hash=job_hash, **fields))
         if job_hash not in ledger.jobs:
-            same_job = [
-                other.hash for other in documents if provenance_hash(other.provenance) == job_hash
-            ]
+            same_job = tuple(
+                other.hash for other, its, _ in documents if provenance_hash(its) == job_hash
+            )
             writer.write(
                 JobLine(
                     line="job",
                     hash=job_hash,
-                    job_mark=one.job_mark,
-                    provenance=one.provenance,
+                    job_mark=job_mark,
+                    provenance=provenance,
                     nodes=same_job,
                 )
             )
@@ -109,7 +113,7 @@ def sync(sync_input: SyncInput) -> SyncResult:
             job = ledger.jobs.get(line.job_hash)
             if ref in records or job is None or (line.parent.path, line.parent.id) not in records:
                 continue
-            if line.type != "auxiliary" and state != "no_data":
+            if state == "gone" or (line.type != "auxiliary" and state != "no_data"):
                 continue
             fields = line.model_dump(exclude={"line", "job_hash", "state"})
             records[ref] = NodeRecord(
@@ -126,13 +130,13 @@ def sync(sync_input: SyncInput) -> SyncResult:
         and set(job.nodes or provenance_inputs(job.provenance)) <= hashes
     ]
     scans = [
-        ScanList(scan=scan, probe=probe, nodes=sorted(ledger.scan_list(scan) & hashes))
+        ScanList(scan=scan, probe=probe, nodes=tuple(sorted(ledger.scan_list(scan) & hashes)))
         for scan, probe in ledger.last_probes().items()
     ]
     return SyncResult(
-        records=list(records.values()),
-        jobs=jobs,
-        scans=scans,
-        missing=missing,
-        unlisted=v05.unlisted(dataset, listed),
+        records=tuple(records.values()),
+        jobs=tuple(jobs),
+        scans=tuple(scans),
+        missing=tuple(missing),
+        unlisted=tuple(v05.unlisted(dataset, listed)),
     )

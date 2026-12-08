@@ -39,6 +39,8 @@ jobs:
           cache: true
       - name: Lint
         run: pixi run -e dev lint
+      - name: Type check
+        run: pixi run -e dev types
       - name: "Tests of the app: hash, predictor, engine, runner, application"
         run: pixi run -e app test
       - name: "Tests of the disk side: disk, harness, system tasks, task library, tasks"

@@ -8,6 +8,7 @@ import os
 import threading
 import time
 import uuid
+from collections.abc import Sequence
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -81,7 +82,7 @@ def tasks_environment() -> Path:
 def check_name(name: object) -> None:
     """The name of a dataset is the name of its work folder: one name of a folder."""
     bad = not isinstance(name, str) or name in ("", ".", "..")
-    if bad or any(letter in "/\\" or ord(letter) < 32 for letter in name):
+    if bad or any(letter in "/\\" or ord(letter) < 32 for letter in str(name)):
         raise Refused(f"{name!r} is not a name for a dataset")
 
 
@@ -426,9 +427,9 @@ class Application:
                     dataset_folder=record.folder,
                     task=scan.task,
                     command=task.command,
-                    exact=[
+                    exact=tuple(
                         name for name, output in task.outputs.items() if output.promise == "exact"
-                    ],
+                    ),
                     parameters=scan.parameters,
                 )
                 self.store.add_jobs(
@@ -447,9 +448,10 @@ class Application:
                     for update in self.runner.run(record, [job], lambda: False):
                         self.store.update_job(update)
                         self._changed(dataset)
-                    if self.store.job(job.job).state == "done":
+                    ended = self.store.job(job.job)
+                    if ended is not None and ended.state == "done":
                         document = ApplyInput(
-                            dataset=record, jobs=[JobToApply(job=job, outputs=outputs)]
+                            dataset=record, jobs=(JobToApply(job=job, outputs=outputs),)
                         )
                         try:
                             text = self.runner.system_task(record, "apply", document)
@@ -536,7 +538,10 @@ class Application:
         thread = self._threads.pop(uuid.UUID(str(run)), None)
         if thread is not None:
             thread.join(timeout)
-        return self.store.run(run)["record"]
+        found = self.store.run(run)
+        if found is None:
+            raise KeyError(f"no run {run}")
+        return found["record"]
 
     def run(self, dataset: str) -> RunRecord:
         """A run from its start to its end."""
@@ -544,11 +549,11 @@ class Application:
 
     # The delete that a user starts ------------------------------------------------
 
-    def nodes_to_delete(self, dataset: str, nodes: list[dict]) -> list[NodeRef]:
+    def nodes_to_delete(self, dataset: str, nodes: Sequence[dict | NodeRef]) -> list[NodeRef]:
         refs = [NodeRef.model_validate(node) for node in nodes]
         return delete_cascade(self.store.node_records(dataset), refs)
 
-    def delete_nodes(self, dataset: str, nodes: list[dict]) -> DeleteResult:
+    def delete_nodes(self, dataset: str, nodes: Sequence[dict | NodeRef]) -> DeleteResult:
         record = self.store.dataset(dataset)
         self._take(dataset, "a delete")
         try:
@@ -560,7 +565,9 @@ class Application:
             except FrameworkFailed as error:
                 raise Refused(f"the apply before the delete failed: {error}") from error
             stored = StoredDelete(
-                dataset=dataset, system_task="delete", nodes=self.nodes_to_delete(dataset, nodes)
+                dataset=dataset,
+                system_task="delete",
+                nodes=tuple(self.nodes_to_delete(dataset, nodes)),
             )
             self.store.store_delete(stored)
             document = DeleteInput(dataset=record, nodes=stored.nodes)

@@ -114,7 +114,7 @@ def run_job(job: Job | ProbeJob, work: str, time_limit: float | None = None) -> 
     for change in output.changesets:
         try:
             node = new_node(change, job)
-            if node.auxiliary:
+            if node.auxiliary or node.role is None:
                 continue
             attributes = v05.read_attributes(dataset, node.path)
         except ValueError as error:
@@ -132,14 +132,17 @@ def run_job(job: Job | ProbeJob, work: str, time_limit: float | None = None) -> 
             listed = bool((attributes.get("fractal") or {}).get("hash"))
         if listed:
             continue
-        block = FractalBlock0x(
-            role=node.role,
-            values=node.values,
-            hash=node.hash,
-            output=node.output,
-            key=node.key,
-            provenance=provenance,
-            job_mark=job_mark,
+        # The model checks the role: a role of 0.5, and not any text.
+        block = FractalBlock0x.model_validate(
+            {
+                "role": node.role,
+                "values": node.values,
+                "hash": node.hash,
+                "output": node.output,
+                "key": node.key,
+                "provenance": provenance,
+                "job_mark": job_mark,
+            }
         )
         blocks[node.path] = block.model_dump(mode="json")
     written = []

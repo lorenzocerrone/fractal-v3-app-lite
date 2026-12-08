@@ -42,7 +42,7 @@ USAGE = (
 def run(name: str, text: str, work: str | None = None) -> str:
     document = INPUT[name].model_validate_json(text)
     if name == "apply":
-        result = apply(document, work)
+        result = apply(document, work or "")
     else:
         result = {"delete": delete, "clear": clear, "sync": sync}[name](document)
     return result.model_dump_json(indent=2) + "\n"

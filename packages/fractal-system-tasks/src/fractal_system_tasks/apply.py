@@ -11,7 +11,13 @@ from fractal_disk import v05
 from fractal_disk.changes import NewNode, new_node, result_file
 from fractal_disk.errors import Refused
 from fractal_disk.ledger import Ledger, LedgerWriter
-from fractal_spec.models.apply.common import ApplyInput, ApplyResult, JobToApply, Refusal
+from fractal_spec.models.apply.common import (
+    ApplyInput,
+    ApplyResult,
+    JobToApply,
+    Refusal,
+    RefusalReason,
+)
 from fractal_spec.models.changeset.v0x import JobResult0x
 from fractal_spec.models.ledger.common import JobLine, NodeLine
 from fractal_spec.models.node.common import NodeRef
@@ -64,7 +70,7 @@ class _Job:
         self.ledger: Ledger = writer.ledger
         self.job = one.job
         self.exists = self.ledger.exists_at()
-        self.parent_role: dict[tuple, str] = {}
+        self.parent_role: dict[tuple, str | None] = {}
         self.refused: list[Refusal] = []
         self.nodes: list[NewNode] = []
         for change in result.changesets:
@@ -75,13 +81,13 @@ class _Job:
                 place = NodeRef(path=getattr(change, "path", change.parent.path))
                 self.refuse(place, "not_valid", str(error))
 
-    def refuse(self, node: NodeRef, reason: str, text: str) -> None:
+    def refuse(self, node: NodeRef, reason: RefusalReason, text: str) -> None:
         self.refused.append(Refusal(job=self.job.job, node=node, reason=reason, text=text))
 
     def check(self, node: NewNode, created: dict[tuple, str | None]) -> bool:
         """The checks that a job and a probe share: ``not_exact``, ``no_parent`` and
         ``not_valid``. True when the node passes."""
-        predicted = self.one.outputs.get(node.output)
+        predicted = self.one.outputs.get(node.output or "")
         if predicted is not None:
             given = (node.type, node.role, node.name, node.parent, node.hash)
             stated = (
@@ -110,7 +116,12 @@ class _Job:
         if not node.auxiliary:
             try:
                 why = v05.check_rule(
-                    self.dataset, node.role, role, node.parent.path, node.path, node.name
+                    self.dataset,
+                    node.role or "",
+                    role or "",
+                    node.parent.path,
+                    node.path,
+                    node.name,
                 )
             except ValueError as error:
                 why = str(error)
@@ -132,8 +143,8 @@ class _Job:
         if not node.auxiliary:
             v05.list_node(
                 self.dataset,
-                node.role,
-                self.parent_role[node.ref],
+                node.role or "",
+                self.parent_role[node.ref] or "",
                 node.parent.path,
                 node.path,
                 node.name,
@@ -164,7 +175,10 @@ def apply(apply_input: ApplyInput, work: str) -> ApplyResult:
         raise Refused(f"this apply is for OME-Zarr 0.5, not {apply_input.dataset.ome_zarr_version}")
     dataset = Path(apply_input.dataset.folder)
     writer = LedgerWriter(dataset)
-    records, job_lines, refused, scans = [], [], [], []
+    records: list[NodeRecord] = []
+    job_lines: list[JobLine] = []
+    refused: list[Refusal] = []
+    scans: list[ScanResult] = []
     results = []
     for one in apply_input.jobs:
         file = Path(result_file(work, one.job))
@@ -192,7 +206,9 @@ def apply(apply_input: ApplyInput, work: str) -> ApplyResult:
             refused += work_on.refused
         else:
             job_lines.append(work_on.job_line())
-    return ApplyResult(records=records, jobs=job_lines, refused=refused, scans=scans)
+    return ApplyResult(
+        records=tuple(records), jobs=tuple(job_lines), refused=tuple(refused), scans=tuple(scans)
+    )
 
 
 def _read_result(file: Path, job: Job | ProbeJob) -> JobResult0x:
@@ -263,7 +279,10 @@ def _apply_job(work: _Job, records: list[NodeRecord], shared: set[tuple]) -> Non
 def _apply_probe(work: _Job, records: list[NodeRecord]) -> ScanResult | None:
     """A scan task returns every node that it sees, each time. So the apply compares
     each node with the ledger, by node reference and by hash."""
-    listed = work.ledger.scan_list(work.job.scan)
+    job = work.job
+    if not isinstance(job, ProbeJob):
+        raise TypeError("the apply of a probe is for a probe job")
+    listed = work.ledger.scan_list(job.scan)
     new, changed, same, created = [], [], 0, {}
     for node in work.nodes:
         old = work.exists.get(node.ref)
@@ -303,9 +322,9 @@ def _apply_probe(work: _Job, records: list[NodeRecord]) -> ScanResult | None:
         if line.hash in listed - returned - replaced
     ]
     return ScanResult(
-        scan=work.job.scan,
-        new=[node.node_ref for node in new],
-        changed=[node.node_ref for node in changed],
+        scan=job.scan,
+        new=tuple(node.node_ref for node in new),
+        changed=tuple(node.node_ref for node in changed),
         same=same,
-        not_seen=not_seen,
+        not_seen=tuple(not_seen),
     )
