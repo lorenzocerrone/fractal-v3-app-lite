@@ -172,7 +172,8 @@ needed no change for it. Each item below has its state.
 - Item 3, real tasks: done. `packages/cellvoyager-converter` and
   `packages/basic-analysis-tasks`.
 - Item 4, valid OME-Zarr: done with ngio, whose models are the ones of
-  `ome-zarr-models`. Not done: a look at the plate in napari, which is a step by hand.
+  `ome-zarr-models`, and with a look in napari 0.10 with `napari-ome-zarr` 0.11: the
+  plate and an image open with their three channels and the label.
 - Item 5, environments: done in a smaller form. Each task package has its own
   environment, and nothing installs it: see the item.
 
