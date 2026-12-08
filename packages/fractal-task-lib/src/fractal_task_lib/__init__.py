@@ -36,6 +36,20 @@ from fractal_spec.models.task.common import Manifest, ScanTask, TaskDefinition
 from pydantic import ConfigDict, ValidationError, create_model
 
 _KEEP = contextvars.ContextVar("keep", default=False)  # a scan task keeps a node that exists
+_WARNINGS: contextvars.ContextVar[list[str] | None] = contextvars.ContextVar(
+    "warnings", default=None
+)
+
+
+def warn(text: str) -> None:
+    """Add a warning to the task output: a text for a user, from a task that did not
+    fail (docs/changeset.md). Outside the function of a task it goes to the error
+    output."""
+    warnings = _WARNINGS.get()
+    if warnings is None:
+        print(f"warning: {text}", file=sys.stderr)
+    else:
+        warnings.append(str(text))
 
 
 class ParametersNotValid(ValueError):
@@ -44,6 +58,10 @@ class ParametersNotValid(ValueError):
 
 class NodeExists(Exception):
     """A list names the new node: another job created it. The task changes nothing."""
+
+
+class OutputNotValid(ValueError):
+    """What the function of a task returned is not the task output of its definition."""
 
 
 @dataclass(frozen=True)
@@ -63,6 +81,9 @@ class Node:
     @property
     def name(self) -> str:
         return (self.id or self.path).rsplit("/", 1)[-1]
+
+
+NODE_FIELDS = tuple(Node.__dataclass_fields__)
 
 
 @dataclass
@@ -239,7 +260,11 @@ class Package:
         """Call the function of a task with a task input, and return the task output."""
         task = self.tasks[name]
         try:
-            values = task.parameters.model_validate(task_input["parameters"])  # T4
+            # The values are JSON, and the check is the one of the schema: a text is no
+            # number and a boolean is no integer (T4).
+            values = task.parameters.model_validate_json(
+                json.dumps(task_input["parameters"]), strict=True
+            )
         except ValidationError as error:
             reasons = [f"{'.'.join(map(str, one['loc']))}: {one['msg']}" for one in error.errors()]
             raise ParametersNotValid(f"the parameters of {name}: " + "; ".join(reasons)) from None
@@ -250,7 +275,9 @@ class Package:
                 return None
             if isinstance(document, list):
                 return [node(one) for one in document]
-            return Node(**document)
+            # A field that this library does not know is a field of a later version
+            # of the specification: the task goes on without it (T6).
+            return Node(**{key: document[key] for key in NODE_FIELDS if key in document})
 
         scan = isinstance(task.definition, ScanTask)
         if scan:
@@ -260,14 +287,62 @@ class Package:
             arguments[task_input["primary"]["name"]] = node(task_input["primary"]["node"])
             for key in task.definition.secondary:
                 arguments[key] = node(task_input.get("secondary", {}).get(key))
-        token = _KEEP.set(scan)
+        token, warnings = _KEEP.set(scan), _WARNINGS.set([])
         try:
             returned = task.function(**arguments) or []
+            texts = _WARNINGS.get()
         finally:
             _KEEP.reset(token)
+            _WARNINGS.reset(warnings)
+        if isinstance(returned, New | dict):
+            returned = [returned]
         changesets = [one.changeset if isinstance(one, New) else one for one in returned]
-        output = TaskOutput0x.model_validate({"changesets": changesets})
+        dataset = task_input["dataset_folder"] if scan else arguments[task.nodes[0]].dataset_folder
+        self._check(name, task.definition, changesets, Path(dataset))
+        output = TaskOutput0x.model_validate({"changesets": changesets, "warnings": texts})
         return json.loads(output.model_dump_json(by_alias=True))
+
+    @staticmethod
+    def _check(name: str, definition, changesets: list, dataset: Path) -> None:
+        """The checks of what a function returned, before the task output is written:
+        the harness and the apply would refuse the same, later and with less to read."""
+        counts: dict[str, int] = {}
+        for changeset in changesets:
+            if not isinstance(changeset, dict):
+                raise OutputNotValid(f"{name} returned {changeset!r}, which is no new node")
+            # Each path is the normal path of a node of the dataset, also in a
+            # changeset that the function wrote as a dict (T5).
+            parent = changeset.get("parent")
+            paths = [
+                changeset.get("path"),
+                parent.get("path") if isinstance(parent, dict) else None,
+            ]
+            for path in paths:
+                if path is None:
+                    continue
+                try:
+                    safe = isinstance(path, str) and v05.safe(dataset, path) == path
+                except ValueError:
+                    safe = False
+                if not safe:
+                    raise OutputNotValid(
+                        f"{name} returned the path {path!r}, which is no path of a node"
+                    )
+            output = changeset.get("output")
+            counts[output] = counts.get(output, 0) + 1
+        # An exact output has exactly one node, and each node has an output of the
+        # definition, unless the task has other outputs (T3).
+        for output, declared in definition.outputs.items():
+            if declared.promise == "exact" and counts.get(output, 0) != 1:
+                raise OutputNotValid(
+                    f"{name} returned {counts.get(output, 0)} nodes for its exact output {output}"
+                )
+        if not definition.other_outputs:
+            for output in counts:
+                if output not in definition.outputs:
+                    raise OutputNotValid(
+                        f"{name} returned a node for {output!r}, which is no output"
+                    )
 
     def main(self, argv: list[str] | None = None) -> None:
         """``<command> <task> <task input> <task output>``, or ``<command> manifest``."""
@@ -290,11 +365,14 @@ __all__ = [
     "New",
     "Node",
     "NodeExists",
+    "OutputNotValid",
     "Package",
+    "ParametersNotValid",
     "add_image",
     "add_label",
     "add_plate",
     "add_table",
     "add_value",
     "add_well",
+    "warn",
 ]
