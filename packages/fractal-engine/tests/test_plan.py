@@ -60,7 +60,9 @@ def test_a_new_parameter():
     assert len(preview.overwrite) == 384 + 384 + 96 and not preview.deleted
     plans = world.run(workflow(threshold=0.2))
     assert len(plans[0].deletes) == 384 + 384 + 96
-    assert [len(plan.jobs) for plan in plans] == [384, 384, 96, 0]
+    # The delete starts alone: the jobs of the first plan come again in the second.
+    assert [len(plan.jobs) for plan in plans] == [384, 384, 384, 96, 0]
+    assert [len(plan.deletes) for plan in plans] == [864, 0, 0, 0, 0]
     assert (world.count("image"), world.count("label"), world.count("table")) == (384, 384, 480)
 
 
@@ -149,11 +151,12 @@ def test_a_temporary_step():
     flow = workflow(temporary=True).model_dump(mode="json", by_alias=True)
     flow["steps"][3]["parameters"] = {"table_name": "summary"}
     plans = world.run(Workflow.model_validate(flow))
-    rounds = [
+    held = [
         ([job.step for job in plan.jobs], len(plan.deletes), len(plan.clears)) for plan in plans
     ]
-    assert rounds == [
-        (["measure"] * 4, 2, 0),  # the old tables of the wells go, the data comes again
+    assert held == [
+        (["measure"] * 4, 2, 0),  # the old tables of the wells go, and no job starts
+        (["measure"] * 4, 0, 0),  # the plan that follows the delete: the data comes again
         (["well_table"] * 2, 0, 0),
         ([], 0, 4),
         ([], 0, 0),
@@ -309,7 +312,7 @@ def test_e2_no_delete_while_a_step_with_the_task_of_the_node_can_get_a_job():
     world._delete([NodeRef(path="plate.zarr/A/1/0/tables/verdict")])
     world.values = lambda job, output: {"qc": "bad"} if job.step == "check" else {}
     plans = world.run(flow)
-    assert [len(plan.deletes) for plan in plans] == [0, 3, 0]
+    assert [len(plan.deletes) for plan in plans] == [0, 3, 0, 0]
     assert world.count("label") == 1
 
 

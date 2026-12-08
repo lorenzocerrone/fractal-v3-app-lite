@@ -627,7 +627,7 @@ class Analysis:
 
 
 def make_plan(workflow, definitions, dataset, records, applied, lists, run) -> Plan:
-    """The plan of one round, from the records as they are now."""
+    """The plan, from the records as they are now."""
     return Analysis(workflow, definitions, dataset, records, applied, lists, run).plan()
 
 

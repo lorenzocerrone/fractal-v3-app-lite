@@ -4,7 +4,7 @@ import threading
 import uuid
 from datetime import UTC, datetime
 
-from fractal_engine import FrameworkFailed, Loop
+from fractal_engine import FrameworkFailed, Loop, apply_results
 from fractal_engine.memory import MemoryDatabase
 from fractal_hash import provenance_hash
 from fractal_spec.models.apply.common import ApplyResult
@@ -155,6 +155,49 @@ def test_a_stop_and_the_apply_of_the_next_run():
     state, record, _ = run(database, runner, workflow())
     assert state == "complete" and runner.calls[0] == "apply"
     assert counts(record)["convert"][0] == 8 - len(waiting)
+
+
+def test_the_apply_of_the_waiting_job_results_without_a_run():
+    """docs/server.md: before a delete of a user, the server starts the apply on each
+    waiting job result that a stopped run left."""
+    _world, database, runner = setup()
+    updates = iter(range(100))
+    state, _record, _ = run(database, runner, workflow(), stop=lambda: next(updates) > 6)
+    assert state == "stopped"
+    waiting = database.unapplied("screen")
+    nodes = len(database.node_records("screen"))
+    result = apply_results(database, runner, database.dataset("screen"), waiting)
+    assert len(result.jobs) == len(waiting) > 0
+    assert not database.unapplied("screen")
+    assert len(database.node_records("screen")) > nodes
+    assert apply_results(database, runner, database.dataset("screen"), []) is None
+
+
+def test_a_delete_starts_alone_and_the_counts_follow_each_plan():
+    """docs/run.md, "The loop": the loop starts the jobs from the plan that follows the
+    delete. docs/run-records.md, write 8: the counts after each plan and at the end."""
+    _world, database, runner = setup()
+    run(database, runner, workflow())
+    events = runner.calls = []
+    jobs_of, counts_of = runner.run, database.write_counts
+
+    def run_jobs(dataset, jobs, stop):
+        events.append("jobs")
+        return jobs_of(dataset, jobs, stop)
+
+    def write_counts(run_id, step_counts):
+        events.append("counts")
+        return counts_of(run_id, step_counts)
+
+    runner.run, database.write_counts = run_jobs, write_counts
+    state, record, _ = run(database, runner, workflow(threshold=0.2))
+    assert state == "complete" and record.deleted > 0
+    # The first plan holds the delete and jobs: only the delete starts.
+    assert events[:6] == ["counts", "delete", "counts", "jobs", "apply", "counts"]
+    # The last plan holds nothing to start, and the run ends with the counts.
+    assert events[-2:] == ["counts", "counts"]
+    assert events.count("counts") == events.count("delete") + events.count("apply") + 2
+    assert all(one.closed for one in record.counts)
 
 
 def test_a_stored_delete_and_a_system_task_that_fails():

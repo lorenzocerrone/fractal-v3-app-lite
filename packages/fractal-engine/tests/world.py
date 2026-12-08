@@ -294,19 +294,26 @@ class World:
         return provenance, made
 
     def run(self, workflow, fails=lambda job: False):
-        """One run: rounds until a plan holds nothing that the loop can start. Returns
-        each plan. The loop starts a job with one hash only one time in a run."""
+        """One run: plans until a plan holds nothing that the loop can start. Returns
+        each plan. A delete or a clear starts alone, and the jobs come from the plan
+        that follows. The loop starts a job with one hash only one time in a run."""
         run, plans, started = uuid.uuid4(), [], set()
         while True:
             plan = self.analysis(workflow, run).plan()
             plans.append(plan)
+            if plan.deletes:
+                self._delete(plan.deletes)
+                continue
+            if plan.clears:
+                for ref in plan.clears:
+                    record = self.records[(ref.path, ref.id)]
+                    self.records[(ref.path, ref.id)] = record.model_copy(
+                        update={"state": "no_data"}
+                    )
+                continue
             jobs = [job for job in plan.jobs if job.hash not in started]
-            if not (plan.deletes or plan.clears or jobs):
+            if not jobs:
                 return plans
-            self._delete(plan.deletes)
-            for ref in plan.clears:
-                record = self.records[(ref.path, ref.id)]
-                self.records[(ref.path, ref.id)] = record.model_copy(update={"state": "no_data"})
             for job in jobs:
                 started.add(job.hash)
                 self.started.append(job)

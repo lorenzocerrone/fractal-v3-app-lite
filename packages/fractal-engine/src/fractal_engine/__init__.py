@@ -5,7 +5,14 @@ orders a run (``loop``), and reads and writes the database only through the
 protocols of ``protocols``.
 """
 
-from fractal_engine.loop import Loop, analyse, applied_hashes, last_probes, lists_of
+from fractal_engine.loop import (
+    Loop,
+    analyse,
+    applied_hashes,
+    apply_results,
+    last_probes,
+    lists_of,
+)
 from fractal_engine.plan import (
     Analysis,
     Definitions,
@@ -26,6 +33,7 @@ __all__ = [
     "Runner",
     "analyse",
     "applied_hashes",
+    "apply_results",
     "delete_cascade",
     "last_probes",
     "lists_of",
