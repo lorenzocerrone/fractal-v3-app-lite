@@ -1,4 +1,4 @@
-"""Five small tasks for the tests, with no library: ``python mini_tasks.py <task>
+"""Small tasks for the tests, with no library: ``python mini_tasks.py <task>
 <task input> <task output>``. Each one follows the contract of docs/task.md, 0.5."""
 
 import json
@@ -61,6 +61,12 @@ def plate_at(task_input: dict) -> list[dict]:
     return [
         {"type": "add_plate", "output": "plate", "name": "p", "path": path, "parent": {"path": "."}}
     ]
+
+
+def twice(task_input: dict) -> list[dict]:
+    """A scan that returns its plate two times, the second time with another name."""
+    first = plate_at(task_input)[0]
+    return [first, first | {"name": task_input["parameters"].get("second", first["name"])}]
 
 
 def convert(task_input: dict) -> list[dict]:

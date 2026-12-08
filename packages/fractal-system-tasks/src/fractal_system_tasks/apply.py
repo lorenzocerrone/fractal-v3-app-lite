@@ -267,7 +267,12 @@ def _apply_probe(work: _Job, records: list[NodeRecord]) -> ScanResult | None:
     new, changed, same, created = [], [], 0, {}
     for node in work.nodes:
         old = work.exists.get(node.ref)
-        if old is not None and old.hash == node.hash:
+        where = node.path if not node.auxiliary else f"{node.path} {node.id}"
+        if node.ref in created:
+            # One node reference two times: the probe is not applied (S6).
+            text = f"another changeset of the probe returns {where}"
+            work.refuse(node.node_ref, "path_exists", text)
+        elif old is not None and old.hash == node.hash:
             same += 1
         elif not work.check(node, created):
             pass
@@ -276,7 +281,6 @@ def _apply_probe(work: _Job, records: list[NodeRecord]) -> ScanResult | None:
         elif old.hash in listed:
             changed.append(node)
         else:
-            where = node.path if not node.auxiliary else f"{node.path} {node.id}"
             work.refuse(node.node_ref, "path_exists", f"a node exists at {where}")
         created[node.ref] = node.role
     if not work.refused:

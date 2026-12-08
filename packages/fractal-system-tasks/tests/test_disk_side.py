@@ -457,6 +457,22 @@ def test_s7_the_command_with_other_arguments_says_how_to_call_it(
     assert list(tmp_path.iterdir()) == []
 
 
+@pytest.mark.parametrize("second", ["p", "q"])
+def test_s6_a_probe_that_returns_one_node_two_times_is_not_applied(data, second):
+    fields = plate_at(data, "p2.zarr").model_dump(mode="json") | {
+        "task": task("twice"),
+        "command": f"{MINI} twice",
+        "parameters": {"path": "p2.zarr", "second": second},
+    }
+    probe = with_hash(ProbeJob, fields)
+    run_job(probe, data.work)
+    ledger = data.ledger()
+    result = data.apply((probe, {}))
+    assert [(one.reason, one.node.path) for one in result.refused] == [("path_exists", "p2.zarr")]
+    assert "another changeset of the probe returns p2.zarr" in result.refused[0].text
+    assert result.records == () and result.scans == () and data.ledger() == ledger
+
+
 def test_s2_the_sync_changes_no_document_that_it_cannot_read(data):
     """S2 of docs/bugs.md: "The sync lists nothing and removes nothing." """
     file = data.folder / "fractal_dataset.json"
