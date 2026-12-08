@@ -146,3 +146,29 @@ def test_the_harness_and_the_system_tasks_are_of_the_default_environment(two, tm
         f"fractal-harness {other}",
         f"fractal-system-task {two.default}",
     ]
+
+
+def test_a_part_of_the_log_of_a_job(runner):
+    job = uuid.uuid4()
+    folder = runner.job_folder("screen", job)
+    folder.mkdir(parents=True)
+    assert runner.log_part("screen", job) == {
+        "text": "",
+        "start": 0,
+        "end": 0,
+        "size": 0,
+        "harness": "",
+    }
+    (folder / "log.txt").write_text("a" * 10 + "b" * runner.LOG_PART)
+    (folder / "harness.err").write_text("the harness")
+    last = runner.log_part("screen", job)
+    assert last["start"] == 10 and last["end"] == last["size"] == 10 + runner.LOG_PART
+    assert set(last["text"]) == {"b"} and last["harness"] == "the harness"
+    first = runner.log_part("screen", job, 0)
+    assert first["text"].startswith("a" * 10) and first["end"] == runner.LOG_PART
+    # A page that follows the log asks from its end: nothing new yet, then the rest.
+    assert runner.log_part("screen", job, last["end"])["text"] == ""
+    with (folder / "log.txt").open("a") as log:
+        log.write("new line\n")
+    assert runner.log_part("screen", job, last["end"])["text"] == "new line\n"
+    assert runner.log_part("screen", job, 10**9)["start"] == last["size"] + 9

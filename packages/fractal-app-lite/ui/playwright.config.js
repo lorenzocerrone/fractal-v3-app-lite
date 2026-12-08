@@ -1,17 +1,51 @@
 // The UI tests: a real app on a free home folder, in the Google Chrome of the machine.
 // Run with `pixi run -e app ui-test`, which builds the UI first.
+//
+// The app runs its jobs and its system tasks from a folder `bin` of the test: links
+// to the environment `tasks`, and two wrappers that a test turns on with a file in
+// the home folder. `slow`: each example task waits two seconds and prints a line
+// first. `fail-apply`: the apply fails, as a failure of the framework.
 import { defineConfig } from '@playwright/test';
-import { mkdtempSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
 const PORT = 8766;
-const home = process.env.FRACTAL_LITE_HOME || mkdtempSync(join(tmpdir(), 'fractal-lite-ui-'));
 const root = resolve(import.meta.dirname, '../../..');
+// The workers of Playwright read this file again: they keep the folder of the first.
+process.env.FRACTAL_LITE_UI_HOME ||= mkdtempSync(join(tmpdir(), 'fractal-lite-ui-'));
+const home = process.env.FRACTAL_LITE_UI_HOME;
+const bin = join(home, 'bin');
+
+function testBin() {
+	const tasks = join(root, '.pixi/envs/tasks/bin');
+	mkdirSync(bin, { recursive: true });
+	const wrapped = {
+		'fractal-system-task': `if [ "$1" = apply ] && [ -e "${home}/fail-apply" ]; then
+  echo "the UI test stops the apply" >&2; exit 1
+fi`,
+		'example-tasks': `if [ -e "${home}/slow" ]; then
+  echo "the UI test makes this task slow" >&2; sleep 2
+fi`
+	};
+	for (const name of readdirSync(tasks)) {
+		const target = join(bin, name);
+		try {
+			if (name in wrapped) {
+				writeFileSync(target, `#!/bin/sh\n${wrapped[name]}\nexec "${join(tasks, name)}" "$@"\n`, {
+					mode: 0o755
+				});
+			} else symlinkSync(join(tasks, name), target);
+		} catch (error) {
+			if (error.code !== 'EEXIST') throw error;
+		}
+	}
+}
+testBin();
 
 export default defineConfig({
 	testDir: 'tests',
-	timeout: 120_000,
+	timeout: 180_000,
 	expect: { timeout: 60_000 },
 	workers: 1,
 	reporter: process.env.CI ? 'line' : 'list',
@@ -21,7 +55,7 @@ export default defineConfig({
 		command: `pixi run -e app uvicorn fractal_app_lite.api:app --host 127.0.0.1 --port ${PORT}`,
 		cwd: root,
 		url: `http://127.0.0.1:${PORT}/api/health`,
-		env: { FRACTAL_LITE_HOME: home },
+		env: { FRACTAL_LITE_HOME: home, FRACTAL_LITE_TASKS_BIN: bin },
 		reuseExistingServer: false,
 		timeout: 120_000
 	}

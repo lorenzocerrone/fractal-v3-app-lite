@@ -44,6 +44,7 @@ from fractal_spec.models.task.common import Manifest, ProbeJob
 from fractal_spec.models.workflow.common import Workflow
 from pydantic import ValidationError
 
+from fractal_app_lite.events import Events
 from fractal_app_lite.store import Store
 
 ATTEND_EVERY = 0.5  # seconds between two questions to the runner about a job
@@ -132,7 +133,10 @@ class Application:
         self._busy: dict[str, str] = {}  # the request that changes each dataset now
         self._stops: dict[uuid.UUID, threading.Event] = {}
         self._threads: dict[uuid.UUID, threading.Thread] = {}
-        self.changes: dict[str, int] = {}  # a count of the writes, for the listeners
+        # What changed in each dataset, for the pages that follow it: the store
+        # tells each write, and a change of what holds a dataset is ``changed``.
+        self.events = Events()
+        self.store.observer = self.events.add
         self._recover()
 
     # One request changes a dataset at one time -------------------------------------
@@ -157,7 +161,7 @@ class Application:
         self._changed(dataset)
 
     def _changed(self, dataset: str) -> None:
-        self.changes[dataset] = self.changes.get(dataset, 0) + 1
+        self.events.add(dataset, ("changed",))
 
     def busy(self, dataset: str) -> str | None:
         if dataset in self._busy:
@@ -210,7 +214,7 @@ class Application:
 
     def _end_left(self, run: uuid.UUID, error: str | None = None) -> None:
         text = error or "the application stopped during the run"
-        self.store.end_run(run, "stopped", datetime.now(UTC), text)
+        self.store.end_run(run, "stopped", datetime.now(UTC), text, "application")
 
     def _attend(self, record: RunRecord, dataset: DatasetRecord, stop: threading.Event) -> None:
         """Wait for the jobs of a run that the application left, and end the run."""
@@ -540,16 +544,21 @@ class Application:
             self._release(dataset)
             raise
         stop = self._stops[record.run] = threading.Event()
-        loop = Loop(self.store, self.runner, record, stop.is_set, lambda: self._changed(dataset))
+        # Each write of the loop is an event of the store: the loop tells no more.
+        loop = Loop(self.store, self.runner, record, stop.is_set)
 
         def work() -> None:
             try:
                 loop.run()
                 if loop.error:
-                    self.store.set_run_error(record.run, loop.error)
+                    self.store.set_run_error(record.run, loop.error, loop.error_kind or "framework")
             except Exception as error:  # a mistake of the application, not of a job
                 self.store.end_run(
-                    record.run, "stopped", datetime.now(UTC), f"{type(error).__name__}: {error}"
+                    record.run,
+                    "stopped",
+                    datetime.now(UTC),
+                    f"{type(error).__name__}: {error}",
+                    "application",
                 )
             finally:
                 self._stops.pop(record.run, None)

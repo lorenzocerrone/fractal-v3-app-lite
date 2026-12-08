@@ -1,6 +1,8 @@
 <script>
 	// The registered task packages, from their manifests.
-	import { app, registerPackage } from './app.svelte.js';
+	import { registerPackage } from './stores/actions.js';
+	import { catalog } from './stores/catalog.svelte.js';
+	import { page } from './stores/page.svelte.js';
 
 	let command = $state('example-tasks');
 	let manifest = $state('');
@@ -14,7 +16,7 @@
 		try {
 			parsed = JSON.parse(manifest);
 		} catch (error) {
-			app.error = `the manifest is not JSON: ${error.message}`;
+			page.error = `the manifest is not JSON: ${error.message}`;
 			return;
 		}
 		if (await registerPackage({ manifest: parsed })) manifest = '';
@@ -23,7 +25,7 @@
 
 <div class="layout">
 	<div class="column">
-		{#each app.packages as one}
+		{#each catalog.packages as one}
 			<section class="card">
 				<div class="row">
 					<h2>{one.package}</h2>
@@ -85,7 +87,7 @@
 				{/each}
 			</section>
 		{/each}
-		{#if app.packages.length === 0}
+		{#if catalog.packages.length === 0}
 			<section class="card muted">No task package is registered.</section>
 		{/if}
 	</div>
@@ -99,13 +101,13 @@
 			</div>
 			<div class="row">
 				<input class="grow" bind:value={command} />
-				<button disabled={!command || Boolean(app.working)} onclick={() => registerPackage({ command })}
+				<button disabled={!command || Boolean(page.working)} onclick={() => registerPackage({ command })}
 					>Register</button
 				>
 			</div>
 			<div class="muted small">Or from the JSON of a manifest:</div>
 			<textarea rows="8" bind:value={manifest} spellcheck="false" placeholder={'{"package": …, "version": …, "tasks": […]}'}></textarea>
-			<div class="row"><button disabled={!manifest.trim() || Boolean(app.working)} onclick={fromText}>Register the manifest</button></div>
+			<div class="row"><button disabled={!manifest.trim() || Boolean(page.working)} onclick={fromText}>Register the manifest</button></div>
 		</section>
 	</aside>
 </div>

@@ -1,7 +1,9 @@
 <script>
 	// One step of the workflow: its task, where each node argument takes its node, and
 	// its parameters. The counts beside each part come from the engine, on the draft.
-	import { app, taskOf, stepState, stepCounts, edited } from './app.svelte.js';
+	import { taskOf } from './stores/catalog.svelte.js';
+	import { page } from './stores/page.svelte.js';
+	import { flow, stepState, stepCounts, edited } from './stores/workflow.svelte.js';
 	import Entries from './Entries.svelte';
 	import Where from './Where.svelte';
 	import Glyph from './Glyph.svelte';
@@ -12,10 +14,10 @@
 	const task = $derived(taskOf(step.task));
 	const state = $derived(stepState(step.id));
 	const counts = $derived(stepCounts(step.id));
-	const open = $derived(app.open === step.id);
+	const open = $derived(flow.open === step.id);
 	const notMade = $derived(
 		['blocked', 'refused'].flatMap((kind) =>
-			(app.preview?.preview?.[kind] || [])
+			(flow.preview?.preview?.[kind] || [])
 				.filter((one) => one.step === step.id)
 				.map((one) => ({ kind, ...one }))
 		)
@@ -51,22 +53,22 @@
 	}
 
 	function move(by) {
-		const steps = app.draft.steps;
+		const steps = flow.draft.steps;
 		const [one] = steps.splice(index, 1);
 		steps.splice(index + by, 0, one);
 		edited();
 	}
 
 	function remove() {
-		app.draft.steps.splice(index, 1);
+		flow.draft.steps.splice(index, 1);
 		edited();
 	}
 
 	function highlight(argument) {
-		app.highlight = { step: step.id, argument };
-		app.tab = 'dataset';
+		flow.highlight = { step: step.id, argument };
+		page.tab = 'dataset';
 	}
-	const selected = (argument) => app.preview?.selected?.[step.id]?.[argument]?.length ?? 0;
+	const selected = (argument) => flow.preview?.selected?.[step.id]?.[argument]?.length ?? 0;
 </script>
 
 <section class="card step" class:open class:temporary={step.temporary}>
@@ -74,8 +76,8 @@
 		class="row"
 		role="button"
 		tabindex="0"
-		onclick={() => (app.open = open ? null : step.id)}
-		onkeydown={(event) => event.key === 'Enter' && (app.open = open ? null : step.id)}
+		onclick={() => (flow.open = open ? null : step.id)}
+		onkeydown={(event) => event.key === 'Enter' && (flow.open = open ? null : step.id)}
 	>
 		<span class="caret">{open ? '▾' : '▸'}</span>
 		<h3>{step.name || step.id}</h3>
@@ -115,7 +117,7 @@
 				<button class="quiet" disabled={index === 0} onclick={() => move(-1)} title="move up">↑</button>
 				<button
 					class="quiet"
-					disabled={index === app.draft.steps.length - 1}
+					disabled={index === flow.draft.steps.length - 1}
 					onclick={() => move(1)}
 					title="move down">↓</button
 				>
@@ -233,7 +235,7 @@
 				<ParameterForm
 					schema={task.parameters}
 					values={step.parameters}
-					readable={app.preview?.readable?.[step.id] || []}
+					readable={flow.preview?.readable?.[step.id] || []}
 				/>
 
 				{#if Object.keys(task.outputs || {}).length}

@@ -67,6 +67,13 @@ class Runner(Protocol):
         """What the task of a job printed."""
         ...
 
+    def log_part(
+        self, dataset: DatasetRecord | str, job: uuid.UUID | str, start: int | None = None
+    ) -> dict:
+        """A part of the log of a job from the byte ``start``, or its last part: a
+        dict with ``text``, ``start``, ``end``, ``size`` and ``harness``."""
+        ...
+
     def command(self, arguments: Sequence[str], task: Any = None) -> str:
         """Run a command of the environment of a task package to its end, and return
         what it prints."""

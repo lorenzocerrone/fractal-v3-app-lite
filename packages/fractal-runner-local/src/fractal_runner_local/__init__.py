@@ -418,6 +418,33 @@ class LocalRunner:
             while ended < submitted:
                 ended += updates.get().state in ("done", "failed")
 
+    LOG_PART = 64 * 1024  # bytes
+
+    def log_part(
+        self, dataset: DatasetRecord | str, job: uuid.UUID | str, start: int | None = None
+    ) -> dict:
+        """A part of what the task of a job printed, from the byte ``start`` of
+        ``log.txt`` and at most ``LOG_PART`` bytes; with no ``start``, its last
+        part. ``end`` is where the next part starts, ``size`` the size of the whole
+        log, and ``harness`` what the harness itself printed, which is short."""
+        folder = self.job_folder(dataset, job)
+        file = folder / "log.txt"
+        size = file.stat().st_size if file.exists() else 0
+        begin = max(0, size - self.LOG_PART) if start is None else min(start, size)
+        text = b""
+        if size > begin:
+            with file.open("rb") as handle:
+                handle.seek(begin)
+                text = handle.read(self.LOG_PART)
+        harness = folder / "harness.err"
+        return {
+            "text": text.decode(errors="replace"),
+            "start": begin,
+            "end": begin + len(text),
+            "size": size,
+            "harness": harness.read_text(errors="replace") if harness.exists() else "",
+        }
+
     def log(self, dataset: DatasetRecord | str, job: uuid.UUID | str) -> str:
         """What the task of a job printed."""
         text = ""

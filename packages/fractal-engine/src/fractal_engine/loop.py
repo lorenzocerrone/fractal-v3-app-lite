@@ -98,6 +98,9 @@ def apply_results(database: Database, runner: Runner, dataset, records: list[Job
     return result
 
 
+COUNTS_EVERY = 0.5  # seconds
+
+
 class Loop:
     def __init__(
         self,
@@ -114,6 +117,9 @@ class Loop:
         self.refused: Counter[str] = Counter()  # refused changesets, by step
         self.refused_hashes: set[str] = set()
         self.error: str | None = None
+        # Why the run stopped with an error: ``framework`` when a system task or the
+        # runner failed, ``application`` for any other error.
+        self.error_kind: str | None = None
 
     # The system tasks -------------------------------------------------------------
 
@@ -201,6 +207,13 @@ class Loop:
         if kind == "update":
             self.database.update_job(value)
             self.notify()
+            # The counts follow the jobs that end, at most every COUNTS_EVERY
+            # seconds; the counts of the plan come after each apply.
+            if value.state in ("done", "failed"):
+                now = time.monotonic()
+                if now - self._counted >= COUNTS_EVERY:
+                    self._counted = now
+                    self.write_counts()
             return False
         if kind == "error":
             self._failed = True
@@ -328,6 +341,7 @@ class Loop:
     _ran: tuple | None = None  # the delete or the clear of the last plan
     _last_started: frozenset = frozenset()  # the jobs since the last delete or clear
     _calls: int = 0
+    _counted: float = 0.0  # when the loop last wrote the counts after a job ended
 
     def write_counts(self) -> None:
         if self.plan is None:
@@ -411,6 +425,7 @@ class Loop:
             # the runner cancels its jobs, and the loop writes their end.
             framework = isinstance(error, FrameworkFailed)
             self.error = str(error) if framework else f"{type(error).__name__}: {error}"
+            self.error_kind = "framework" if framework else "application"
             state, self._failed = "stopped", True
             with contextlib.suppress(Exception):
                 self._wait_for_every_call(limit=60)  # the runner cancels its jobs

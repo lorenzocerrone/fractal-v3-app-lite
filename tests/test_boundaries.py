@@ -96,7 +96,16 @@ def test_e7_the_local_runner_has_each_method_of_the_protocol():
         for name, value in vars(Runner).items()
         if inspect.isfunction(value) and not name.startswith("_")
     ]
-    assert names == ["run", "system_task", "state", "cancel", "log", "command", "refuses"]
+    assert names == [
+        "run",
+        "system_task",
+        "state",
+        "cancel",
+        "log",
+        "log_part",
+        "command",
+        "refuses",
+    ]
     for name in names:
         wanted = list(inspect.signature(getattr(Runner, name)).parameters)
         given = list(inspect.signature(getattr(LocalRunner, name)).parameters)

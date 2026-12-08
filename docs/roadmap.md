@@ -296,6 +296,17 @@ Started on 2026-12-08. Each item below has its state.
 - Item 1, an apply while other jobs run: done. Note 19 of `docs/spec-notes.md` says
   how. A test holds the last job of a step until a job of the next step started
   (`packages/fractal-engine/tests/test_loop.py`).
+- Item 2, live run view: done. The store tells each write as a typed event
+  (`fractal_app_lite/events.py`); the websocket of a dataset sends the runs and the
+  jobs that changed as their records, and `refresh` for the nodes and the probes. The
+  loop writes the counts when jobs end, at most every half second, and the page
+  counts the jobs that run. The log panel follows the end of the log of a running
+  job (`/api/jobs/{job}/log/part`). A run that stops with an error has a kind,
+  `framework` or `application`, and a banner on every tab; a stop of the user is no
+  error. The text of a failed system task already holds the last lines of its
+  stderr. The UI state is split by concern in `ui/src/lib/stores/`. A UI test
+  follows a slow run, stops it, and makes the apply fail
+  (`packages/fractal-app-lite/ui/tests/live.spec.js`).
 
 1. **An apply while other jobs run.** Apply the results while other jobs run, so that a
    later step starts as soon as its nodes exist. Today the loop waits for the slowest job

@@ -1,6 +1,10 @@
 <script>
 	// The workflow of the dataset: the scans, the steps in order, and the graph.
-	import { app, taskOf, allTasks, defaults, uniqueId, edited, scan } from './app.svelte.js';
+	import { scan } from './stores/actions.js';
+	import { taskOf, allTasks } from './stores/catalog.svelte.js';
+	import { data } from './stores/data.svelte.js';
+	import { page } from './stores/page.svelte.js';
+	import { flow, defaults, uniqueId, edited } from './stores/workflow.svelte.js';
 	import StepCard from './StepCard.svelte';
 	import ParameterForm from './ParameterForm.svelte';
 	import Dag from './Dag.svelte';
@@ -11,11 +15,11 @@
 
 	const tasks = $derived(allTasks('tasks'));
 	const scanTasks = $derived(allTasks('scan_tasks'));
-	const ids = () => [...app.draft.scans.map((one) => one.id), ...app.draft.steps.map((one) => one.id)];
+	const ids = () => [...flow.draft.scans.map((one) => one.id), ...flow.draft.steps.map((one) => one.id)];
 	const pretty = (name) => name.replaceAll('_', ' ').replace(/^./, (letter) => letter.toUpperCase());
 	const notProbed = (id) =>
-		(app.preview?.check || []).some((reason) => reason.startsWith(`the scan ${id} has not probed`));
-	const lastProbe = (id) => app.probes.find((probe) => probe.scan.id === id);
+		(flow.preview?.check || []).some((reason) => reason.startsWith(`the scan ${id} has not probed`));
+	const lastProbe = (id) => data.probes.find((probe) => probe.scan.id === id);
 
 	// An entry for the primary node argument of a new step: the nearest earlier output
 	// with the type that the task accepts.
@@ -23,12 +27,12 @@
 		const accepts = task.primary.accepts;
 		const fits = (output) =>
 			output.type === accepts.type && (!accepts.role || output.role === accepts.role);
-		for (const step of app.draft.steps.slice(0, at).reverse()) {
+		for (const step of flow.draft.steps.slice(0, at).reverse()) {
 			for (const [name, output] of Object.entries(taskOf(step.task)?.outputs || {})) {
 				if (fits(output)) return [{ step: step.id, output: name }];
 			}
 		}
-		for (const one of app.draft.scans) {
+		for (const one of flow.draft.scans) {
 			for (const [name, output] of Object.entries(taskOf(one.task, 'scan_tasks')?.outputs || {})) {
 				if (fits(output)) return [{ scan: one.id, output: name }];
 			}
@@ -41,14 +45,14 @@
 		event.target.value = '';
 		if (!entry) return;
 		const id = uniqueId(entry.task.name, ids());
-		app.draft.steps.splice(at, 0, {
+		flow.draft.steps.splice(at, 0, {
 			id,
 			name: pretty(entry.task.name),
 			task: entry.ref,
 			parameters: defaults(entry.task.parameters),
 			primary: { from: guess(entry.task, at) }
 		});
-		app.open = id;
+		flow.open = id;
 		edited();
 	}
 
@@ -56,7 +60,7 @@
 		const entry = scanTasks[Number(event.target.value)];
 		event.target.value = '';
 		if (!entry) return;
-		app.draft.scans.push({
+		flow.draft.scans.push({
 			id: uniqueId(entry.task.name, ids()),
 			task: entry.ref,
 			parameters: defaults(entry.task.parameters)
@@ -65,7 +69,7 @@
 	}
 
 	function openAdvanced() {
-		text = JSON.stringify($state.snapshot(app.draft), null, 2);
+		text = JSON.stringify($state.snapshot(flow.draft), null, 2);
 		textError = null;
 		advanced = true;
 	}
@@ -75,7 +79,7 @@
 			const parsed = JSON.parse(text);
 			parsed.scans ??= [];
 			parsed.steps ??= [];
-			app.draft = parsed;
+			flow.draft = parsed;
 			textError = null;
 			edited();
 		} catch (error) {
@@ -87,7 +91,7 @@
 <div class="layout">
 	<div class="column">
 		<div class="cap">scans</div>
-		{#each app.draft.scans as one, index (one.id)}
+		{#each flow.draft.scans as one, index (one.id)}
 			{@const task = taskOf(one.task, 'scan_tasks')}
 			{@const probe = lastProbe(one.id)}
 			<section class="card scan">
@@ -102,13 +106,13 @@
 					{/if}
 					<button
 						class="primary"
-						disabled={Boolean(app.busy) || Boolean(app.working)}
-						onclick={() => scan([one.id])}>{app.working === 'scan' ? 'Scanning…' : 'Scan'}</button
+						disabled={Boolean(page.busy) || Boolean(page.working)}
+						onclick={() => scan([one.id])}>{page.working === 'scan' ? 'Scanning…' : 'Scan'}</button
 					>
 					<button
 						class="quiet danger"
 						onclick={() => {
-							app.draft.scans.splice(index, 1);
+							flow.draft.scans.splice(index, 1);
 							edited();
 						}}>remove</button
 					>
@@ -138,7 +142,7 @@
 		</select>
 
 		<div class="cap steps-cap">steps</div>
-		{#each app.draft.steps as step, index (step.id)}
+		{#each flow.draft.steps as step, index (step.id)}
 			<select class="adder between" onchange={(event) => addStep(index, event)} disabled={!tasks.length}>
 				<option value="">+</option>
 				{#each tasks as entry, at}
@@ -149,7 +153,7 @@
 		{/each}
 		<select
 			class="adder"
-			onchange={(event) => addStep(app.draft.steps.length, event)}
+			onchange={(event) => addStep(flow.draft.steps.length, event)}
 			disabled={!tasks.length}
 		>
 			<option value="">+ step…</option>
@@ -167,16 +171,16 @@
 			<div class="cap">graph</div>
 			<div class="dag"><Dag /></div>
 		</section>
-		{#if app.preview?.error}
-			<div class="notice">{app.preview.error}</div>
-		{:else if app.preview?.check?.length}
+		{#if flow.preview?.error}
+			<div class="notice">{flow.preview.error}</div>
+		{:else if flow.preview?.check?.length}
 			<section class="card">
 				<div class="cap">a run request is refused</div>
-				{#each app.preview.check as reason}
+				{#each flow.preview.check as reason}
 					<div class="notice warn small reason">{reason}</div>
 				{/each}
 			</section>
-		{:else if app.preview}
+		{:else if flow.preview}
 			<div class="notice ok">The workflow is ready for a run.</div>
 		{/if}
 		<section class="card">
@@ -193,8 +197,8 @@
 				<div class="row end"><button onclick={applyText}>Apply</button></div>
 			{:else}
 				<div class="muted small">
-					{Object.keys(app.draft.filters || {}).length} filters ·
-					{Object.keys(app.draft.sources || {}).length} sources
+					{Object.keys(flow.draft.filters || {}).length} filters ·
+					{Object.keys(flow.draft.sources || {}).length} sources
 				</div>
 			{/if}
 		</section>

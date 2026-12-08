@@ -1,6 +1,6 @@
 <script>
 	// The scans and the steps as a graph: an edge for each entry of `from`.
-	import { app, stepState } from './app.svelte.js';
+	import { flow, stepState } from './stores/workflow.svelte.js';
 
 	const COLUMN = 130;
 	const ROW = 46;
@@ -8,7 +8,7 @@
 	const HEIGHT = 30;
 
 	const graph = $derived.by(() => {
-		const draft = app.draft;
+		const draft = flow.draft;
 		const nodes = [
 			...(draft.scans || []).map((scan) => ({ id: scan.id, label: scan.id, scan: true })),
 			...draft.steps.map((step) => ({
@@ -86,12 +86,12 @@
 		<g
 			transform="translate({node.x},{node.y})"
 			class="node {tone(node)}"
-			class:open={app.open === node.id}
+			class:open={flow.open === node.id}
 			class:temporary={node.temporary}
 			role="button"
 			tabindex="0"
-			onclick={() => !node.scan && (app.open = node.id)}
-			onkeydown={(event) => event.key === 'Enter' && !node.scan && (app.open = node.id)}
+			onclick={() => !node.scan && (flow.open = node.id)}
+			onkeydown={(event) => event.key === 'Enter' && !node.scan && (flow.open = node.id)}
 		>
 			<rect width={WIDTH} height={HEIGHT} rx={node.scan ? 15 : 6} />
 			<text x={WIDTH / 2} y={HEIGHT / 2 + 4} text-anchor="middle"

@@ -63,10 +63,19 @@ def test_the_story_through_http(client):
     assert preview["readable"]["segment"] == ["image.name", "label_name"]
 
     with client.websocket_connect(events(client, name)) as socket:
+        # The first message tells the page to read everything; then each run and
+        # each job that changes comes as its record.
         first = socket.receive_json()
+        assert first["resync"] and first["refresh"]
         run = client.post(f"/api/datasets/{name}/runs").json()
         assert run["state"] == "active" and run["number"] == 1
-        assert socket.receive_json()["changes"] >= first["changes"]
+        states, jobs = [], {}
+        while not states or states[-1] == "active":
+            received = socket.receive_json()
+            states += [one["state"] for one in received["runs"] if one["run"] == run["run"]]
+            jobs |= {one["job"]: one["state"] for one in received["jobs"]}
+        assert states[0] == "active" and states[-1] == "complete"
+        assert len(jobs) == 4 + 4 + 4 + 2 and set(jobs.values()) == {"done"}
     record = wait(client, run["run"])
     assert record["state"] == "complete" and record["error"] is None
     assert len(record["jobs"]) == 4 + 4 + 4 + 2 and "to_apply" not in record["jobs"][0]
@@ -282,7 +291,8 @@ def test_a2_the_websocket_is_guarded(client):
 
     good = events(client, "none")
     with client.websocket_connect(good, headers={"Origin": "http://127.0.0.1:8765"}) as socket:
-        assert socket.receive_json() == {"changes": 0, "busy": None}
+        first = socket.receive_json()
+        assert first == {"busy": None, "resync": True, "refresh": True, "runs": [], "jobs": []}
     refused = [
         (good.split("?")[0], {}),
         (good.split("?")[0] + "?token=x", {}),
@@ -292,3 +302,30 @@ def test_a2_the_websocket_is_guarded(client):
     for url, headers in refused:
         with pytest.raises(WebSocketDisconnect), client.websocket_connect(url, headers=headers):
             pass
+
+
+def test_a_failure_of_the_framework_and_a_stop_of_the_user_are_told_apart(client):
+    name = client.post("/api/demo", json={"rows": "A", "columns": 1, "fields": 1}).json()["name"]
+    client.post(f"/api/datasets/{name}/scan", json={"scans": ["convert_init"]})
+    runner = client.app.state.application.runner
+    real = runner.system_task
+
+    def broken(dataset, task, document):
+        if task == "apply":
+            raise RuntimeError("the disk went away")
+        return real(dataset, task, document)
+
+    runner.system_task = broken
+    run = client.post(f"/api/datasets/{name}/runs").json()
+    record = wait(client, run["run"])
+    assert record["state"] == "stopped" and record["error_kind"] == "framework"
+    assert "the disk went away" in record["error"]
+    listed = client.get(f"/api/datasets/{name}/runs").json()[0]
+    assert listed["error_kind"] == "framework"
+    # A stop of the user is no error.
+    runner.system_task = real
+    run = client.post(f"/api/datasets/{name}/runs").json()
+    client.post(f"/api/runs/{run['run']}/stop")
+    record = wait(client, run["run"])
+    assert record["state"] in ("stopped", "complete")  # a fast run can end first
+    assert record["error"] is None and record["error_kind"] is None

@@ -1,7 +1,8 @@
 <script>
 	// The condition of a selection: lines that must all hold. A line is `exists`, `=`
 	// or `in` on one attribute, with or without `not`. Another condition stays as JSON.
-	import { app, edited } from './app.svelte.js';
+	import { data } from './stores/data.svelte.js';
+	import { flow, edited } from './stores/workflow.svelte.js';
 
 	let { holder } = $props(); // the object that has the key `where`
 
@@ -22,7 +23,7 @@
 
 	const attributes = $derived.by(() => {
 		const keys = new Set();
-		for (const node of app.nodes) {
+		for (const node of data.nodes) {
 			for (const key of Object.keys(node.fractal?.values || {})) keys.add(`values.${key}`);
 		}
 		return ['name', 'path', 'type', 'role', ...[...keys].sort()];
@@ -30,7 +31,7 @@
 
 	function valuesOf(attribute) {
 		const seen = new Set();
-		for (const node of app.nodes) {
+		for (const node of data.nodes) {
 			const value = attribute.startsWith('values.')
 				? node.fractal?.values?.[attribute.slice(7)]
 				: attribute === 'role'
@@ -73,7 +74,7 @@
 
 	// A value as the node record holds it: a number stays a number.
 	function typed(attribute, text) {
-		for (const node of app.nodes) {
+		for (const node of data.nodes) {
 			const value = attribute.startsWith('values.')
 				? node.fractal?.values?.[attribute.slice(7)]
 				: undefined;
@@ -162,7 +163,7 @@
 		</div>
 	{/each}
 	<button class="quiet small" onclick={add}>+ where</button>
-	{#each Object.keys(app.draft.filters || {}) as name}
+	{#each Object.keys(flow.draft.filters || {}) as name}
 		{#if !lines.some((line) => line.filter === name)}
 			<button
 				class="quiet small"

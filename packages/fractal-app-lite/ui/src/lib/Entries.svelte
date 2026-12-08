@@ -1,6 +1,7 @@
 <script>
 	// The entries of `from`: where a selection takes its nodes.
-	import { app, taskOf, edited } from './app.svelte.js';
+	import { taskOf } from './stores/catalog.svelte.js';
+	import { flow, edited } from './stores/workflow.svelte.js';
 
 	let { entries, before } = $props(); // `before`: the number of steps that come earlier
 
@@ -13,21 +14,21 @@
 
 	const options = $derived.by(() => {
 		const found = [];
-		for (const scan of app.draft.scans || []) {
+		for (const scan of flow.draft.scans || []) {
 			const task = taskOf(scan.task, 'scan_tasks');
 			for (const output of Object.keys(task?.outputs || {})) {
 				found.push({ scan: scan.id, output });
 			}
 			found.push({ scan: scan.id });
 		}
-		for (const step of app.draft.steps.slice(0, before)) {
+		for (const step of flow.draft.steps.slice(0, before)) {
 			const task = taskOf(step.task);
 			for (const output of Object.keys(task?.outputs || {})) {
 				found.push({ step: step.id, output });
 			}
 			found.push({ step: step.id });
 		}
-		for (const source of Object.keys(app.draft.sources || {})) found.push({ source });
+		for (const source of Object.keys(flow.draft.sources || {})) found.push({ source });
 		found.push({ dataset: true });
 		const have = new Set(entries.map((entry) => JSON.stringify(entry)));
 		return found.filter((entry) => !have.has(JSON.stringify(entry)));

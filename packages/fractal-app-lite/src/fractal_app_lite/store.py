@@ -9,6 +9,7 @@ import json
 import sqlite3
 import threading
 import uuid
+from collections.abc import Callable
 from pathlib import Path
 
 from fractal_engine.collector import paused
@@ -52,6 +53,18 @@ class Store:
         self.db = sqlite3.connect(str(file), check_same_thread=False, isolation_level=None)
         self.lock = threading.RLock()
         self.db.executescript(SCHEMA)
+        columns = {row[1] for row in self.db.execute("pragma table_info(runs)")}
+        if "error_kind" not in columns:
+            # framework, application, or null: why the run stopped with an error
+            self.db.execute("alter table runs add column error_kind text")
+        # Each committed write tells its events: (dataset, event). See events.py.
+        self.observer: Callable[[str, tuple], None] | None = None
+        self._pending: list[tuple[str, tuple]] = []
+
+    def _emit(self, dataset: str | None, *event) -> None:
+        """An event of the write that runs: told when it commits."""
+        if dataset is not None:
+            self._pending.append((dataset, event))
 
     def _rows(self, sql: str, *values) -> list[tuple]:
         with self.lock:
@@ -68,8 +81,15 @@ class Store:
                 return store.db
 
             def __exit__(self, kind, *_):
-                store.db.execute("rollback" if kind else "commit")
-                store.lock.release()
+                try:
+                    store.db.execute("rollback" if kind else "commit")
+                    events = [] if kind else list(store._pending)
+                finally:
+                    store._pending.clear()
+                    store.lock.release()
+                if store.observer is not None:
+                    for dataset, event in events:
+                        store.observer(dataset, event)
 
         return Write()
 
@@ -189,14 +209,17 @@ class Store:
                 "select count(*) from runs where dataset = ?", (record.dataset,)
             ).fetchone()[0]
             db.execute(
-                "insert into runs values (?, ?, ?, ?, ?, ?)",
+                "insert into runs (run, dataset, state, number, error, document)"
+                " values (?, ?, ?, ?, ?, ?)",
                 (str(record.run), record.dataset, record.state, number + 1, None, _text(record)),
             )
+            self._emit(record.dataset, "run", str(record.run))
 
     def _change_run(self, db, run, **change) -> None:
-        row = db.execute("select document from runs where run = ?", (str(run),)).fetchone()
+        row = db.execute("select document, dataset from runs where run = ?", (str(run),)).fetchone()
         if row is None:
             return
+        self._emit(row[1], "run", str(run))
         record = RunRecord.model_validate_json(row[0])
         if "deleted" in change:
             change["deleted"] += record.deleted
@@ -236,10 +259,12 @@ class Store:
                     "delete from job_lines where dataset = ? and hash = ?", (stored.dataset, hash_)
                 )
             self._remove_stored(db, stored)
+            self._emit(stored.dataset, "nodes")
             if stored.run is not None:
                 self._change_run(db, stored.run, deleted=len(result.removed))
 
     def _put_node(self, db, dataset: str, record: NodeRecord) -> None:
+        self._emit(dataset, "nodes")
         db.execute(
             "insert or replace into nodes values (?, ?, ?, ?)",
             (dataset, record.path, record.id or "", _text(record)),
@@ -272,6 +297,10 @@ class Store:
             "insert or replace into jobs values (?, ?, ?, ?, ?, ?)",
             (str(record.job), str(record.run), dataset, kind, number, _text(record)),
         )
+        if kind == "probe":
+            self._emit(dataset, "probes")
+        else:
+            self._emit(dataset, "job", str(record.run), str(record.job))
 
     def _job(self, db, job) -> JobRecord | ProbeRecord | None:
         row = db.execute("select kind, document from jobs where job = ?", (str(job),)).fetchone()
@@ -342,10 +371,15 @@ class Store:
         with self._write() as db:
             self._change_run(db, run, counts=tuple(counts))
 
-    def end_run(self, run, state, time, error: str | None = None) -> None:
+    def end_run(self, run, state, time, error: str | None = None, kind: str | None = None) -> None:
+        """``kind`` says why a run stopped with an error: ``framework`` (a system task
+        or the runner failed) or ``application`` (a mistake or a stop of the server)."""
         with self._write() as db:
             self._change_run(db, run, state=state, ended=time)
-            db.execute("update runs set error = ? where run = ?", (error, str(run)))
+            db.execute(
+                "update runs set error = ?, error_kind = ? where run = ?",
+                (error, (kind or "application") if error else None, str(run)),
+            )
 
     # What only the application uses -----------------------------------------------
 
@@ -355,6 +389,7 @@ class Store:
         with self._write() as db:
             for table in ("nodes", "job_lines", "scan_lists"):
                 db.execute(f"delete from {table} where dataset = ?", (dataset,))
+            self._emit(dataset, "nodes")
             for record in result.records:
                 self._put_node(db, dataset, record)
             for line in result.jobs:
@@ -372,10 +407,16 @@ class Store:
     def runs(self, dataset: str | None = None, state: str | None = None) -> list[dict]:
         """Each run record, the newest first, with its number and its error text."""
         rows = self._rows(
-            "select document, number, error, dataset, state from runs order by rowid desc"
+            "select document, number, error, dataset, state, error_kind from runs"
+            " order by rowid desc"
         )
         return [
-            {"record": RunRecord.model_validate_json(row[0]), "number": row[1], "error": row[2]}
+            {
+                "record": RunRecord.model_validate_json(row[0]),
+                "number": row[1],
+                "error": row[2],
+                "error_kind": row[5],
+            }
             for row in rows
             if (dataset is None or row[3] == dataset) and (state is None or row[4] == state)
         ]
@@ -399,6 +440,10 @@ class Store:
         rows = self._rows("select dataset from jobs where job = ?", str(job))
         return rows[0][0] if rows else None
 
-    def set_run_error(self, run, text: str) -> None:
+    def set_run_error(self, run, text: str, kind: str = "framework") -> None:
         with self._write() as db:
-            db.execute("update runs set error = ? where run = ?", (text, str(run)))
+            db.execute(
+                "update runs set error = ?, error_kind = ? where run = ?", (text, kind, str(run))
+            )
+            row = db.execute("select dataset from runs where run = ?", (str(run),)).fetchone()
+            self._emit(row[0] if row else None, "run", str(run))

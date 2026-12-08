@@ -1,7 +1,11 @@
 <script>
 	// The nodes of the dataset as a tree, from the node records. A filled dot is a node
 	// with its data, a hollow dot is a node whose data a clear removed.
-	import { app, sync, forget, deleteNodes } from './app.svelte.js';
+	import { sync, forget, deleteNodes } from './stores/actions.js';
+	import { catalog } from './stores/catalog.svelte.js';
+	import { data } from './stores/data.svelte.js';
+	import { page } from './stores/page.svelte.js';
+	import { flow } from './stores/workflow.svelte.js';
 
 	let chosen = $state(null); // the key of the node in the detail panel
 	let collapsed = $state(new Set());
@@ -13,7 +17,7 @@
 	const tree = $derived.by(() => {
 		const children = new Map();
 		let root = null;
-		for (const node of app.nodes) {
+		for (const node of data.nodes) {
 			if (!node.parent) {
 				root = node;
 				continue;
@@ -30,26 +34,26 @@
 		return { root, children };
 	});
 
-	const byKey = $derived(new Map(app.nodes.map((node) => [keyOf(node), node])));
+	const byKey = $derived(new Map(data.nodes.map((node) => [keyOf(node), node])));
 	const node = $derived(chosen ? byKey.get(chosen) : null);
 	const kinds = $derived.by(() => {
 		const count = {};
-		for (const one of app.nodes) count[one.type] = (count[one.type] || 0) + 1;
+		for (const one of data.nodes) count[one.type] = (count[one.type] || 0) + 1;
 		return Object.entries(count);
 	});
 
 	// What the open selection selects, and what the next run does to each node.
 	const marked = $derived(
 		new Set(
-			(app.highlight
-				? app.preview?.selected?.[app.highlight.step]?.[app.highlight.argument] || []
+			(flow.highlight
+				? flow.preview?.selected?.[flow.highlight.step]?.[flow.highlight.argument] || []
 				: []
 			).map(([path, id]) => keyOf({ path, id }))
 		)
 	);
 	const fate = $derived.by(() => {
 		const found = new Map();
-		const preview = app.preview?.preview;
+		const preview = flow.preview?.preview;
 		for (const [group, label] of [
 			['deleted', 'the next run deletes it'],
 			['not_seen', 'not seen by the last probe: the next run deletes it'],
@@ -62,16 +66,16 @@
 	});
 
 	const highlights = $derived(
-		Object.entries(app.preview?.selected || {}).flatMap(([step, byArgument]) =>
+		Object.entries(flow.preview?.selected || {}).flatMap(([step, byArgument]) =>
 			Object.keys(byArgument).map((argument) => ({ step, argument }))
 		)
 	);
 
 	// A large dataset opens with the images closed.
 	$effect(() => {
-		if (app.nodes.length > 250 && collapsed.size === 0) {
+		if (data.nodes.length > 250 && collapsed.size === 0) {
 			collapsed = new Set(
-				app.nodes.filter((one) => one.type === 'well').map((one) => keyOf(one))
+				data.nodes.filter((one) => one.type === 'well').map((one) => keyOf(one))
 			);
 		}
 	});
@@ -103,10 +107,10 @@
 			<label class="row small muted"
 				>mark
 				<select
-					value={app.highlight ? `${app.highlight.step}|${app.highlight.argument}` : ''}
+					value={flow.highlight ? `${flow.highlight.step}|${flow.highlight.argument}` : ''}
 					onchange={(event) => {
 						const [step, argument] = event.target.value.split('|');
-						app.highlight = step ? { step, argument } : null;
+						flow.highlight = step ? { step, argument } : null;
 					}}
 				>
 					<option value="">nothing</option>
@@ -116,9 +120,9 @@
 				</select></label
 			>
 			<button
-				disabled={Boolean(app.busy) || Boolean(app.working)}
+				disabled={Boolean(page.busy) || Boolean(page.working)}
 				title="Read the dataset on disk again: the disk is authoritative"
-				onclick={async () => (synced = await sync())}>{app.working === 'sync' ? 'Syncing…' : 'Sync'}</button
+				onclick={async () => (synced = await sync())}>{page.working === 'sync' ? 'Syncing…' : 'Sync'}</button
 			>
 		</div>
 		{#if synced}
@@ -130,9 +134,9 @@
 					Data that no list names: {synced.unlisted.join(', ')}.{/if}
 			</div>
 		{/if}
-		{#if app.highlight}
+		{#if flow.highlight}
 			<div class="muted small">
-				{marked.size} nodes of <b>{app.highlight.step} · {app.highlight.argument}</b> are marked.
+				{marked.size} nodes of <b>{flow.highlight.step} · {flow.highlight.argument}</b> are marked.
 			</div>
 		{/if}
 
@@ -229,13 +233,13 @@
 							</div>
 						</div>
 						<div class="row">
-							<button class="danger" disabled={Boolean(app.busy) || Boolean(app.working)} onclick={confirmDelete}
+							<button class="danger" disabled={Boolean(page.busy) || Boolean(page.working)} onclick={confirmDelete}
 								>Delete {cascade.length} nodes</button
 							>
 							<button class="quiet" onclick={() => (cascade = null)}>cancel</button>
 						</div>
 					{:else}
-						<button class="danger" disabled={Boolean(app.busy)} onclick={askDelete}>Delete…</button>
+						<button class="danger" disabled={Boolean(page.busy)} onclick={askDelete}>Delete…</button>
 					{/if}
 				{/if}
 			</section>
@@ -244,12 +248,12 @@
 		{/if}
 		<section class="card">
 			<div class="cap">the dataset</div>
-			<div class="mono small folder">{app.datasets.find((one) => one.name === app.name)?.folder}</div>
+			<div class="mono small folder">{catalog.datasets.find((one) => one.name === page.name)?.folder}</div>
 			<button
 				class="quiet danger"
-				disabled={Boolean(app.busy)}
+				disabled={Boolean(page.busy)}
 				title="Remove the dataset from the application. The folder stays as it is."
-				onclick={() => confirm(`Forget the dataset ${app.name}? Its folder stays.`) && forget()}
+				onclick={() => confirm(`Forget the dataset ${page.name}? Its folder stays.`) && forget()}
 				>Forget the dataset</button
 			>
 		</section>

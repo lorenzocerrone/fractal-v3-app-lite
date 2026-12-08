@@ -27,6 +27,11 @@ from fractal_app_lite.application import Application, Busy, Refused, reasons_of
 from fractal_app_lite.guard import Guard, new_token
 from fractal_app_lite.requests import DeleteRequest, DemoRequest, PackageRequest, PreviewRequest
 
+# The websocket of a dataset looks for new events this often, in seconds; a message
+# with more jobs than this tells the page to read everything again.
+EVENTS_EVERY = 0.2
+MAX_JOBS_IN_A_MESSAGE = 500
+
 
 def _json(model, **options):
     return model.model_dump(mode="json", by_alias=True, **options)
@@ -82,7 +87,7 @@ def create_app(application: Application | None = None) -> FastAPI:
         runs = core.store.runs(record.name)
         return _json(record) | {
             "busy": core.busy(record.name),
-            "changes": core.changes.get(record.name, 0),
+            "changes": core.events.last(record.name),
             "last_run": _run(runs[0], workflow=False) if runs else None,
         }
 
@@ -211,7 +216,11 @@ def create_app(application: Application | None = None) -> FastAPI:
 
     def _run(found: dict, workflow: bool = True) -> dict:
         record = _json(found["record"], exclude=None if workflow else {"workflow"})
-        return record | {"number": found["number"], "error": found["error"]}
+        return record | {
+            "number": found["number"],
+            "error": found["error"],
+            "error_kind": found.get("error_kind"),
+        }
 
     @api.post("/api/datasets/{dataset}/runs")
     def start_run(dataset: str):
@@ -245,30 +254,64 @@ def create_app(application: Application | None = None) -> FastAPI:
             raise HTTPException(404, f"no job {job}")
         return core.runner.log(dataset, job)
 
+    @api.get("/api/jobs/{job}/log/part")
+    def log_part(job: uuid.UUID, start: int | None = None):
+        """A part of the log of a job, from the byte ``start``: with no ``start``,
+        its last part. The page follows a job that runs with ``start`` set to the
+        ``end`` of the last part."""
+        dataset = core.store.dataset_of_job(job)
+        if dataset is None:
+            raise HTTPException(404, f"no job {job}")
+        if start is not None and start < 0:
+            raise HTTPException(422, "start is a number of bytes, 0 or more")
+        return core.runner.log_part(dataset, job, start)
+
     @api.post("/api/demo")
     def create_demo(body: DemoRequest | None = None):
         body = body or DemoRequest()
         name = demo.create(core, body.name, body.rows, body.columns, body.fields)
         return summary(core.store.dataset(name))
 
+    def message(dataset: str, events: list[tuple], missed: bool, busy) -> dict:
+        """One message of the events of a dataset: the runs and the jobs that changed,
+        as records, and ``refresh`` when the page reads everything again."""
+        runs = list(dict.fromkeys(event[1] for event in events if event[0] == "run"))
+        jobs = list(dict.fromkeys(event[2] for event in events if event[0] == "job"))
+        refresh = missed or any(event[0] not in ("run", "job") for event in events)
+        if len(jobs) > MAX_JOBS_IN_A_MESSAGE:
+            jobs, refresh = [], True
+        found_runs = [core.store.run(run) for run in runs]
+        found_jobs = [core.store.job(job) for job in jobs]
+        return {
+            "busy": busy,
+            "resync": missed,
+            "refresh": refresh,
+            "runs": [_run(one, workflow=False) for one in found_runs if one is not None],
+            "jobs": [_json(one, exclude={"to_apply"}) for one in found_jobs if one is not None],
+        }
+
     @api.websocket("/api/datasets/{dataset}/events")
     async def events(socket: WebSocket, dataset: str):
-        """One message each time a record of the dataset changes."""
+        """The events of a dataset, as they come. The first message is a ``resync``:
+        the page reads everything once, and from then on puts each record in place."""
         await socket.accept()
-        seen = None
+        number = core.events.last(dataset)
+        busy = core.busy(dataset)
         try:
+            await socket.send_json(message(dataset, [], True, busy))
             while True:
-                now = (core.changes.get(dataset, 0), core.busy(dataset))
-                if now != seen:
-                    seen = now
-                    await socket.send_json({"changes": now[0], "busy": now[1]})
+                found, number, missed = core.events.since(dataset, number)
+                now = core.busy(dataset)
+                if found or missed or now != busy:
+                    busy = now
+                    await socket.send_json(message(dataset, found, missed, busy))
                 # The handler reads, so it sees the end of the connection and the
                 # end of the server at once, and not at its next message (A9).
                 try:
-                    message = await asyncio.wait_for(socket.receive(), 0.3)
+                    received = await asyncio.wait_for(socket.receive(), EVENTS_EVERY)
                 except TimeoutError:
                     continue
-                if message["type"] == "websocket.disconnect":
+                if received["type"] == "websocket.disconnect":
                     return
         except (WebSocketDisconnect, RuntimeError):
             return

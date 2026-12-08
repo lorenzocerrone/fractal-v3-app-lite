@@ -1,6 +1,6 @@
 <script>
 	// The parameters of a step or of a scan, from the JSON Schema of the task.
-	import { edited } from './app.svelte.js';
+	import { edited } from './stores/workflow.svelte.js';
 
 	let { schema, values, readable = [] } = $props();
 
