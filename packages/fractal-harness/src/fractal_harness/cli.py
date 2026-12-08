@@ -1,7 +1,8 @@
 """``fractal-harness <file of the job> <work folder>``.
 
 The harness prints the error text of a failed job last on its error output, and
-ends with an error.
+ends with the code 1. With other arguments it prints how to call it and ends with the
+code 2.
 """
 
 import json
@@ -15,6 +16,9 @@ from fractal_harness import JobFailed, run_job
 
 
 def main() -> None:
+    if len(sys.argv) != 3:
+        print("usage: fractal-harness <file of the job> <work folder>", file=sys.stderr)
+        sys.exit(2)
     job_file, work = sys.argv[1:3]
     try:
         run_job(read_job(json.loads(Path(job_file).read_text())), work)

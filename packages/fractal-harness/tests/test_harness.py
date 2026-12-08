@@ -1,0 +1,168 @@
+"""The harness alone: one job, a real folder, and a task that is a line of Python."""
+
+import json
+import shlex
+import sys
+from pathlib import Path
+
+import pytest
+from disk_jobs import converted, probe_job, segment
+from fractal_harness import JobFailed, run_job, task_input
+from fractal_harness.cli import main
+
+
+@pytest.fixture
+def data(tmp_path):
+    return converted(tmp_path)
+
+
+def python(code):
+    """A command that runs ``code``; its last two arguments are the two files."""
+    return f"{sys.executable} -c {shlex.quote(code)}"
+
+
+def writes(output):
+    """A command of a task that writes ``output`` as its task output."""
+    return python(f"import sys; open(sys.argv[2], 'wb').write({output!r})")
+
+
+def job_with(data, command):
+    """The job of a segment on the first image, with another command. The provenance
+    holds no command, so the hash of the job stays right."""
+    job, _ = segment(data, "plate.zarr/A/1/0")
+    return job.model_copy(update={"command": command})
+
+
+def result_of(data, job):
+    return Path(data.work) / "results" / str(job.run) / f"{job.job}.json"
+
+
+def test_the_task_input_of_a_job(data):
+    job, _ = segment(data, "plate.zarr/A/1/0")
+    document = task_input(job).model_dump(mode="json")
+    assert document["primary"]["name"] == "image"
+    node = document["primary"]["node"]
+    assert node["path"] == "plate.zarr/A/1/0" and node["dataset_folder"] == str(data.folder)
+    assert node["absolute_path"] == f"{data.folder}/plate.zarr/A/1/0"
+    assert document["parameters"] == {"label_name": "nuclei"}
+
+
+def test_the_task_input_of_a_probe(tmp_path):
+    probe = probe_job(tmp_path, wells=[])
+    assert task_input(probe).model_dump(mode="json") == {
+        "dataset_folder": str(tmp_path),
+        "parameters": {"plate_name": "plate", "wells": []},
+    }
+
+
+def test_a_job_writes_its_block_and_its_result(data):
+    job, _ = segment(data, "plate.zarr/A/1/0")
+    result = run_job(job, data.work)
+    block = data.attributes("plate.zarr/A/1/0/labels/nuclei")["fractal"]
+    assert block["role"] == "label" and block["job_mark"]["job"] == str(job.job)
+    stored = json.loads(result_of(data, job).read_text())
+    assert stored == result.model_dump(mode="json")
+    assert stored["provenance"] == block["provenance"]
+    folder = Path(data.work) / "jobs" / str(job.job)
+    assert {one.name for one in folder.iterdir()} == {"input.json", "output.json", "log.txt"}
+
+
+def test_another_version_is_refused(data):
+    job, _ = segment(data, "plate.zarr/A/1/0")
+    with pytest.raises(JobFailed, match=r"for OME-Zarr 0\.5, not 0\.4"):
+        run_job(job.model_copy(update={"ome_zarr_version": "0.4"}), data.work)
+
+
+def test_a_command_that_does_not_start(data):
+    job = job_with(data, "/no/such/program")
+    with pytest.raises(JobFailed, match="did not start"):
+        run_job(job, data.work)
+    assert not result_of(data, job).exists()
+
+
+def test_a_task_that_fails_gives_the_end_of_what_it_printed(data):
+    code = "import sys; [print('line', n) for n in range(30)]; sys.exit(3)"
+    with pytest.raises(JobFailed) as failed:
+        run_job(job_with(data, python(code)), data.work)
+    lines = str(failed.value).splitlines()
+    assert len(lines) == 20 and lines[0] == "line 10" and lines[-1] == "line 29"
+    # A task that prints nothing: the text names the code.
+    with pytest.raises(JobFailed, match="ended with the code 3"):
+        run_job(job_with(data, python("import sys; sys.exit(3)")), data.work)
+
+
+def test_a_task_that_writes_no_task_output(data):
+    job = job_with(data, python("pass"))
+    with pytest.raises(JobFailed, match="wrote no task output"):
+        run_job(job, data.work)
+    assert not result_of(data, job).exists()
+
+
+@pytest.mark.parametrize("output", [b"", b"{", b"[]", b'{"changesets": 3}', b'{"other": 1}'])
+def test_a_task_output_that_is_not_valid(data, output):
+    with pytest.raises(JobFailed, match="is not valid"):
+        run_job(job_with(data, writes(output)), data.work)
+
+
+def test_ha3_a_task_output_that_is_not_utf8_fails_the_job(data):
+    with pytest.raises(JobFailed, match="is not valid"):
+        run_job(job_with(data, writes(b'{"changesets": "\xff\xfe"}')), data.work)
+
+
+def label(path, parent):
+    return {
+        "type": "add_label",
+        "output": "label",
+        "name": "nuclei",
+        "path": path,
+        "parent": {"path": parent},
+    }
+
+
+def test_a_node_that_is_not_on_disk(data):
+    image = "plate.zarr/A/1/0"
+    output = json.dumps({"changesets": [label(f"{image}/labels/nuclei", image)]}).encode()
+    job = job_with(data, writes(output))
+    with pytest.raises(JobFailed, match="which is not on disk"):
+        run_job(job, data.work)
+    assert not result_of(data, job).exists()
+
+
+@pytest.mark.parametrize("path", ["../out/labels/nuclei", "/etc/labels/nuclei", "fractal/x"])
+def test_a_path_that_is_no_path_of_a_node(data, path):
+    output = json.dumps({"changesets": [label(path, "plate.zarr/A/1/0")]}).encode()
+    with pytest.raises(JobFailed):
+        run_job(job_with(data, writes(output)), data.work)
+
+
+def run_command(monkeypatch, *arguments):
+    monkeypatch.setattr(sys, "argv", ["fractal-harness", *arguments])
+    with pytest.raises(SystemExit) as ended:
+        main()
+    return ended.value.code
+
+
+def test_the_command(data, tmp_path, monkeypatch, capsys):
+    job, _ = segment(data, "plate.zarr/A/1/0")
+    file = tmp_path / "job.json"
+    file.write_text(job.model_dump_json())
+    monkeypatch.setattr(sys, "argv", ["fractal-harness", str(file), data.work])
+    main()
+    assert result_of(data, job).exists()
+    # A job that fails: the error text is the last line of the error output.
+    bad = job_with(data, python("pass"))
+    file.write_text(bad.model_dump_json())
+    assert run_command(monkeypatch, str(file), data.work) == 1
+    assert capsys.readouterr().err.strip().splitlines()[-1].endswith("wrote no task output")
+    # A file that is no job is a failure of the harness: its text comes after the
+    # traceback.
+    file.write_text("{}")
+    assert run_command(monkeypatch, str(file), data.work) == 1
+    error = capsys.readouterr().err
+    assert error.startswith("Traceback") and "\nthe harness failed: " in error
+
+
+@pytest.mark.parametrize("arguments", [(), ("job.json",), ("job.json", "work", "more")])
+def test_ha5_the_command_with_other_arguments_says_how_to_call_it(monkeypatch, capsys, arguments):
+    assert run_command(monkeypatch, *arguments) == 2
+    assert capsys.readouterr().err.startswith("usage: fractal-harness ")

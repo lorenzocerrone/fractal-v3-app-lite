@@ -90,7 +90,7 @@ def run_job(job: Job | ProbeJob, work: str) -> JobResult0x:
 
     # 3. Read the task output. It must hold the changesets of the version of the job.
     try:
-        output = TaskOutput0x.model_validate_json(output_file.read_text())
+        output = TaskOutput0x.model_validate_json(output_file.read_bytes())
     except FileNotFoundError:
         raise JobFailed(f"{job.command} wrote no task output") from None
     except ValidationError as error:
