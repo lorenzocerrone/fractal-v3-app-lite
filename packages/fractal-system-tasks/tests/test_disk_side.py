@@ -534,13 +534,57 @@ def test_d12_the_apply_changes_no_list_that_it_cannot_read(data):
 
 def test_d11_a_dataset_document_with_no_list_refuses_a_root_node(data):
     file = data.folder / "fractal_dataset.json"
-    for document in ('{"fractal": {"nodes": 3}}', "{}", "[1, 2"):
+    documents = (
+        '{"fractal": {"nodes": 3}}',
+        "{}",
+        "[1, 2",
+        '{"fractal": {"nodes": [3]}}',  # the entries of the list are checked too
+        '{"fractal": {"nodes": [{"name": "p"}]}}',
+        '{"fractal": {"nodes": [{"path": {"href": 3}}]}}',
+    )
+    for document in documents:
         file.write_text(document)
         probe = plate_at(data, "p2.zarr")
         run_job(probe, data.work)
         refused = data.apply((probe, {})).refused
         assert [one.reason for one in refused] == ["not_valid"]
         assert file.read_text() == document
+
+
+@pytest.mark.parametrize(
+    "well",
+    ['{"images": 3}', '{"images": [3]}', '{"images": [{"acquisition": 0}]}', "3"],
+)
+def test_d11_a_list_of_a_well_that_is_not_valid_refuses_an_image(data, well):
+    file = data.folder / "plate.zarr/B/3/zarr.json"
+    document = json.loads(file.read_text())
+    document["attributes"]["ome"]["well"] = json.loads(well)
+    file.write_text(json.dumps(document))
+    unit, holder = (
+        data.records[("plate.zarr/B/3", "unit/0")],
+        data.records[("plate.zarr/B/3", None)],
+    )
+    job = step_job(
+        data.folder,
+        "convert",
+        "image",
+        {"name": "unit", "node": node(unit)},
+        {"well": node(holder)},
+    )
+    job = job.model_copy(update={"job": uuid.uuid4()})
+    before = file.read_text()
+    (data.folder / "plate.zarr/B/3/1").mkdir()
+    (data.folder / "plate.zarr/B/3/1/zarr.json").write_text(
+        json.dumps({"attributes": {"ome": {"version": "0.5", "multiscales": [{"name": "1"}]}}})
+    )
+    result = Path(data.work) / "results" / str(job.run) / f"{job.job}.json"
+    done = run_job(data.converts[1][0], data.work)
+    text = done.model_dump_json().replace("B/3/0", "B/3/1").replace('"name":"0"', '"name":"1"')
+    result.parent.mkdir(parents=True, exist_ok=True)
+    result.write_text(text.replace(str(data.converts[1][0].job), str(job.job)))
+    refused = data.apply((job, {})).refused
+    assert [one.reason for one in refused] == ["not_valid"] and file.read_text() == before
+    assert "zarr.json holds " in refused[0].text
 
 
 def test_s10_a_list_entry_that_is_no_path_of_a_node_does_not_stop_the_sync(data, tmp_path):

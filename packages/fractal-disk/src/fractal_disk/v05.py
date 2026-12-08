@@ -170,12 +170,34 @@ def list_problem(dataset: Path, role: str, parent_role: str, parent: str) -> str
             block = (_document(file) or {}).get("fractal")
             if not isinstance(block, dict) or not isinstance(block.get("nodes"), list):
                 return f"{file} holds no list of nodes"
+            for entry in block["nodes"]:
+                path = entry.get("path") if isinstance(entry, dict) else None
+                if not isinstance(path, dict) or not isinstance(path.get("href"), str):
+                    return f"{file} holds an entry that names no path"
         elif role in ("label", "table"):
             _names(dataset, f"{parent}/{'labels' if role == 'label' else 'tables'}", role)
         else:
             file = dataset / safe(dataset, parent) / "zarr.json"
-            if _document(file) is None:
+            document = _document(file)
+            if document is None:
                 return f"{parent} has no document"
+            # The lists that ``list_node`` reads: each entry holds its key.
+            attributes = document.get("attributes", {})
+            ome = attributes.get("ome", {}) if isinstance(attributes, dict) else None
+            holder = (
+                ome.get("plate" if role == "well" else "well", {})
+                if isinstance(ome, dict)
+                else None
+            )
+            if not isinstance(holder, dict):
+                return f"{file} holds no list of its nodes"
+            keys = {"rows": "name", "columns": "name", "wells": "path", "images": "path"}
+            for name, key in keys.items():
+                entries = holder.get(name, [])
+                if not isinstance(entries, list) or not all(
+                    isinstance(entry, dict) and isinstance(entry.get(key), str) for entry in entries
+                ):
+                    return f"{file} holds a list of {name} that is not valid"
     except ValueError as error:
         return str(error)
     return None
