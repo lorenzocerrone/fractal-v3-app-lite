@@ -103,6 +103,8 @@ test = "pytest -q packages/cellvoyager-converter"
 python = "3.13.*"
 napari = "0.10.*"
 napari-ome-zarr = "0.11.*"
+# The napari of conda-forge holds no Qt: without a binding it cannot open a window.
+pyqt6 = "6.*"
 
 # Everything, for the lint, the boundary test and the end-to-end story.
 [feature.dev.dependencies]
