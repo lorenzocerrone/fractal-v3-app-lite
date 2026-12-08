@@ -43,7 +43,17 @@ REFUSED = 2  # the exit code of a system task that refuses its input before a wr
 
 
 class Refused(Exception):
-    """The application refuses a request. The text is the reason, for a user."""
+    """The application refuses a request. The text is the reason, for a user, and
+    ``reasons`` holds each reason when there are several."""
+
+    def __init__(self, text: str, reasons: list[str] | None = None):
+        super().__init__(text)
+        self.reasons = reasons or [text]
+
+
+class Busy(Refused):
+    """The request is refused now, and not later: another request changes the
+    dataset, or a run or a probe of it has not ended."""
 
 
 def home_folder() -> Path:
@@ -92,15 +102,15 @@ class Application:
     def _take(self, dataset: str, what: str) -> None:
         with self._lock:
             if dataset in self._busy:
-                raise Refused(f"{self._busy[dataset]} changes the dataset {dataset} now")
+                raise Busy(f"{self._busy[dataset]} changes the dataset {dataset} now")
             if self.store.runs(dataset, state="active"):
-                raise Refused(f"a run of the dataset {dataset} is active")
+                raise Busy(f"a run of the dataset {dataset} is active")
             if any(
                 probe.state in ("submitted", "running")
                 or (probe.state == "done" and not probe.applied)
                 for probe in self.store.probes(dataset)
             ):
-                raise Refused(f"a probe of the dataset {dataset} has not ended")
+                raise Busy(f"a probe of the dataset {dataset} has not ended")
             self._busy[dataset] = what
 
     def _release(self, dataset: str) -> None:
@@ -458,7 +468,7 @@ class Application:
         self.store.dataset(dataset)
         reasons = self.check(dataset)
         if reasons:
-            raise Refused(reasons[0])
+            raise Refused(reasons[0], reasons)
         self._take(dataset, "a run")
         try:
             record = RunRecord(

@@ -1,5 +1,6 @@
 """The story through HTTP."""
 
+import copy
 import sys
 import time
 from pathlib import Path
@@ -40,10 +41,12 @@ def test_the_story_through_http(client):
     # A refused request answers 422 with the reason.
     refused = client.post(f"/api/datasets/{name}/runs")
     assert refused.status_code == 422 and "has not probed" in refused.json()["detail"]
-    assert client.post("/api/datasets", json={"name": name, "folder": "/x"}).status_code == 422
+    body = {"name": name, "folder": "/x", "ome_zarr_version": "0.5"}
+    again = client.post("/api/datasets", json=body)
+    assert again.status_code == 422 and "a dataset with the name demo exists" in again.text
     assert client.get("/api/datasets/nothing").status_code == 404
 
-    probes = client.post(f"/api/datasets/{name}/scan", json={}).json()
+    probes = client.post(f"/api/datasets/{name}/scan", json={"scans": ["convert_init"]}).json()
     assert probes[0]["state"] == "done" and len(probes[0]["result"]["new"]) == 1 + 2 + 4
     preview = client.post(f"/api/datasets/{name}/preview", json={}).json()
     assert preview["check"] == [] and preview["preview"]["steps"][0]["jobs"] == 4
@@ -130,10 +133,98 @@ def test_a3_and_a4_the_name_of_a_dataset_is_checked_before_a_write(client, tmp_p
         answer = client.post("/api/demo", json={"name": name, "rows": "A", "columns": 1})
         assert answer.status_code == 422, name
         assert "is not a name for a dataset" in answer.json()["detail"]
-        body = {"name": name, "folder": str(tmp_path / "data")}
+        body = {"name": name, "folder": str(tmp_path / "data"), "ome_zarr_version": "0.5"}
         answer = client.post("/api/datasets", json=body)
         assert answer.status_code == 422, name
-        assert "is not a name for a dataset" in answer.json()["detail"]
+        assert isinstance(answer.json()["detail"], str)
     assert sorted(path.name for path in tmp_path.iterdir()) == before
     assert not (home / "demo").exists() and not (tmp_path / "data").exists()
     assert client.get("/api/datasets").json() == []
+
+
+def test_a6_a_body_or_a_path_that_is_not_valid_is_refused_with_a_text(client, tmp_path):
+    data = str(tmp_path / "data")
+    record = {"name": "screen", "folder": data, "ome_zarr_version": "0.5"}
+    requests = [
+        ("/api/demo", {"columns": "x"}),
+        ("/api/demo", {"columns": 0}),
+        ("/api/demo", {"rows": "abc"}),
+        ("/api/demo", {"other": 1}),
+        ("/api/demo", []),
+        ("/api/datasets", record | {"name": 5}),
+        ("/api/datasets", {"name": "screen", "folder": data}),
+        ("/api/datasets", record | {"folder": "relative"}),
+        ("/api/datasets", record | {"ome_zarr_version": "0.4"}),
+        ("/api/datasets", record | {"other": 1}),
+        ("/api/packages", {"command": 5}),
+        ("/api/packages", {"command": "example-tasks", "manifest": {}}),
+        ("/api/packages", {"manifest": "text"}),
+        ("/api/packages", {}),
+        ("/api/runs/not-a-uuid/stop", None),
+    ]
+    for path, body in requests:
+        answer = client.post(path, json=body)
+        assert answer.status_code == 422, (path, body, answer.text)
+        assert isinstance(answer.json()["detail"], str) and answer.json()["detail"]
+    assert client.get("/api/runs/not-a-uuid").status_code == 422
+    assert client.get("/api/jobs/not-a-uuid/log").status_code == 422
+    unknown = "00000000-0000-4000-8000-000000000000"
+    assert client.get(f"/api/runs/{unknown}").status_code == 404
+    assert client.post(f"/api/runs/{unknown}/stop").status_code == 404
+    assert client.get(f"/api/jobs/{unknown}/log").status_code == 404
+    assert client.get("/api/datasets").json() == [] and not Path(data).exists()
+
+    name = client.post("/api/demo", json={"rows": "A", "columns": 1, "fields": 1}).json()["name"]
+    for body in ({"nodes": ["x"]}, {"nodes": "x"}, {}, {"nodes": [], "dry": "yes"}, {"nodes": [5]}):
+        answer = client.post(f"/api/datasets/{name}/delete", json=body)
+        assert answer.status_code == 422, (body, answer.text)
+        assert isinstance(answer.json()["detail"], str)
+    assert client.post(f"/api/datasets/{name}/preview", json={"workflow": 5}).status_code == 422
+    assert client.post(f"/api/datasets/{name}/preview").status_code == 200
+
+
+def test_a7_a_scan_request_names_its_scans(client):
+    name = client.post("/api/demo", json={"rows": "A", "columns": 1, "fields": 1}).json()["name"]
+    for body in ({}, {"scans": []}, {"scans": "convert_init"}, {"scans": [5]}, {"other": 1}):
+        answer = client.post(f"/api/datasets/{name}/scan", json=body)
+        assert answer.status_code == 422, (body, answer.text)
+        assert isinstance(answer.json()["detail"], str)
+    assert client.get(f"/api/datasets/{name}/probes").json() == []
+    answer = client.post(f"/api/datasets/{name}/scan", json={"scans": ["no_such_scan"]})
+    assert answer.status_code == 422 and "the workflow has no scan no_such_scan" in answer.text
+    assert client.post("/api/datasets/nothing/scan", json={"scans": ["a"]}).status_code == 404
+    answer = client.post(f"/api/datasets/{name}/scan", json={"scans": ["convert_init"]})
+    assert answer.status_code == 200 and answer.json()[0]["state"] == "done"
+
+
+def test_a8_a_busy_dataset_answers_409_and_a_refused_run_gives_each_reason(client):
+    name = client.post("/api/demo", json={"rows": "A", "columns": 1, "fields": 1}).json()["name"]
+    refused = client.post(f"/api/datasets/{name}/runs")
+    assert refused.status_code == 422
+    assert refused.json()["reasons"][0] == refused.json()["detail"]
+    good = client.get(f"/api/datasets/{name}/workflow").json()
+    flow = copy.deepcopy(good)
+    flow["steps"][1]["parameters"]["threshold"] = "high"
+    flow["steps"][2]["parameters"]["table_name"] = 5
+    client.put(f"/api/datasets/{name}/workflow", json=flow)
+    refused = client.post(f"/api/datasets/{name}/runs")
+    assert refused.status_code == 422 and len(refused.json()["reasons"]) >= 2
+    # Another request changes the dataset now: 409, for each request that changes it.
+    client.put(f"/api/datasets/{name}/workflow", json=good)
+    client.post(f"/api/datasets/{name}/scan", json={"scans": ["convert_init"]})
+    core = client.app.state.application
+    core._take(name, "a sync")
+    try:
+        for method, path, body in (
+            ("post", "/runs", None),
+            ("post", "/sync", None),
+            ("post", "/scan", {"scans": ["convert_init"]}),
+            ("post", "/delete", {"nodes": [{"path": "plate.zarr"}]}),
+        ):
+            answer = getattr(client, method)(f"/api/datasets/{name}{path}", json=body)
+            assert (answer.status_code, answer.json()["detail"]) == (
+                409,
+                f"a sync changes the dataset {name} now",
+            ), path
+    finally:
+        core._release(name)

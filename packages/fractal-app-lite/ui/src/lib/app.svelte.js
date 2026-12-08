@@ -201,7 +201,7 @@ export const createDemo = () =>
 
 export const registerDataset = (name, folder) =>
 	act('register', async () => {
-		const dataset = await api.post('/datasets', { name, folder });
+		const dataset = await api.post('/datasets', { name, folder, ome_zarr_version: '0.5' });
 		app.datasets = await api.get('/datasets');
 		await select(dataset.name);
 		return true;
@@ -210,7 +210,9 @@ export const registerDataset = (name, folder) =>
 export const scan = (scans) =>
 	act('scan', async () => {
 		await saveNow();
-		await api.post(path('/scan'), scans ? { scans } : {});
+		// A scan request names its scans: with none given, each scan of the workflow.
+		const all = (app.draft?.scans ?? []).map((one) => one.id);
+		await api.post(path('/scan'), { scans: scans ?? all });
 		await refresh();
 	});
 

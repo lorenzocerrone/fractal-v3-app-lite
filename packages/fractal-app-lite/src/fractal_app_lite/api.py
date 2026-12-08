@@ -1,20 +1,27 @@
 """The HTTP API of the application, and the UI as static files, on one port.
 
 The routes are the requests of docs/server.md. A refused request answers 422 with
-the reason.
+the reason as a text, and 409 when the reason is that the dataset is busy now. A
+body or a path that is not valid answers 422 too, before the application reads it.
 """
 
 import asyncio
 import os
+import uuid
 from pathlib import Path
 
 from fastapi import Body, FastAPI, HTTPException, WebSocket, WebSocketDisconnect
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 from fractal_predictor import readable_names
+from fractal_spec.models.node.db import DatasetRecord
+from fractal_spec.models.run.common import ScanRequest
+from pydantic import ValidationError
 
 from fractal_app_lite import demo
-from fractal_app_lite.application import Application, Refused
+from fractal_app_lite.application import Application, Busy, Refused, reasons_of
+from fractal_app_lite.requests import DeleteRequest, DemoRequest, PackageRequest, PreviewRequest
 
 
 def _json(model, **options):
@@ -34,7 +41,20 @@ def create_app(application: Application | None = None) -> FastAPI:
 
     @api.exception_handler(Refused)
     async def refused(_, error: Refused):
-        return JSONResponse({"detail": str(error)}, status_code=422)
+        code = 409 if isinstance(error, Busy) else 422
+        return JSONResponse({"detail": str(error), "reasons": error.reasons}, status_code=code)
+
+    @api.exception_handler(RequestValidationError)
+    async def not_valid(_, error: RequestValidationError):
+        parts = [
+            f"{'.'.join(str(part) for part in one['loc'])}: {one['msg']}"
+            for one in error.errors()[:5]
+        ]
+        return JSONResponse({"detail": "; ".join(parts), "reasons": parts}, status_code=422)
+
+    @api.exception_handler(ValidationError)
+    async def not_a_model(_, error: ValidationError):
+        return JSONResponse({"detail": reasons_of(error)}, status_code=422)
 
     @api.exception_handler(KeyError)
     async def missing(_, error: KeyError):
@@ -59,10 +79,8 @@ def create_app(application: Application | None = None) -> FastAPI:
         return [summary(record) for record in core.store.datasets()]
 
     @api.post("/api/datasets")
-    def register_dataset(body: dict = Body(...)):
-        record = core.register_dataset(
-            body.get("name", ""), body.get("folder", ""), body.get("ome_zarr_version", "0.5")
-        )
+    def register_dataset(body: DatasetRecord):
+        record = core.register_dataset(body.name, body.folder, body.ome_zarr_version)
         return summary(record)
 
     @api.get("/api/datasets/{dataset}")
@@ -97,15 +115,11 @@ def create_app(application: Application | None = None) -> FastAPI:
         ]
 
     @api.post("/api/datasets/{dataset}/delete")
-    def delete(dataset: str, body: dict = Body(...)):
+    def delete(dataset: str, body: DeleteRequest):
         core.store.dataset(dataset)
-        if body.get("dry"):
-            return {
-                "nodes": [
-                    _json(ref) for ref in core.nodes_to_delete(dataset, body.get("nodes", []))
-                ]
-            }
-        return _json(core.delete_nodes(dataset, body.get("nodes", [])))
+        if body.dry:
+            return {"nodes": [_json(ref) for ref in core.nodes_to_delete(dataset, body.nodes)]}
+        return _json(core.delete_nodes(dataset, body.nodes))
 
     # The task packages ------------------------------------------------------------
 
@@ -115,9 +129,14 @@ def create_app(application: Application | None = None) -> FastAPI:
 
     @api.post("/api/packages")
     def register_package(body: dict = Body(...)):
-        if "command" in body:
-            return _json(core.register_command(body["command"]), exclude_none=True)
-        return _json(core.register_manifest(body.get("manifest", body)), exclude_none=True)
+        """The body is ``{"command": ...}``, ``{"manifest": ...}`` or a manifest."""
+        if "command" in body or "manifest" in body:
+            request = PackageRequest.model_validate(body)
+        else:
+            request = PackageRequest(manifest=body)
+        if request.command is not None:
+            return _json(core.register_command(request.command), exclude_none=True)
+        return _json(core.register_manifest(request.manifest), exclude_none=True)
 
     # The workflow, the preview and the selection counts ---------------------------
 
@@ -132,11 +151,11 @@ def create_app(application: Application | None = None) -> FastAPI:
         return {"check": core.check(dataset)}
 
     @api.post("/api/datasets/{dataset}/preview")
-    def preview(dataset: str, body: dict = Body(default={})):
+    def preview(dataset: str, body: PreviewRequest | None = None):
         """The preview and the selection counts of the workflow, or of a draft that the
         body holds. It changes nothing."""
         record = core.store.dataset(dataset)
-        draft = body.get("workflow")
+        draft = body.workflow if body else None
         try:
             analysis = core.analysis(dataset, draft)
         except Refused as reason:
@@ -164,8 +183,12 @@ def create_app(application: Application | None = None) -> FastAPI:
     # The scans --------------------------------------------------------------------
 
     @api.post("/api/datasets/{dataset}/scan")
-    def scan(dataset: str, body: dict = Body(default={})):
-        return [_json(probe) for probe in core.scan(dataset, body.get("scans"))]
+    def scan(dataset: str, body: dict = Body(...)):
+        """A scan request of the specification, with the dataset of the path: it
+        names one scan or more."""
+        core.store.dataset(dataset)
+        request = ScanRequest.model_validate({"dataset": dataset} | body)
+        return [_json(probe) for probe in core.scan(dataset, list(request.scans))]
 
     @api.get("/api/datasets/{dataset}/probes")
     def probes(dataset: str):
@@ -189,7 +212,7 @@ def create_app(application: Application | None = None) -> FastAPI:
         return [_run(found, workflow=False) for found in core.store.runs(dataset)]
 
     @api.get("/api/runs/{run}")
-    def run(run: str):
+    def run(run: uuid.UUID):
         found = core.store.run(run)
         if found is None:
             raise HTTPException(404, f"no run {run}")
@@ -197,26 +220,23 @@ def create_app(application: Application | None = None) -> FastAPI:
         return _run(found) | {"jobs": jobs}
 
     @api.post("/api/runs/{run}/stop")
-    def stop(run: str):
+    def stop(run: uuid.UUID):
+        if core.store.run(run) is None:
+            raise HTTPException(404, f"no run {run}")
         core.stop_run(run)
-        return {"stopping": run}
+        return {"stopping": str(run)}
 
     @api.get("/api/jobs/{job}/log", response_class=PlainTextResponse)
-    def log(job: str):
+    def log(job: uuid.UUID):
         dataset = core.store.dataset_of_job(job)
         if dataset is None:
             raise HTTPException(404, f"no job {job}")
         return core.runner.log(dataset, job)
 
     @api.post("/api/demo")
-    def create_demo(body: dict = Body(default={})):
-        name = demo.create(
-            core,
-            body.get("name", "demo"),
-            body.get("rows", "ABC"),
-            int(body.get("columns", 4)),
-            int(body.get("fields", 2)),
-        )
+    def create_demo(body: DemoRequest | None = None):
+        body = body or DemoRequest()
+        name = demo.create(core, body.name, body.rows, body.columns, body.fields)
         return summary(core.store.dataset(name))
 
     @api.websocket("/api/datasets/{dataset}/events")
