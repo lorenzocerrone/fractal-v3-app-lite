@@ -230,7 +230,14 @@ def create_app(application: Application | None = None) -> FastAPI:
                 if now != seen:
                     seen = now
                     await socket.send_json({"changes": now[0], "busy": now[1]})
-                await asyncio.sleep(0.3)
+                # The handler reads, so it sees the end of the connection and the
+                # end of the server at once, and not at its next message (A9).
+                try:
+                    message = await asyncio.wait_for(socket.receive(), 0.3)
+                except TimeoutError:
+                    continue
+                if message["type"] == "websocket.disconnect":
+                    return
         except (WebSocketDisconnect, RuntimeError):
             return
 

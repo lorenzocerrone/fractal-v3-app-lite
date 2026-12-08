@@ -6,6 +6,7 @@ runner reaches the disk: the application opens no file of a dataset.
 
 import os
 import threading
+import time
 import uuid
 from datetime import UTC, datetime
 from pathlib import Path
@@ -37,6 +38,7 @@ from pydantic import ValidationError
 
 from fractal_app_lite.store import Store
 
+ATTEND_EVERY = 0.5  # seconds between two questions to the runner about a job
 REFUSED = 2  # the exit code of a system task that refuses its input before a write
 
 
@@ -115,25 +117,84 @@ class Application:
         return "a run" if self.store.runs(dataset, state="active") else None
 
     def _recover(self) -> None:
-        """The application starts again: no loop holds an active run. Each job that did
-        not end gets its state from the runner, and the run ends as ``stopped``."""
+        """The application starts again: no loop holds an active run, and a job
+        outlives the application. docs/server.md: the server ends such a run when
+        each of its jobs has ended. A run with a job that still runs stays active,
+        and a thread asks the runner for its jobs until they end. The same for a
+        probe: its dataset is busy until it ends."""
         for found in self.store.runs(state="active"):
             record = found["record"]
             dataset = self.store.dataset(record.dataset)
-            for job in self.store.job_records(record.run):
-                if job.state in ("submitted", "running"):
-                    self.store.update_job(self.runner.state(dataset, job.run, job.job))
-            self.store.end_run(
-                record.run, "stopped", datetime.now(UTC), "the application stopped during the run"
-            )
+            if self._left(dataset, self.store.job_records(record.run)):
+                stop = self._stops[record.run] = threading.Event()
+                thread = threading.Thread(
+                    target=self._attend, args=(record, dataset, stop), daemon=True
+                )
+                self._threads[record.run] = thread
+                thread.start()
+            else:
+                self._end_left(record.run)
         for dataset in self.store.datasets():
             for probe in self.store.probes(dataset.name):
-                if probe.state in ("submitted", "running"):
-                    self.store.update_job(self.runner.state(dataset, probe.run, probe.job))
-                    probe = self.store.job(probe.job)
-                if probe.state == "done" and not probe.applied:
-                    # The scan request ended in the middle: the user sends it again.
-                    self._fail(probe.job, "the application stopped before the apply")
+                if probe.state not in ("submitted", "running"):
+                    self._end_probe(probe.job)
+                elif self._left(dataset, [probe]):
+                    threading.Thread(
+                        target=self._attend_probe, args=(dataset, probe.job), daemon=True
+                    ).start()
+                else:
+                    self._end_probe(probe.job)
+
+    def _left(self, dataset: DatasetRecord, jobs, cancel: bool = False) -> bool:
+        """Ask the runner for each job that has not ended, or cancel it, and write
+        its state. True when a job still runs."""
+        left = False
+        for job in jobs:
+            if job.state not in ("submitted", "running"):
+                continue
+            ask = self.runner.cancel if cancel else self.runner.state
+            update = ask(dataset, job.run, job.job)
+            left = left or update.state == "running"
+            if update.state != job.state:
+                self.store.update_job(update)
+                self._changed(dataset.name)
+        return left
+
+    def _end_left(self, run: uuid.UUID, error: str | None = None) -> None:
+        text = error or "the application stopped during the run"
+        self.store.end_run(run, "stopped", datetime.now(UTC), text)
+
+    def _attend(self, record: RunRecord, dataset: DatasetRecord, stop: threading.Event) -> None:
+        """Wait for the jobs of a run that the application left, and end the run."""
+        error = None
+        try:
+            while self._left(dataset, self.store.job_records(record.run), stop.is_set()):
+                stop.wait(ATTEND_EVERY)
+        except Exception as problem:  # a mistake of the application, not of a job
+            error = f"{type(problem).__name__}: {problem}"
+        finally:
+            self._end_left(record.run, error)
+            self._stops.pop(record.run, None)
+            self._changed(dataset.name)
+
+    def _attend_probe(self, dataset: DatasetRecord, job: uuid.UUID) -> None:
+        try:
+            while self._left(dataset, [self.store.job(job)]):
+                time.sleep(ATTEND_EVERY)
+            self._end_probe(job)
+        except Exception as problem:
+            self._fail(job, f"{type(problem).__name__}: {problem}")
+        finally:
+            self._changed(dataset.name)
+
+    def _end_probe(self, job: uuid.UUID, text: str = "the application stopped") -> None:
+        """A probe that is done and not applied holds its dataset: its scan request
+        ended in the middle, and the user sends it again."""
+        probe = self.store.job(job)
+        if probe is not None and (
+            probe.state in ("submitted", "running") or (probe.state == "done" and not probe.applied)
+        ):
+            self._fail(job, f"{text} before the apply")
 
     def _fail(self, job: uuid.UUID, text: str) -> None:
         update = JobUpdate(job=job, state="failed", time=datetime.now(UTC), error=text)
@@ -364,23 +425,28 @@ class Application:
                         )
                     ]
                 )
-                for update in self.runner.run(record, [job], lambda: False):
-                    self.store.update_job(update)
-                    self._changed(dataset)
-                if self.store.job(job.job).state == "done":
-                    document = ApplyInput(
-                        dataset=record, jobs=[JobToApply(job=job, outputs=outputs)]
-                    )
-                    try:
-                        text = self.runner.system_task(record, "apply", document)
-                    except Exception as error:
-                        self._fail(job.job, str(error))
-                        raise Refused(str(error)) from error
-                    result = ApplyResult.model_validate_json(text)
-                    self.store.end_apply(dataset, result, [job.job])
-                    if result.refused:
-                        texts = "; ".join(one.text for one in result.refused[:3])
-                        raise Refused(f"the apply refused the probe of {scan.id}: {texts}")
+                try:
+                    for update in self.runner.run(record, [job], lambda: False):
+                        self.store.update_job(update)
+                        self._changed(dataset)
+                    if self.store.job(job.job).state == "done":
+                        document = ApplyInput(
+                            dataset=record, jobs=[JobToApply(job=job, outputs=outputs)]
+                        )
+                        try:
+                            text = self.runner.system_task(record, "apply", document)
+                        except Exception as error:
+                            self._fail(job.job, str(error))
+                            raise Refused(str(error)) from error
+                        result = ApplyResult.model_validate_json(text)
+                        self.store.end_apply(dataset, result, [job.job])
+                        if result.refused:
+                            texts = "; ".join(one.text for one in result.refused[:3])
+                            raise Refused(f"the apply refused the probe of {scan.id}: {texts}")
+                finally:
+                    # A probe that has not ended, or is done and not applied, holds
+                    # the dataset: no error leaves one behind (A10).
+                    self._end_probe(job.job, "the scan request failed")
                 done.append(self.store.job(job.job))
             return done
         finally:
