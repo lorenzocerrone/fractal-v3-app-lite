@@ -120,6 +120,9 @@ format = "ruff format . && ruff check --fix ."
 # The type check of the source of each package, see pyrightconfig.json.
 types = "pyright"
 bench = "python benchmarks/scale.py"
+# The done check of phase 2: a real plate, see tests/test_real_plate.py. It is skipped
+# with no FRACTAL_REAL_DATA.
+real = "pytest -q tests/test_real_plate.py"
 
 [environments]
 app = { features = ["app"], no-default-feature = true }

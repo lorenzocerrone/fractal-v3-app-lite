@@ -34,7 +34,7 @@ jobs:
       - uses: prefix-dev/setup-pixi@v0.11.3
         with:
           pixi-version: v0.84.0
-          environments: app tasks dev
+          environments: app tasks dev basic-analysis-tasks cellvoyager-converter
           locked: true
           cache: true
       - name: Lint
@@ -45,6 +45,12 @@ jobs:
         run: pixi run -e app test
       - name: "Tests of the disk side: disk, harness, system tasks, task library, tasks"
         run: pixi run -e tasks test
+      # Each task package in its own environment. The tests of the converter that
+      # read an acquisition are skipped: the repository holds no raw data.
+      - name: "Tests of the task packages: the analysis on ngio, the converter"
+        run: |
+          pixi run -e basic-analysis-tasks test
+          pixi run -e cellvoyager-converter test
       - name: "The boundary test, the story with real processes, the API"
         run: pixi run -e dev test
       - name: "The crash tests: a kill at one point of seven, and one round with SIGKILL"

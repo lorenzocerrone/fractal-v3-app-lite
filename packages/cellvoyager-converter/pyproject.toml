@@ -1,0 +1,22 @@
+[project]
+name = "cellvoyager-converter"
+version = "0.1.0a0"
+description = "A converter for Yokogawa CellVoyager plates for Fractal v3, OME-Zarr 0.5"
+requires-python = ">=3.12"
+dependencies = [
+    "fractal-task-lib",
+    "fractal-uzh-converters==0.8.0b3",
+    "ngio>=1.1.3,<1.3",
+    "ome-zarr-converters-tools>=1.1.1,<2.0.0",
+    "pydantic",
+]
+
+[project.scripts]
+cellvoyager-converter = "cellvoyager_converter:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/cellvoyager_converter"]
