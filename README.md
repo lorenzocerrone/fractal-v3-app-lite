@@ -65,10 +65,12 @@ variable `FRACTAL_TASK_TIME_LIMIT` gives one, in seconds, where the tasks run.
 pixi run -e app test      # hash, predictor, engine, runner, the application
 pixi run -e tasks test    # hash, disk, harness, system tasks, task library, example tasks
 pixi run -e dev test      # the boundary test, the story with real processes, the API,
-                          # the restart, the property tests and one round of crash tests
+                          # the restart and the property tests
 pixi run -e dev lint
 pixi run -e dev types     # pyright
-pixi run -e dev crash     # the story with a kill at each point where a process can stop
+pixi run -e dev crash     # the story with a kill at one point of seven where a process
+                          # can stop, and one round with real processes and SIGKILL;
+                          # add --every-crash-point for each point (CI: each night)
 pixi run -e dev crash-100 # 100 rounds with real processes and SIGKILL (CI: each night, Linux)
 ```
 
