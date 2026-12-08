@@ -64,11 +64,14 @@
           },
           "threshold": {
             "default": 0.5,
+            "exclusiveMaximum": 1,
+            "exclusiveMinimum": 0,
             "title": "Threshold",
             "type": "number"
           },
           "min_size": {
             "default": 4,
+            "minimum": 0,
             "title": "Min Size",
             "type": "integer"
           }

@@ -18,6 +18,11 @@ are in the signature, and the function returns its new nodes::
         return [label]
 
 ``package.main`` is the command of every task: ``my-tasks segment <input> <output>``.
+
+The limits of a parameter go in its type, and so in the schema of the task: the server
+then refuses a value before the run. ``Field`` is the one of pydantic::
+
+    def segment(image: Node, threshold: Annotated[float, Field(gt=0, lt=1)] = 0.5):
 """
 
 import contextvars
@@ -33,7 +38,7 @@ from pathlib import Path
 from fractal_disk import files, v05
 from fractal_spec.models.changeset.v0x import TaskOutput0x
 from fractal_spec.models.task.common import Manifest, ScanTask, TaskDefinition
-from pydantic import ConfigDict, ValidationError, create_model
+from pydantic import ConfigDict, Field, ValidationError, create_model
 
 _KEEP = contextvars.ContextVar("keep", default=False)  # a scan task keeps a node that exists
 _WARNINGS: contextvars.ContextVar[list[str] | None] = contextvars.ContextVar(
@@ -362,6 +367,7 @@ class Package:
 
 
 __all__ = [
+    "Field",
     "New",
     "Node",
     "NodeExists",

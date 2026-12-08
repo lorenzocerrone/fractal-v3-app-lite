@@ -2,6 +2,7 @@
 system tasks, the local runner, the engine and the application."""
 
 import copy
+import json
 import sys
 from pathlib import Path
 
@@ -174,14 +175,25 @@ def test_the_story(story):
 
 def test_a_task_that_fails_and_a_temporary_step(story):
     app, raw, _ = story
-    flow = workflow(raw, threshold=2)  # segment refuses this value when it runs
+    flow = workflow(raw, threshold=2)
     app.write_workflow("screen", flow)
     app.scan("screen", ["convert_init"])
+    # The limits of the threshold are in the schema of the task: the server refuses
+    # the value before the run (X3).
+    assert app.check("screen")[0].startswith("the parameters of the step segment")
+    with pytest.raises(Refused, match="the parameters of the step segment"):
+        app.start_run("screen")
+    # A manifest that does not state the limits: the task refuses the value when it
+    # runs, and each of its jobs fails.
+    manifest = json.loads(app.runner.command(["example-tasks", "manifest"]))
+    segment = next(one for one in manifest["tasks"] if one["name"] == "segment")
+    segment["parameters"]["properties"]["threshold"] = {"type": "number", "default": 0.5}
+    app.register_manifest(manifest)
     record = app.run("screen")
     assert record.state == "incomplete"
     assert counts(record)["segment"] == (0, 8, 0, False)
     failed = [one for one in app.store.job_records(record.run) if one.state == "failed"]
-    assert failed[0].error.endswith("ValueError: the threshold is between 0 and 1, not 2.0")
+    assert "ParametersNotValid: the parameters of segment: threshold: " in failed[0].error
     assert "Traceback" in app.runner.log("screen", failed[0].job)
     # The run that continues, with measure as a temporary step.
     flow = copy.deepcopy(workflow(raw))

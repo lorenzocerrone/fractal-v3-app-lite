@@ -4,10 +4,12 @@ and returns one changeset for each new node."""
 import re
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Annotated
 
 import numpy as np
 import zarr
 from fractal_task_lib import (
+    Field,
     Node,
     Package,
     add_image,
@@ -77,6 +79,9 @@ def _read(folder: Path | str, array: str = "0") -> np.ndarray:
 def convert_init(dataset: Node, raw_path: str, plate_name: str):
     """Read a folder of raw files, and return the plate, its wells and one unit for
     each field of view."""
+    if not Path(raw_path).is_dir():
+        # Before the first write: a path with a mistake gives no empty plate (X1).
+        raise ValueError(f"the raw folder {raw_path} does not exist")
     files = sorted(Path(raw_path).glob("*.npy"))
     plate = add_plate(dataset, plate_name, output="plate")
     if not (plate.folder / "zarr.json").exists():
@@ -178,11 +183,14 @@ def _label(mask: np.ndarray) -> np.ndarray:
         }
     },
 )
-def segment(image: Node, label_name: str, threshold: float = 0.5, min_size: int = 4):
+def segment(
+    image: Node,
+    label_name: str,
+    threshold: Annotated[float, Field(gt=0, lt=1)] = 0.5,
+    min_size: Annotated[int, Field(ge=0)] = 4,
+):
     """Segment the bright objects of an image. ``threshold`` is a part of the range of
     the image, from 0 to 1."""
-    if not 0 < threshold < 1:
-        raise ValueError(f"the threshold is between 0 and 1, not {threshold}")
     label = add_label(image, label_name, output="label")  # reads the list first
     data = _read(image.folder).astype("float64")
     low, high = float(data.min()), float(data.max())

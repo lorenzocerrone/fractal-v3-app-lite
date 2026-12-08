@@ -10,7 +10,7 @@ import pytest
 import zarr
 from example_tasks import make_raw, package
 from fractal_spec.models.task.common import Manifest
-from fractal_task_lib import NodeExists
+from fractal_task_lib import NodeExists, ParametersNotValid
 
 MANIFEST = Path(__file__).parents[1] / "manifest.json"
 
@@ -126,13 +126,38 @@ def test_the_checks_of_the_library(dataset):
         )
 
 
+def test_x1_a_raw_folder_that_does_not_exist(tmp_path):
+    folder = tmp_path / "screen"
+    folder.mkdir()
+    scan_input = {
+        "dataset_folder": str(folder),
+        "parameters": {"raw_path": str(tmp_path / "nothing"), "plate_name": "p"},
+    }
+    with pytest.raises(ValueError, match=r"the raw folder .*nothing does not exist"):
+        package.run("convert_init", scan_input)
+    assert list(folder.iterdir()) == []
+
+
+@pytest.mark.parametrize("parameters", [{"threshold": 2}, {"threshold": 0}, {"min_size": -1}])
+def test_x3_the_limits_of_segment_are_in_its_schema(dataset, parameters):
+    schema = package.manifest().tasks[1].parameters["properties"]
+    assert schema["threshold"]["exclusiveMinimum"] == 0
+    assert schema["threshold"]["exclusiveMaximum"] == 1 and schema["min_size"]["minimum"] == 0
+    task_input = {
+        "primary": {"name": "image", "node": node(dataset, "plate.zarr/A/1/0")},
+        "parameters": {"label_name": "nuclei"} | parameters,
+    }
+    with pytest.raises(ParametersNotValid, match="the parameters of segment: "):
+        package.run("segment", task_input)
+
+
 def test_the_command(dataset, tmp_path):
     files = tmp_path / "in.json", tmp_path / "out.json"
     files[0].write_text(
         json.dumps(
             {
                 "dataset_folder": str(dataset),
-                "parameters": {"raw_path": str(tmp_path / "nothing"), "plate_name": "p"},
+                "parameters": {"raw_path": str(tmp_path), "plate_name": "p"},
             }
         )
     )
