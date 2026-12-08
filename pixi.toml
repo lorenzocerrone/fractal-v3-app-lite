@@ -8,6 +8,7 @@ platforms = ["osx-arm64", "osx-64", "linux-64"]
 [feature.app.dependencies]
 python = "3.13.*"
 pytest = ">=8"
+hypothesis = ">=6.100"
 nodejs = ">=22"
 
 [feature.app.pypi-dependencies]
@@ -30,6 +31,7 @@ dev-ui = { cmd = "npm install && npm run dev", cwd = "packages/fractal-app-lite/
 [feature.tasks.dependencies]
 python = "3.13.*"
 pytest = ">=8"
+hypothesis = ">=6.100"
 
 [feature.tasks.pypi-dependencies]
 fractal-spec = { git = "https://github.com/fractal-analytics-platform/fractal-v3-spec", tag = "v0.1.0a1" }
@@ -47,6 +49,7 @@ test = "pytest -q packages/fractal-hash packages/fractal-disk packages/fractal-h
 [feature.dev.dependencies]
 python = "3.13.*"
 pytest = ">=8"
+hypothesis = ">=6.100"
 ruff = "*"
 
 [feature.dev.pypi-dependencies]

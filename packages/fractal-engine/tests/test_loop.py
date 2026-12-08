@@ -70,8 +70,8 @@ class FakeRunner:
         return ClearResult(cleared=document.nodes).model_dump_json()
 
 
-def setup(fails=lambda job: False):
-    world = World(rows="AB", columns=[1, 2], fields=2)
+def setup(fails=lambda job: False, world=None):
+    world = world or World(rows="AB", columns=[1, 2], fields=2)
     database = MemoryDatabase(world.dataset, DEFINITIONS)
     database.records = dict(world.records)
     provenance = ProbeProvenance.model_validate(world.probe)
