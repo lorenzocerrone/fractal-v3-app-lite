@@ -11,6 +11,19 @@ from fractal_spec.models.changeset.common import JobProvenance, ProbeProvenance
 SCHEME = 1
 
 
+class HashError(ValueError):
+    """A document has no canonical form, so it has no hash: an integer of 2**53 or
+    more, a number that is not finite, a key that is no text, or a type that JSON does
+    not have. The text is the reason."""
+
+
+def _form(document: Any) -> bytes:
+    try:
+        return rfc8785.dumps(document)
+    except rfc8785.CanonicalizationError as error:
+        raise HashError(f"the value has no canonical form (RFC 8785): {error}") from None
+
+
 def _plain(document: Any) -> bool:
     """True for a document of ASCII texts, None, lists and objects with ASCII keys.
     For such a document ``json.dumps`` with sorted keys and no space writes the
@@ -36,7 +49,7 @@ def canonical(document: Any) -> bytes:
         # ``ensure_ascii`` would write the character 127 as an escape, and RFC 8785 does not.
         text = json.dumps(document, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
         return text.encode()
-    return rfc8785.dumps(document)
+    return _form(document)
 
 
 def hash_document(document: Any) -> str:
@@ -51,7 +64,7 @@ DATASET_HASH = hash_document({"dataset": True, "scheme": SCHEME})
 def _canonical_of(text: str) -> bytes:
     """The canonical form of a JSON text. The jobs of a step share their parameters,
     so the form of the parameters is computed one time for a step."""
-    return rfc8785.dumps(json.loads(text))
+    return _form(json.loads(text))
 
 
 # The members of a provenance beside ``parameters``. They hold texts, lists of texts
@@ -85,7 +98,7 @@ def provenance_hash(provenance: JobProvenance | ProbeProvenance) -> str:
             except (TypeError, ValueError):
                 form = None  # the whole document below gives the error of the value
     if form is None:
-        form = rfc8785.dumps(document)
+        form = _form(document)
     return hashlib.sha256(form).hexdigest()
 
 

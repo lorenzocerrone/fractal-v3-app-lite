@@ -3,8 +3,11 @@
 import hashlib
 import json
 
+import pytest
 from fractal_hash import (
     DATASET_HASH,
+    HashError,
+    canonical,
     hash_document,
     node_hash,
     provenance_hash,
@@ -113,3 +116,23 @@ def test_the_fast_canonical_form_is_the_form_of_rfc8785():
             )
             whole = rfc8785.dumps(provenance.model_dump(mode="json"))
             assert provenance_hash(provenance) == hashlib.sha256(whole).hexdigest()
+
+
+@pytest.mark.parametrize("value", [2**53, -(2**53), float("nan"), float("inf"), {1: "a"}, {1, 2}])
+def test_h1_a_value_with_no_canonical_form_is_an_error_of_the_package(value):
+    with pytest.raises(HashError, match="has no canonical form"):
+        hash_document({"value": value})
+    with pytest.raises(HashError, match="has no canonical form"):
+        canonical(value)
+
+
+def test_h1_the_hash_of_a_provenance_with_such_a_parameter():
+    provenance = JobProvenance.model_validate(SEGMENT | {"parameters": {"threshold": 2**53}})
+    with pytest.raises(HashError, match="exceeds safe integer domain"):
+        provenance_hash(provenance)
+    assert isinstance(HashError("x"), ValueError)
+
+
+def test_n1_a_text_that_is_not_ascii_is_written_as_it_is():
+    # RFC 8785 writes the character, and ``json.dumps`` of the mock writes an escape.
+    assert canonical({"name": "é"}) == '{"name":"é"}'.encode()
