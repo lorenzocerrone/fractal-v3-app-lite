@@ -87,7 +87,15 @@ def convert_init(dataset: Node, raw_path: str, plate_name: str):
     if not (plate.folder / "zarr.json").exists():
         ome = {
             "version": "0.5",
-            "plate": {"name": plate_name, "rows": [], "columns": [], "wells": []},
+            # The version also in the plate, as ngio writes it: ome-zarr-models warns
+            # for a plate with none.
+            "plate": {
+                "name": plate_name,
+                "rows": [],
+                "columns": [],
+                "wells": [],
+                "version": "0.5",
+            },
         }
         zarr.open_group(str(plate.folder), mode="w", zarr_format=3, attributes={"ome": ome})
     nodes: list[Any] = [plate]  # new nodes, and the dicts of the values
@@ -100,7 +108,7 @@ def convert_init(dataset: Node, raw_path: str, plate_name: str):
         if (row, column) not in wells:
             well = wells[(row, column)] = add_well(plate, row, column, output="well")
             if not (well.folder / "zarr.json").exists():
-                ome = {"version": "0.5", "well": {"images": []}}
+                ome = {"version": "0.5", "well": {"images": [], "version": "0.5"}}
                 zarr.open_group(str(well.folder), mode="w", zarr_format=3, attributes={"ome": ome})
             nodes.append(well)
         stat = file.stat()
