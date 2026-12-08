@@ -3,6 +3,7 @@
 import json
 
 import pytest
+from fractal_disk import files
 from fractal_disk import ledger as ledger_module
 from fractal_disk.ledger import Ledger, LedgerWriter, ledger_file
 from fractal_spec.models.ledger.common import NodeLine, StateLine
@@ -84,6 +85,47 @@ def test_d7_a_cut_last_line_is_ignored_and_removed_through_a_rename(tmp_path):
     assert [one.name for one in file.parent.iterdir()] == ["ledger.jsonl"]
     writer.state(H1, "no_data")
     assert file.read_text() == whole + state_line(H1, "no_data") + "\n"
+
+
+def test_d7_an_append_is_synced(tmp_path, monkeypatch):
+    synced = []
+    fsync = ledger_module.os.fsync
+    monkeypatch.setattr(ledger_module.os, "fsync", lambda file: (synced.append(file), fsync(file)))
+    writer = LedgerWriter(tmp_path)
+    writer.write(
+        NodeLine.model_validate_json(node_line(H1, "a.zarr")),
+        NodeLine.model_validate_json(node_line(H2, "b.zarr")),
+    )
+    assert len(synced) == 1  # one sync for the lines of one call
+    writer.state(H1, "no_data")
+    assert len(synced) == 2
+
+
+def test_d7_a_kill_in_the_middle_of_a_line_loses_no_earlier_line(tmp_path):
+    writer = LedgerWriter(tmp_path)
+    writer.write(NodeLine.model_validate_json(node_line(H1, "a.zarr")))
+    whole = writer.file.read_text()
+    for cut in (1, 40, len(node_line(H2, "b.zarr"))):  # the last one lacks its new line
+        writer.file.write_text(whole + node_line(H2, "b.zarr")[:cut])
+        after = LedgerWriter(tmp_path)
+        after.state(H1, "no_data")
+        assert H1 in after.ledger.nodes and after.ledger.state[H1] == "no_data"
+        assert Ledger.read(tmp_path).state[H1] == "no_data"
+
+
+def test_a_write_through_a_rename(tmp_path, monkeypatch):
+    file = tmp_path / "folder" / "result.json"
+    files.write_text(file, "old")
+    assert file.read_text() == "old"
+    assert [one.name for one in file.parent.iterdir()] == ["result.json"]
+
+    def stop(old, new):
+        raise OSError("the disk is full")
+
+    monkeypatch.setattr(files.os, "replace", stop)
+    with pytest.raises(OSError, match="the disk is full"):
+        files.write_text(file, "new")
+    assert file.read_text() == "old"  # a write that stops leaves the old file whole
 
 
 def test_the_repair_moves_each_line_that_is_not_valid(tmp_path):

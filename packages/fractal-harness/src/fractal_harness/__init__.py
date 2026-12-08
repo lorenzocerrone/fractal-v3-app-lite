@@ -9,7 +9,7 @@ import shlex
 import subprocess
 from pathlib import Path, PurePosixPath
 
-from fractal_disk import v05
+from fractal_disk import files, v05
 from fractal_disk.changes import job_mark_of, new_node, provenance_of, result_file
 from fractal_spec.models.changeset.v0x import FractalBlock0x, JobResult0x, TaskOutput0x
 from fractal_spec.models.node.common import ResolvedNodeRef
@@ -130,7 +130,6 @@ def run_job(job: Job | ProbeJob, work: str) -> JobResult0x:
         changesets=output.changesets,
         warnings=output.warnings,
     )
-    file = Path(result_file(work, job))
-    file.parent.mkdir(parents=True, exist_ok=True)
-    file.write_text(result.model_dump_json(indent=2) + "\n")
+    #    It is written through a rename: a harness that stops leaves no part of it (HA4).
+    files.write_text(result_file(work, job), result.model_dump_json(indent=2) + "\n")
     return result

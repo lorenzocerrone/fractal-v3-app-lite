@@ -210,6 +210,9 @@ class LedgerWriter:
                 file.write(start + text + "\n")
                 start = ""
                 self.ledger.add(_parse(text.encode()))
+            # The lines are on the disk when the call returns (D7).
+            file.flush()
+            os.fsync(file.fileno())
 
     def state(self, hash_: str, state: str) -> None:
         self.write(StateLine(line="state", hash=hash_, state=state))

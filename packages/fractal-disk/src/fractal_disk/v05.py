@@ -18,6 +18,8 @@ import unicodedata
 from collections.abc import Iterator
 from pathlib import Path
 
+from fractal_disk import files
+
 DATASET_DOCUMENT = "fractal_dataset.json"
 ROLE_OF = {
     "add_plate": "plate",
@@ -121,10 +123,7 @@ def _read(file: Path) -> dict | None:
 
 def _write(file: Path, document: dict) -> None:
     """Write the file, and put it in place in one rename."""
-    file.parent.mkdir(parents=True, exist_ok=True)
-    temporary = file.with_name(file.name + ".tmp")
-    temporary.write_text(json.dumps(document, indent=2) + "\n")
-    temporary.replace(file)
+    files.write_text(file, json.dumps(document, indent=2) + "\n", sync=False)
 
 
 def _document(file: Path) -> dict | None:
@@ -454,12 +453,12 @@ def unlisted(dataset: Path, listed: set[str]) -> list[str]:
     """The folders that hold a document of a node and that no list names. The search
     does not go inside such a folder, and not inside an array."""
     found = []
-    for folder, folders, files in os.walk(dataset):
+    for folder, folders, names in os.walk(dataset):
         path = Path(folder).relative_to(dataset).as_posix()
         if path == ".":
             folders[:] = [name for name in folders if name != "fractal"]
             continue
-        if "zarr.json" not in files:
+        if "zarr.json" not in names:
             continue
         document = _read(Path(folder) / "zarr.json") or {}
         if document.get("node_type") == "array":

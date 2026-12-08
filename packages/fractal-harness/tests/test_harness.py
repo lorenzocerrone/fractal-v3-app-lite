@@ -7,6 +7,7 @@ from pathlib import Path
 
 import pytest
 from disk_jobs import converted, probe_job, segment
+from fractal_disk import files
 from fractal_harness import JobFailed, run_job, task_input
 from fractal_harness.cli import main
 
@@ -65,6 +66,24 @@ def test_a_job_writes_its_block_and_its_result(data):
     assert stored["provenance"] == block["provenance"]
     folder = Path(data.work) / "jobs" / str(job.job)
     assert {one.name for one in folder.iterdir()} == {"input.json", "output.json", "log.txt"}
+
+
+def test_ha4_the_job_result_is_written_through_a_rename(data, monkeypatch):
+    job, _ = segment(data, "plate.zarr/A/1/0")
+    replace = files.os.replace
+
+    def stop(old, new):
+        if Path(new) == result_of(data, job):
+            raise OSError("stopped")
+        replace(old, new)
+
+    monkeypatch.setattr(files.os, "replace", stop)
+    with pytest.raises(OSError, match="stopped"):
+        run_job(job, data.work)
+    # A harness that stops in the middle of the write leaves no file at the path. The
+    # block of the label is written, so the stop was at the job result.
+    assert not result_of(data, job).exists()
+    assert "fractal" in data.attributes("plate.zarr/A/1/0/labels/nuclei")
 
 
 def test_another_version_is_refused(data):

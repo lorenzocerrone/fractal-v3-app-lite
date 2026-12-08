@@ -16,6 +16,7 @@ first write, and with 1 for each other error.
 import sys
 from pathlib import Path
 
+from fractal_disk import files
 from fractal_disk.errors import Refused
 from fractal_disk.ledger import REJECTED, repair_ledger
 from fractal_spec.models.apply.common import ApplyInput
@@ -58,7 +59,7 @@ def main() -> None:
     name, input_file, result_file = sys.argv[1:4]
     work = sys.argv[4] if len(sys.argv) > 4 else None
     try:
-        Path(result_file).write_text(run(name, Path(input_file).read_text(), work))
+        files.write_text(result_file, run(name, Path(input_file).read_text(), work))
     except Exception as error:
         print(f"{type(error).__name__}: {error}", file=sys.stderr)
         sys.exit(REFUSED if isinstance(error, Refused) else 1)

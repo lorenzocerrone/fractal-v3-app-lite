@@ -30,7 +30,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from fractal_disk import v05
+from fractal_disk import files, v05
 from fractal_spec.models.changeset.v0x import TaskOutput0x
 from fractal_spec.models.task.common import Manifest, ScanTask, TaskDefinition
 from pydantic import ConfigDict, ValidationError, create_model
@@ -278,7 +278,7 @@ class Package:
         name, input_file, output_file = argv[:3]
         try:
             output = self.run(name, json.loads(Path(input_file).read_text()))
-            Path(output_file).write_text(json.dumps(output))
+            files.write_text(output_file, json.dumps(output))
         except Exception as error:
             # The command prints a short text of the error last (T9).
             traceback.print_exc()
