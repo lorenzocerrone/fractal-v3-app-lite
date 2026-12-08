@@ -31,8 +31,10 @@ Each one is a question for the specification, not a decision of it.
    step counts it and its job waits for that one job. An answer is final when the nodes
    of each step that the selection names are known: the step is closed, or its task has
    only exact outputs and each of its candidates has a job or a final reason. A
-   `has_derived` is final only when each step that it names is closed. See
-   `fractal_engine/selection.py`.
+   `has_derived` is final only when each step that it names is closed. An answer with
+   exactly one node is not final for that reason (E9): the engine then waits for more
+   jobs than some answers need, for example for each job of a step whose task has
+   `other_outputs: true`. See `fractal_engine/selection.py`.
 8. **The selection counts before a run** hold the predicted nodes, and `final` is false
    until each named step is closed, because a job of a predicted node can still fail.
 9. **A job with one hash starts one time in a run**, and a temporary step can need its

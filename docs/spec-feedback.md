@@ -614,6 +614,12 @@ plan, preview, counts, hashes and apply result. Add the cases that no page print
 cleared node that a later job needs, a predicate on a free value (issue 9), and the
 refusals of issues 1 to 3.
 
+The mock is a part of this: `v0.1.0a1` ships no mock in its wheel
+(`packages = ["src/fractal_spec"]`), so an implementation cannot run its engine against
+the mock on the same inputs. `fractal-v3-app-lite` owes that comparison for the rule
+"no delete before an answer is final" (E2 of its `docs/bugs.md`), and waits for the
+mock in the wheel or for these vectors.
+
 **Why.** It is what would have saved the most time here, and the only way to see a
 difference between two implementations without reading both.
 
