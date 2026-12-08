@@ -24,19 +24,6 @@ jobs:
         os: [ubuntu-latest, macos-latest]
     steps:
       - uses: actions/checkout@v7
-      # The specification is a private repository, and pixi installs it with git. The
-      # secret SPEC_TOKEN is a token that can read that repository and nothing else.
-      - name: Give git the token that reads the specification
-        env:
-          SPEC_TOKEN: ${{ secrets.SPEC_TOKEN }}
-        run: |
-          if [ -z "$SPEC_TOKEN" ]; then
-            echo "::error::The secret SPEC_TOKEN is not set: CI cannot read the specification."
-            exit 1
-          fi
-          git config --global \
-            url."https://x-access-token:${SPEC_TOKEN}@github.com/fractal-analytics-platform/fractal-v3-spec".insteadOf \
-            "https://github.com/fractal-analytics-platform/fractal-v3-spec"
       - uses: prefix-dev/setup-pixi@v0.11.3
         with:
           pixi-version: v0.84.0
