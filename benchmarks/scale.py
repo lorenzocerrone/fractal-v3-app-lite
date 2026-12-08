@@ -8,10 +8,12 @@ plate, wells with four fields of view, and the workflow with four steps after a
 complete run. Each well gives 18 node records. The data of an image is not written: the
 sync reads documents only.
 
-Each number is the best of three, and one measure for a size above 20 thousand.
+Each number is the best of three, and one measure for a size above 20 thousand. Each
+number is also printed when it is known, with the peak memory of the process so far.
 """
 
 import json
+import resource
 import sys
 import tempfile
 import time
@@ -44,6 +46,12 @@ def best(function, size: int) -> float:
         function()
         times.append(time.perf_counter() - start)
     return min(times)
+
+
+def peak() -> float:
+    """The peak memory of the process so far, in GB."""
+    used = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+    return used / (1 << 30 if sys.platform == "darwin" else 1 << 20)
 
 
 def world_of(size: int) -> World:
@@ -134,24 +142,29 @@ def write_dataset(world: World, folder: Path) -> None:
 
 def measure(size: int) -> dict[str, float]:
     row: dict[str, float] = {}
-    new = world_of(size)
-    row["preview, new dataset"] = best(lambda: preview(new, workflow()), size)
+
+    def step(name: str, function) -> None:
+        row[name] = best(function, size)
+        text = f"  {name}: {row[name]:.2f} s, peak memory {peak():.1f} GB"
+        print(text, file=sys.stderr, flush=True)
+
     world = world_of(size)
+    step("preview, new dataset", lambda: preview(world, workflow()))
     world.run(workflow())
     row["records"] = len(world.records)
-    row["preview, nothing to do"] = best(lambda: preview(world, workflow()), size)
-    row["preview, new parameter"] = best(lambda: preview(world, workflow(threshold=0.2)), size)
+    step("preview, nothing to do", lambda: preview(world, workflow()))
+    step("preview, new parameter", lambda: preview(world, workflow(threshold=0.2)))
     with tempfile.TemporaryDirectory() as temporary:
         folder = Path(temporary) / "screen"
         write_dataset(world, folder)
         record = world.dataset.model_copy(update={"folder": str(folder)})
         results = []
-        row["sync, on disk"] = best(lambda: results.append(sync(SyncInput(dataset=record))), size)
+        step("sync, on disk", lambda: results.append(sync(SyncInput(dataset=record))))
         assert len(results[-1].records) == len(world.records), "the sync lost a record"
         store = Store(Path(temporary) / "store.sqlite")
         store.add_dataset(record)
-        row["store, write a sync"] = best(lambda: store.sync(record.name, results[-1]), size)
-        row["store, read the records"] = best(lambda: store.node_records(record.name), size)
+        step("store, write a sync", lambda: store.sync(record.name, results[-1]))
+        step("store, read the records", lambda: store.node_records(record.name))
     return row
 
 
