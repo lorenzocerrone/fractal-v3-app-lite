@@ -18,16 +18,20 @@ from disk_jobs import (
     task,
     with_hash,
 )
+from fractal_disk.errors import Refused
 from fractal_disk.ledger import LedgerWriter
 from fractal_harness import JobFailed, run_job
 from fractal_hash import DATASET_HASH
+from fractal_spec.models.apply.common import ApplyInput
 from fractal_spec.models.clear.common import ClearInput
 from fractal_spec.models.delete.common import DeleteInput
 from fractal_spec.models.sync.common import SyncInput
 from fractal_spec.models.task.common import ProbeJob
+from fractal_system_tasks.apply import apply
 from fractal_system_tasks.cli import main, repair
 from fractal_system_tasks.cli import run as run_system_task
 from fractal_system_tasks.delete import clear, delete
+from fractal_system_tasks.sync import sync
 
 
 @pytest.fixture
@@ -413,6 +417,44 @@ def test_a1_the_command_ends_with_2_for_an_input_that_it_refuses(data, tmp_path,
         with pytest.raises(SystemExit) as end:
             main()
         assert end.value.code == code
+
+
+def test_s5_each_system_task_refuses_another_version(data):
+    record = data.record.model_copy(update={"ome_zarr_version": "1.0"})
+    ledger = data.ledger()
+    nodes = [{"path": "plate.zarr/A/1/0"}]
+    for call in (
+        lambda: delete(DeleteInput(dataset=record, nodes=nodes)),
+        lambda: clear(ClearInput(dataset=record, nodes=nodes)),
+        lambda: sync(SyncInput(dataset=record)),
+        lambda: apply(ApplyInput(dataset=record, jobs=[]), data.work),
+    ):
+        with pytest.raises(Refused, match=r"is for OME-Zarr 0\.5, not 1\.0"):
+            call()
+    assert data.ledger() == ledger and (data.folder / "plate.zarr/A/1/0").exists()
+
+
+@pytest.mark.parametrize(
+    "arguments",
+    [
+        (),
+        ("apply", "in.json", "out.json"),  # no work folder
+        ("delete", "in.json"),
+        ("other", "in.json", "out.json"),
+        ("sync", "in.json", "out.json", "work", "more"),
+        ("repair-ledger",),
+    ],
+)
+def test_s7_the_command_with_other_arguments_says_how_to_call_it(
+    tmp_path, monkeypatch, capsys, arguments
+):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(sys, "argv", ["fractal-system-task", *arguments])
+    with pytest.raises(SystemExit) as end:
+        main()
+    assert end.value.code == 2
+    assert capsys.readouterr().err.startswith("usage: fractal-system-task apply ")
+    assert list(tmp_path.iterdir()) == []
 
 
 def test_s2_the_sync_changes_no_document_that_it_cannot_read(data):

@@ -19,7 +19,7 @@ from pydantic import ValidationError
 def sync(sync_input: SyncInput) -> SyncResult:
     record = sync_input.dataset
     if record.ome_zarr_version != "0.5":
-        raise ValueError("this sync is for OME-Zarr 0.5")
+        raise Refused(f"this sync is for OME-Zarr 0.5, not {record.ome_zarr_version}")
     dataset = Path(record.folder)
     # The sync writes the document of a new dataset: only when the folder has none.
     # A document that the sync cannot read stays as it is, and the sync writes nothing.

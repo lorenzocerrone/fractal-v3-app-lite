@@ -14,6 +14,7 @@ from fractal_spec.models.clear.common import ClearInput, ClearResult
 from fractal_spec.models.delete.common import DeleteInput, DeleteResult
 from fractal_spec.models.ledger.common import NodeLine
 from fractal_spec.models.node.common import NodeRef
+from fractal_spec.models.node.db import DatasetRecord
 
 
 def _unlist(dataset: Path, exists: dict, line: NodeLine) -> None:
@@ -38,7 +39,13 @@ def _safe_paths(dataset: Path, nodes, what: str) -> list[str]:
     return paths
 
 
+def _version(record: DatasetRecord, what: str) -> None:
+    if record.ome_zarr_version != "0.5":
+        raise Refused(f"this {what} is for OME-Zarr 0.5, not {record.ome_zarr_version}")
+
+
 def delete(delete_input: DeleteInput) -> DeleteResult:
+    _version(delete_input.dataset, "delete")
     dataset = Path(delete_input.dataset.folder)
     paths = _safe_paths(dataset, delete_input.nodes, "delete")
     writer = LedgerWriter(dataset)
@@ -105,6 +112,7 @@ def delete(delete_input: DeleteInput) -> DeleteResult:
 
 
 def clear(clear_input: ClearInput) -> ClearResult:
+    _version(clear_input.dataset, "clear")
     dataset = Path(clear_input.dataset.folder)
     paths = _safe_paths(dataset, clear_input.nodes, "clear")
     writer = LedgerWriter(dataset)

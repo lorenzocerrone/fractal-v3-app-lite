@@ -9,6 +9,7 @@ from pathlib import Path
 
 from fractal_disk import v05
 from fractal_disk.changes import NewNode, new_node, result_file
+from fractal_disk.errors import Refused
 from fractal_disk.ledger import Ledger, LedgerWriter
 from fractal_spec.models.apply.common import ApplyInput, ApplyResult, JobToApply, Refusal
 from fractal_spec.models.changeset.v0x import JobResult0x
@@ -160,7 +161,7 @@ def apply(apply_input: ApplyInput, work: str) -> ApplyResult:
     """Apply the job results of the jobs of ``apply_input``. The job result of a job
     is in ``<work>/results/<id of the run>/<id of the job>.json``."""
     if apply_input.dataset.ome_zarr_version != "0.5":
-        raise ValueError("this apply is for OME-Zarr 0.5")
+        raise Refused(f"this apply is for OME-Zarr 0.5, not {apply_input.dataset.ome_zarr_version}")
     dataset = Path(apply_input.dataset.folder)
     writer = LedgerWriter(dataset)
     records, job_lines, refused, scans = [], [], [], []
