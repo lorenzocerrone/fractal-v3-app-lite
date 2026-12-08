@@ -5,11 +5,15 @@ Each one is a question for the specification, not a decision of it.
 
 1. **The canonical form.** `docs/node.md` says RFC 8785; the mock uses `json.dumps` with
    sorted keys. `fractal-hash` uses RFC 8785. The two agree on every hash that a page
-   prints (`packages/fractal-hash/tests/test_hash.py`), and differ for `1` and `1.0`.
+   prints (`packages/fractal-hash/tests/test_hash.py`). They differ for `1` and `1.0`,
+   for each text that is not ASCII (`"é"`), for `1e-7`, `1e16` and `-0.0`, and in the
+   order of some keys that are not ASCII. A dataset with such a name or value has other
+   hashes than the mock gives.
 2. **The `..` of a filled path.** `docs/output.md` refuses a filled `path` that "holds
    `..`". The predictor refuses the two characters anywhere in the path, also in a name
    such as `a..b`.
-3. **The order of `ancestors` in a predict request.** The page does not say it. The
+3. **The order of `ancestors` in a predict request.** The page does not say it; the
+   docstring of `PredictRequest.ancestors` does: "from its parent to the dataset". The
    predictor reads the nearest node first, so `parent_of` is the first entry.
 4. **A secondary node argument with no node, in the provenance.** The predictor writes
    `null` for it, as the mock does, so the name is in the hash of the job.
@@ -20,7 +24,8 @@ Each one is a question for the specification, not a decision of it.
 6. **An integer of a value above 2**53.** RFC 8785 writes a number as an IEEE 754
    double, so the canonical form has no integer above 2**53. A scan task that puts a
    time in nanoseconds in the value of a unit gets no hash. The example converter writes
-   the time as a text. This harness fails the job with the error of the hash.
+   the time as a text. This harness fails the job with the error of the hash,
+   `HashError`, and the predictor refuses a parameter with such a value.
 7. **Which jobs a job waits for.** The page leaves the rule to the engine. This engine
    adds a predicted node for each exact output of a job that is not applied, so a later
    step counts it and its job waits for that one job. An answer is final when the nodes
@@ -104,3 +109,18 @@ the specification, "Unreleased").
 28. **The time limit of a task** is of the place, not of the task: the harness reads
     the seconds in `FRACTAL_TASK_TIME_LIMIT`. With no such variable a task has no
     limit. The job of a task that the harness ends fails with a text.
+29. **A number in a template.** `docs/output.md` lets a template read a parameter
+    that is "a string or an integer". The JSON Schema type `integer` accepts `2.0`,
+    and `2` and `2.0` have one canonical form, so one hash. The predictor writes both
+    as `2`. It refuses a value that is no text and no integer: a boolean, a null, a
+    list, an object, `1.5`. An empty text is not refused: only a filled name or path
+    that is empty is.
+30. **The path of a node of a job.** The predictor refuses a predict request whose
+    primary or bound node has a path that is not `.` or a relative path in its normal
+    form. It refuses an exact output at the path of a node of the job, and two exact
+    outputs at one path. A name with `/` is not refused: the name of a 0.5 well is
+    `A/1`.
+31. **A binding that the task does not take.** The predictor refuses a bound name that
+    is no node argument, a list for an argument of one node, one node for a `many`
+    argument, and no node for an argument that is not optional. It sorts a `many` list
+    by path and id.
