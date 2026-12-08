@@ -1,4 +1,4 @@
-# Notes on the specification (v0.1.0a0)
+# Notes on the specification (v0.1.0a1)
 
 Points that the pages leave open or state in two ways, and what this implementation does.
 Each one is a question for the specification, not a decision of it.
@@ -57,3 +57,32 @@ Each one is a question for the specification, not a decision of it.
     list that names its new node is no JSON document. No page gives a reason for it.
 18. **The command of a task.** Its first word is the name of a program in the `bin` of
     the environment of the task. The runner starts no job with another command.
+
+## What `v0.1.0a1` changed, and what this implementation does
+
+The models did not change. The rules below are new in the pages (the `CHANGELOG.md` of
+the specification, "Unreleased").
+
+19. **The loop waits for every job of a plan** before the apply. `docs/run.md` allows a
+    loop that starts an apply while other jobs run, and says that this one is also
+    correct. So no job runs and no job result waits when a delete or a clear starts,
+    and the run ends with no waiting job result. A run that the user stops is the one
+    case that leaves one.
+20. **A delete or a clear starts alone.** A plan can hold a delete, a clear and jobs.
+    The loop starts the delete and requests a new plan, then the clear and a new plan,
+    then the jobs. A delete or a clear that comes back unchanged in the next plan ends
+    the run with an error of the framework.
+21. **The counts** are written after each plan and at the end of the run.
+22. **A delete of a user** first starts the apply on each waiting job result of the
+    dataset. An apply that fails refuses the delete, and nothing is stored. The preview
+    of the delete (`nodes_to_delete`) starts no apply, so it cannot name the nodes of a
+    waiting job result.
+23. **Two jobs of one set that name one node reference** are both refused with
+    `path_exists`, before the first write. The apply reads every job result of the set
+    first. A job of the set that another changeset refuses still counts as a job that
+    names the node.
+24. **An image in a well.** The apply writes the acquisition in the plate, then the
+    image in the well.
+25. **A reader reads a document again** one time after an error of the file system. A
+    second error gives the same answer as an absent document. The writers replace a
+    document with one rename, so a local disk gives no such error.

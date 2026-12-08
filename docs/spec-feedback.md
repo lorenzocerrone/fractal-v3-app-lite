@@ -10,6 +10,14 @@ One implementation of every component, built from the pages and the models
 2026-12-07. `docs/bugs.md` of that repository holds the bugs; an id in brackets below,
 such as (D3), is a row of that file.
 
+The issues were written on `v0.1.0a0`, and the text below still describes that tag.
+This repository now follows `v0.1.0a1`. As I read its changelog, that tag answers two
+points below: the condition for a clear next to an apply that runs while jobs run
+(issue 5, the first risk: a delete or a clear now waits for each job and each waiting
+job result), and the counts that were late (section C: the loop now writes the counts
+after each plan). `v0.1.0a1` also drops the word "round", which the text below still
+uses. No other issue was checked against `v0.1.0a1`.
+
 Read each issue with these limits in mind:
 
 - It is one implementation, on OME-Zarr 0.5, with synthetic tasks, one local runner and

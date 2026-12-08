@@ -213,8 +213,10 @@ size of the prototype.
 
 ## Phase 3. Usable every day
 
-1. **Streaming rounds.** Apply the results while other jobs run, so that a later step
-   starts as soon as its nodes exist. Today a round waits for its slowest job.
+1. **An apply while other jobs run.** Apply the results while other jobs run, so that a
+   later step starts as soon as its nodes exist. Today the loop waits for the slowest job
+   of a plan. The specification allows the two from `v0.1.0a1` (`docs/run.md`, "The
+   loop"), and its rules for a delete, a clear and a waiting job result then apply.
 2. **Live run view.** Counts that are current during a run, the log of a running job,
    and a clear message for a failure of the framework.
 3. **Workflow editing.** An editor for filters and sources, nested conditions, the
@@ -241,7 +243,7 @@ help.
    implemented.
 3. **A second runner**, for Slurm. It tests the claim that a runner for a new place is
    small, and the rule that the server opens no file of the dataset. `Runner.run` holds
-   one whole round in one call, which Slurm can serve by asking the queue inside it.
+   the jobs of one whole plan in one call, which Slurm can serve by asking the queue inside it.
    What it lacks is a way to find a job again after a restart, and the `state`, `log`
    and `command` of phase 1. `state()` and `log()` of the local runner read the work
    folder, so a place with no shared file system needs them through the runner.

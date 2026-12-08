@@ -1,4 +1,4 @@
-"""The hashes that the pages of the specification print (v0.1.0a0)."""
+"""The hashes that the pages of the specification print (v0.1.0a1)."""
 
 import hashlib
 import json

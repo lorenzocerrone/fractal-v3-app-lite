@@ -152,8 +152,8 @@ the engine on the dataset that is half done.
 
 For: no record leaves the database, no cache is needed, and a selection over the whole
 dataset costs no more than another. Against: it is another algorithm than the engine,
-so it is harder to prove equal, and the plan still needs the hash of each job that a
-round starts. This rule must also hold: the hash of a job comes from its task, its
+so it is harder to prove equal, and the plan still needs the hash of each job that the
+loop starts. This rule must also hold: the hash of a job comes from its task, its
 parameters and its inputs and from nothing else. The specification says that the
 engine "compares the hash and nothing else", so it needs one sentence that allows the
 comparison of the parts.
@@ -180,7 +180,7 @@ Three things cross the border of a partition, and the design must handle each:
   starts at the dataset. For these the layer runs the analysis on the whole dataset,
   as today.
 
-The specification at `v0.1.0a0` allows this. It defines the plan by its result and not
+The specification at `v0.1.0a1` allows this. It defines the plan by its result and not
 by the method, and `output.md` says that a job writes only inside a node that the job
 takes. One line of `output.md`, about where a maybe output can go, was not read in
 full and must be checked first.

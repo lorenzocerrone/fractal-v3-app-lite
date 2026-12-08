@@ -2,7 +2,7 @@
 
 A prototype of a local Fractal app on the
 [Fractal v3 specification](https://github.com/fractal-analytics-platform/fractal-v3-spec),
-tag `v0.1.0a0`. The specification gives the documents and the shapes (`fractal-spec`); this
+tag `v0.1.0a1`. The specification gives the documents and the shapes (`fractal-spec`); this
 repository implements the components, one package for each, and an app on top.
 
 Status: a prototype. OME-Zarr 0.5 only. See "Milestones" and "What is not here".
@@ -81,7 +81,8 @@ the others; start a sync after it.
 ## What is not here
 
 - OME-Zarr 1.x, foreign nodes and the import.
-- Streaming rounds: a round waits for all its jobs before the apply.
+- An apply while other jobs run: the loop waits for every job of a plan before the
+  apply.
 - A runner for another place, and one environment for each task package: every package
   runs in the environment `tasks`.
 - An Electron shell.
