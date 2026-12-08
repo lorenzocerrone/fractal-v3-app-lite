@@ -473,6 +473,25 @@ def test_s6_a_probe_that_returns_one_node_two_times_is_not_applied(data, second)
     assert result.records == () and result.scans == () and data.ledger() == ledger
 
 
+def test_h4_a_value_over_16_kib_fails_the_job_and_is_refused_by_the_apply(data):
+    big = "x" * (16 * 1024)
+    probe = probe_job(data.folder, wells=["A/1"], stamp=big)
+    # The model of the changeset holds the limit (v0.1.0a1), so the task output of
+    # such a value is not valid.
+    with pytest.raises(JobFailed, match="has at most 16384 bytes"):
+        run_job(probe, data.work)
+    assert not (Path(data.work) / "results" / str(probe.run) / f"{probe.job}.json").exists()
+    # A job result that another harness wrote with such a value: the apply refuses it.
+    probe = probe_job(data.folder, wells=["A/1"], stamp="SMALL")
+    run_job(probe, data.work)
+    file = Path(data.work) / "results" / str(probe.run) / f"{probe.job}.json"
+    file.write_text(file.read_text().replace("SMALL", big))
+    ledger = data.ledger()
+    result = data.apply((probe, {}))
+    assert [one.reason for one in result.refused] == ["not_valid"]
+    assert "has at most 16384 bytes" in result.refused[0].text and data.ledger() == ledger
+
+
 def test_s2_the_sync_changes_no_document_that_it_cannot_read(data):
     """S2 of docs/bugs.md: "The sync lists nothing and removes nothing." """
     file = data.folder / "fractal_dataset.json"
