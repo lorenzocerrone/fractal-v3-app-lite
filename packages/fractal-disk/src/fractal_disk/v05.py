@@ -330,6 +330,8 @@ def list_node(
     values = values or {}
     if parent_role == "dataset":
         document = read_dataset_document(dataset)
+        if document is None:
+            raise ValueError("the dataset has no document of the dataset")
         nodes = document["fractal"]["nodes"]
         if not any(entry["path"]["href"] == path for entry in nodes):
             href = {"type": "zarr", "format": "relative", "href": path}

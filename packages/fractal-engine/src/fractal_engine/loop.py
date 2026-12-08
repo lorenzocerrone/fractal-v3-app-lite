@@ -12,6 +12,7 @@ import contextlib
 from collections import Counter
 from collections.abc import Callable
 from datetime import UTC, datetime
+from typing import Literal
 
 from fractal_spec.models.apply.common import ApplyInput, ApplyResult, JobToApply
 from fractal_spec.models.changeset.common import JobProvenance
@@ -69,10 +70,10 @@ def apply_results(database: Database, runner: Runner, dataset, records: list[Job
     """Start the apply on the job results of ``records``, and store what it returns.
     Returns the result, or None when no record has a job to apply. The loop uses it,
     and the server before a delete of a user (docs/server.md)."""
-    records = [record for record in records if record.to_apply is not None]
-    if not records:
+    jobs = tuple(record.to_apply for record in records if record.to_apply is not None)
+    if not jobs:
         return None
-    document = ApplyInput(dataset=dataset, jobs=[record.to_apply for record in records])
+    document = ApplyInput(dataset=dataset, jobs=jobs)
     try:
         text = runner.system_task(dataset, "apply", document)
     except Exception as error:  # a system task that fails: the framework failed
@@ -124,7 +125,7 @@ class Loop:
             self.database.end_delete(stored, self._system("delete", document, DeleteResult))
         self.notify()
 
-    def _store(self, nodes: tuple[NodeRef, ...], system_task: str) -> None:
+    def _store(self, nodes: tuple[NodeRef, ...], system_task: Literal["delete", "clear"]) -> None:
         stored = StoredDelete(
             run=self.record.run, dataset=self.dataset.name, nodes=nodes, system_task=system_task
         )
@@ -174,7 +175,9 @@ class Loop:
             and job.hash not in self._last_started
         )
 
-    def _system_plan(self, nodes: tuple[NodeRef, ...], system_task: str) -> bool:
+    def _system_plan(
+        self, nodes: tuple[NodeRef, ...], system_task: Literal["delete", "clear"]
+    ) -> bool:
         """The delete or the clear of a plan. The loop then requests a new plan."""
         if (system_task, nodes) == self._ran:
             raise FrameworkFailed(f"a {system_task} changed nothing")
@@ -286,7 +289,7 @@ class Loop:
             if self.stop():
                 state = "stopped"
             else:
-                closed = all(step.closed for step in self.plan.steps)
+                closed = self.plan is not None and all(step.closed for step in self.plan.steps)
                 state = "complete" if closed else "incomplete"
             self.write_counts()
         except Exception as error:

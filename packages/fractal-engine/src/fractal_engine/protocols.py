@@ -36,10 +36,12 @@ class Runner(Protocol):
         """Start one process of the harness for each job. Gives each job update, until
         every job has ended. When ``stop`` says true, the runner cancels each job that
         has not ended: its last job update is ``failed`` with the text ``cancelled``."""
+        ...
 
     def system_task(self, dataset: DatasetRecord, name: str, document: Model) -> str:
         """Run ``apply``, ``delete``, ``clear`` or ``sync`` to its end, and return the
         result as JSON. Raises ``FrameworkFailed``."""
+        ...
 
     # The engine calls the two methods above. The server calls the ones below: for a
     # job that a run left when the server stopped, for the log of a job, and when a
@@ -49,20 +51,25 @@ class Runner(Protocol):
         """The state of a job, also of one that the runner started before a restart:
         ``running``, or an end state. The runner always returns an end state for a
         job whose process no longer exists."""
+        ...
 
     def cancel(self, dataset: DatasetRecord, run: uuid.UUID, job: uuid.UUID) -> JobUpdate:
         """End a job, also one that the runner started before a restart, and return
         its end state."""
+        ...
 
     def log(self, dataset: DatasetRecord | str, job: uuid.UUID | str) -> str:
         """What the task of a job printed."""
+        ...
 
     def command(self, arguments: Sequence[str], task: Any = None) -> str:
         """Run a command of the environment of a task package to its end, and return
         what it prints."""
+        ...
 
     def refuses(self, command: object, task: Any = None) -> str | None:
         """Why the runner starts no job with this command of a task, or None."""
+        ...
 
 
 class Database(Protocol):
@@ -72,14 +79,17 @@ class Database(Protocol):
     def node_records(self, dataset: str) -> list[NodeRecord]: ...
     def job_lines(self, dataset: str) -> list[JobLine]:
         """The job line of each applied job."""
+        ...
 
     def scan_lists(self, dataset: str) -> list[ScanList]:
         """The list of each scan, with the job line of its last probe."""
+        ...
 
     def stored_deletes(self, dataset: str) -> list[StoredDelete]: ...
     def job_records(self, run: uuid.UUID) -> list[JobRecord]: ...
     def unapplied(self, dataset: str) -> list[JobRecord]:
         """The job records of the dataset that are ``done`` and that no apply read."""
+        ...
 
     # What the loop writes. The first write, "start a run", is of the server.
     def store_delete(self, stored: StoredDelete) -> None: ...
@@ -87,6 +97,7 @@ class Database(Protocol):
         """Removes the node record of each removed node and of each stored node, the job
         line of each job that is no longer applied, and the stored delete. Adds the
         number of removed nodes to the run record."""
+        ...
 
     def end_clear(self, stored: StoredDelete, result: ClearResult) -> None: ...
     def add_jobs(self, records: Sequence[JobRecord]) -> None: ...
@@ -94,6 +105,7 @@ class Database(Protocol):
     def end_apply(self, dataset: str, result: ApplyResult, read: Sequence[uuid.UUID]) -> None:
         """Stores the node records, the job lines and the lists of the scans, and marks
         each job record that the apply read."""
+        ...
 
     def write_counts(self, run: uuid.UUID, counts: Sequence[StepCounts]) -> None: ...
     def end_run(self, run: uuid.UUID, state: str, time: datetime) -> None: ...

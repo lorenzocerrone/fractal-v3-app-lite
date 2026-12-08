@@ -21,7 +21,7 @@ from fractal_spec.models.changeset.common import (
 from fractal_spec.models.node.common import FractalTrait, NodeRef
 from fractal_spec.models.node.db import DatasetRecord, NodeRecord
 from fractal_spec.models.run.common import JobNotMade, Plan, Preview, StepState
-from fractal_spec.models.selection.common import NodeCounts, SelectionCounts
+from fractal_spec.models.selection.common import NodeCounts, RelatedSelection, SelectionCounts
 from fractal_spec.models.task.common import (
     Accepts,
     Job,
@@ -279,11 +279,11 @@ class Analysis:
             definition=definition,
             parameters=step.parameters,
             primary=KnownPrimaryNode(name=definition.primary.name, node=self.known(candidate)),
-            ancestors=[self.known(node) for node in self.index.ancestors(candidate)],
+            ancestors=tuple(self.known(node) for node in self.index.ancestors(candidate)),
             secondary={
                 name: None
                 if node is None
-                else [self.known(one) for one in node]
+                else tuple(self.known(one) for one in node)
                 if isinstance(node, list)
                 else self.known(node)
                 for name, node in nodes.items()
@@ -307,14 +307,14 @@ class Analysis:
             dataset_folder=self.dataset.folder,
             task=step.task,
             command=definition.command,
-            exact=[
+            exact=tuple(
                 name for name, output in definition.outputs.items() if output.promise == "exact"
-            ],
+            ),
             primary=PrimaryNode(name=definition.primary.name, node=self.job_node(candidate)),
             secondary={
                 name: None
                 if node is None
-                else [self.job_node(one) for one in node]
+                else tuple(self.job_node(one) for one in node)
                 if isinstance(node, list)
                 else self.job_node(node)
                 for name, node in nodes.items()
@@ -455,7 +455,7 @@ class Analysis:
             if record.hash not in stale:
                 continue
             provenance = record.provenance
-            if isinstance(provenance, ProbeProvenance):
+            if provenance is None or isinstance(provenance, ProbeProvenance):
                 groups[ref_of(record)] = 0
             elif not stale & set(index.derived_inputs(record)):
                 # The nodes that the job took are current, so the node has its own
@@ -532,7 +532,9 @@ class Analysis:
         takers: dict[str, set[str]] = {}
         for step in self.workflow.steps:
             for selection in [step.primary, *step.secondary.values()]:
-                parts = selection.related if hasattr(selection, "related") else [selection]
+                parts = (
+                    selection.related if isinstance(selection, RelatedSelection) else [selection]
+                )
                 for part in parts:
                     for name in self.resolver.named(part.from_):
                         takers.setdefault(name, set()).add(step.id)
@@ -563,8 +565,8 @@ class Analysis:
                     continue
                 group[ref_of(node)] = node
                 todo += index.descendants(node)
-                todo += index.of_job.get(index.job_of.get(node.hash), ())
-            owners = {self.required.get(index.job_of.get(node.hash)) for node in group.values()}
+                todo += index.of_job.get(index.job_of.get(node.hash, ""), ())
+            owners = {self.required.get(index.job_of.get(node.hash, "")) for node in group.values()}
             if all(done(owner) for owner in owners):
                 clears |= group
         return [
@@ -575,25 +577,25 @@ class Analysis:
 
     # The views --------------------------------------------------------------------
 
-    def _refs(self, *groups: int) -> list[NodeRef]:
+    def _refs(self, *groups: int) -> tuple[NodeRef, ...]:
         refs = [ref for ref, group in self.groups.items() if group in groups]
-        return [node_ref(ref) for ref in sorted(refs, key=lambda ref: (ref[0], ref[1] or ""))]
+        return tuple(node_ref(ref) for ref in sorted(refs, key=lambda ref: (ref[0], ref[1] or "")))
 
     def plan(self) -> Plan:
         return Plan(
             deletes=self._refs(0, 1, 2),
-            clears=[node_ref(ref) for ref in self.clears],
-            jobs=self.jobs,
-            blocked=self.blocked,
-            refused=self.refused,
-            steps=[work.state() for work in self.steps.values()],
+            clears=tuple(node_ref(ref) for ref in self.clears),
+            jobs=tuple(self.jobs),
+            blocked=tuple(self.blocked),
+            refused=tuple(self.refused),
+            steps=tuple(work.state() for work in self.steps.values()),
         )
 
     def preview(self) -> Preview:
         return Preview(
-            steps=[work.state() for work in self.steps.values()],
-            blocked=self.blocked,
-            refused=self.refused,
+            steps=tuple(work.state() for work in self.steps.values()),
+            blocked=tuple(self.blocked),
+            refused=tuple(self.refused),
             deleted=self._refs(0),
             not_seen=self._refs(1),
             overwrite=self._refs(2),
@@ -607,7 +609,9 @@ class Analysis:
                 primary=len(work.candidates),
                 final=work.final,
                 secondary={
-                    name: [NodeCounts(none=none, one=one, many=many) for none, one, many in counts]
+                    name: tuple(
+                        NodeCounts(none=none, one=one, many=many) for none, one, many in counts
+                    )
                     for name, counts in work.counts.items()
                 },
             )
@@ -622,7 +626,7 @@ class Analysis:
             for node in self.resolver.nodes_of[scan.id]:
                 owners[ref_of(node)] = scan.id
         for record in self.index.all:
-            owner = self.required.get(self.index.job_of.get(record.hash))
+            owner = self.required.get(self.index.job_of.get(record.hash, ""))
             if owner is not None:
                 owners[ref_of(record)] = owner
         return owners
@@ -661,7 +665,7 @@ def delete_cascade(records: list[NodeRecord], nodes: list[NodeRef]) -> list[Node
     while todo:
         record = todo.pop()
         more = index.derived.get(record.hash, []) + index.descendants(record)
-        more += index.of_job.get(index.job_of.get(record.hash), [])
+        more += index.of_job.get(index.job_of.get(record.hash, ""), [])
         for one in more:
             if ref_of(one) not in marked:
                 marked[ref_of(one)] = one

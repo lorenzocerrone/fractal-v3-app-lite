@@ -21,8 +21,19 @@ jobs than an answer needs. This engine uses these rules:
 from dataclasses import dataclass, field
 
 from fractal_spec.models.node.db import NodeRecord
-from fractal_spec.models.selection.common import FromSelection, RelatedSelection
-from fractal_spec.models.task.common import SecondaryArgument, TaskDefinition
+from fractal_spec.models.selection.common import (
+    AllOf,
+    AnyOf,
+    DatasetEntry,
+    FilterRef,
+    FromSelection,
+    HasDerived,
+    Not,
+    RelatedSelection,
+    ScanEntry,
+    SourceEntry,
+)
+from fractal_spec.models.task.common import ParentOf, SameAs, SecondaryArgument, TaskDefinition
 from fractal_spec.models.workflow.common import Step, Workflow
 
 from fractal_engine.index import Records, Ref, in_order, ref_of
@@ -78,7 +89,7 @@ class Resolver:
         """The entries, with the entries of each source in the place of its name."""
         plain = []
         for entry in entries:
-            if hasattr(entry, "source"):
+            if isinstance(entry, SourceEntry):
                 plain += self.workflow.sources.get(entry.source, ())
             else:
                 plain.append(entry)
@@ -89,12 +100,12 @@ class Resolver:
         if id(entries) not in self._given:
             nodes: dict[Ref, NodeRecord] = {}
             for entry in self.expand(entries):
-                if hasattr(entry, "dataset"):
+                if isinstance(entry, DatasetEntry):
                     root = self.index.by_ref.get((".", None))
                     if root is not None:
                         nodes[ref_of(root)] = root
                     continue
-                name = entry.scan if hasattr(entry, "scan") else entry.step
+                name = entry.scan if isinstance(entry, ScanEntry) else entry.step
                 for record in self.nodes_of.get(name, ()):
                     if entry.output is None or record.output == entry.output:
                         nodes[ref_of(record)] = record
@@ -104,39 +115,39 @@ class Resolver:
     def named(self, entries) -> set[str]:
         """The id of each scan and each step that the entries name."""
         return {
-            entry.scan if hasattr(entry, "scan") else entry.step
+            entry.scan if isinstance(entry, ScanEntry) else entry.step
             for entry in self.expand(entries)
-            if not hasattr(entry, "dataset")
+            if not isinstance(entry, DatasetEntry)
         }
 
     def named_in(self, where) -> set[str]:
         """The id of each step that a ``has_derived`` of the condition names."""
         names: set[str] = set()
         for condition in conditions_of(where):
-            if hasattr(condition, "filter"):
+            if isinstance(condition, FilterRef):
                 names |= self.named_in(self.workflow.filters[condition.filter])
-            elif hasattr(condition, "all"):
+            elif isinstance(condition, AllOf):
                 names |= self.named_in(condition.all)
-            elif hasattr(condition, "any"):
+            elif isinstance(condition, AnyOf):
                 names |= self.named_in(condition.any)
-            elif hasattr(condition, "not_"):
+            elif isinstance(condition, Not):
                 names |= self.named_in(condition.not_)
-            elif condition.type == "has_derived":
+            elif isinstance(condition, HasDerived):
                 names |= self.named(condition.from_)
         return names
 
     def reads_free(self, where) -> bool:
         """True when a predicate of the condition reads a free value."""
         for condition in conditions_of(where):
-            if hasattr(condition, "filter"):
+            if isinstance(condition, FilterRef):
                 inside = self.workflow.filters[condition.filter]
-            elif hasattr(condition, "all"):
+            elif isinstance(condition, AllOf):
                 inside = condition.all
-            elif hasattr(condition, "any"):
+            elif isinstance(condition, AnyOf):
                 inside = condition.any
-            elif hasattr(condition, "not_"):
+            elif isinstance(condition, Not):
                 inside = condition.not_
-            elif condition.type == "has_derived":
+            elif isinstance(condition, HasDerived):
                 inside = condition.where
             else:
                 if condition.attribute.startswith("values."):
@@ -158,15 +169,15 @@ class Resolver:
         return all(self._holds(condition, record) for condition in conditions_of(where))
 
     def _holds(self, condition, record: NodeRecord) -> bool:
-        if hasattr(condition, "filter"):
+        if isinstance(condition, FilterRef):
             return self.holds(self.workflow.filters[condition.filter], record)
-        if hasattr(condition, "all"):
+        if isinstance(condition, AllOf):
             return all(self._holds(one, record) for one in condition.all)
-        if hasattr(condition, "any"):
+        if isinstance(condition, AnyOf):
             return any(self._holds(one, record) for one in condition.any)
-        if hasattr(condition, "not_"):
+        if isinstance(condition, Not):
             return not self._holds(condition.not_, record)
-        if condition.type == "has_derived":
+        if isinstance(condition, HasDerived):
             given = self.given(condition.from_)
             return any(
                 ref_of(node) in given and self.holds(condition.where, node)
@@ -223,10 +234,10 @@ class Resolver:
         default = argument.default
         if default is None:
             return []
-        if hasattr(default, "same_as"):
+        if isinstance(default, SameAs):
             return [candidate]
         above = self.index.ancestors(candidate)
-        if hasattr(default, "parent_of"):
+        if isinstance(default, ParentOf):
             return above[:1]
         return [node for node in above if node.fractal.role == default.role][:1]
 

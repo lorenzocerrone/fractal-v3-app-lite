@@ -14,10 +14,12 @@ from fractal_spec.models.node.common import NodeRef
 from fractal_spec.models.task.common import (
     TEMPLATE,
     KnownNode,
+    ParentOf,
     PredictedNode,
     Prediction,
     PredictRefusal,
     PredictRequest,
+    SameAs,
     ScanTask,
     TaskDefinition,
 )
@@ -64,9 +66,9 @@ def default_node(default, primary: KnownNode, ancestors: tuple[KnownNode, ...]) 
     ``ancestors`` holds the nodes above the primary node, the nearest first."""
     if default is None:
         return None
-    if hasattr(default, "same_as"):
+    if isinstance(default, SameAs):
         return primary
-    if hasattr(default, "parent_of"):
+    if isinstance(default, ParentOf):
         return ancestors[0] if ancestors else None
     return next((node for node in ancestors if node.role == default.role), None)
 
@@ -171,14 +173,13 @@ def _predict(request: PredictRequest) -> Prediction:
     for name in read:
         if name not in parameters:
             raise Refused(f"a template of an output reads {name}, and the step does not write it")
-        if isinstance(parameters[name], str):
+        value = parameters[name]
+        if isinstance(value, str):
             # A value that a template reads is a template: no nesting, no filter and
             # no literal brace (P2).
-            if not TEMPLATE.fullmatch(parameters[name]):
-                raise Refused(
-                    f"the value of the parameter {name} is not a template: {parameters[name]!r}"
-                )
-            parameters[name] = fill(parameters[name], node_names, f"the parameter {name}")
+            if not TEMPLATE.fullmatch(value):
+                raise Refused(f"the value of the parameter {name} is not a template: {value!r}")
+            parameters[name] = fill(value, node_names, f"the parameter {name}")
     values = node_names | {name: _text(parameters[name], name) for name in read}
 
     # 3. The name and the path of each exact output.
@@ -261,21 +262,21 @@ def predict_scan(scan_task: ScanTask, parameters: dict[str, JsonValue]) -> dict[
     """The node of each exact output of a scan task that has a folder. A template of a
     scan task reads only parameters, and the path is relative to the dataset. Raises
     ``Refused``."""
-    exact = {
-        name: output
+    exact = [
+        (name, output, output.path)
         for name, output in scan_task.outputs.items()
         if output.promise == "exact" and output.path is not None
-    }
-    read = {name for output in exact.values() for name in names_of(output.name + output.path)}
+    ]
+    read = {name for _, output, path in exact for name in names_of(output.name + path)}
     values = {
         name: _text(parameters[name], name)
         for name in required_parameters(scan_task.parameters)
         if name in parameters and name in read
     }
     outputs: dict[str, PredictedNode] = {}
-    for name, output in exact.items():
+    for name, output, path_template in exact:
         node_name = fill(output.name, values, f"the output {name}")
-        path = fill(output.path, values, f"the output {name}")
+        path = fill(path_template, values, f"the output {name}")
         _checked(node_name, path, name)
         if any(one.path == path for one in outputs.values()):
             raise Refused(f"the output {name} is at {path}, the path of another output")

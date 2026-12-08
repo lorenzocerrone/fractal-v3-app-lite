@@ -14,7 +14,15 @@ import os
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from fractal_spec.models.ledger.common import JobLine, LedgerLine, NodeLine, StateLine
+from fractal_spec.models.changeset.common import ProbeProvenance
+from fractal_spec.models.ledger.common import (
+    EntryState,
+    JobLine,
+    LedgerLine,
+    NodeLine,
+    StateLine,
+)
+from pydantic import ValidationError
 
 from fractal_disk.errors import Refused
 
@@ -40,7 +48,7 @@ def _parse(raw: bytes) -> Line:
         raise ValueError("it is not UTF-8") from None
     try:
         return LedgerLine.model_validate_json(text).root
-    except ValueError as error:  # the validation error of the model is a ValueError
+    except ValidationError as error:
         first = error.errors()[0]
         where = ".".join(str(part) for part in first["loc"])
         raise ValueError(f"{where}: {first['msg']}" if where else first["msg"]) from None
@@ -165,7 +173,7 @@ class Ledger:
         """The list of a scan: each node that a probe of the scan returned and is not gone."""
         listed: set[str] = set()
         for job in self.job_lines:
-            if getattr(job.provenance, "scan", None) == scan:
+            if isinstance(job.provenance, ProbeProvenance) and job.provenance.scan == scan:
                 listed |= set(job.nodes)
         return {hash_ for hash_ in listed if hash_ in self.nodes}
 
@@ -173,9 +181,8 @@ class Ledger:
         """The job line of the last probe of each scan."""
         last = {}
         for job in self.job_lines:
-            scan = getattr(job.provenance, "scan", None)
-            if scan is not None:
-                last[scan] = job
+            if isinstance(job.provenance, ProbeProvenance):
+                last[job.provenance.scan] = job
         return last
 
 
@@ -214,5 +221,5 @@ class LedgerWriter:
             file.flush()
             os.fsync(file.fileno())
 
-    def state(self, hash_: str, state: str) -> None:
+    def state(self, hash_: str, state: EntryState) -> None:
         self.write(StateLine(line="state", hash=hash_, state=state))

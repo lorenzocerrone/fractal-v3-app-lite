@@ -31,6 +31,12 @@ from fractal_spec.models.node.common import NodeRef
 from fractal_spec.models.node.db import DatasetRecord
 from fractal_spec.models.run.common import RunRequest
 from fractal_spec.models.run.db import JobUpdate, ProbeRecord, RunRecord, StoredDelete
+from fractal_spec.models.selection.common import (
+    DatasetEntry,
+    RelatedSelection,
+    ScanEntry,
+    SourceEntry,
+)
 from fractal_spec.models.sync.common import SyncInput, SyncResult
 from fractal_spec.models.task.common import Manifest, ProbeJob
 from fractal_spec.models.workflow.common import Workflow
@@ -331,10 +337,10 @@ class Application:
 
         # An entry of ``from`` names an output that its task declares.
         def entries_of(selection):
-            parts = selection.related if hasattr(selection, "related") else [selection]
+            parts = selection.related if isinstance(selection, RelatedSelection) else [selection]
             for part in parts:
                 for entry in part.from_:
-                    if hasattr(entry, "source"):
+                    if isinstance(entry, SourceEntry):
                         yield from workflow.sources.get(entry.source, ())
                     else:
                         yield entry
@@ -342,8 +348,10 @@ class Application:
         for step in workflow.steps:
             for selection in [step.primary, *step.secondary.values()]:
                 for entry in entries_of(selection):
-                    name = getattr(entry, "scan", None) or getattr(entry, "step", None)
-                    output = getattr(entry, "output", None)
+                    if isinstance(entry, DatasetEntry):
+                        continue
+                    name = entry.scan if isinstance(entry, ScanEntry) else entry.step
+                    output = entry.output
                     if name in declared and output and output not in declared[name][0]:
                         reasons.append(
                             f"the step {step.id} names the output {output}, which "

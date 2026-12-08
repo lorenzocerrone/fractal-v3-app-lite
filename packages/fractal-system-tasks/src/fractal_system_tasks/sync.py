@@ -8,6 +8,7 @@ from fractal_disk import v05
 from fractal_disk.errors import Refused
 from fractal_disk.ledger import LedgerWriter
 from fractal_hash import DATASET_HASH, provenance_hash, provenance_inputs
+from fractal_spec.models.changeset.common import ProbeProvenance
 from fractal_spec.models.changeset.v0x import FractalBlock0x
 from fractal_spec.models.ledger.common import JobLine, NodeLine
 from fractal_spec.models.node.common import FractalTrait, NodeRef
@@ -121,7 +122,7 @@ def sync(sync_input: SyncInput) -> SyncResult:
     jobs = [
         job
         for job in ledger.jobs.values()
-        if not hasattr(job.provenance, "scan")
+        if not isinstance(job.provenance, ProbeProvenance)
         and set(job.nodes or provenance_inputs(job.provenance)) <= hashes
     ]
     scans = [

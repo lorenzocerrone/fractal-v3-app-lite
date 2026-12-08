@@ -70,12 +70,15 @@ class Records:
 
     def ancestors(self, record: NodeRecord) -> list[NodeRecord]:
         """The nodes above the node, the nearest first."""
-        above, seen = [], {ref_of(record)}
-        while (record := self.parent(record)) is not None:
-            if ref_of(record) in seen:
-                raise RecordsNotValid(_cycle(record))
-            seen.add(ref_of(record))
-            above.append(record)
+        above: list[NodeRecord] = []
+        seen = {ref_of(record)}
+        node = self.parent(record)
+        while node is not None:
+            if ref_of(node) in seen:
+                raise RecordsNotValid(_cycle(node))
+            seen.add(ref_of(node))
+            above.append(node)
+            node = self.parent(node)
         return above
 
     def descendants(self, record: NodeRecord) -> list[NodeRecord]:

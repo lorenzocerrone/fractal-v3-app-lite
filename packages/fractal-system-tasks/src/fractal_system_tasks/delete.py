@@ -10,6 +10,7 @@ from fractal_disk import v05
 from fractal_disk.errors import Refused
 from fractal_disk.ledger import LedgerWriter
 from fractal_hash import provenance_inputs
+from fractal_spec.models.changeset.common import ProbeProvenance
 from fractal_spec.models.clear.common import ClearInput, ClearResult
 from fractal_spec.models.delete.common import DeleteInput, DeleteResult
 from fractal_spec.models.ledger.common import NodeLine
@@ -102,7 +103,7 @@ def delete(delete_input: DeleteInput) -> DeleteResult:
     job_hashes = [
         job.hash
         for job in ledger.jobs.values()
-        if not hasattr(job.provenance, "scan")
+        if not isinstance(job.provenance, ProbeProvenance)
         and (
             gone & set(job.nodes)
             or (not job.nodes and gone & set(provenance_inputs(job.provenance)))

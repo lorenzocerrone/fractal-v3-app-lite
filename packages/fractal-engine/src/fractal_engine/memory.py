@@ -7,6 +7,7 @@ from datetime import UTC, datetime
 from fractal_spec.models.changeset.common import ProbeProvenance
 from fractal_spec.models.ledger.common import JobLine
 from fractal_spec.models.node.db import DatasetRecord, NodeRecord
+from fractal_spec.models.run.common import RunRequest
 from fractal_spec.models.run.db import JobRecord, RunRecord, StoredDelete
 from fractal_spec.models.sync.common import ScanList, SyncResult
 from fractal_spec.models.workflow.common import Workflow
@@ -26,7 +27,7 @@ class MemoryDatabase:
         run = RunRecord(
             run=uuid.uuid4(),
             dataset=self._dataset.name,
-            request={"dataset": self._dataset.name},
+            request=RunRequest(dataset=self._dataset.name),
             workflow=workflow,
             state="active",
             started=datetime.now(UTC),
@@ -118,7 +119,7 @@ class MemoryDatabase:
                 scan = line.provenance.scan
                 old = self.scans[scan].nodes if scan in self.scans else ()
                 nodes = sorted({*old, *line.nodes})
-                self.scans[scan] = ScanList(scan=scan, probe=line, nodes=nodes)
+                self.scans[scan] = ScanList(scan=scan, probe=line, nodes=tuple(nodes))
             else:
                 self.lines[line.hash] = line
         for job in read:

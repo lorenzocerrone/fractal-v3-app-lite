@@ -1,0 +1,7 @@
+{
+  "include": ["packages"],
+  "exclude": ["**/node_modules", "**/__pycache__", "packages/*/tests", "packages/fractal-app-lite/ui"],
+  "pythonVersion": "3.13",
+  "typeCheckingMode": "standard",
+  "reportMissingModuleSource": "none"
+}
