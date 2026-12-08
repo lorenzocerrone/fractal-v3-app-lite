@@ -116,13 +116,17 @@ def _checked_name(name: str) -> None:
         raise ValueError(f"{name!r} is not a name for a new node")
 
 
-def _new(type, holder_role, parent, name, path, output, values=None) -> New:
+def _new(type, holder_role, parent, name, path, output, values=None, written=False) -> New:
     """Read the list before the task writes at the folder of a new node.
 
     A task creates nodes only. The one folder that this function removes is what a
     job that stopped left at the place of the new node: so the name is checked first,
     and the folder is in its normal form, inside its parent and, at the root, inside
-    no node."""
+    no node.
+
+    ``written`` is for a label or a table that the task wrote already, inside a node
+    that this call of the task created, with a library that also wrote the list of
+    that node. The folder stays, and the name leaves the list: the apply lists it."""
     dataset = Path(parent.dataset_folder)
     for part in name.split("/") if type == "add_well" and isinstance(name, str) else [name]:
         _checked_name(part)
@@ -131,10 +135,20 @@ def _new(type, holder_role, parent, name, path, output, values=None) -> New:
         raise ValueError(f"{path} is not a folder for a new node inside {parent.path}")
     if holder_role == "dataset" and v05.node_above(dataset, path) is not None:
         raise ValueError(f"{path} is inside the node {v05.node_above(dataset, path)}")
+    if written:
+        role = {"add_label": "label", "add_table": "table"}.get(type)
+        if role is None or not isinstance(parent, New) or parent.exists:
+            raise ValueError(
+                f"{path}: only a label or a table inside a new node of this task is "
+                "a node that the task wrote before"
+            )
+        if not (dataset / path / "zarr.json").is_file():
+            raise ValueError(f"{path} is not on disk: the task did not write it")
+        v05.unlist_node(dataset, role, "", parent.path, path, name)
     listed = any(one == path for _, _, one in v05.listed_in(dataset, holder_role, parent.path))
     if listed and not _KEEP.get():
         raise NodeExists(f"a node exists at {path}")
-    if not listed and (dataset / path).exists():
+    if not listed and not written and (dataset / path).exists():
         shutil.rmtree(dataset / path)  # a job that stopped in the middle left the data
     changeset = {
         "type": type,
@@ -166,12 +180,15 @@ def add_image(parent, name: str, *, output=None, values=None) -> New:
     return _new("add_image", "well", parent, name, f"{parent.path}/{name}", output, values)
 
 
-def add_label(image, name: str, *, output=None, values=None) -> New:
-    return _new("add_label", "image", image, name, f"{image.path}/labels/{name}", output, values)
+def add_label(image, name: str, *, output=None, values=None, written=False) -> New:
+    path = f"{image.path}/labels/{name}"
+    return _new("add_label", "image", image, name, path, output, values, written)
 
 
-def add_table(parent, name: str, *, output=None, values=None) -> New:
-    return _new("add_table", "well", parent, name, f"{parent.path}/tables/{name}", output, values)
+def add_table(parent, name: str, *, output=None, values=None, written=False) -> New:
+    """A table in a plate, a well or an image. Each one lists its tables in one way."""
+    path = f"{parent.path}/tables/{name}"
+    return _new("add_table", "image", parent, name, path, output, values, written)
 
 
 def add_value(parent, key: str, value: dict, *, output: str, role: str, values=None) -> dict:
@@ -248,10 +265,15 @@ class Package:
             resources=resources,
         )
 
-    def scan_task(self, *, outputs=None, other_outputs=False):
+    def scan_task(self, *, outputs=None, other_outputs=False, resources=None):
         """A scan task: the function takes ``dataset`` and the parameters."""
         return lambda function: self._add(
-            function, ScanTask, ("dataset",), outputs=outputs or {}, other_outputs=other_outputs
+            function,
+            ScanTask,
+            ("dataset",),
+            outputs=outputs or {},
+            other_outputs=other_outputs,
+            resources=resources,
         )
 
     def manifest(self) -> Manifest:

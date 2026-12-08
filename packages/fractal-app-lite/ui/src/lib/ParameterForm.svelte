@@ -47,7 +47,17 @@
 					onchange={(event) => set(name, event.target.checked)}
 				/>
 			{:else if kind(property) === 'enum'}
-				<select id="p-{name}" value={values[name] ?? ''} onchange={(event) => set(name, event.target.value)}>
+				<!-- A select gives a text: the value is the option of the schema with that
+				     text, so that an option that is a number stays a number. -->
+				<select
+					id="p-{name}"
+					value={String(values[name] ?? '')}
+					onchange={(event) =>
+						set(
+							name,
+							property.enum.find((option) => String(option) === event.target.value)
+						)}
+				>
 					{#if !required.has(name)}<option value=""></option>{/if}
 					{#each property.enum as option}<option>{option}</option>{/each}
 				</select>

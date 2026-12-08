@@ -188,3 +188,48 @@ def test_the_command_writes_the_task_output_through_a_rename(task_input, tmp_pat
     with pytest.raises(SystemExit) as end:
         package.main(["segment", *map(str, files)])
     assert end.value.code == 1 and not files[1].exists()
+
+
+def test_t9_a_scan_task_states_its_resources():
+    other = Package("lib-resources", "1.0.0", command="lib-resources")
+
+    @other.scan_task(resources={"cpus_per_task": 4, "mem": 8000})
+    def scan(dataset: Node):
+        return []
+
+    definition = other.manifest().scan_tasks[0]
+    assert definition.resources is not None and definition.resources.cpus_per_task == 4
+
+
+def test_a_nested_model_is_a_parameter_with_the_check_of_the_schema():
+    """A parameter can be a model of pydantic: the schema holds it in ``$defs``, and
+    the values are checked as JSON, in the strict mode, at each depth."""
+    from pydantic import BaseModel, ConfigDict
+
+    class Channel(BaseModel):
+        model_config = ConfigDict(extra="forbid")
+        label: str
+        index: int = 0
+
+    other = Package("lib-nested", "1.0.0", command="lib-nested")
+    seen = []
+
+    @other.task(primary=PRIMARY)
+    def read(image: Node, channel: Channel, more: list[Channel] | None = None):
+        seen.append((channel, more))
+
+    schema = other.manifest().tasks[0].parameters
+    assert schema["properties"]["channel"] == {"$ref": "#/$defs/Channel"}
+    assert schema["$defs"]["Channel"]["required"] == ["label"]
+    node = {"path": IMAGE, "absolute_path": f"/data/{IMAGE}", "dataset_folder": "/data"}
+    task_input = {"primary": {"name": "image", "node": node}}
+    other.run("read", task_input | {"parameters": {"channel": {"label": "DAPI"}}})
+    assert seen[-1] == (Channel(label="DAPI"), None)
+    for bad in ({"label": "DAPI", "index": "1"}, {"label": "DAPI", "other": 1}, {"index": 1}, 3):
+        with pytest.raises(ParametersNotValid, match="channel"):
+            other.run("read", task_input | {"parameters": {"channel": bad}})
+    with pytest.raises(ParametersNotValid, match=r"more\.0\.label"):
+        other.run(
+            "read",
+            task_input | {"parameters": {"channel": {"label": "a"}, "more": [{"label": 1}]}},
+        )

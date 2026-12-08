@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 from fractal_disk import v05
-from fractal_task_lib import Node, add_label, add_plate, add_table, add_well
+from fractal_task_lib import Node, NodeExists, add_image, add_label, add_plate, add_table, add_well
 
 IMAGE = "plate.zarr/A/1/0"
 
@@ -79,3 +79,47 @@ def test_what_a_stopped_job_left_is_removed(dataset):
     assert folders(dataset) == before - {f"{IMAGE}/labels/nuclei"}
     plate = add_plate(node(dataset, "."), "second", output="plate")
     assert plate.path == "second.zarr" and plate.changeset["parent"] == {"path": "."}
+
+
+def test_a_table_that_the_task_wrote_inside_its_new_image(dataset):
+    """A library that writes an image can write a table of the image and the list of
+    its tables too. The table is a new node: the folder stays, and the name leaves
+    the list, since the apply lists it."""
+    image = add_image(node(dataset, "plate.zarr/A/1"), "2")
+    group(image.folder, {"ome": {"multiscales": [{}]}})
+    group(image.folder / "tables", {"tables": ["rois", "other"]})
+    group(image.folder / "tables/rois", {"type": "roi_table"})
+    (image.folder / "tables/rois/table.csv").write_text("the data of the table")
+    table = add_table(image, "rois", written=True)
+    assert table.path == "plate.zarr/A/1/2/tables/rois" and not table.exists
+    assert table.changeset["type"] == "add_table"
+    assert table.changeset["parent"] == {"path": "plate.zarr/A/1/2"}
+    assert (table.folder / "table.csv").read_text() == "the data of the table"
+    assert json.loads((image.folder / "tables/zarr.json").read_text())["attributes"] == {
+        "tables": ["other"]
+    }
+    # A second time gives the same node: the name is in no list.
+    assert add_table(image, "rois", written=True).changeset == table.changeset
+
+
+def test_a_node_that_the_task_wrote_is_inside_a_new_node_of_the_task(dataset):
+    before = folders(dataset)
+    lists = (dataset / IMAGE / "labels/zarr.json").read_text()
+    # A node of the task input is not a new node of this task: its list is of the apply.
+    with pytest.raises(ValueError, match="inside a new node of this task"):
+        add_label(node(dataset, IMAGE), "old", written=True)
+    image = add_image(node(dataset, "plate.zarr/A/1"), "2")
+    with pytest.raises(ValueError, match="is not on disk"):
+        add_table(image, "absent", written=True)
+    with pytest.raises(ValueError, match="not a name"):
+        add_table(image, "../../0/labels/old", written=True)
+    assert folders(dataset) == before
+    assert (dataset / IMAGE / "labels/zarr.json").read_text() == lists
+
+
+def test_t8_a_table_of_an_image_and_of_a_well_reads_the_list_of_its_parent(dataset):
+    for parent in (IMAGE, "plate.zarr/A/1"):
+        group(dataset / parent / "tables", {"tables": ["listed"]})
+        with pytest.raises(NodeExists):
+            add_table(node(dataset, parent), "listed")
+        assert add_table(node(dataset, parent), "new").path == f"{parent}/tables/new"
