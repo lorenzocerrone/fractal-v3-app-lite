@@ -68,3 +68,23 @@ def test_imports(package):
     dists -= set(sys.stdlib_module_names)
     assert not dists & FORBIDDEN[package], f"{package} imports what it must not"
     assert dists <= declared(package), f"{package} imports what it does not declare"
+
+
+def test_e7_the_local_runner_has_each_method_of_the_protocol():
+    """E7 of docs/bugs.md: the protocol names what the engine and the server call on
+    a runner, and the local runner takes the same arguments."""
+    import inspect
+
+    from fractal_engine import Runner
+    from fractal_runner_local import LocalRunner
+
+    names = [
+        name
+        for name, value in vars(Runner).items()
+        if inspect.isfunction(value) and not name.startswith("_")
+    ]
+    assert names == ["run", "system_task", "state", "cancel", "log", "command", "refuses"]
+    for name in names:
+        wanted = list(inspect.signature(getattr(Runner, name)).parameters)
+        given = list(inspect.signature(getattr(LocalRunner, name)).parameters)
+        assert given[: len(wanted)] == wanted, name

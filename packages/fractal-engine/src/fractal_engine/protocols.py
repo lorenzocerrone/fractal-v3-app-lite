@@ -7,7 +7,7 @@ The engine opens no transaction: each write of ``Database`` is one whole operati
 import uuid
 from collections.abc import Callable, Iterator, Sequence
 from datetime import datetime
-from typing import Protocol
+from typing import Any, Protocol
 
 from fractal_spec.models.apply.common import ApplyResult
 from fractal_spec.models.base import Model
@@ -40,6 +40,29 @@ class Runner(Protocol):
     def system_task(self, dataset: DatasetRecord, name: str, document: Model) -> str:
         """Run ``apply``, ``delete``, ``clear`` or ``sync`` to its end, and return the
         result as JSON. Raises ``FrameworkFailed``."""
+
+    # The engine calls the two methods above. The server calls the ones below: for a
+    # job that a run left when the server stopped, for the log of a job, and when a
+    # task package is registered (docs/runner.md, docs/server.md).
+
+    def state(self, dataset: DatasetRecord, run: uuid.UUID, job: uuid.UUID) -> JobUpdate:
+        """The state of a job, also of one that the runner started before a restart:
+        ``running``, or an end state. The runner always returns an end state for a
+        job whose process no longer exists."""
+
+    def cancel(self, dataset: DatasetRecord, run: uuid.UUID, job: uuid.UUID) -> JobUpdate:
+        """End a job, also one that the runner started before a restart, and return
+        its end state."""
+
+    def log(self, dataset: DatasetRecord | str, job: uuid.UUID | str) -> str:
+        """What the task of a job printed."""
+
+    def command(self, arguments: Sequence[str], task: Any = None) -> str:
+        """Run a command of the environment of a task package to its end, and return
+        what it prints."""
+
+    def refuses(self, command: object, task: Any = None) -> str | None:
+        """Why the runner starts no job with this command of a task, or None."""
 
 
 class Database(Protocol):
