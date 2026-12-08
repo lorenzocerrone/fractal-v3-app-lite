@@ -37,6 +37,9 @@ dev-ui = { cmd = "npm install && npm run dev", cwd = "packages/fractal-app-lite/
 # The UI tests with Playwright in the Chrome of the machine, on the built UI: a real
 # app on a free home folder.
 ui-test = { cmd = "npx playwright test", cwd = "packages/fractal-app-lite/ui", depends-on = ["build-ui"] }
+# The real plate through the page: FRACTAL_REAL_DATA names a CellVoyager acquisition.
+# Needs the environments of the two task packages. Never in CI: the data is private.
+ui-test-real = { cmd = "npx playwright test tests/real-plate.spec.js", cwd = "packages/fractal-app-lite/ui", depends-on = ["build-ui"] }
 # The tests of the pure modules of the UI, with the test runner of node.
 ui-unit = { cmd = "node --test src/lib/", cwd = "packages/fractal-app-lite/ui" }
 

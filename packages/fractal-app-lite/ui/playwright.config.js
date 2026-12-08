@@ -7,7 +7,7 @@
 // first. `fail-apply`: the apply fails, as a failure of the framework. The viewer
 // is a fake napari, which writes its arguments to `viewer-args` in the home folder.
 import { defineConfig } from '@playwright/test';
-import { mkdirSync, mkdtempSync, readdirSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
@@ -45,6 +45,12 @@ fi`
 testBin();
 const viewer = join(home, 'viewer-bin');
 mkdirSync(viewer, { recursive: true });
+// The task packages that have their own environment, as with no test bin: the real plate.
+const taskEnvs = Object.fromEntries(
+	['cellvoyager-converter', 'basic-analysis-tasks']
+		.map((name) => [name, join(root, '.pixi/envs', name, 'bin')])
+		.filter(([name, folder]) => existsSync(join(folder, name)))
+);
 writeFileSync(join(viewer, 'napari'), `#!/bin/sh\necho "$@" > "${home}/viewer-args"\n`, { mode: 0o755 });
 
 export default defineConfig({
@@ -59,7 +65,12 @@ export default defineConfig({
 		command: `pixi run -e app uvicorn fractal_app_lite.api:app --host 127.0.0.1 --port ${PORT}`,
 		cwd: root,
 		url: `http://127.0.0.1:${PORT}/api/health`,
-		env: { FRACTAL_LITE_HOME: home, FRACTAL_LITE_TASKS_BIN: bin, FRACTAL_LITE_VIEWER_BIN: viewer },
+		env: {
+			FRACTAL_LITE_HOME: home,
+			FRACTAL_LITE_TASKS_BIN: bin,
+			FRACTAL_LITE_VIEWER_BIN: viewer,
+			FRACTAL_LITE_TASK_ENVS: JSON.stringify(taskEnvs)
+		},
 		reuseExistingServer: false,
 		timeout: 120_000
 	}

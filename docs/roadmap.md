@@ -291,8 +291,14 @@ size of the prototype.
 
 Started on 2026-12-08. Each item below has its state.
 
-- Item 5, UI tests: the demo story runs in Playwright, in the Google Chrome of the
-  machine, on each push in CI on Linux (`packages/fractal-app-lite/ui/tests`).
+- Item 5, UI tests: done. Playwright runs in the Google Chrome of the machine, on
+  each push in CI on Linux (`packages/fractal-app-lite/ui/tests`): the demo story,
+  the editor, a live run with a stop and a failure, the viewer and the paged runs.
+  The real plate through the page (`real-plate.spec.js`) runs only on a machine
+  with the data: `FRACTAL_REAL_DATA=<acquisition> pixi run -e app ui-test-real`.
+  It registers a dataset and the two packages, imports the workflow from a file,
+  scans and runs, and finds a table of measurements for each image; 21 s for the
+  plate of 2 wells on 2026-12-08.
 - Item 1, an apply while other jobs run: done. Note 19 of `docs/spec-notes.md` says
   how. A test holds the last job of a step until a job of the next step started
   (`packages/fractal-engine/tests/test_loop.py`).
@@ -329,6 +335,8 @@ Started on 2026-12-08. Each item below has its state.
   a page of runs and the job results that wait by SQL queries with indexes (A11).
   Deferred to a later phase: the diff of the workflows of two runs, and the cleanup
   of the work folders of old runs.
+- The done check, a person who did not write the app runs the real plate from the
+  README alone: not done yet. What they stumble on goes here.
 
 1. **An apply while other jobs run.** Apply the results while other jobs run, so that a
    later step starts as soon as its nodes exist. Today the loop waits for the slowest job

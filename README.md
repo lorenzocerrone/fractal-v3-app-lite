@@ -105,6 +105,10 @@ FRACTAL_REAL_DATA=<acquisition folder> pixi run -e dev real
                           # a real plate from raw files to a table of measurements,
                           # with one environment and with one for each task package;
                           # skipped with no variable, and so in CI
+pixi run -e app ui-unit   # the pure modules of the UI, with node --test
+pixi run -e app ui-test   # the UI tests: Playwright in the Google Chrome of the machine
+FRACTAL_REAL_DATA=<acquisition folder> pixi run -e app ui-test-real
+                          # the real plate through the page; never in CI
 ```
 
 The repository holds no raw data. With `FRACTAL_REAL_DATA`, the tests of the converter
