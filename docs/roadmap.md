@@ -36,6 +36,10 @@ with no interface between the two.
 
 ## Where the prototype is weak today
 
+The table is the state at the review of 2026-12-04. Since then phase 0 is done, CI
+exists, and the scale is measured up to one million records: see the status of each
+phase below and `docs/engine-performance.md`.
+
 | area | what is known | what is not known |
 | --- | --- | --- |
 | Safety of the data | A `..` and an absolute path are refused in the harness, the delete and the clear. | The review removed data in four ways: through the name of a new node in the task library (T1), through the case of `fractal` (D1), through a symbolic link (D2), and through a sync on a damaged dataset document (S2). A path is not normalised before it is a node reference (D3). |
@@ -76,9 +80,16 @@ Done when: each bug of "Fix first" in `docs/bugs.md` has a test, and the tests p
 
 ## Phase 1. Make it trustworthy
 
-Started on 2026-12-07: item 1 is in (`.github/workflows/ci.yml`, not yet run on
-GitHub), and of item 2 the two rules that the engine broke (E1, E2) have tests. The
-comparison with the mock of the specification is not written.
+The state on 2026-12-08:
+
+- Item 1 is done. CI runs on GitHub on each push and each pull request, on Linux and
+  macOS, and it is green.
+- Of item 2, the two rules that the engine broke (E1, E2) are fixed and have tests. The
+  comparison with the mock of the specification is not written.
+- The four bugs that phase 0 found are fixed (D12, D13, S10) or fixed in part (A14,
+  D11).
+- Items 3 to 9 are open. The rest of A2 and of A14 waits for item 6, the check of the
+  `Host` and the `Origin` of a request.
 
 Nothing new for the user; this is the base for everything after.
 
@@ -126,7 +137,8 @@ in a row.
 This phase answers the question the prototype cannot: does the model hold on a real
 plate with real tasks.
 
-1. **Measure first.** Time the preview, the plan and a sync on 1, 10 and 100 thousand
+1. **Measure first.** Done on 2026-12-08: see the end of this item.
+   Time the preview, the plan and a sync on 1, 10 and 100 thousand
    node records. The review has two numbers: a plan takes 0.9 s on 13.8 thousand
    records and grows with their number, and an apply of 100 jobs on a ledger of 50
    thousand nodes takes 1.6 s. So the plan is over the aim of half a second at the
@@ -170,12 +182,19 @@ plate with real tasks.
    What is left of a preview is about 50 microseconds of Python for each candidate,
    with no single large part. The next gain needs a reading that keeps its answers
    between two requests, or another language.
-2. **Fix what the numbers show.** Likely: keep the index of the records in memory and
-   update it on each write instead of reading SQLite for each preview; avoid validating
-   each record with pydantic on each read; a `Database` protocol that can give a part
-   of the records; a store that finds one run and the jobs with no apply through a
-   query (A11); a UI that asks only for what changed (A13); virtual scrolling in the
-   node tree.
+   Measured on 2026-12-08 at one million records: a preview takes 51 to 102 s, and
+   nothing fails. `docs/engine-performance.md` holds these numbers, the trials of a
+   compiled core and of set operations in the database, and the design of partitions.
+2. **Fix what the numbers show.** Not now. Decided on 2026-12-08: the prototype keeps
+   the engine in pure Python. It is not expected to go much above one thousand node
+   records, and at that size a preview takes about 0.05 s. A faster engine is a later
+   feature, after a strict definition of conformance (phase 4, item 5). What waits
+   with it: an index of the records that is kept in memory and updated on each write;
+   no validation of each record with pydantic on each read; a `Database` protocol that
+   can give a part of the records; a compiled core or set operations in the database;
+   partitions. Still open at a small size, with a low priority: a store that finds one
+   run and the jobs with no apply through a query (A11), a UI that asks only for what
+   changed (A13), and virtual scrolling in the node tree.
 3. **Real tasks.** Port two or three real tasks to the task library on 0.5: a converter
    for one microscope format, a segmentation and a measurement. `ngio` is the natural
    base for reading and writing the images, labels and tables. This will show what the
@@ -189,7 +208,8 @@ plate with real tasks.
    name; the runner creates and stores its environment, as the spec describes.
 
 Done when: one real plate goes from raw files to a table of measurements, a second
-run does nothing, and the preview answers in under half a second while editing.
+run does nothing, and the preview answers in under half a second while editing, at the
+size of the prototype.
 
 ## Phase 3. Usable every day
 
@@ -232,6 +252,10 @@ help.
    ASCII, so the mock or `docs/node.md` has to change. Add what the review found open:
    the limit of 16 KiB has no owner (H4), and `docs/node.md` and `docs/task.md` do not
    agree on the path key of an exact auxiliary output.
+5. **Strict conformance, then a faster engine.** Define what an engine must do to
+   conform, with vectors that a second engine must pass. The tests of the engine are
+   the start. Only then build a faster engine: `docs/engine-performance.md` holds the
+   options, the numbers and the order.
 
 ## Phase 5. Distribution
 
@@ -255,7 +279,9 @@ the engine is right, and the measurements say whether the design holds at the si
 real screen. If either answer is bad, it changes the plan for everything below it, so
 it is cheaper to learn it before building more UI. The review gave a first answer to
 both: the engine breaks the rule of the final answer in two places (E1, E2), and a plan
-is slower than the aim at 14 thousand records.
+is slower than the aim at 14 thousand records. Both have an answer now: E1 and E2 are
+fixed, and the prototype stays at about one thousand records, where the plan is fast
+enough.
 
 Two decisions are yours and change the order:
 

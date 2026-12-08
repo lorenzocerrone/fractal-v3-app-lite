@@ -92,3 +92,5 @@ the others; start a sync after it.
 settle.
 `docs/spec-feedback.md` holds the issues that this implementation proposes for the
 specification, `docs/bugs.md` the known bugs, and `docs/roadmap.md` the plan.
+`docs/engine-performance.md` holds the measures of the speed of the engine and the ways
+to make it faster.
