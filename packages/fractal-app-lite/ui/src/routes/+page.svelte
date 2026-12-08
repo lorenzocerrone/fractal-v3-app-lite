@@ -5,7 +5,7 @@
 	import { start, select } from '$lib/stores/live.js';
 	import { page } from '$lib/stores/page.svelte.js';
 	import { history, showRun, failure } from '$lib/stores/runs.svelte.js';
-	import { flow, dirty } from '$lib/stores/workflow.svelte.js';
+	import { flow, dirty, undo, redo } from '$lib/stores/workflow.svelte.js';
 	import Workflow from '$lib/Workflow.svelte';
 	import Dataset from '$lib/Dataset.svelte';
 	import Runs from '$lib/Runs.svelte';
@@ -35,11 +35,25 @@
 	let closed = $state(null);
 	const failed = $derived(lastRun?.error && closed !== lastRun.run ? lastRun : null);
 
+	// Undo and redo of the workflow, on its tab. A text field keeps its own undo.
+	function keys(event) {
+		if (page.tab !== 'workflow' || !(event.metaKey || event.ctrlKey)) return;
+		const field = event.target.closest?.('input, textarea, select, [contenteditable]');
+		if (field) return;
+		const key = event.key.toLowerCase();
+		if (key === 'z' && !event.shiftKey) undo();
+		else if ((key === 'z' && event.shiftKey) || key === 'y') redo();
+		else return;
+		event.preventDefault();
+	}
+
 	async function openFailed() {
 		page.tab = 'runs';
 		await showRun(failed.run).catch(() => {});
 	}
 </script>
+
+<svelte:window onkeydown={keys} />
 
 <header class="bar">
 	<h1>Fractal <span class="muted">v3 lite</span></h1>

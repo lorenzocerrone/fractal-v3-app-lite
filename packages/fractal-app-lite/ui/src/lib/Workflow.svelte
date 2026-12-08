@@ -5,13 +5,14 @@
 	import { data } from './stores/data.svelte.js';
 	import { page } from './stores/page.svelte.js';
 	import { flow, defaults, uniqueId, edited } from './stores/workflow.svelte.js';
+	import Filters from './Filters.svelte';
+	import Sources from './Sources.svelte';
+	import WorkflowFile from './WorkflowFile.svelte';
 	import StepCard from './StepCard.svelte';
 	import ParameterForm from './ParameterForm.svelte';
 	import Dag from './Dag.svelte';
 
-	let advanced = $state(false);
-	let text = $state('');
-	let textError = $state(null);
+	let advanced = $state(null); // 'filters', 'sources' or null
 
 	const tasks = $derived(allTasks('tasks'));
 	const scanTasks = $derived(allTasks('scan_tasks'));
@@ -68,28 +69,11 @@
 		edited();
 	}
 
-	function openAdvanced() {
-		text = JSON.stringify($state.snapshot(flow.draft), null, 2);
-		textError = null;
-		advanced = true;
-	}
-
-	function applyText() {
-		try {
-			const parsed = JSON.parse(text);
-			parsed.scans ??= [];
-			parsed.steps ??= [];
-			flow.draft = parsed;
-			textError = null;
-			edited();
-		} catch (error) {
-			textError = error.message;
-		}
-	}
 </script>
 
 <div class="layout">
 	<div class="column">
+		<WorkflowFile />
 		<div class="cap">scans</div>
 		{#each flow.draft.scans as one, index (one.id)}
 			{@const task = taskOf(one.task, 'scan_tasks')}
@@ -185,21 +169,17 @@
 		{/if}
 		<section class="card">
 			<div class="row">
-				<div class="cap">filters, sources and the JSON</div>
-				<span class="grow"></span>
-				<button class="quiet" onclick={() => (advanced ? (advanced = false) : openAdvanced())}
-					>{advanced ? 'close' : 'edit'}</button
+				<button class="tab" class:on={advanced === 'filters'} onclick={() => (advanced = advanced === 'filters' ? null : 'filters')}
+					>filters · {Object.keys(flow.draft.filters || {}).length}</button
+				>
+				<button class="tab" class:on={advanced === 'sources'} onclick={() => (advanced = advanced === 'sources' ? null : 'sources')}
+					>sources · {Object.keys(flow.draft.sources || {}).length}</button
 				>
 			</div>
-			{#if advanced}
-				<textarea rows="22" bind:value={text} spellcheck="false"></textarea>
-				{#if textError}<div class="notice small">{textError}</div>{/if}
-				<div class="row end"><button onclick={applyText}>Apply</button></div>
-			{:else}
-				<div class="muted small">
-					{Object.keys(flow.draft.filters || {}).length} filters ·
-					{Object.keys(flow.draft.sources || {}).length} sources
-				</div>
+			{#if advanced === 'filters'}
+				<Filters />
+			{:else if advanced === 'sources'}
+				<Sources />
 			{/if}
 		</section>
 	</aside>
@@ -255,8 +235,16 @@
 	.reason {
 		margin-top: 4px;
 	}
-	.end {
-		justify-content: flex-end;
-		margin-top: 6px;
+	.tab {
+		border: none;
+		background: none;
+		padding: 2px 8px;
+		border-radius: 6px;
+		color: var(--muted);
+	}
+	.tab.on {
+		background: var(--accent-soft);
+		color: var(--accent);
+		font-weight: 600;
 	}
 </style>

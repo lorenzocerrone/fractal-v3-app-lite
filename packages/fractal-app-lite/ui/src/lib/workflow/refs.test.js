@@ -1,0 +1,80 @@
+// Run with `node --test` (pixi run -e app ui-unit).
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { renameId, renameFilter, renameSource, refusesId, uses } from './refs.js';
+
+const images = { from: [{ step: 'convert', output: 'image' }] };
+const workflow = () => ({
+	scans: [{ id: 'convert_init', task: {}, parameters: {} }],
+	steps: [
+		{ id: 'convert', name: 'Convert', primary: { from: [{ scan: 'convert_init', output: 'unit' }] } },
+		{
+			id: 'segment',
+			name: 'Segment',
+			primary: { ...images, where: [{ filter: 'bright' }, { any: [{ filter: 'bright' }] }] }
+		},
+		{
+			id: 'measure',
+			name: 'Measure',
+			primary: {
+				...images,
+				where: { type: 'has_derived', from: [{ step: 'segment' }], where: [] }
+			},
+			secondary: {
+				label: { related: [{ type: 'derived_from', from: [{ step: 'segment', output: 'label' }] }] },
+				other: { from: [{ source: 'labels' }] }
+			}
+		}
+	],
+	filters: { bright: { type: 'equals', attribute: 'values.channel', value: 'DAPI' } },
+	sources: { labels: [{ step: 'segment', output: 'label' }] }
+});
+
+test('a rename of a step changes each entry that names it, and nothing else', () => {
+	const before = workflow();
+	const { workflow: after, changed } = renameId(before, 'step', 'segment', 'nuclei');
+	assert.deepEqual(before, workflow(), 'the workflow that it reads stays as it is');
+	assert.equal(after.steps[1].id, 'nuclei');
+	assert.deepEqual(after.steps[2].secondary.label.related[0].from, [{ step: 'nuclei', output: 'label' }]);
+	assert.deepEqual(after.steps[2].primary.where.from, [{ step: 'nuclei' }]);
+	assert.deepEqual(after.sources.labels, [{ step: 'nuclei', output: 'label' }]);
+	assert.deepEqual(changed, [
+		'step measure · primary · where · from',
+		'step measure · label · relation 1 · from',
+		'source labels'
+	]);
+	assert.deepEqual(uses(after, 'step', 'segment'), []);
+});
+
+test('a rename of a scan', () => {
+	const { workflow: after, changed } = renameId(workflow(), 'scan', 'convert_init', 'plate');
+	assert.deepEqual(after.steps[0].primary.from, [{ scan: 'plate', output: 'unit' }]);
+	assert.deepEqual(changed, ['step convert · primary · from']);
+});
+
+test('an id that is taken or not an id is refused', () => {
+	assert.throws(() => renameId(workflow(), 'step', 'segment', 'measure'), /taken/);
+	assert.throws(() => renameId(workflow(), 'step', 'segment', 'convert_init'), /taken/);
+	assert.throws(() => renameId(workflow(), 'step', 'segment', 'two words'), /an id is/);
+	assert.throws(() => renameId(workflow(), 'step', 'absent', 'x'), /no step absent/);
+	assert.equal(refusesId(workflow(), 'segment', 'segment'), null);
+	assert.deepEqual(renameId(workflow(), 'step', 'segment', 'segment').changed, []);
+});
+
+test('a rename of a filter and of a source', () => {
+	const filtered = renameFilter(workflow(), 'bright', 'dapi');
+	assert.deepEqual(Object.keys(filtered.workflow.filters), ['dapi']);
+	assert.deepEqual(filtered.changed, [
+		'step segment · primary · where · line 1',
+		'step segment · primary · where · line 2 · any · line 1'
+	]);
+	const sourced = renameSource(workflow(), 'labels', 'masks');
+	assert.deepEqual(sourced.workflow.steps[2].secondary.other.from, [{ source: 'masks' }]);
+	assert.deepEqual(sourced.changed, ['step measure · other · from']);
+	assert.throws(() => renameSource(workflow(), 'labels', ''), /a source has a name/);
+});
+
+test('the uses of a filter and of a source', () => {
+	assert.equal(uses(workflow(), 'filter', 'bright').length, 2);
+	assert.deepEqual(uses(workflow(), 'source', 'labels'), ['step measure · other · from']);
+});

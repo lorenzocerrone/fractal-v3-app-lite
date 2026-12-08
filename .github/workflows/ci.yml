@@ -73,8 +73,10 @@ jobs:
           environments: app tasks
           locked: true
           cache: true
+      - name: The pure modules of the UI
+        run: pixi run -e app ui-unit
       # The runner has Google Chrome: Playwright downloads no browser.
-      - name: The demo story in the browser
+      - name: The stories in the browser
         run: pixi run -e app ui-test
       - name: The trace of a failed test
         if: failure()

@@ -3,7 +3,9 @@
 	import { taskOf } from './stores/catalog.svelte.js';
 	import { flow, edited } from './stores/workflow.svelte.js';
 
-	let { entries, before } = $props(); // `before`: the number of steps that come earlier
+	// `before`: the number of steps that come earlier. `only`: 'step' for the entries
+	// of a source, which are outputs of steps.
+	let { entries, before, only = null } = $props();
 
 	const label = (entry) => {
 		if (entry.dataset) return 'the dataset';
@@ -31,7 +33,9 @@
 		for (const source of Object.keys(flow.draft.sources || {})) found.push({ source });
 		found.push({ dataset: true });
 		const have = new Set(entries.map((entry) => JSON.stringify(entry)));
-		return found.filter((entry) => !have.has(JSON.stringify(entry)));
+		return found.filter(
+			(entry) => !have.has(JSON.stringify(entry)) && (only === null || only in entry)
+		);
 	});
 
 	function add(event) {
