@@ -1,4 +1,4 @@
-# Proposed issues for `fractal-v3-spec` (v0.1.0a0)
+# Proposed issues for `fractal-v3-spec` (v0.1.0a0, with three additions on v0.1.0a1)
 
 For the maintainers of the specification. Each section below is one issue, written so
 that it can be opened as it is.
@@ -17,6 +17,10 @@ points below: the condition for a clear next to an apply that runs while jobs ru
 job result), and the counts that were late (section C: the loop now writes the counts
 after each plan). `v0.1.0a1` also drops the word "round", which the text below still
 uses. No other issue was checked against `v0.1.0a1`.
+
+Three parts were written on `v0.1.0a1`, on 2026-12-08, after the work that made the
+implementation safe against a kill: the last paragraph of issue 18, and the issues 25
+and 26.
 
 Read each issue with these limits in mind:
 
@@ -796,6 +800,51 @@ On one machine the same field is the missing time limit.
   implementation has one local runner and never used the resources.
 
 ---
+
+### 25. The node records after an apply of a probe that stopped
+
+**Scope.** What `records` of an apply result holds for a probe, and what the server does
+when an apply of a probe ends with no answer. Not in scope: the apply of a job of a run,
+which this implementation found safe.
+
+**What the implementation hit.** A test that kills the apply at each of its writes found
+it (A15). `apply.md` says: "For a probe, `records` holds each new node and each changed
+node." An apply of a probe writes the lists and the ledger lines of its nodes, and is
+killed before the server stores its answer. The job result of a probe is not applied a
+second time: the user sends the scan request again, and a new probe runs. Its apply
+finds each node with the same hash, writes nothing, and returns no record of them. The
+server then has a list of the scan (from the job line) that names nodes with no node
+record. The runs work, and a user sees no node until a sync.
+
+For a job of a run the page closes this case: "The second apply of a job of a run
+returns the same node records and the same job line." A probe has no such sentence.
+
+**Proposal.** One of the two:
+
+1. `records` holds the node record of each node that the probe returned, also of a same
+   node. It is the rule of a job ("also when the apply wrote nothing for the node"), and
+   the server needs no other step. The cost is a larger answer for a probe of a large
+   plate that changed nothing.
+2. Keep `records` as it is, and say in `server.md` that a probe which is `done` and not
+   applied when the server starts again is followed by a sync before the next request
+   that changes the dataset.
+
+This implementation does a third thing, which needs no change of a page and is the
+weakest: it compares the job line of each probe with its records, and starts a sync
+when a node has no record.
+
+**Risk, and who it can hurt.** Proposal 1 changes an apply result that implementations
+already read; a server that stores each record "in place of" the old one is not hurt by
+more records. Proposal 2 makes the start of a server slower on a large dataset.
+
+### 26. A `py.typed` file in the package
+
+**Scope.** The wheel of `fractal-spec`. **What the implementation hit.** The package
+has annotations on every model and ships no `py.typed`, so a type checker treats each
+import of `fractal_spec` as untyped, or needs an option to read the source. This
+implementation uses pyright, which reads the source anyway; mypy does not.
+**Proposal.** Add the empty file `src/fractal_spec/py.typed`. **Risk.** None that I see:
+a user of the models whose own code is wrong gets new errors of a type checker.
 
 ## What I would open first
 

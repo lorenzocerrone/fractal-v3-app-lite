@@ -153,3 +153,14 @@ the specification, "Unreleased").
     ended) answers 409. A body that is no scan request or no dataset record of the
     specification answers 422. The dataset of a scan request is in the path, not in
     the body.
+37. **The records after an apply of a probe that stopped.** The apply result of a probe
+    holds the new and the changed nodes only. When an apply stops after its writes, the
+    next probe finds the same nodes, and no apply result holds their records. This
+    application compares the job line of each probe with its node records, and starts
+    a sync inside the scan request when a node has no record (A15).
+38. **What "the disk and the records agree" means in the tests.** After a kill at any
+    point and the same requests again: the next run is complete and a second one
+    starts no job, the ledger needs no repair, and a sync changes no node record and
+    names nothing missing and nothing unlisted. The nodes are the nodes of the same
+    requests with no kill. `tests/helpers/stories.py` holds the check.
+
