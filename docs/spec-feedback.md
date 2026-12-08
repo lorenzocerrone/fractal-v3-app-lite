@@ -846,6 +846,100 @@ implementation uses pyright, which reads the source anyway; mypy does not.
 **Proposal.** Add the empty file `src/fractal_spec/py.typed`. **Risk.** None that I see:
 a user of the models whose own code is wrong gets new errors of a type checker.
 
+### 27. A task that writes with a library for OME-Zarr writes the list of the parent
+
+**Scope.** `docs/task.md`, `docs/apply.md`. **What the implementation hit.** The pages
+give the lists to the apply: a task writes the folder of its new node, and the apply
+adds the node to the list of its parent. A library for OME-Zarr does the two in one
+call. In ngio, `image.derive_label(name)` writes the label and its name in
+`labels/zarr.json`, a table container does the same for `tables`, and the functions
+for a plate write the wells and the images in the plate and in the well. With such a
+call the task breaks the rule with no error at the time: the harness finds a node that
+a list names, takes it for a node that exists and writes no Fractal block, and a
+second try of the job finds its own node and ends as "exists". The first real tasks
+of this implementation avoid it with the functions of ngio that take the folder of
+the node (`derive_label(store=...)`, `write_table(store, ...)`), which are less known
+and are not there for each kind of node.
+
+**Proposal.** Say in `docs/task.md`, where a task author reads it, that a task writes
+no list, and name the trap: "a library that creates a label, a table, an image of a
+well or a well of a plate through its parent also writes the list of the parent; use
+the call that writes at a folder". And one of the two for the harness:
+
+1. The harness refuses a job whose new node is in a list and has no Fractal block of
+   this job: "the task wrote the list of its parent". Today this case is silent.
+2. The harness accepts it: a node that a list names, with no block, that the task
+   output of this job names, is a new node of this job. Then a task can use any
+   library. The cost is the state between the write of the task and the block: a kill
+   there leaves a node that a list names and that no ledger line knows.
+
+I would take 1 now. It keeps the rule and makes the mistake loud.
+
+**Risk, and who it can hurt.** Proposal 1 fails a job that passes today with a node
+that has no block; I think no one wants that job. Proposal 2 changes what a sync finds
+after a kill.
+
+### 28. A node that the task writes inside its own new node
+
+**Scope.** `docs/task.md`, `docs/output.md`. **What the implementation hit.** The
+writer of the converter (`ome-zarr-converters-tools`) writes an image and, inside it,
+the table of its regions with the list of the tables of the image. The table is a
+node: a later step reads it, and a delete of the image must know it. Its parent is a
+node that the same job creates. The pages do not say that a changeset can name as its
+parent a node of the same task output, and an output of a definition has `in` with
+the name of a node argument, not of another output. This implementation returns the
+table with no output, in a task with `other_outputs`, after the image in the list of
+changesets, and the harness and the apply take it. The task library has
+`add_table(image, name, written=True)`: it takes the name out of the list that the
+library wrote, so that the apply lists it.
+
+**Proposal.** Say in `docs/changeset.md` that the parent of a changeset can be a new
+node of an earlier changeset of the same task output, and that the apply takes them
+in their order. Let `in` of an output name another output of the definition, so that
+"the table of regions of the new image" can be an exact output with a name and a
+path, which a later step can select by its output and not by its name.
+
+**Risk.** A predictor has to predict a node inside a node that it predicts. It is one
+more level of the same rule.
+
+### 29. What a scan task can hand to the task of a unit
+
+**Scope.** `docs/node.md` (the value of an auxiliary node), `docs/task.md`. **What
+the implementation hit.** A converter has two tasks: one reads the metadata of the
+acquisition and finds the images, and one writes an image. In Fractal v2 the first
+hands the second the full description of the image (each file, its place in x, y, z
+and its channel), in the arguments or in a file beside the data. Here the only thing
+that goes from a scan task to the task of a unit is the value of the unit, which is
+hashed and has a limit of 16 KiB. The description of one image of a small plate (27
+files) is 14 KB, and it holds the absolute path of each file. A larger image does not
+fit. So the value says what the image is (the acquisition folder, the well, the name,
+the size and the time of the metadata file) and the task of a unit reads the
+metadata of the whole acquisition again and takes its image. It is 6 ms here. On a
+plate of 384 wells it is one full parse for each image.
+
+**Proposal.** Keep the value small: it is the identity of the unit. Say so in
+`docs/node.md`, with the converter as the example, and say what the value should
+hold so that a change of the raw data is a change of the hash. For the cost, one of:
+a scan task may write a file for each unit in the work folder of the dataset, which
+the harness gives to the task of the unit and which is no part of the hash; or the
+pages say that a task of a unit reads its source again and a converter should make
+that read cheap.
+
+**Risk.** A file beside the value is a second thing that must agree with the value. A
+task that reads it and not the value can give two results for one hash.
+
+### 30. What a node of the task input holds
+
+**Scope.** `docs/task.md`, the task input. **What the implementation hit.** A node of
+the task input has a path, an absolute path, the dataset folder, an id and, for an
+auxiliary node, a value. The first real tasks open each node again to learn what the
+framework knows: the role and the type, and the free values (the acquisition of an
+image). It is no problem for a task that opens the node anyway. A task that takes
+many secondary nodes and selects among them by a value has to open each one.
+
+**Proposal.** Add the role and the free values of the Fractal block to each node of
+the task input. **Risk.** A larger task input for a task with many secondary nodes.
+
 ## What I would open first
 
 1. **Issues 1, 2 and 3.** They are where an implementation that follows the pages
@@ -860,5 +954,8 @@ a user of the models whose own code is wrong gets new errors of a type checker.
 
 5. **Issue 24** before a second runner is written, since the runner cannot read the
    resources today. It needs the same person as 4 and 8.
+
+6. **Issue 27**, since each task author who uses a library for OME-Zarr meets it in
+   the first hour, and the failure is silent.
 
 The rest can wait for the version in which their page changes anyway.

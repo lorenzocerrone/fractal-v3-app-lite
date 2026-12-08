@@ -158,6 +158,40 @@ in a row.
 This phase answers the question the prototype cannot: does the model hold on a real
 plate with real tasks.
 
+Done on 2026-12-08, and the answer is yes at this size. One CellVoyager acquisition
+(CV8000, 2 wells, 3 channels, 9 z planes, 54 files) goes from raw files to a table of
+measurements with a converter, a segmentation and a measurement that are not written
+for the prototype's own data; a second run starts no job; a new threshold runs the
+segmentation and the measurement again and no convert. `tests/test_real_plate.py` is
+the check, and it passes with one environment and with one environment for each task
+package. On one laptop the scan takes 2.2 s, the run 7.7 s, and a preview 0.004 s on
+the 14 node records. The engine, the predictor, the harness and the system tasks
+needed no change for it. Each item below has its state.
+
+- Items 1 and 2: done before, see their text.
+- Item 3, real tasks: done. `packages/cellvoyager-converter` and
+  `packages/basic-analysis-tasks`.
+- Item 4, valid OME-Zarr: done with ngio, whose models are the ones of
+  `ome-zarr-models`. Not done: a look at the plate in napari, which is a step by hand.
+- Item 5, environments: done in a smaller form. Each task package has its own
+  environment, and nothing installs it: see the item.
+
+What the real tasks showed, with the place of each answer:
+
+- A library for OME-Zarr writes a node and the list of its parent in one call, and
+  here the list is of the apply. The tasks use the functions of ngio that take the
+  folder of the node. Issue 27 of `docs/spec-feedback.md`.
+- The writer of the converter also writes a table inside the new image, with its
+  list. The task library takes such a node as a new node of the job
+  (`written=True`). Issue 28.
+- The converter of Fractal v2 hands the description of each image from its first
+  task to its second, in a file. The value of a unit cannot hold it: 14 KB for one
+  image of 27 files, with a limit of 16 KiB. The task of a unit reads the
+  acquisition again. Issue 29.
+- A nested model as a parameter works in the manifest, in the check of the server
+  and in the task. The form of the UI edits it as JSON.
+- Not built: progress of a task, and resources that the local runner reads.
+
 1. **Measure first.** Done on 2026-12-08: see the end of this item.
    Time the preview, the plan and a sync on 1, 10 and 100 thousand
    node records. The review has two numbers: a plan takes 0.9 s on 13.8 thousand
@@ -220,13 +254,33 @@ plate with real tasks.
    for one microscope format, a segmentation and a measurement. `ngio` is the natural
    base for reading and writing the images, labels and tables. This will show what the
    task library lacks: nested parameter models, resources, progress and warnings. The
-   review found some of it already: no warning (T2), no check of what a function
-   returns (T3), a parameter check that is wider than the schema (T4), a task input
-   that a new field breaks (T6), and poor error texts for the author (T7).
+   review found some of it already, and phase 1 fixed T2, T4 and T6: no warning (T2),
+   no check of what a function returns (T3), a parameter check that is wider than the
+   schema (T4), a task input that a new field breaks (T6), and poor error texts for
+   the author (T7).
+   Done: a converter for Yokogawa CellVoyager plates, on the parse of
+   `fractal-uzh-converters` and the writer of `ome-zarr-converters-tools`, and a
+   threshold segmentation and a table of features on ngio and scikit-image, in 2D and
+   in 3D. The task library got `written=True`, the resources of a scan task (T9) and
+   the list of a table of an image (T8).
 4. **Valid OME-Zarr.** Check what the tasks and the apply write with an external
    validator and a viewer, including the plate metadata and the acquisitions.
-5. **One environment for each task package.** Register a package from a pixi or PyPI
-   name; the runner creates and stores its environment, as the spec describes.
+   Done with ngio: `tests/helpers/ome.py` opens each plate, well, image, label and
+   table of a dataset and reads each list. It runs on the real plate and on the story
+   of the example tasks, after a scan, a run and a delete
+   (`tests/test_valid_ome_zarr.py`). It found one thing: the example tasks wrote no
+   `version` in the plate and in the well. What the disk side writes (the lists, the
+   rows and the columns, the acquisitions) needed no change. A write of ngio keeps
+   the Fractal block, and a write of the block keeps what ngio wrote. The tables of
+   the example tasks are in a format of their own, which no other tool reads.
+5. **One environment for each task package.** Decided on 2026-12-08: the task
+   packages are installed before the application starts, as in the first Fractal
+   Lite, and the application reads a map from the name of a package to the `bin` of
+   its environment. `pixi.toml` declares one environment for each of the two new
+   packages. The harness and the system tasks stay in the environment `tasks`, and
+   the `bin` of the package is first on the path of a job. A runner that creates the
+   environment of a package from a pixi or PyPI name, as the spec describes, is a
+   later direction: phase 4, item 6.
 
 Done when: one real plate goes from raw files to a table of measurements, a second
 run does nothing, and the preview answers in under half a second while editing, at the
@@ -282,6 +336,11 @@ help.
    the start. Only then build a faster engine: `docs/engine-performance.md` holds the
    options, the numbers and the order.
 
+6. **A runner that installs a task package.** Register a package from a pixi or PyPI
+   name; the runner creates and stores its environment at its place. Phase 2 has the
+   half of it: the runner starts each job in the environment of its package, from a
+   map that someone wrote. What is missing is who writes the map.
+
 ## Phase 5. Distribution
 
 1. **Split the packages.** Move the ones other implementations will share (hash,
@@ -298,8 +357,9 @@ help.
 
 ## What I would start with
 
-Phase 0 and phase 1 are done, on 2026-12-07 and 2026-12-08. What follows was written
-before them, and item 1 of phase 2 is the next step.
+Phase 0, phase 1 and phase 2 are done, on 2026-12-07 and 2026-12-08. What follows
+was written before them. The next step is one of the two decisions at the end of
+this page: phase 3 for a tool, or phase 4 for the specification.
 
 Phase 0, since each of its bugs can remove data of a user and each fix is small. Then
 phase 1, items 1 to 4, and item 1 of phase 2 at the same time. The tests say whether

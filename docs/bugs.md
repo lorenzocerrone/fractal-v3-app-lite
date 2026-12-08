@@ -158,8 +158,8 @@ nothing runs.
 | T5 | wrong | run | A changeset given as a dict is not checked: `path: "/etc/x"` goes in the task output. **Fixed in `db53cf4`.** Each path of each changeset is the safe path of a node. | `fractal_task_lib/__init__.py` |
 | T6 | crash | run | `Node(**document)` raises `TypeError` on a field of the task input that it does not know. A new field of the specification breaks every task. **Fixed in `db53cf4`.** | `fractal_task_lib/__init__.py:234` |
 | T7 | crash | run | Errors with no clear text for the author: a parameter with no type, a single `New` returned, a second function with one name (the first is lost with no word), and `main` with too few arguments. **Partly fixed in `db53cf4`:** a single `New` is a list of one. | `fractal_task_lib/__init__.py:182`, `:259` |
-| T8 | minor | read | `add_table` gives the holder role `well` for an image and a plate too. It works only because of how `v05.listed_in` reads. | `fractal_task_lib/__init__.py:129` |
-| T9 | minor | read | The task output is written in place (**fixed in `53266b9`**, through a rename). `scan_task()` takes no `resources`. One `Package` has one OME-Zarr version, and the tasks are kept by function name, so two definitions of one name cannot exist. | `fractal_task_lib/__init__.py:182`, `:202`, `:262` |
+| T8 | minor | read | `add_table` gives the holder role `well` for an image and a plate too. It works only because of how `v05.listed_in` reads. **Fixed in `5c3e71f`:** the role `image`, which reads the tables of a plate, a well and an image. | `fractal_task_lib/__init__.py:129` |
+| T9 | minor | read | The task output is written in place (**fixed in `53266b9`**, through a rename). `scan_task()` takes no `resources` (**fixed in `5c3e71f`**). One `Package` has one OME-Zarr version, and the tasks are kept by function name, so two definitions of one name cannot exist. | `fractal_task_lib/__init__.py:182`, `:202`, `:262` |
 
 ## example-tasks
 

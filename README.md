@@ -5,9 +5,10 @@ A prototype of a local Fractal app on the
 tag `v0.1.0a2`. The specification gives the documents and the shapes (`fractal-spec`); this
 repository implements the components, one package for each, and an app on top.
 
-Status: a prototype. OME-Zarr 0.5 only. Phase 0 and phase 1 of `docs/roadmap.md` are
-done: the known ways to lose data are closed, and tests kill the app and the disk side
-at each write. See "Milestones" and "What is not here".
+Status: a prototype. OME-Zarr 0.5 only. Phases 0, 1 and 2 of `docs/roadmap.md` are
+done: the known ways to lose data are closed, tests kill the app and the disk side
+at each write, and one real plate goes from raw files to a table of measurements. See
+"Milestones" and "What is not here".
 
 ## Packages
 
@@ -23,7 +24,9 @@ Each boundary between two packages is a JSON document of `fractal_spec.models`.
 | `fractal-harness` | harness | `fractal-hash`, `fractal-disk` | done, 0.5 |
 | `fractal-system-tasks` | apply, delete, clear, sync | `fractal-hash`, `fractal-disk` | done, 0.5 |
 | `fractal-task-lib` | task library | `fractal-disk` | done, 0.5 |
-| `example-tasks` | a task package | `fractal-task-lib` | done |
+| `example-tasks` | a task package, on synthetic data | `fractal-task-lib` | done |
+| `cellvoyager-converter` | a task package: Yokogawa CellVoyager plates | `fractal-task-lib`, `fractal-uzh-converters`, `ome-zarr-converters-tools` | done, 0.5 |
+| `basic-analysis-tasks` | a task package: a segmentation and a measurement | `fractal-task-lib`, `ngio`, `scikit-image` | done, 0.5 |
 | `fractal-app-lite` | the part of the server, HTTP API, UI | `fractal-engine`, `fractal-predictor`, `fractal-runner-local` | done |
 
 Two sides never import each other, and `tests/test_boundaries.py` checks it:
@@ -31,7 +34,7 @@ Two sides never import each other, and `tests/test_boundaries.py` checks it:
 - **the app** (`fractal-engine`, `fractal-runner-local`, `fractal-app-lite`) opens no file of
   a dataset,
 - **where the dataset is** (`fractal-disk`, `fractal-harness`, `fractal-system-tasks`,
-  `fractal-task-lib`, `example-tasks`) knows no engine and no database.
+  `fractal-task-lib` and the three task packages) knows no engine and no database.
 
 The runner starts the harness and the system tasks as commands, and imports neither.
 
@@ -50,6 +53,26 @@ The app keeps its database and its work folders in `~/.fractal-v3-lite`
 (`FRACTAL_LITE_HOME`). It starts the harness, the system tasks and the tasks from the
 `bin` of the environment `tasks` (`FRACTAL_LITE_TASKS_BIN`). For the UI in development:
 `pixi run -e app dev-ui`, beside `serve`.
+
+A task package can have its own environment. The application installs none: each one
+exists before it starts, and a map says where. `FRACTAL_LITE_TASK_ENVS` is a JSON
+object from the name of a package to the folder `bin` of its environment. With no
+variable, and with no `FRACTAL_LITE_TASKS_BIN`, each pixi environment beside `tasks`
+that holds a command with its own name is the environment of the package of that
+name: `cellvoyager-converter` and `basic-analysis-tasks` here. A job runs the harness
+of the environment `tasks`, with the `bin` of its package first on the path.
+
+```
+pixi install -e cellvoyager-converter -e basic-analysis-tasks
+curl -X POST -H "X-Fractal-Token: $(cat ~/.fractal-v3-lite/token)" \
+     -H 'content-type: application/json' -d '{"command": "cellvoyager-converter"}' \
+     http://127.0.0.1:8765/api/packages     # and the same for basic-analysis-tasks
+```
+
+The workflow of a real plate has one scan, `convert_cellvoyager_init` with the folder
+of a CellVoyager acquisition (the one with `MeasurementData.mlf`) and the name of the
+plate, and three steps: `convert_cellvoyager_compute`, `threshold_segmentation` and
+`measure_features`. `tests/test_real_plate.py` holds it.
 
 The app is for one user on one machine, and it guards against the other pages of the
 browser, not against the other programs of the user. A request must name this machine
@@ -72,7 +95,17 @@ pixi run -e dev crash     # the story with a kill at one point of seven where a 
                           # can stop, and one round with real processes and SIGKILL;
                           # add --every-crash-point for each point (CI: each night)
 pixi run -e dev crash-100 # 100 rounds with real processes and SIGKILL (CI: each night, Linux)
+pixi run -e basic-analysis-tasks test   # the segmentation and the measurement, on ngio
+pixi run -e cellvoyager-converter test  # the converter
+FRACTAL_REAL_DATA=<acquisition folder> pixi run -e dev real
+                          # a real plate from raw files to a table of measurements,
+                          # with one environment and with one for each task package;
+                          # skipped with no variable, and so in CI
 ```
+
+The repository holds no raw data. With `FRACTAL_REAL_DATA`, the tests of the converter
+read the acquisition too. `tests/test_valid_ome_zarr.py`, in the suite of `dev`, opens
+each node of the story of the example tasks with ngio.
 
 The property tests use hypothesis with the same examples each time.
 `HYPOTHESIS_PROFILE=search` looks for new ones.
@@ -86,6 +119,8 @@ the others; start a sync after it.
 | --- | --- |
 | `app` | the packages of the app. No harness, no system task, no task package. |
 | `tasks` | the packages that run where the dataset is. No engine, no app. |
+| `cellvoyager-converter` | the converter, the task library and what they need. No harness. |
+| `basic-analysis-tasks` | the analysis tasks, the task library and what they need. No harness. |
 | `dev` | everything, with ruff and pyright. |
 
 ## Milestones
@@ -98,14 +133,16 @@ the others; start a sync after it.
 - [x] M5 `fractal-task-lib`, `example-tasks`
 - [x] M6 the HTTP API
 - [x] M7 the UI
+- [x] M8 a real plate: `cellvoyager-converter`, `basic-analysis-tasks`, one environment for each
 
 ## What is not here
 
 - OME-Zarr 1.x, foreign nodes and the import.
 - An apply while other jobs run: the loop waits for every job of a plan before the
   apply.
-- A runner for another place, and one environment for each task package: every package
-  runs in the environment `tasks`.
+- A runner for another place, and a runner that installs a task package: the
+  environment of each package is installed before, with pixi.
+- Progress of a task, and resources that the runner reads.
 - An Electron shell.
 - The UI edits the conditions `exists`, `=` and `in`, with `not`. Other conditions, the
   filters and the sources are edited as JSON.

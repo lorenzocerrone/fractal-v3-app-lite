@@ -178,3 +178,36 @@ the specification, "Unreleased").
     names nothing missing and nothing unlisted. The nodes are the nodes of the same
     requests with no kill. `tests/helpers/stories.py` holds the check.
 
+## The choices of phase 2
+
+39. **The environment of a task package.** `docs/runner.md` says that the runner stores
+    the environment of each task package at each version, and not who creates it. Here
+    no one does at run time: `FRACTAL_LITE_TASK_ENVS` is a JSON object from the name of
+    a package to the folder `bin` of its environment, and with no variable each pixi
+    environment beside `tasks` that holds a command with its own name is the
+    environment of the package of that name. A package with no entry is in the
+    default environment. The map is by name; the runner also takes a name with a
+    version.
+40. **Where the harness runs.** `docs/runner.md`: "the process runs in the environment
+    of the task package of the job, so that the harness finds the command of the task."
+    Here the harness and the system tasks are programs of the default environment,
+    and a job starts the harness of the default environment with the `bin` of the
+    package first on the path. So a task package does not hold the harness, and its
+    versions of pydantic and of the specification are its own. A package cannot stand
+    in for the harness or for a system task with a program of the same name.
+41. **The command that prints a manifest.** The registration of a package by a command
+    looks for the command in the default environment, and then in the environment of
+    each package of the map. The commands of the tasks of the manifest are then
+    checked against the environment of the package that the manifest names.
+42. **A task writes no list.** A task of this repository writes its node with a call
+    that takes the folder of the node. For a label or a table that a library wrote
+    with its list, inside a node that the same call of the task created, the task
+    library takes the name out of the list and returns the node as a new node
+    (`written=True`). It does so for no node of the task input: that list is of the
+    apply.
+43. **The names of a well of a converted plate.** The row and the column of a well are
+    the two parts of its path in a plate of Fractal v2: `C` and `02`, and not `2`.
+44. **A table.** OME-Zarr has no table. The node of the type table is any group in
+    `tables` that the list of its parent names. The real tasks write the tables of
+    the Fractal table specification, through ngio; the example tasks keep a format of
+    their own.
