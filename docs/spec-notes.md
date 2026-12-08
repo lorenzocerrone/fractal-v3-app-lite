@@ -142,3 +142,14 @@ the specification, "Unreleased").
     that run at one time in the place, for every run and scan request together. The
     time limits of the runner (a job, a command, a system task) are options of the
     place; only a command has one by default, 60 s.
+35. **Who may ask.** The specification leaves the users and their rights to the
+    server. This application has one user and listens on the machine of that user,
+    so it guards against the other pages of the browser only: the `Host` of a
+    request is a name of the machine, its `Origin` is the `Host`, and a request that
+    changes something holds a token of this start of the server. It is no login.
+36. **The answers of a refusal.** A refused request answers 422 with the reason as a
+    text in `detail`, and each reason in `reasons`. A request that is refused because
+    the dataset is busy now (another request, an active run, a probe that has not
+    ended) answers 409. A body that is no scan request or no dataset record of the
+    specification answers 422. The dataset of a scan request is in the path, not in
+    the body.
