@@ -248,6 +248,30 @@ def test_the_delete(data):
     }
 
 
+@pytest.mark.parametrize("damage", ["cut", "bytes", "list", "other_job"])
+def test_s3_one_job_result_that_is_not_valid_does_not_stop_the_apply(data, damage):
+    good, bad = segment(data, "plate.zarr/A/1/0"), segment(data, "plate.zarr/B/3/0")
+    run_job(good[0], data.work)
+    run_job(bad[0], data.work)
+    file = Path(data.work) / "results" / str(bad[0].run) / f"{bad[0].job}.json"
+    if damage == "cut":
+        file.write_text(file.read_text()[:80])
+    elif damage == "bytes":
+        file.write_bytes(b"\xff\xfe")
+    elif damage == "list":
+        file.write_text("[]")
+    else:
+        file.write_text(file.read_text().replace(str(bad[0].job), str(uuid.uuid4())))
+    result = data.apply(good, bad)
+    assert [(one.job, one.reason) for one in result.refused] == [(bad[0].job, "not_valid")]
+    assert result.refused[0].node.path == "plate.zarr/B/3/0"
+    assert f"the job result of the job {bad[0].job} is not valid: " in result.refused[0].text
+    # The other job of the set is applied, and the refused one left no line.
+    assert [one.path for one in result.records] == ["plate.zarr/A/1/0/labels/nuclei"]
+    assert [one.hash for one in result.jobs] == [good[0].hash]
+    assert bad[0].hash not in data.ledger()
+
+
 def test_the_command(data, tmp_path):
     text = run_system_task("sync", SyncInput(dataset=data.record).model_dump_json())
     assert len(json.loads(text)["records"]) == 8

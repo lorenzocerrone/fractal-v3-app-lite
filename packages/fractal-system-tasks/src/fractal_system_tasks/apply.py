@@ -16,7 +16,8 @@ from fractal_spec.models.ledger.common import JobLine, NodeLine
 from fractal_spec.models.node.common import NodeRef
 from fractal_spec.models.node.db import NodeRecord
 from fractal_spec.models.run.common import ScanResult
-from fractal_spec.models.task.common import ProbeJob
+from fractal_spec.models.task.common import Job, ProbeJob
+from pydantic import ValidationError
 
 
 def _record(node: NewNode, result: JobResult0x) -> NodeRecord:
@@ -166,8 +167,17 @@ def apply(apply_input: ApplyInput, work: str) -> ApplyResult:
     results = []
     for one in apply_input.jobs:
         file = Path(result_file(work, one.job))
-        if file.exists():  # a job that fails has no job result
-            results.append((one, JobResult0x.model_validate_json(file.read_text())))
+        if not file.exists():  # a job that fails has no job result
+            continue
+        try:
+            results.append((one, _read_result(file, one.job)))
+        except (ValueError, OSError) as error:
+            # One job result that the apply cannot read refuses its job, and the
+            # apply goes on with the others (S3).
+            text = f"the job result of the job {one.job.job} is not valid: {error}"
+            refused.append(
+                Refusal(job=one.job.job, node=_place(one.job), reason="not_valid", text=text)
+            )
     shared = _shared(results)
     for one, result in results:
         work_on = _Job(dataset, writer, one, result)
@@ -182,6 +192,28 @@ def apply(apply_input: ApplyInput, work: str) -> ApplyResult:
         else:
             job_lines.append(work_on.job_line())
     return ApplyResult(records=records, jobs=job_lines, refused=refused, scans=scans)
+
+
+def _read_result(file: Path, job: Job | ProbeJob) -> JobResult0x:
+    """The job result in ``file``. Raises ``ValueError`` with a short reason when the
+    file does not hold the job result of ``job``."""
+    try:
+        result = JobResult0x.model_validate_json(file.read_bytes())
+    except ValidationError as error:
+        first = error.errors()[0]
+        where = ".".join(str(part) for part in first["loc"])
+        raise ValueError(f"{where}: {first['msg']}" if where else first["msg"]) from None
+    if result.job_mark.job != job.job:
+        raise ValueError(f"it holds the job mark of the job {result.job_mark.job}")
+    return result
+
+
+def _place(job: Job | ProbeJob) -> NodeRef:
+    """The node that a refusal of a whole job names: its primary node, or the dataset
+    for the job of a probe."""
+    if isinstance(job, ProbeJob):
+        return NodeRef(path=".")
+    return NodeRef(path=job.primary.node.path, id=job.primary.node.id)
 
 
 def _shared(results: list[tuple[JobToApply, JobResult0x]]) -> set[tuple]:
