@@ -9,7 +9,8 @@ jobs than an answer needs. This engine uses these rules:
   exact outputs and each of its candidates has a job or a final reason for no job.
 - An answer is final when the nodes of each step that the selection names are known.
   The job of a candidate with a predicted node waits for the job of that node.
-- An answer with exactly one node, for a node argument that takes one node, is final.
+- An answer with exactly one node is not final for that reason: a job to come of a
+  step with a maybe output can add a second node, and the argument is then refused (E9).
 - A ``has_derived`` is final only when each step that it names is closed.
 - A predicted node has no free value: its task sets them when it runs. So an answer
   of a condition that reads a free value is final only when each step that the
@@ -266,8 +267,7 @@ class Resolver:
                     # A node to come can still get the free value that the answer reads.
                     final = final and self.all_closed(names)
                 else:
-                    one = not argument.many and len(nodes) == 1
-                    final = final and self.all_closed(derived) and (self.all_known(names) or one)
+                    final = final and self.all_closed(derived) and self.all_known(names)
                 answer = Answer(nodes, final, sizes)
             answers[name] = answer
             return answer

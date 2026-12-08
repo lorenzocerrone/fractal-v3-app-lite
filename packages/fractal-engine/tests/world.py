@@ -19,7 +19,7 @@ def task(name):
     return {"package": "example-tasks", "name": name, "version": "1.0.0"}
 
 
-def definition(name, primary, outputs, secondary=None, required=()):
+def definition(name, primary, outputs, secondary=None, required=(), other_outputs=False):
     return TaskDefinition.model_validate(
         {
             "name": name,
@@ -28,7 +28,7 @@ def definition(name, primary, outputs, secondary=None, required=()):
             "primary": primary,
             "secondary": secondary or {},
             "outputs": outputs,
-            "other_outputs": False,
+            "other_outputs": other_outputs,
             "parameters": {
                 "type": "object",
                 "required": list(required),
@@ -49,7 +49,12 @@ def exact(type, inside, name, path):
     }
 
 
+def maybe(type, role, inside):
+    return {"promise": "maybe", "type": type, "role": role, "in": inside}
+
+
 IMAGE = {"name": "image", "accepts": {"type": "image", "role": "image"}, "writable": True}
+WELL = {"name": "well", "accepts": {"type": "well"}, "writable": True}
 DEFINITIONS = {
     ("example-tasks", one.name, "1.0.0"): one
     for one in [
@@ -104,6 +109,44 @@ DEFINITIONS = {
             {"table": exact("table", "well", "{table_name}", "tables/{table_name}")},
             {"tables": {"accepts": {"type": "table"}, "many": True}},
             required=["table_name"],
+        ),
+        # The tasks below are for the relations, the anchor and the answers that are
+        # not final (docs/selection.md).
+        definition(
+            "in_well",
+            IMAGE,
+            {"table": exact("table", "image", "{table_name}", "tables/{table_name}")},
+            {"well": {"accepts": {"type": "well"}}},
+            required=["table_name"],
+        ),
+        definition(
+            "compare",
+            IMAGE,
+            {"table": exact("table", "image", "{table_name}", "tables/{table_name}")},
+            {"reference": {"accepts": {"type": "table"}}},
+            required=["table_name"],
+        ),
+        definition(
+            "both",
+            IMAGE,
+            {"table": exact("table", "image", "{table_name}", "tables/{table_name}")},
+            {"label": {"accepts": {"type": "label"}}, "table": {"accepts": {"type": "table"}}},
+            required=["table_name"],
+        ),
+        definition("find", IMAGE, {"spot": maybe("table", "spot", "image")}),
+        definition(
+            "use",
+            WELL,
+            {"table": exact("table", "well", "{table_name}", "tables/{table_name}")},
+            {"spot": {"accepts": {"type": "table", "role": "spot"}}},
+            required=["table_name"],
+        ),
+        definition(
+            "segment_other",
+            IMAGE,
+            {"label": exact("label", "image", "{label_name}", "labels/{label_name}")},
+            required=["label_name"],
+            other_outputs=True,
         ),
     ]
 }
@@ -177,6 +220,8 @@ class World:
         self.probe_nodes: list[str] = []
         # The free values that a task sets on a new node when it runs.
         self.values = lambda job, output: {}
+        # The names of the nodes that a task creates for a maybe output when it runs.
+        self.maybe = lambda job, output: []
         self._add(path=".", type="collection", name="screen", hash=DATASET_HASH)
         probe = {
             "scheme": 1,
@@ -231,7 +276,7 @@ class World:
         record = NodeRecord.model_validate(fields)
         self.records[(record.path, record.id)] = record
 
-    def analysis(self, workflow, run=None):
+    def analysis(self, workflow, run=None, last_probe=None):
         return Analysis(
             workflow,
             DEFINITIONS,
@@ -240,6 +285,7 @@ class World:
             self.applied,
             self.lists,
             run,
+            last_probe,
         )
 
     def _delete(self, refs):
@@ -275,20 +321,29 @@ class World:
         made = set()
         for name, output in definition.outputs.items():
             inside = nodes[output.in_]
-            hash_ = node_hash(job.hash, name, None)
-            node_name = _fill(output.name, values)
-            self._add(
-                path=f"{inside.path}/{_fill(output.path, values)}",
-                type=output.type,
-                name=node_name,
-                parent={"path": inside.path},
-                fractal={"role": output.role, "values": self.values(job, name)},
-                hash=hash_,
-                output=name,
-                provenance=provenance,
-                job_mark=JobMark(run=job.run, job=job.job),
-            )
-            made.add(hash_)
+            if output.promise == "exact":
+                new = [(_fill(output.name, values), _fill(output.path, values), None)]
+            else:
+                # A node of a maybe output has a path key: its path (docs/node.md).
+                new = [
+                    (one, f"tables/{one}", f"{inside.path}/tables/{one}")
+                    for one in self.maybe(job, name)
+                ]
+            for node_name, relative, key in new:
+                hash_ = node_hash(job.hash, name, key)
+                self._add(
+                    path=f"{inside.path}/{relative}",
+                    type=output.type,
+                    name=node_name,
+                    parent={"path": inside.path},
+                    fractal={"role": output.role, "values": self.values(job, name)},
+                    hash=hash_,
+                    output=name,
+                    key=key,
+                    provenance=provenance,
+                    job_mark=JobMark(run=job.run, job=job.job),
+                )
+                made.add(hash_)
         self.nodes_of_job[job.hash] = made
         self.applied.add(job.hash)
         return provenance, made

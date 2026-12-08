@@ -180,7 +180,6 @@ class Analysis:
         work = self.steps[step.id] = StepWork(step)
         definition = self.definitions.get(task_key(step.task))
         names, derived = resolver.names_of(step.primary)
-        work.can_close = resolver.all_closed(names)
         # A ``has_derived`` on a step that is not closed can still change its answer.
         work.primary_waits = not resolver.all_closed(derived)
         work.candidates = resolver.select(step.primary)
@@ -192,6 +191,9 @@ class Analysis:
         for selection in step.secondary.values():
             every |= resolver.names_of(selection)[0]
         work.final = resolver.all_closed(every)
+        # The closed step (docs/run.md): each step that a selection of the step
+        # names is closed, the secondary selections too (E9).
+        work.can_close = work.final
         for candidate in work.candidates:
             kind, text = self._candidate(work, definition, candidate)
             work.outcome[candidate.hash] = kind
