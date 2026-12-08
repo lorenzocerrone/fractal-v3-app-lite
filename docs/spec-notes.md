@@ -126,3 +126,19 @@ the specification, "Unreleased").
     is no node argument, a list for an argument of one node, one node for a `many`
     argument, and no node for an argument that is not optional. It sorts a `many` list
     by path and id.
+32. **What finds a job after a restart.** `docs/runner.md` asks the runner to store
+    "what it needs to find a process in a place that outlives the server". The local
+    runner writes `process.json` in the work folder of the job: the process id of the
+    harness, which is the id of its process group, and the start time of the process.
+    An id alone is not enough, because the system gives it to a new process. A
+    process with the id and another start time is not the job, and gets no signal. A
+    group whose harness has ended and whose task still runs is ended: no harness is
+    left to write the job result.
+33. **A run after a restart of the server.** A job outlives the application. At its
+    start the application keeps a run active while a job of it runs, starts no new
+    job for it, and ends it as `stopped` when its last job has ended. The next run
+    applies the job results that wait.
+34. **One limit of workers.** `max_workers` of the local runner is the number of jobs
+    that run at one time in the place, for every run and scan request together. The
+    time limits of the runner (a job, a command, a system task) are options of the
+    place; only a command has one by default, 60 s.
