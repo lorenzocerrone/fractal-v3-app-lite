@@ -8,10 +8,11 @@ and reads no database.
 import posixpath
 import re
 
-from fractal_hash import node_hash, provenance_hash, scan_node_hash
+from fractal_hash import SCHEME, HashError, node_hash, provenance_hash, scan_node_hash
 from fractal_spec.models.changeset.common import JobProvenance, PrimaryHash
 from fractal_spec.models.node.common import NodeRef
 from fractal_spec.models.task.common import (
+    TEMPLATE,
     KnownNode,
     PredictedNode,
     Prediction,
@@ -43,12 +44,18 @@ def fill(template: str, values: dict[str, str], what: str) -> str:
 
 
 def required_parameters(schema: dict) -> list[str]:
-    """The parameters that a template can read: required, a string or an integer."""
-    properties = schema.get("properties") or {}
+    """The parameters that a template can read: required, a string or an integer. A
+    part of the schema that has the wrong JSON type counts as absent, as in the check
+    of a task definition (P4)."""
+    properties, required = schema.get("properties"), schema.get("required")
+    if not isinstance(properties, dict) or not isinstance(required, list):
+        return []
     return [
         name
-        for name in schema.get("required") or []
-        if (properties.get(name) or {}).get("type") in ("string", "integer")
+        for name in required
+        if isinstance(name, str)
+        and isinstance(properties.get(name), dict)
+        and properties[name].get("type") in ("string", "integer")
     ]
 
 
@@ -65,12 +72,25 @@ def default_node(default, primary: KnownNode, ancestors: tuple[KnownNode, ...]) 
 
 
 def secondary_nodes(request: PredictRequest) -> dict[str, KnownNode | tuple[KnownNode, ...] | None]:
-    """Step 1: the node of each secondary node argument, bound or default."""
+    """Step 1: the node of each secondary node argument, bound or default. Raises
+    ``Refused`` for a binding that the task definition does not take (docs/task.md)."""
+    definition = request.definition
+    for name in request.secondary.keys() - definition.secondary.keys():
+        raise Refused(f"{definition.name} has no node argument {name}")
     nodes = {}
-    for name, argument in request.definition.secondary.items():
+    for name, argument in definition.secondary.items():
         bound = request.secondary.get(name)
+        if isinstance(bound, tuple) and not argument.many:
+            raise Refused(f"{name} takes one node, and gets {len(bound)}")
+        if isinstance(bound, KnownNode) and argument.many:
+            raise Refused(f"{name} takes a list of nodes, and gets one node")
         if bound is None and not argument.many:
             bound = default_node(argument.default, request.primary.node, request.ancestors)
+        if isinstance(bound, tuple):
+            # The list has one order, so one set of nodes gives one hash of the job.
+            bound = tuple(sorted(bound, key=lambda node: (node.path, node.id or "")))
+        if not bound and not argument.optional:
+            raise Refused(f"{name} gets no node")
         nodes[name] = bound
     return nodes
 
@@ -86,8 +106,24 @@ def readable_names(definition: TaskDefinition) -> list[str]:
     return names + required_parameters(definition.parameters)
 
 
-def _text(value: JsonValue) -> str:
-    return value if isinstance(value, str) else str(value)
+def _text(value: JsonValue, name: str) -> str:
+    """What a template writes for the value of a parameter: a text as it is, and an
+    integer in one way, so that ``2`` and ``2.0`` are one path as they are one hash."""
+    if isinstance(value, str):
+        return value
+    if isinstance(value, int) and not isinstance(value, bool):
+        return str(value)
+    if isinstance(value, float) and value.is_integer():
+        return str(int(value))
+    raise Refused(f"a template reads the parameter {name}, which is not a text or an integer")
+
+
+def _relative(path: str) -> bool:
+    """A relative path in its normal form, with no control character: one folder has
+    one path. So no ``.``, no ``..``, no ``//``, no ``./`` and no ``/`` at the end."""
+    normal = path == posixpath.normpath(path) and path != "."
+    control = any(ord(letter) < 32 for letter in path)
+    return bool(path) and not path.startswith("/") and normal and not control
 
 
 def _checked(name: str, path: str | None, output: str) -> None:
@@ -95,11 +131,8 @@ def _checked(name: str, path: str | None, output: str) -> None:
         raise Refused(f"the name of the output {output} is empty")
     if path is None:
         return
-    # A relative path below the node of ``in``, in its normal form: one folder has
-    # one path. So no ``.``, no ``//``, no ``./`` and no ``/`` at the end.
-    normal = path == posixpath.normpath(path) and path != "."
-    control = any(ord(letter) < 32 for letter in path)
-    if not path or path.startswith("/") or ".." in path or not normal or control:
+    # A relative path below the node of ``in``.
+    if ".." in path or not _relative(path):
         raise Refused(f"the path of the output {output} is not a relative path: {path!r}")
 
 
@@ -110,6 +143,19 @@ def _predict(request: PredictRequest) -> Prediction:
     by_name = {definition.primary.name: request.primary.node}
     by_name |= {name: node for name, node in secondary.items() if isinstance(node, KnownNode)}
     node_names = {f"{name}.name": node.name for name, node in by_name.items()}
+    # The path of a node is the dataset or a relative path: a path of an output is
+    # below it (P6).
+    taken = {}
+    for name, node in [(definition.primary.name, request.primary.node), *secondary.items()]:
+        for one in node if isinstance(node, tuple) else [node]:
+            if one is None:
+                continue
+            if one.path != "." and (".." in one.path.split("/") or not _relative(one.path)):
+                raise Refused(
+                    f"the path of the node of {name} is not a relative path: {one.path!r}"
+                )
+            if one.id is None:
+                taken[one.path] = name
 
     # 2. Each value of a parameter that is a template: only a parameter that a
     #    template of an output reads, and it reads only names of nodes.
@@ -126,8 +172,14 @@ def _predict(request: PredictRequest) -> Prediction:
         if name not in parameters:
             raise Refused(f"a template of an output reads {name}, and the step does not write it")
         if isinstance(parameters[name], str):
+            # A value that a template reads is a template: no nesting, no filter and
+            # no literal brace (P2).
+            if not TEMPLATE.fullmatch(parameters[name]):
+                raise Refused(
+                    f"the value of the parameter {name} is not a template: {parameters[name]!r}"
+                )
             parameters[name] = fill(parameters[name], node_names, f"the parameter {name}")
-    values = node_names | {name: _text(parameters[name]) for name in read}
+    values = node_names | {name: _text(parameters[name], name) for name in read}
 
     # 3. The name and the path of each exact output.
     filled = {}
@@ -141,6 +193,10 @@ def _predict(request: PredictRequest) -> Prediction:
         path = None
         if relative is not None:
             path = relative if inside.path == "." else f"{inside.path}/{relative}"
+            # One folder is one node: not a node of the job, and not two outputs.
+            if path in taken:
+                raise Refused(f"the output {name} is at {path}, the path of {taken[path]}")
+            taken[path] = f"the output {name}"
         filled[name] = (output, node_name, path, NodeRef(path=inside.path, id=inside.id))
 
     # 4. The hash of the job: the hash of its provenance.
@@ -151,13 +207,16 @@ def _predict(request: PredictRequest) -> Prediction:
         else:
             hashes[name] = None if node is None else node.hash
     provenance = JobProvenance(
-        scheme=1,
+        scheme=SCHEME,
         task=request.task,
         parameters=parameters,
         primary=PrimaryHash(name=definition.primary.name, node=request.primary.node.hash),
         secondary=hashes,
     )
-    job_hash = provenance_hash(provenance)
+    try:
+        job_hash = provenance_hash(provenance)
+    except HashError as error:
+        raise Refused(f"the parameters have no hash: {error}") from None
 
     # 5. The hash of the node of each exact output. An exact output has no path key.
     outputs = {
@@ -202,18 +261,24 @@ def predict_scan(scan_task: ScanTask, parameters: dict[str, JsonValue]) -> dict[
     """The node of each exact output of a scan task that has a folder. A template of a
     scan task reads only parameters, and the path is relative to the dataset. Raises
     ``Refused``."""
-    values = {
-        name: _text(parameters[name])
-        for name in required_parameters(scan_task.parameters)
-        if name in parameters
+    exact = {
+        name: output
+        for name, output in scan_task.outputs.items()
+        if output.promise == "exact" and output.path is not None
     }
-    outputs = {}
-    for name, output in scan_task.outputs.items():
-        if output.promise != "exact" or output.path is None:
-            continue
+    read = {name for output in exact.values() for name in names_of(output.name + output.path)}
+    values = {
+        name: _text(parameters[name], name)
+        for name in required_parameters(scan_task.parameters)
+        if name in parameters and name in read
+    }
+    outputs: dict[str, PredictedNode] = {}
+    for name, output in exact.items():
         node_name = fill(output.name, values, f"the output {name}")
         path = fill(output.path, values, f"the output {name}")
         _checked(node_name, path, name)
+        if any(one.path == path for one in outputs.values()):
+            raise Refused(f"the output {name} is at {path}, the path of another output")
         outputs[name] = PredictedNode(
             type=output.type,
             role=output.role,
