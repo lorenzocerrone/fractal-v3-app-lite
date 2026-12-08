@@ -66,13 +66,19 @@ def delete(delete_input: DeleteInput) -> DeleteResult:
         # 1. Ledger: the node, and each ledger entry inside the node.
         #    An entry that an earlier delete ended is in the result too, so that a
         #    delete that runs again gives the same delete result.
+        inside = ledger.inside(path, ended=True) + ledger.inside(path)
         for entry in ledger.inside(path, ended=True):
             end(entry, write=False)
         for entry in ledger.inside(path):
             end(entry)
         # 2. List, 3. folder.
         if line is None:
-            # A missing node or unlisted data: no record names it.
+            # A missing node, unlisted data, or a folder that is no node and holds
+            # nodes: a list outside the folder can name a node inside it (S8).
+            for entry in inside:
+                above = entry.parent.path
+                if entry.id is None and above != path and not above.startswith(f"{path}/"):
+                    _unlist(dataset, exists, entry)
             v05.unlist_path(dataset, path)
             v05.remove_folder(dataset, path)
         elif line.foreign:

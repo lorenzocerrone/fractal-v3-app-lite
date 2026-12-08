@@ -268,10 +268,16 @@ def check_rule(dataset: Path, role: str, parent_role: str, parent: str, path: st
     return None
 
 
-def _edit(dataset: Path, path: str, key: str, change) -> None:
-    """Change ``attributes.ome.<key>`` of the document of a node."""
+def _edit(dataset: Path, path: str, key: str, change, create: bool = True) -> None:
+    """Change ``attributes.ome.<key>`` of the document of a node. Without ``create``,
+    a document with no such key stays as it is: a change that removes a name adds
+    nothing to a document that is not the holder of a list (S4)."""
     file = dataset / safe(dataset, path) / "zarr.json"
     document = json.loads(file.read_text())
+    if not create and not isinstance(
+        ((document.get("attributes") or {}).get("ome") or {}).get(key), dict
+    ):
+        return
     ome = document.setdefault("attributes", {}).setdefault("ome", {"version": "0.5"})
     before = json.dumps(ome.get(key), sort_keys=True)
     ome[key] = change(ome.get(key) or {})
@@ -389,7 +395,7 @@ def unlist_node(
             holder[listed] = [entry for entry in holder[listed] if entry["path"] != name]
         return holder
 
-    _edit(dataset, parent, key, remove)
+    _edit(dataset, parent, key, remove, create=False)
 
 
 def unlist_path(dataset: Path, path: str) -> None:
@@ -405,6 +411,19 @@ def unlist_path(dataset: Path, path: str) -> None:
         if above:
             well = f"{posixpath.basename(parent)}/{name}"
             unlist_node(dataset, "well", "plate", above, path, well)
+        # The folder of a row of a plate: the plate lists each well inside it (S8).
+        if (dataset / safe(dataset, parent) / "zarr.json").exists():
+
+            def remove_row(plate: dict) -> dict:
+                if isinstance(plate.get("wells"), list):
+                    plate["wells"] = [
+                        well
+                        for well in plate["wells"]
+                        if not str(well.get("path", "")).startswith(f"{name}/")
+                    ]
+                return plate
+
+            _edit(dataset, parent, "plate", remove_row, create=False)
 
 
 # What the sync reads ------------------------------------------------------------

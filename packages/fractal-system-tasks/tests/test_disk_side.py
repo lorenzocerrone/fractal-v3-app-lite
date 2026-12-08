@@ -272,6 +272,39 @@ def test_s3_one_job_result_that_is_not_valid_does_not_stop_the_apply(data, damag
     assert bad[0].hash not in data.ledger()
 
 
+def test_s4_a_delete_of_unlisted_data_changes_no_other_document(data):
+    image, well = (
+        data.folder / "plate.zarr/A/1/0/zarr.json",
+        data.folder / "plate.zarr/A/1/zarr.json",
+    )
+    (data.folder / "plate.zarr/A/1/0/0").mkdir()
+    (data.folder / "plate.zarr/A/1/0/0/zarr.json").write_text('{"node_type": "array"}')
+    before = image.read_bytes(), well.read_bytes(), data.ledger()
+    delete(DeleteInput(dataset=data.record, nodes=[{"path": "plate.zarr/A/1/0/0"}]))
+    assert not (data.folder / "plate.zarr/A/1/0/0").exists()
+    assert (image.read_bytes(), well.read_bytes(), data.ledger()) == before
+
+
+def test_s8_a_delete_of_a_folder_that_is_no_node_unlists_what_is_inside(data):
+    request = DeleteInput(dataset=data.record, nodes=[{"path": "plate.zarr/A"}])
+    first = delete(request)
+    assert {(one.path, one.id) for one in first.removed} == {
+        ("plate.zarr/A/1", None),
+        ("plate.zarr/A/1", "unit/0"),
+        ("plate.zarr/A/1/0", None),
+    }
+    assert not (data.folder / "plate.zarr/A").exists()
+    plate = data.attributes("plate.zarr")["ome"]["plate"]
+    assert [one["path"] for one in plate["wells"]] == ["B/3"]
+    result = data.sync()
+    assert result.missing == () and result.unlisted == ()
+    assert delete(request) == first
+    # A row folder with wells that the plate lists and the ledger does not know.
+    (data.folder / "fractal" / "ledger.jsonl").unlink()
+    delete(DeleteInput(dataset=data.record, nodes=[{"path": "plate.zarr/B"}]))
+    assert data.attributes("plate.zarr")["ome"]["plate"]["wells"] == []
+
+
 def test_the_command(data, tmp_path):
     text = run_system_task("sync", SyncInput(dataset=data.record).model_dump_json())
     assert len(json.loads(text)["records"]) == 8
