@@ -13,3 +13,11 @@ settings.register_profile(
 )
 settings.register_profile("search", max_examples=400, deadline=None, suppress_health_check=quiet)
 settings.load_profile(os.environ.get("HYPOTHESIS_PROFILE", "ci"))
+
+
+def pytest_addoption(parser):
+    parser.addoption(
+        "--every-crash-point",
+        action="store_true",
+        help="kill the story at each point, and not at one point of seven",
+    )

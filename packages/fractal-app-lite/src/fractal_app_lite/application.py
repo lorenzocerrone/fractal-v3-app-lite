@@ -450,6 +450,7 @@ class Application:
                             raise Refused(str(error)) from error
                         result = ApplyResult.model_validate_json(text)
                         self.store.end_apply(dataset, result, [job.job])
+                        self._records_of_same_nodes(record, result)
                         if result.refused:
                             texts = "; ".join(one.text for one in result.refused[:3])
                             raise Refused(f"the apply refused the probe of {scan.id}: {texts}")
@@ -461,6 +462,19 @@ class Application:
             return done
         finally:
             self._release(dataset)
+
+    def _records_of_same_nodes(self, record: DatasetRecord, result: ApplyResult) -> None:
+        """An apply result holds no record of a node that the probe returns and that
+        the ledger holds already. The server has that record from the apply that
+        wrote the node, unless that apply stopped before its answer: the node is on
+        the disk and in the ledger, and no later apply returns its record. So when
+        the job line of a probe names a node that has no record, the application
+        takes the records from a sync."""
+        known = {one.hash for one in self.store.node_records(record.name)}
+        if all(hash_ in known for line in result.jobs for hash_ in line.nodes):
+            return
+        text = self.runner.system_task(record, "sync", SyncInput(dataset=record))
+        self.store.sync(record.name, SyncResult.model_validate_json(text))
 
     # The run ----------------------------------------------------------------------
 
