@@ -4,6 +4,7 @@ The application holds no logic of a run. The engine decides which jobs run, and 
 runner reaches the disk: the application opens no file of a dataset.
 """
 
+import json
 import os
 import threading
 import time
@@ -79,6 +80,32 @@ def tasks_environment() -> Path:
     raise Refused("no environment of the tasks: set FRACTAL_LITE_TASKS_BIN")
 
 
+def task_environments(default: Path) -> dict[str, Path]:
+    """The folder ``bin`` of the environment of each task package that has its own,
+    by the name of the package. Nothing is installed here: each environment exists
+    before the application starts. ``FRACTAL_LITE_TASK_ENVS`` is a JSON object from
+    a name to a folder. With no variable, and with no ``FRACTAL_LITE_TASKS_BIN``,
+    each environment beside the default one (``.pixi/envs/<name>/bin``) that holds a
+    command with its own name is the environment of the package of that name."""
+    text = os.environ.get("FRACTAL_LITE_TASK_ENVS")
+    if text:
+        try:
+            given = json.loads(text)
+            if not isinstance(given, dict):
+                raise ValueError("not an object")
+            return {str(name): Path(str(folder)) for name, folder in given.items()}
+        except ValueError as error:
+            raise Refused(f"FRACTAL_LITE_TASK_ENVS is not a JSON object: {error}") from error
+    found = {}
+    if os.environ.get("FRACTAL_LITE_TASKS_BIN"):
+        return found
+    if default.name == "bin" and default.parent.parent.name == "envs":
+        for folder in sorted(default.parent.parent.iterdir()):
+            if folder != default.parent and (folder / "bin" / folder.name).is_file():
+                found[folder.name] = folder / "bin"
+    return found
+
+
 def check_name(name: object) -> None:
     """The name of a dataset is the name of its work folder: one name of a folder."""
     bad = not isinstance(name, str) or name in ("", ".", "..")
@@ -96,7 +123,11 @@ class Application:
         self.home = Path(home) if home else home_folder()
         self.home.mkdir(parents=True, exist_ok=True)
         self.store = Store(self.home / "db.sqlite")
-        self.runner = runner or LocalRunner(self.home / "work", tasks_environment(), max_workers)
+        if runner is None:
+            default = tasks_environment()
+            runner = LocalRunner(self.home / "work", default, max_workers)
+            runner.environments.update(task_environments(default))
+        self.runner = runner
         self._lock = threading.Lock()
         self._busy: dict[str, str] = {}  # the request that changes each dataset now
         self._stops: dict[uuid.UUID, threading.Event] = {}
@@ -278,8 +309,9 @@ class Application:
         return parsed
 
     def register_command(self, command: str) -> Manifest:
-        """Register the package of the environment of the place whose command prints
-        its manifest: ``<command> manifest``."""
+        """Register the package of an environment of the place whose command prints
+        its manifest: ``<command> manifest``. The runner looks for the command in the
+        default environment, and then in the one of each task package."""
         try:
             return self.register_manifest(self.runner.command([command, "manifest"]))
         except Refused:

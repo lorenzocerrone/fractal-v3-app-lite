@@ -63,3 +63,86 @@ def test_a14_the_command_of_a_task_is_a_name_in_the_bin_of_the_environment(runne
     updates = list(runner.run(dataset, [job], lambda: False))
     assert [one.state for one in updates] == ["submitted", "failed"]
     assert "is not a command of the environment" in updates[-1].error
+
+
+@pytest.fixture
+def two(runner, tmp_path):
+    """The runner with the environment of one task package beside the default one."""
+    other = tmp_path / "other" / "bin"
+    other.mkdir(parents=True)
+    for name in ("convert", "fractal-harness", "fractal-system-task"):
+        script = other / name
+        script.write_text(f"#!{sys.executable}\nimport sys\nprint('other', *sys.argv[1:])\n")
+        script.chmod(0o755)
+    runner.environments["converter"] = other
+    return runner
+
+
+class _Task:
+    def __init__(self, package, version="1.0.0"):
+        self.package, self.version = package, version
+
+
+def test_a_task_package_has_its_environment_by_name_or_by_name_and_version(two, tmp_path):
+    other = two.environments["converter"]
+    assert two.bin_of(_Task("converter")) == other
+    assert two.bin_of(_Task("mini")) == two.default and two.bin_of() == two.default
+    newer = tmp_path / "newer"
+    two.environments[("converter", "2.0.0")] = newer
+    assert two.bin_of(_Task("converter", "2.0.0")) == newer
+    assert two.bin_of(_Task("converter", "1.0.0")) == other
+
+
+def test_a_command_of_one_package_is_not_a_command_of_another(two):
+    """A14 with two environments: the command of a task is a name in the bin of the
+    environment of its own package."""
+    assert two.refuses("convert init", _Task("converter")) is None
+    assert "is not a command of the environment" in two.refuses("convert init", _Task("mini"))
+    assert "is not a command of the environment" in two.refuses("tool", _Task("converter"))
+    with pytest.raises(CommandFailed, match="is not a command of the environment"):
+        two.command(["tool"], _Task("converter"))
+
+
+def test_a_command_with_no_package_is_found_in_each_environment(two):
+    """The registration of a package: the default environment first, then the others."""
+    assert two.command(["tool", "manifest"]) == "ran manifest\n"
+    assert two.command(["convert", "manifest"]) == "other manifest\n"
+    with pytest.raises(CommandFailed, match="is not a command of the environment"):
+        two.command(["absent"])
+
+
+def test_the_harness_and_the_system_tasks_are_of_the_default_environment(two, tmp_path):
+    """A task package that holds a program with the name of the harness or of the
+    system tasks does not stand in for them, and its bin is first on the path of the
+    harness."""
+    seen = tmp_path / "seen"
+    for name in ("fractal-harness", "fractal-system-task"):
+        script = two.default / name
+        script.write_text(
+            f"#!{sys.executable}\nimport os, sys\n"
+            f"first = os.environ['PATH'].split(os.pathsep)[0]\n"
+            f"open({str(seen)!r}, 'a').write({name!r} + ' ' + first + '\\n')\n"
+            "open(sys.argv[3], 'w').write('{}') if len(sys.argv) > 4 else None\n"
+        )
+        script.chmod(0o755)
+    dataset = DatasetRecord(name="screen", folder=str(tmp_path / "data"), ome_zarr_version="0.5")
+    job = ProbeJob(
+        run=uuid.uuid4(),
+        job=uuid.uuid4(),
+        hash="0" * 64,
+        scan="init",
+        ome_zarr_version="0.5",
+        dataset_folder=dataset.folder,
+        task={"package": "converter", "name": "init", "version": "1.0.0"},
+        command="convert init",
+        exact=[],
+        parameters={},
+    )
+    updates = list(two.run(dataset, [job], lambda: False))
+    assert updates[-1].error == "the harness ended with no error and wrote no job result"
+    assert two.system_task(dataset, "sync", job) == "{}"
+    other = str(two.environments["converter"])
+    assert seen.read_text().splitlines() == [
+        f"fractal-harness {other}",
+        f"fractal-system-task {two.default}",
+    ]

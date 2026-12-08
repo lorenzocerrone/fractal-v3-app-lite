@@ -103,8 +103,10 @@ class LocalRunner:
         system_time: float | None = None,
     ):
         """``work`` holds one work folder for each dataset. ``environment`` is the
-        folder ``bin`` of the default environment of the task packages. A cancel asks
-        the processes of a job to end, and kills them after ``kill_after`` seconds.
+        folder ``bin`` of the default environment: the harness and the system tasks
+        start from it, and so does each task package that ``environments`` does not
+        name. A cancel asks the processes of a job to end, and kills them after
+        ``kill_after`` seconds.
 
         At most ``max_workers`` jobs run at one time, for every call of ``run``
         together. ``job_time``, ``command_time`` and ``system_time`` are the time
@@ -113,7 +115,10 @@ class LocalRunner:
         self.work_root, self.default = Path(work), Path(environment)
         self.max_workers, self.kill_after = max_workers, kill_after
         self.job_time, self.command_time, self.system_time = job_time, command_time, system_time
-        self.environments: dict[tuple[str, str], Path] = {}  # by package and version
+        # The folder ``bin`` of the environment of a task package, by its name and
+        # version, or by its name for each version. The runner creates none: someone
+        # installed each one before (docs/runner.md, "stores the environment").
+        self.environments: dict[tuple[str, str] | str, Path] = {}
         self._todo: queue.SimpleQueue = queue.SimpleQueue()
         self._workers: list[threading.Thread] = []
         self._lock = threading.Lock()
@@ -125,9 +130,21 @@ class LocalRunner:
         return self.work_root / name
 
     def bin_of(self, task=None) -> Path:
+        """The folder ``bin`` of the environment of a task package, or the default
+        one. ``task`` names a package and a version."""
         if task is None:
             return self.default
-        return self.environments.get((task.package, task.version), self.default)
+        by_version = self.environments.get((task.package, task.version))
+        return by_version or self.environments.get(task.package) or self.default
+
+    def bin_with(self, name: object) -> Path:
+        """The first environment whose folder ``bin`` holds a file with this name:
+        the default one, then each environment of a task package. The default one
+        when none does."""
+        for folder in (self.default, *self.environments.values()):
+            if one_name(name) and (folder / name).is_file():
+                return folder
+        return self.default
 
     def _environment(self, folder: Path) -> dict[str, str]:
         return os.environ | {"PATH": f"{folder}{os.pathsep}{os.environ.get('PATH', '')}"}
@@ -157,10 +174,15 @@ class LocalRunner:
     def command(self, arguments: Sequence[str], task=None, time_limit: float | None = None) -> str:
         """Run a command of an environment to its end, and return what it prints.
         The command is the name of a file in the folder ``bin`` of the environment:
-        the runner starts no other program. The runner ends a command that runs for
-        more than ``time_limit`` seconds, or than ``command_time`` with None."""
-        folder = self.bin_of(task)
-        if not self.is_command(arguments[0], task):
+        the runner starts no other program. With no ``task``, the environment is the
+        first one that holds the command, see ``bin_with``. The runner ends a command
+        that runs for more than ``time_limit`` seconds, or than ``command_time`` with
+        None."""
+        folder = self.bin_with(arguments[0]) if task is None else self.bin_of(task)
+        return self._command(folder, arguments, time_limit)
+
+    def _command(self, folder: Path, arguments: Sequence[str], time_limit: float | None) -> str:
+        if not (one_name(arguments[0]) and (folder / arguments[0]).is_file()):
             raise CommandFailed(f"{arguments[0]} is not a command of the environment {folder}")
         limit = self.command_time if time_limit is None else time_limit
         limit = None if limit is None or limit < 0 else limit
@@ -326,7 +348,9 @@ class LocalRunner:
             with open(folder / "harness.err", "w") as errors:
                 process = subprocess.Popen(
                     [
-                        str(environment / "fractal-harness"),
+                        # The harness is of the place, and the task of its package:
+                        # the harness finds the command of the task on the path.
+                        str(self.default / "fractal-harness"),
                         str(folder / "job.json"),
                         str(self.work(dataset)),
                     ],
@@ -402,6 +426,11 @@ class LocalRunner:
 
     # The system tasks -------------------------------------------------------------
 
+    def _system(self, arguments: Sequence[str], time_limit: float) -> str:
+        """A command of the default environment, and of no environment of a task
+        package: a package cannot stand in for a system task."""
+        return self._command(self.default, arguments, time_limit)
+
     def system_task(self, dataset: DatasetRecord, name: str, document: Model) -> str:
         """Run a system task to its end, and return its result as JSON."""
         folder = self.work(dataset) / "system"
@@ -410,7 +439,7 @@ class LocalRunner:
         input_file, result_file = Path(f"{stem}.in.json"), Path(f"{stem}.out.json")
         input_file.write_text(document.model_dump_json(by_alias=True))
         try:
-            self.command(
+            self._system(
                 [
                     "fractal-system-task",
                     name,
