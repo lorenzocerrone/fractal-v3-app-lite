@@ -5,7 +5,9 @@ A prototype of a local Fractal app on the
 tag `v0.1.0a1`. The specification gives the documents and the shapes (`fractal-spec`); this
 repository implements the components, one package for each, and an app on top.
 
-Status: a prototype. OME-Zarr 0.5 only. See "Milestones" and "What is not here".
+Status: a prototype. OME-Zarr 0.5 only. Phase 0 and phase 1 of `docs/roadmap.md` are
+done: the known ways to lose data are closed, and tests kill the app and the disk side
+at each write. See "Milestones" and "What is not here".
 
 ## Packages
 
@@ -49,12 +51,29 @@ The app keeps its database and its work folders in `~/.fractal-v3-lite`
 `bin` of the environment `tasks` (`FRACTAL_LITE_TASKS_BIN`). For the UI in development:
 `pixi run -e app dev-ui`, beside `serve`.
 
+The app is for one user on one machine, and it guards against the other pages of the
+browser, not against the other programs of the user. A request must name this machine
+as its host (`FRACTAL_LITE_HOSTS` adds names), and a request that changes something
+holds a token of this start of the app. The page gets it by itself. A script reads it
+in `~/.fractal-v3-lite/token` and sends it in the header `X-Fractal-Token`.
+
+A job outlives the app: when the app stops, its jobs go on, and the next start finds
+them and ends the run when they have ended. A task has no time limit unless the
+variable `FRACTAL_TASK_TIME_LIMIT` gives one, in seconds, where the tasks run.
+
 ```
-pixi run -e app test      # hash, predictor, engine (plan and loop, records only)
+pixi run -e app test      # hash, predictor, engine, runner, the application
 pixi run -e tasks test    # hash, disk, harness, system tasks, task library, example tasks
-pixi run -e dev test      # the boundary test, the story with real processes, the API
+pixi run -e dev test      # the boundary test, the story with real processes, the API,
+                          # the restart, the property tests and one round of crash tests
 pixi run -e dev lint
+pixi run -e dev types     # pyright
+pixi run -e dev crash     # the story with a kill at each point where a process can stop
+pixi run -e dev crash-100 # 100 rounds with real processes and SIGKILL (CI: each night, Linux)
 ```
+
+The property tests use hypothesis with the same examples each time.
+`HYPOTHESIS_PROFILE=search` looks for new ones.
 
 A ledger that holds a line that is not a ledger line stops each system task with an
 error that names the line. `fractal-system-task repair-ledger <dataset folder>`, in the
@@ -65,7 +84,7 @@ the others; start a sync after it.
 | --- | --- |
 | `app` | the packages of the app. No harness, no system task, no task package. |
 | `tasks` | the packages that run where the dataset is. No engine, no app. |
-| `dev` | everything, with ruff. |
+| `dev` | everything, with ruff and pyright. |
 
 ## Milestones
 

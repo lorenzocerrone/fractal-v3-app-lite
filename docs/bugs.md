@@ -28,6 +28,13 @@ their fixes after it, on the same day, with D11 in part.
 Phase 1 worked on every row with the severity data loss, wrong or stuck. A row that
 phase 1 leaves open says so: "**Not fixed in phase 1:**" and why.
 
+The state on 2026-12-08, at the end of phase 1: each row with the severity data loss,
+wrong or stuck is fixed, or has such a note (D8, D13, E2, R2, T3, P5, P6, A14, each in
+part). A2 is fixed as a whole now. Phase 1 added two rows, and fixed them: E9, which
+the new tests of the engine found, and A15, which the crash tests found. The property
+tests found no bug. The rows that are still open have the severity
+minor, and two have the severity crash (a part of T7, X2).
+
 ## Fix first
 
 These remove data, or let a process write to the dataset when the records say that

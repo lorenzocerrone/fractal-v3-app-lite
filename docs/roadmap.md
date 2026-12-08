@@ -36,9 +36,11 @@ with no interface between the two.
 
 ## Where the prototype is weak today
 
-The table is the state at the review of 2026-12-04. Since then phase 0 is done, CI
-exists, and the scale is measured up to one million records: see the status of each
-phase below and `docs/engine-performance.md`.
+The table is the state at the review of 2026-12-04, and not the state today. Since then
+phase 0 and phase 1 are done, and the scale is measured up to one million records: see
+the status of each phase below and `docs/engine-performance.md`. Of the rows below,
+"Safety of the data", "Conformance", "Crash safety", "Runner", "Safety of the local
+server", "Tests" and "Project" (but for a release) are answered by the two phases.
 
 | area | what is known | what is not known |
 | --- | --- | --- |
@@ -66,8 +68,10 @@ should run on a copy of the data only.
    is at the place of the new node and inside its parent (T1). The predictor refuses a
    path that is not in its normal form (P6).
 3. **The ledger.** An append starts on a new line, a line that is not valid is an error
-   with a text and a way to repair, the repair writes through a rename, and a system
-   task takes a file lock (D4, D5, D6, D7, D8).
+   with a text and a way to repair, and the repair writes through a rename (D4, D5, D6).
+   The `fsync` came in phase 1 (D7). No system task takes a lock (D8): a lock file in
+   the dataset is a lock on the side of the user, and it was decided against. The
+   records of the server say which request changes a dataset.
 4. **A cancel ends the process group**, with a `kill()` after a time (R1, R4).
 5. **A user delete that fails is not left stored**, or a request can remove it (A1). The
    loop ends the run on any error, with the text (E3, E4).
@@ -80,16 +84,33 @@ Done when: each bug of "Fix first" in `docs/bugs.md` has a test, and the tests p
 
 ## Phase 1. Make it trustworthy
 
-The state on 2026-12-08:
+Done on 2026-12-08. Each item below has its state, and `docs/bugs.md` has the commit
+of each bug.
 
-- Item 1 is done. CI runs on GitHub on each push and each pull request, on Linux and
-  macOS, and it is green.
-- Of item 2, the two rules that the engine broke (E1, E2) are fixed and have tests. The
-  comparison with the mock of the specification is not written.
-- The four bugs that phase 0 found are fixed (D12, D13, S10) or fixed in part (A14,
-  D11).
-- Items 3 to 9 are open. The rest of A2 and of A14 waits for item 6, the check of the
-  `Host` and the `Origin` of a request.
+- Item 1, CI: done.
+- Item 2, conformance: done, but for the comparison with the mock of the
+  specification. `fractal-spec` ships no mock in its wheel; issue 18 of
+  `docs/spec-feedback.md` asks for it. The tests found one more rule that the engine
+  broke (E9), and it is fixed.
+- Item 3, property tests: done, with hypothesis, for the engine and for the whole
+  application on a real folder.
+- Item 4, crash tests: done. The story runs with a kill at each of its 428 points in
+  one process, and in rounds with real processes and SIGKILL. They found one bug (A15),
+  and it is fixed. The 100 rounds passed in a row three times: in CI on Linux and on
+  macOS (the commit `8edb728`), and on a Mac after the type check (the commit
+  `a429650`). CI runs them each night, on Linux.
+- Item 5, the runner after a restart: done.
+- Item 6, the guard of the local API: done.
+- Item 7, tests for the four packages: done.
+- Item 8, refusals: done.
+- Item 9, the type check: done, with pyright in CI, in its standard mode. The strict
+  mode, and a type for the outcome and for the group of a node in `plan.py`, are not
+  done.
+
+Not fixed, each with its reason in `docs/bugs.md`: a lock for two system tasks on one
+dataset (D8), a Unicode form of a path (D13), a part of T3, P5 and P6, the manifest
+that a user registers (A14), and a kill between the start of a harness and the write
+of its process id (R2).
 
 Nothing new for the user; this is the base for everything after.
 
@@ -244,12 +265,14 @@ help.
 3. **A second runner**, for Slurm. It tests the claim that a runner for a new place is
    small, and the rule that the server opens no file of the dataset. `Runner.run` holds
    the jobs of one whole plan in one call, which Slurm can serve by asking the queue inside it.
-   What it lacks is a way to find a job again after a restart, and the `state`, `log`
-   and `command` of phase 1. `state()` and `log()` of the local runner read the work
-   folder, so a place with no shared file system needs them through the runner.
-4. **Send the open points to the specification.** `docs/spec-notes.md` holds eighteen;
+   The `Runner` protocol holds `state`, `cancel`, `log` and `command` since phase 1,
+   and the local runner finds a job again after a restart with a process id; a Slurm
+   runner does the same with the id of its batch job. `state()` and `log()` of the
+   local runner read the work folder, so a place with no shared file system needs
+   them through the runner.
+4. **Send the open points to the specification.** `docs/spec-notes.md` holds 38;
    each should become an issue or a change upstream, so that a second implementation
-   makes the same choices. Correct note 1 and note 3 first (N1, N2). Note 1 matters
+   makes the same choices. Note 1 and note 3 are corrected (N1, N2). Note 1 matters
    upstream: the mock and RFC 8785 give different hashes for each name that is not
    ASCII, so the mock or `docs/node.md` has to change. Add what the review found open:
    the limit of 16 KiB has no owner (H4), and `docs/node.md` and `docs/task.md` do not
@@ -274,6 +297,9 @@ help.
 3. **Documentation** for a user and for a task developer.
 
 ## What I would start with
+
+Phase 0 and phase 1 are done, on 2026-12-07 and 2026-12-08. What follows was written
+before them, and item 1 of phase 2 is the next step.
 
 Phase 0, since each of its bugs can remove data of a user and each fix is small. Then
 phase 1, items 1 to 4, and item 1 of phase 2 at the same time. The tests say whether
