@@ -179,7 +179,9 @@ def test_a9_the_server_ends_with_an_open_websocket(tmp_path):
             return False
 
         wait_for(connected, 60, "the server")
-        with websockets.connect(f"ws://127.0.0.1:{port}/api/datasets/none/events") as client:
+        token = (tmp_path / "home" / "token").read_text()
+        address = f"ws://127.0.0.1:{port}/api/datasets/none/events?token={token}"
+        with websockets.connect(address) as client:
             assert "changes" in client.recv(10)
             server.send_signal(signal.SIGTERM)
             started = time.monotonic()

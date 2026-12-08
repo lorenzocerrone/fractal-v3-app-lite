@@ -16,8 +16,16 @@ from fractal_runner_local import LocalRunner
 def client(tmp_path):
     home = tmp_path / "home"
     runner = LocalRunner(home / "work", Path(sys.executable).parent)
-    with TestClient(create_app(Application(home, runner))) as client:
+    app = create_app(Application(home, runner))
+    headers = {"X-Fractal-Token": app.state.token}
+    with TestClient(app, base_url="http://127.0.0.1:8765", headers=headers) as client:
         yield client
+
+
+def events(client, dataset: str) -> str:
+    """The address of the events of a dataset, with the token of the client."""
+    token = client.app.state.token
+    return f"ws://127.0.0.1:8765/api/datasets/{dataset}/events?token={token}"
 
 
 def wait(client, run):
@@ -54,7 +62,7 @@ def test_the_story_through_http(client):
     assert len(preview["selected"]["convert"]["unit"]) == 4
     assert preview["readable"]["segment"] == ["image.name", "label_name"]
 
-    with client.websocket_connect(f"/api/datasets/{name}/events") as socket:
+    with client.websocket_connect(events(client, name)) as socket:
         first = socket.receive_json()
         run = client.post(f"/api/datasets/{name}/runs").json()
         assert run["state"] == "active" and run["number"] == 1
@@ -228,3 +236,59 @@ def test_a8_a_busy_dataset_answers_409_and_a_refused_run_gives_each_reason(clien
             ), path
     finally:
         core._release(name)
+
+
+def test_a2_a_request_of_another_page_is_refused(client, tmp_path):
+    """A2 and A14: a page of another site that the user opens reaches the port."""
+    token = client.app.state.token
+    here = "http://127.0.0.1:8765"
+    assert client.get("/api/session").json() == {"token": token}
+    assert (tmp_path / "home" / "token").read_text() == token
+    assert (tmp_path / "home" / "token").stat().st_mode & 0o777 == 0o600
+    body = {"command": "example-tasks"}
+
+    def post(**headers):
+        return client.post("/api/packages", json=body, headers=headers)
+
+    # A name that is not this machine: a page that points its name to 127.0.0.1.
+    for host in ("evil.example", "evil.example:8765", "127.0.0.1.evil.example", "", "a b"):
+        for answer in (post(Host=host), client.get("/api/session", headers={"Host": host})):
+            assert answer.status_code == 403, host
+            assert "is not a name of this machine" in answer.json()["detail"]
+    # A page of another origin, also one of this machine on another port.
+    for origin in ("http://evil.example", "http://127.0.0.1:9999", "http://localhost:8765", "null"):
+        for answer in (post(Origin=origin), client.get("/api/session", headers={"Origin": origin})):
+            assert answer.status_code == 403, origin
+            assert "not from this application" in answer.json()["detail"]
+    # A change with no token, or with another token.
+    for value in ("", "x", token + "x"):
+        answer = post(**{"X-Fractal-Token": value})
+        assert answer.status_code == 401 and "holds no token" in answer.json()["detail"]
+    for path in ("/api/demo", "/api/datasets/x/runs", "/api/datasets/x/preview", "/no/such"):
+        assert client.post(path, headers={"X-Fractal-Token": ""}).status_code == 401
+    assert client.delete("/api/datasets/x", headers={"X-Fractal-Token": ""}).status_code == 401
+    assert (
+        client.put("/api/datasets/x/workflow", headers={"X-Fractal-Token": ""}).status_code == 401
+    )
+    assert client.get("/api/packages").json() == []
+    # The page of the application, and each name of this machine.
+    assert post(Origin=here).status_code == 200
+    for host in ("localhost:8765", "[::1]:8765", "LOCALHOST:8765"):
+        assert client.get("/api/datasets", headers={"Host": host}).status_code == 200
+
+
+def test_a2_the_websocket_is_guarded(client):
+    from starlette.websockets import WebSocketDisconnect
+
+    good = events(client, "none")
+    with client.websocket_connect(good, headers={"Origin": "http://127.0.0.1:8765"}) as socket:
+        assert socket.receive_json() == {"changes": 0, "busy": None}
+    refused = [
+        (good.split("?")[0], {}),
+        (good.split("?")[0] + "?token=x", {}),
+        (good, {"Origin": "http://evil.example"}),
+        (good.replace("127.0.0.1", "evil.example"), {}),
+    ]
+    for url, headers in refused:
+        with pytest.raises(WebSocketDisconnect), client.websocket_connect(url, headers=headers):
+            pass

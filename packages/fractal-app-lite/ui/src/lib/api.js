@@ -1,12 +1,32 @@
 // The requests to the API. A refused request throws its reason.
 
-async function request(method, path, body) {
+// A request that changes something holds the token of this start of the server. A
+// page of another site cannot read it. A server that started again has a new token,
+// so a refused token is asked for again, one time.
+
+let token = null;
+
+async function session(fresh = false) {
+	if (token === null || fresh) {
+		const response = await fetch('/api/session');
+		token = response.ok ? (await response.json()).token : null;
+	}
+	return token;
+}
+
+async function send(method, path, body, fresh) {
 	const options = { method, headers: {} };
+	if (method !== 'GET') options.headers['x-fractal-token'] = (await session(fresh)) ?? '';
 	if (body !== undefined) {
 		options.headers['content-type'] = 'application/json';
 		options.body = JSON.stringify(body);
 	}
-	const response = await fetch(`/api${path}`, options);
+	return fetch(`/api${path}`, options);
+}
+
+async function request(method, path, body) {
+	let response = await send(method, path, body, false);
+	if (response.status === 401) response = await send(method, path, body, true);
 	if (!response.ok) {
 		let detail = response.statusText;
 		try {
@@ -33,8 +53,15 @@ export function events(dataset, onMessage) {
 	const url = `${scheme}://${location.host}/api/datasets/${encodeURIComponent(dataset)}/events`;
 	let socket;
 	let closed = false;
-	function open() {
-		socket = new WebSocket(url);
+	let opened = false;
+	async function open() {
+		// A connection that never opened was refused, or the server was away: ask
+		// for the token again.
+		const now = await session(!opened).catch(() => null);
+		if (closed) return;
+		opened = false;
+		socket = new WebSocket(`${url}?token=${encodeURIComponent(now ?? '')}`);
+		socket.onopen = () => (opened = true);
 		socket.onmessage = (event) => onMessage(JSON.parse(event.data));
 		socket.onclose = () => {
 			if (!closed) setTimeout(open, 1000);
@@ -43,6 +70,6 @@ export function events(dataset, onMessage) {
 	open();
 	return () => {
 		closed = true;
-		socket.close();
+		socket?.close();
 	};
 }

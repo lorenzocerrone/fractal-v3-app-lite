@@ -3,6 +3,9 @@
 The routes are the requests of docs/server.md. A refused request answers 422 with
 the reason as a text, and 409 when the reason is that the dataset is busy now. A
 body or a path that is not valid answers 422 too, before the application reads it.
+
+Each request passes the guard first, see ``guard.py``: 403 for a request of another
+page, 401 for a change with no token.
 """
 
 import asyncio
@@ -21,6 +24,7 @@ from pydantic import ValidationError
 
 from fractal_app_lite import demo
 from fractal_app_lite.application import Application, Busy, Refused, reasons_of
+from fractal_app_lite.guard import Guard, new_token
 from fractal_app_lite.requests import DeleteRequest, DemoRequest, PackageRequest, PreviewRequest
 
 
@@ -38,6 +42,8 @@ def create_app(application: Application | None = None) -> FastAPI:
     core = application or Application()
     api = FastAPI(title="Fractal v3 app lite")
     api.state.application = core
+    api.state.token = new_token(core.home)
+    api.add_middleware(Guard, token=api.state.token)
 
     @api.exception_handler(Refused)
     async def refused(_, error: Refused):
@@ -59,6 +65,12 @@ def create_app(application: Application | None = None) -> FastAPI:
     @api.exception_handler(KeyError)
     async def missing(_, error: KeyError):
         return JSONResponse({"detail": str(error.args[0])}, status_code=404)
+
+    @api.get("/api/session")
+    def session():
+        """The token of this start, for the page of the application. The guard gives
+        it to no page of another origin."""
+        return JSONResponse({"token": api.state.token}, headers={"cache-control": "no-store"})
 
     @api.get("/api/health")
     def health():
