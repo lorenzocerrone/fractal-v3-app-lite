@@ -3,11 +3,12 @@
 import json
 import shlex
 import sys
+import uuid
 from pathlib import Path
 
 import pytest
 from disk_jobs import converted, probe_job, segment
-from fractal_disk import files
+from fractal_disk import files, v05
 from fractal_harness import JobFailed, run_job, task_input
 from fractal_harness.cli import main
 
@@ -86,6 +87,98 @@ def test_ha4_the_job_result_is_written_through_a_rename(data, monkeypatch):
     assert "fractal" in data.attributes("plate.zarr/A/1/0/labels/nuclei")
 
 
+def label(path, parent):
+    return {
+        "type": "add_label",
+        "output": "label",
+        "name": "nuclei",
+        "path": path,
+        "parent": {"path": parent},
+    }
+
+
+GROUP = (
+    "import json, pathlib, sys; "
+    "folder = pathlib.Path({folder!r}); folder.mkdir(parents=True, exist_ok=True); "
+    "ome = dict(version='0.5', multiscales=[dict(name='nuclei')]); "
+    "document = dict(zarr_format=3, node_type='group', attributes=dict(ome=ome)); "
+    "(folder / 'zarr.json').write_text(json.dumps(document)); "
+    "open(sys.argv[2], 'w').write({output!r})"
+)
+
+
+def test_ha2_a_job_that_fails_leaves_no_fractal_block(data):
+    image = "plate.zarr/A/1/0"
+    changesets = [label(f"{image}/labels/nuclei", image), label(f"{image}/labels/absent", image)]
+    code = GROUP.format(
+        folder=str(data.folder / image / "labels" / "nuclei"),
+        output=json.dumps({"changesets": changesets}),
+    )
+    job = job_with(data, python(code))
+    with pytest.raises(JobFailed, match="labels/absent, which is not on disk"):
+        run_job(job, data.work)
+    # The first node is on disk, and it holds no block of the job that failed.
+    assert "fractal" not in data.attributes(f"{image}/labels/nuclei")
+    assert not result_of(data, job).exists()
+
+
+def test_ha2_a_write_that_fails_removes_the_blocks_of_the_job(data, monkeypatch):
+    image = "plate.zarr/A/1/0"
+    for name in ("nuclei", "cells"):
+        folder = str(data.folder / image / "labels" / name)
+        run_job(
+            job_with(data, python(GROUP.format(folder=folder, output='{"changesets": []}'))),
+            data.work,
+        )
+    changesets = [label(f"{image}/labels/nuclei", image), label(f"{image}/labels/cells", image)]
+    changesets[1]["name"] = "cells"
+    write_block, calls = v05.write_block, []
+
+    def stop_at_the_second(dataset, path, block):
+        calls.append(path)
+        if len(calls) == 2:
+            raise OSError("the disk is full")
+        write_block(dataset, path, block)
+
+    monkeypatch.setattr(v05, "write_block", stop_at_the_second)
+    job = job_with(data, writes(json.dumps({"changesets": changesets}).encode()))
+    job = job.model_copy(update={"exact": ()})
+    with pytest.raises(OSError, match="the disk is full"):
+        run_job(job, data.work)
+    assert "fractal" not in data.attributes(f"{image}/labels/nuclei")
+    assert "fractal" not in data.attributes(f"{image}/labels/cells")
+
+
+def again(data, job):
+    """The same job with a new id, and a task that leaves the documents as they are."""
+    path = "plate.zarr/A/1/0"
+    output = json.dumps({"changesets": [label(f"{path}/labels/nuclei", path)]}).encode()
+    return job.model_copy(update={"job": uuid.uuid4(), "command": writes(output)})
+
+
+def test_ha2_a_block_that_a_stopped_job_left_is_written_again(data):
+    job, outputs = segment(data, "plate.zarr/A/1/0")
+    run_job(job, data.work)  # no apply: no list names the label
+    second = again(data, job)
+    run_job(second, data.work)
+    block = data.attributes("plate.zarr/A/1/0/labels/nuclei")["fractal"]
+    assert block["job_mark"]["job"] == str(second.job)
+    # The record of the apply and the block on disk state one job mark.
+    record = data.apply((second, outputs)).records[0]
+    assert str(record.job_mark.job) == block["job_mark"]["job"]
+    synced = {one.path: one for one in data.sync().records}[record.path]
+    assert synced.job_mark == record.job_mark
+
+
+def test_ha2_the_block_of_a_listed_node_stays(data):
+    job, outputs = segment(data, "plate.zarr/A/1/0")
+    run_job(job, data.work)
+    data.apply((job, outputs))
+    run_job(again(data, job), data.work)
+    block = data.attributes("plate.zarr/A/1/0/labels/nuclei")["fractal"]
+    assert block["job_mark"]["job"] == str(job.job)
+
+
 def test_another_version_is_refused(data):
     job, _ = segment(data, "plate.zarr/A/1/0")
     with pytest.raises(JobFailed, match=r"for OME-Zarr 0\.5, not 0\.4"):
@@ -126,16 +219,6 @@ def test_a_task_output_that_is_not_valid(data, output):
 def test_ha3_a_task_output_that_is_not_utf8_fails_the_job(data):
     with pytest.raises(JobFailed, match="is not valid"):
         run_job(job_with(data, writes(b'{"changesets": "\xff\xfe"}')), data.work)
-
-
-def label(path, parent):
-    return {
-        "type": "add_label",
-        "output": "label",
-        "name": "nuclei",
-        "path": path,
-        "parent": {"path": parent},
-    }
 
 
 def test_a_node_that_is_not_on_disk(data):

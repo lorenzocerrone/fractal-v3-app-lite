@@ -5,6 +5,7 @@ task input, which the harness writes, and the task output, which the task writes
 This harness is for OME-Zarr 0.5.
 """
 
+import contextlib
 import shlex
 import subprocess
 from pathlib import Path, PurePosixPath
@@ -98,19 +99,30 @@ def run_job(job: Job | ProbeJob, work: str) -> JobResult0x:
 
     # 4. Write the Fractal block on each new node: the role, the free values, the
     #    hash, the output, the path key, the provenance and the job mark. The harness
-    #    writes nothing for an auxiliary node, and changes no document that holds a hash.
+    #    writes nothing for an auxiliary node. It checks every changeset before its
+    #    first write, so a job that fails here leaves no block (HA2).
     provenance, job_mark = provenance_of(job), job_mark_of(job)
+    blocks: dict[str, dict] = {}
     for change in output.changesets:
         try:
             node = new_node(change, job)
+            if node.auxiliary:
+                continue
+            attributes = v05.read_attributes(dataset, node.path)
         except ValueError as error:
             raise JobFailed(str(error)) from None
-        if node.auxiliary:
-            continue
-        attributes = v05.read_attributes(dataset, node.path)
         if attributes is None:
             raise JobFailed(f"{job.command} names the node {node.path}, which is not on disk")
-        if (attributes.get("fractal") or {}).get("hash"):
+        # A node that a list names exists, and its document keeps its block. A
+        # document that no list names is data that a job left, with or without a
+        # block of that job: this job writes its own block (docs/task.md).
+        try:
+            listed = v05.is_listed(dataset, node.role, node.parent.path, node.path)
+        except ValueError:
+            # A list that cannot be read: the apply refuses the node. Until then a
+            # document that holds a hash keeps it.
+            listed = bool((attributes.get("fractal") or {}).get("hash"))
+        if listed:
             continue
         block = FractalBlock0x(
             role=node.role,
@@ -121,7 +133,17 @@ def run_job(job: Job | ProbeJob, work: str) -> JobResult0x:
             provenance=provenance,
             job_mark=job_mark,
         )
-        v05.write_block(dataset, node.path, block.model_dump(mode="json"))
+        blocks[node.path] = block.model_dump(mode="json")
+    written = []
+    try:
+        for path, block in blocks.items():
+            written.append(path)
+            v05.write_block(dataset, path, block)
+    except Exception:
+        for path in written:
+            with contextlib.suppress(Exception):
+                v05.write_block(dataset, path, None)
+        raise
 
     # 5. The job result: the job mark, the provenance, the changesets and the warnings.
     result = JobResult0x(

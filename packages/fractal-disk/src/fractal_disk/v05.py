@@ -432,6 +432,22 @@ def listed_in(dataset: Path, role: str, path: str) -> Iterator[tuple[str, str, s
             yield "table", name, f"{path}/tables/{name}"
 
 
+LISTED_BY = {"plate": "dataset", "well": "plate", "image": "well", "label": "image"}
+
+
+def is_listed(dataset: Path, role: str, parent: str, path: str) -> bool:
+    """True when the list of the node at ``parent`` names the node of ``role`` at
+    ``path``. Raises ``ValueError`` for a list that cannot be read."""
+    # A table goes inside a plate, a well or an image: each one lists it in one way.
+    holder = LISTED_BY.get(role, "image")
+    try:
+        return any(
+            (one, where) == (role, path) for one, _, where in listed_in(dataset, holder, parent)
+        )
+    except (KeyError, TypeError, AttributeError):
+        raise ValueError(f"the list of {parent} that names its nodes is not valid") from None
+
+
 def _list_group(dataset: Path, folder: str) -> dict:
     """The attributes of the group ``<node>/labels`` or ``<node>/tables``. A group
     that is absent, or at a path that is not safe, lists nothing."""
