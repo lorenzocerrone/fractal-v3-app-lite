@@ -315,9 +315,9 @@ Started on 2026-12-08. Each item below has its state.
   (`ui/src/lib/workflow/refs.js`, with tests for `node --test`). Undo and redo of
   the draft live in the page, a burst of edits within half a second is one change,
   and nothing of it stays after a reload. A workflow goes to a file and comes back
-  from one, after a check by the server. Not done: the rename of a scan in the page
-  (`refs.js` can), and a step that is moved before a step that it names is
-  refused by the check of the server only.
+  from one, after a check by the server. A scan has the same rename as a step,
+  and a step cannot move above a step that it selects from, also through a filter
+  or a source.
 
 1. **An apply while other jobs run.** Apply the results while other jobs run, so that a
    later step starts as soon as its nodes exist. Today the loop waits for the slowest job

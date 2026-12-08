@@ -78,3 +78,18 @@ test('the uses of a filter and of a source', () => {
 	assert.equal(uses(workflow(), 'filter', 'bright').length, 2);
 	assert.deepEqual(uses(workflow(), 'source', 'labels'), ['step measure · other · from']);
 });
+
+test('a step depends on the steps that it names, its filters and its sources', async () => {
+	const { dependsOn, refusesMove } = await import('./refs.js');
+	const flow = workflow();
+	flow.filters.made = { type: 'has_derived', from: [{ step: 'convert' }] };
+	flow.steps[1].primary.where = [{ filter: 'made' }];
+	assert.deepEqual([...dependsOn(flow, 'segment')].sort(), ['convert']);
+	assert.deepEqual([...dependsOn(flow, 'measure')].sort(), ['convert', 'segment']);
+	assert.match(refusesMove(flow, 2, -1), /measure selects from segment/);
+	assert.match(refusesMove(flow, 1, 1), /measure selects from segment/);
+	assert.match(refusesMove(flow, 1, -1), /segment selects from convert/);
+	flow.steps.push({ id: 'free', name: 'Free', primary: { from: [{ scan: 'convert_init' }] } });
+	assert.equal(refusesMove(flow, 3, -1), null);
+	assert.equal(refusesMove(flow, 3, 1), 'no step there');
+});

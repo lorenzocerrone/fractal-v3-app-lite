@@ -143,3 +143,44 @@ export function uses(workflow, kind, name) {
 	for (const [entry, path] of entries(workflow)) if (entry[kind] === name) found.push(path);
 	return found;
 }
+
+/** The ids of the steps that a step names: in its selections, through the filters
+ * that its conditions name, and through the sources that its entries name. */
+export function dependsOn(workflow, id) {
+	const step = (workflow.steps || []).find((one) => one.id === id);
+	const found = new Set();
+	if (!step) return found;
+	const only = { steps: [step], filters: {} };
+	const named = new Set();
+	const take = (entry) => {
+		if (entry.step !== undefined) found.add(entry.step);
+		if (entry.source !== undefined) {
+			for (const one of workflow.sources?.[entry.source] || []) found.add(one.step);
+		}
+	};
+	for (const [place, path] of places(only)) {
+		for (const [condition] of conditions(place.where, path)) {
+			if (condition.filter !== undefined) named.add(condition.filter);
+		}
+	}
+	for (const [entry] of entries(only)) take(entry);
+	for (const name of named) {
+		const filter = { steps: [], filters: { [name]: workflow.filters?.[name] } };
+		for (const [entry] of entries(filter)) take(entry);
+	}
+	found.delete(id);
+	return found;
+}
+
+/** Why the step at `index` cannot move by `by` (-1 up, 1 down), or null: a step
+ * comes after each step that it names. */
+export function refusesMove(workflow, index, by) {
+	const steps = workflow.steps || [];
+	const other = steps[index + by];
+	if (!other) return 'no step there';
+	const [first, second] = by < 0 ? [other, steps[index]] : [steps[index], other];
+	if (dependsOn(workflow, second.id).has(first.id)) {
+		return `${second.id} selects from ${first.id}, so it comes after it`;
+	}
+	return null;
+}

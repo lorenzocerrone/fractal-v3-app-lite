@@ -88,6 +88,25 @@ test('rename, conditions, undo, filters and a file', async ({ page, request }, i
 		.toEqual([['dapi'], true]);
 	await settle(page);
 
+	// A step cannot move above a step that it selects from.
+	const up = card.getByRole('button', { name: '↑' });
+	await expect(up).toBeDisabled();
+	await expect(up).toHaveAttribute('title', 'nuclei selects from convert, so it comes after it');
+
+	// The rename of a scan changes the entry of convert.
+	const scanCard = page.locator('section.scan');
+	await scanCard.getByRole('button', { name: 'rename' }).click();
+	await scanCard.getByLabel('new id').fill('plate_scan');
+	await expect(scanCard.getByTestId('rename')).toContainText('step convert · primary · from');
+	await scanCard.getByRole('button', { name: 'Rename', exact: true }).click();
+	await expect
+		.poll(async () => {
+			const flow = await stored(request);
+			return [flow.scans[0].id, flow.steps[0].primary.from[0].scan];
+		})
+		.toEqual(['plate_scan', 'plate_scan']);
+	await settle(page);
+
 	// Export, a change, and the import of the file brings the workflow back.
 	const download = page.waitForEvent('download');
 	await page.getByRole('button', { name: 'export' }).click();

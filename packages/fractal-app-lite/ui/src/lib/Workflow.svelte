@@ -8,6 +8,7 @@
 	import Filters from './Filters.svelte';
 	import Sources from './Sources.svelte';
 	import WorkflowFile from './WorkflowFile.svelte';
+	import RenameId from './RenameId.svelte';
 	import StepCard from './StepCard.svelte';
 	import ParameterForm from './ParameterForm.svelte';
 	import Dag from './Dag.svelte';
@@ -82,6 +83,7 @@
 				<div class="row">
 					<h3>{one.id}</h3>
 					<span class="chip mono">{one.task.name}</span>
+					<RenameId kind="scan" id={one.id} />
 					<span class="grow"></span>
 					{#if notProbed(one.id)}
 						<span class="chip warn">has not probed</span>

@@ -3,8 +3,9 @@
 	// its parameters. The counts beside each part come from the engine, on the draft.
 	import { taskOf } from './stores/catalog.svelte.js';
 	import { page } from './stores/page.svelte.js';
-	import { flow, stepState, stepCounts, edited, replace } from './stores/workflow.svelte.js';
-	import { renameId } from './workflow/refs.js';
+	import { flow, stepState, stepCounts, edited } from './stores/workflow.svelte.js';
+	import { refusesMove } from './workflow/refs.js';
+	import RenameId from './RenameId.svelte';
 	import Entries from './Entries.svelte';
 	import Where from './Where.svelte';
 	import Glyph from './Glyph.svelte';
@@ -53,24 +54,8 @@
 		edited();
 	}
 
-	// The rename of the id of the step, with each reference to it.
-	let renaming = $state(null); // the new id while the user writes it
-	const rename = $derived.by(() => {
-		if (renaming === null || renaming === step.id) return { changed: [], error: null };
-		try {
-			return { ...renameId($state.snapshot(flow.draft), 'step', step.id, renaming.trim()), error: null };
-		} catch (error) {
-			return { changed: [], error: error.message };
-		}
-	});
-
-	function applyRename() {
-		if (rename.error || !rename.workflow) return;
-		const id = renaming.trim();
-		replace(rename.workflow);
-		flow.open = id;
-		renaming = null;
-	}
+	// A step comes after each step that it names: a move that breaks it is refused.
+	const refused = (by) => refusesMove($state.snapshot(flow.draft), index, by);
 
 	function move(by) {
 		const steps = flow.draft.steps;
@@ -120,18 +105,7 @@
 		<div class="body">
 			<div class="row meta">
 				<label class="row">name <input bind:value={step.name} oninput={edited} /></label>
-				{#if renaming === null}
-					<span class="muted mono">id {step.id}</span>
-					<button class="quiet small" onclick={() => (renaming = step.id)}>rename</button>
-				{:else}
-					<label class="row"
-						>id <input class="mono" aria-label="new id" bind:value={renaming} size="14" /></label
-					>
-					<button class="small" disabled={Boolean(rename.error) || renaming === step.id} onclick={applyRename}
-						>Rename</button
-					>
-					<button class="quiet small" onclick={() => (renaming = null)}>cancel</button>
-				{/if}
+				<RenameId kind="step" id={step.id} onrenamed={(id) => (flow.open = id)} />
 				<span class="muted small">{step.task.package} {step.task.version}</span>
 				<label class="row" title="The run removes the data of the nodes of a temporary step when no later job needs it"
 					><input
@@ -145,26 +119,14 @@
 					/>temporary</label
 				>
 				<span class="grow"></span>
-				<button class="quiet" disabled={index === 0} onclick={() => move(-1)} title="move up">↑</button>
-				<button
-					class="quiet"
-					disabled={index === flow.draft.steps.length - 1}
-					onclick={() => move(1)}
-					title="move down">↓</button
+				<button class="quiet" disabled={Boolean(refused(-1))} onclick={() => move(-1)} title={refused(-1) || 'move up'}
+					>↑</button
+				>
+				<button class="quiet" disabled={Boolean(refused(1))} onclick={() => move(1)} title={refused(1) || 'move down'}
+					>↓</button
 				>
 				<button class="quiet danger" onclick={remove}>remove</button>
 			</div>
-
-			{#if renaming !== null && renaming !== step.id}
-				<div class="notice small {rename.error ? 'warn' : 'ok'}" data-testid="rename">
-					{#if rename.error}{rename.error}{:else if rename.changed.length}The rename changes {rename.changed.length}
-						{rename.changed.length === 1 ? 'reference' : 'references'}:
-						<ul>
-							{#each rename.changed as place}<li class="mono">{place}</li>{/each}
-						</ul>
-					{:else}No other step names this step.{/if}
-				</div>
-			{/if}
 
 			{#if task}
 				{#if task.description}<p class="muted small about">{task.description}</p>{/if}
