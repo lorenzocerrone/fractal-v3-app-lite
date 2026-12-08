@@ -25,6 +25,9 @@ is still open. Phase 0 of `docs/roadmap.md` worked on the bugs of "Fix first", o
 names the id of its bug. The four rows that phase 0 added (D12, D13, S10, A14) had
 their fixes after it, on the same day, with D11 in part.
 
+Phase 1 worked on every row with the severity data loss, wrong or stuck. A row that
+phase 1 leaves open says so: "**Not fixed in phase 1:**" and why.
+
 ## Fix first
 
 These remove data, or let a process write to the dataset when the records say that
@@ -103,7 +106,7 @@ nothing runs.
 | D4 | data loss | run | A full last line of the ledger with no new line at its end: the next append joins it. A reader drops the two lines. An applied job lost its job line, and a new label had a job line and no node line. **Fixed in `6b39783`.** | `fractal_disk/ledger.py:95-112` |
 | D5 | stuck | run | A ledger line that is JSON and not a line (`{"x":1}`, `[]`, `3`), or bytes that are not UTF-8, raises in every system task, and in the sync too. No path repairs it. **Fixed in `6b39783`.** `fractal-system-task repair-ledger <dataset folder>` repairs the file. | `fractal_disk/ledger.py:43-56` |
 | D6 | wrong | read | The reader skips each line that is not JSON. `docs/ledger.md` lets a reader ignore the last line only, so a damaged line in the middle is lost with no word. **Fixed in `6b39783`.** | `fractal_disk/ledger.py:36-39` |
-| D7 | data loss | read | The repair of a cut last line writes the whole ledger again in place, with no rename. No code calls `fsync`. **Fixed in `6b39783`.** The rename has an `fsync`; an append has none yet. | `fractal_disk/ledger.py:102` |
+| D7 | data loss | read | The repair of a cut last line writes the whole ledger again in place, with no rename. No code calls `fsync`. **Fixed in `6b39783`.** The rename has an `fsync`. **Fixed in `53266b9`:** each append has one too. | `fractal_disk/ledger.py:102` |
 | D8 | wrong | run | No lock, and one fixed name `.tmp`. Two processes that each add 200 root entries left 229 of 401, with 100 errors. The server is the guard in the specification, and nothing guards on disk. | `fractal_disk/v05.py:49-54` |
 | D9 | wrong | run | A plate inside an image is accepted (`plate.zarr/A/1/0/inner.zarr`). `docs/apply.md`: "free, and inside no node". **Fixed in `e69b08b`.** | `fractal_disk/v05.py:124` |
 | D10 | wrong | run | A root node named `fractal_plate.zarr` is refused: the check is `startswith("fractal")`. **Fixed in `e69b08b`.** | `fractal_disk/v05.py:124` |
@@ -115,11 +118,11 @@ nothing runs.
 
 | id | severity | known by | what | where |
 | --- | --- | --- | --- | --- |
-| HA1 | stuck | read | `subprocess.run` has no time limit. A task that hangs holds its job for ever. | `fractal_harness/__init__.py:82` |
-| HA2 | wrong | run | A job with two changesets, where the second node is not on disk: the job fails, and the first node keeps the Fractal block of the failed job. The harness skips a document that holds a hash, so a later job that does not write `zarr.json` again takes that block. | `fractal_harness/__init__.py:113` |
-| HA3 | crash | run | A task output that is not UTF-8 raises `UnicodeDecodeError`, not `JobFailed`. Only the catch of the command saves it. | `fractal_harness/__init__.py:93` |
-| HA4 | wrong | suspected | The job result is written in place. A stop in the middle leaves a cut file, and S3 makes it block the apply. | `fractal_harness/__init__.py:135` |
-| HA5 | minor | run | The command with too few arguments ends with a traceback of an unpack. | `fractal_harness/cli.py:18` |
+| HA1 | stuck | read | `subprocess.run` has no time limit. A task that hangs holds its job for ever. **Fixed in `4a7b98a`.** `FRACTAL_TASK_TIME_LIMIT` is the limit in seconds; with no such variable a task has no limit, since a real task can run for hours. | `fractal_harness/__init__.py:82` |
+| HA2 | wrong | run | A job with two changesets, where the second node is not on disk: the job fails, and the first node keeps the Fractal block of the failed job. The harness skips a document that holds a hash, so a later job that does not write `zarr.json` again takes that block. **Fixed in `c14c020`.** The harness checks every changeset before its first write, and removes its blocks when a write fails. The fault was wider than this row: a job that stopped after its block left a block with its job mark, the next job kept it, and the record of the apply and the block on disk stated two job marks for ever. The harness now keeps the block of a node that a list names, and writes the block of a node that no list names (spec note 26). | `fractal_harness/__init__.py:113` |
+| HA3 | crash | run | A task output that is not UTF-8 raises `UnicodeDecodeError`, not `JobFailed`. Only the catch of the command saves it. **Fixed in `9fdb0d2`.** | `fractal_harness/__init__.py:93` |
+| HA4 | wrong | suspected | The job result is written in place. A stop in the middle leaves a cut file, and S3 makes it block the apply. **Fixed in `53266b9`.** The job result, the task output of the library and the result of a system task are written through a rename, with an `fsync`. | `fractal_harness/__init__.py:135` |
+| HA5 | minor | run | The command with too few arguments ends with a traceback of an unpack. **Fixed in `9fdb0d2`.** A usage text and the code 2. | `fractal_harness/cli.py:18` |
 
 ## fractal-system-tasks
 
@@ -127,7 +130,7 @@ nothing runs.
 | --- | --- | --- | --- | --- |
 | S1 | wrong | run | A clear that stopped after its ledger write is not finished by the next clear. `had_data` is false, so the list and the folder stay. After it the folder exists, the list names it, the ledger says `no_data`, and a sync returns `data`. Note 11 covers the result only. **Fixed in `6037d7c`.** | `fractal_system_tasks/delete.py:103-111` |
 | S2 | data loss | run | A sync writes an empty `fractal_dataset.json` over one that is not valid JSON. Every root node is then "unlisted". `docs/sync.md`: "The sync lists nothing and removes nothing." **Fixed in `6037d7c`.** | `fractal_system_tasks/sync.py:24-26` |
-| S3 | stuck | run | One job result that is not valid stops the apply of the whole set with a `ValidationError`. The set never applies. | `fractal_system_tasks/apply.py:164` |
+| S3 | stuck | run | One job result that is not valid stops the apply of the whole set with a `ValidationError`. The set never applies. **Fixed in `1c8f65d`.** The apply refuses the job of such a result with `not_valid`, names its primary node, and goes on with the others (spec note 27). A job result that holds the job mark of another job is refused in the same way. | `fractal_system_tasks/apply.py:164` |
 | S4 | wrong | run | A delete of unlisted data changes other documents: the delete of `plate.zarr/A/1/0/0` added `"well": {}` to the `ome` of the image and `"plate": {}` to the well. `docs/delete.md`: "The delete removes the folder." | `fractal_system_tasks/delete.py:65`, `fractal_disk/v05.py:265-277` |
 | S5 | wrong | run | The delete and the clear run the rules of 0.5 on a dataset record that says `1.0`. The apply and the sync refuse it. | `fractal_system_tasks/delete.py:28`, `delete.py:90` |
 | S6 | wrong | run | A probe that returns one node reference two times gives two live ledger entries for it. | `fractal_system_tasks/apply.py` |
@@ -185,4 +188,4 @@ nothing runs.
 | --- | --- | --- | --- | --- |
 | N1 | minor | run | Note 1 says that RFC 8785 and the `json.dumps` of the mock differ for `1` and `1.0`. They differ also for each text that is not ASCII (`"é"`), for `1e-7`, `1e16` and `-0.0`, and in the order of some keys. A dataset with such a name has other hashes than the mock gives. | `docs/spec-notes.md`, note 1 |
 | N2 | minor | read | Note 3 says that no page gives the order of `ancestors`. The docstring of `PredictRequest.ancestors` gives it: the nearest first. | `docs/spec-notes.md`, note 3 |
-| N3 | minor | run | `fractal-disk`, `fractal-harness`, `fractal-task-lib` and `fractal-runner-local` have no test of their own. `pixi run -e tasks test` names two of these folders and collects nothing there. **Partly fixed in `04ee19b`:** `fractal-disk`, `fractal-task-lib`, `fractal-runner-local` and `fractal-app-lite` have tests of their own since phase 0. Still open: `fractal-harness` has none, its tests are in `fractal-system-tasks`. | `packages/*/tests` |
+| N3 | minor | run | `fractal-disk`, `fractal-harness`, `fractal-task-lib` and `fractal-runner-local` have no test of their own. `pixi run -e tasks test` names two of these folders and collects nothing there. **Partly fixed in `04ee19b`:** `fractal-disk`, `fractal-task-lib`, `fractal-runner-local` and `fractal-app-lite` have tests of their own since phase 0. **Fixed in `9fdb0d2`:** `fractal-harness` has tests of its own. | `packages/*/tests` |

@@ -86,3 +86,21 @@ the specification, "Unreleased").
 25. **A reader reads a document again** one time after an error of the file system. A
     second error gives the same answer as an absent document. The writers replace a
     document with one rename, so a local disk gives no such error.
+
+## The choices of phase 1
+
+26. **The block of a node that no list names.** `docs/apply.md` says that the harness
+    "changes no document that holds" a hash. A job that stops after its block leaves
+    such a document, and no list names it. The next job would keep that block, and the
+    apply would store another job mark than the disk states. So this harness follows
+    the list rule of `docs/task.md`: it keeps the block of a node that a list names,
+    and writes its own block on a node that no list names. A job that fails in the
+    harness leaves no block. When the list cannot be read, a document that holds a
+    hash keeps it, and the apply refuses the node (note 17).
+27. **A job result that the apply cannot read.** The list of reasons of `docs/apply.md`
+    is closed and has no reason for it. This apply refuses the job with `not_valid`,
+    names the primary node of the job (the dataset for a probe), and goes on with the
+    other jobs. A job result that holds the job mark of another job is the same case.
+28. **The time limit of a task** is of the place, not of the task: the harness reads
+    the seconds in `FRACTAL_TASK_TIME_LIMIT`. With no such variable a task has no
+    limit. The job of a task that the harness ends fails with a text.
