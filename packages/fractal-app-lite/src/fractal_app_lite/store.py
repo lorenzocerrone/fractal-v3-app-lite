@@ -41,6 +41,7 @@ create table if not exists jobs (
 create table if not exists deletes (
     number integer primary key autoincrement, dataset text, document text not null);
 create index if not exists jobs_of_run on jobs (run);
+create index if not exists runs_of_dataset on runs (dataset, number);
 """
 
 
@@ -60,6 +61,28 @@ class Store:
         # Each committed write tells its events: (dataset, event). See events.py.
         self.observer: Callable[[str, tuple], None] | None = None
         self._pending: list[tuple[str, tuple]] = []
+        self._job_columns()
+
+    def _job_columns(self) -> None:
+        """The state of a job and whether it is applied, as columns beside its
+        document: the job results that wait for their apply are a query (A11). A
+        database of an older version gets them from the documents, one time."""
+        columns = {row[1] for row in self.db.execute("pragma table_info(jobs)")}
+        if "state" in columns:
+            return
+        with self._write() as db:
+            db.execute("alter table jobs add column state text")
+            db.execute("alter table jobs add column applied integer")
+            rows = db.execute("select job, kind, document from jobs").fetchall()
+            for job, kind, document in rows:
+                record = (ProbeRecord if kind == "probe" else JobRecord).model_validate_json(
+                    document
+                )
+                db.execute(
+                    "update jobs set state = ?, applied = ? where job = ?",
+                    (record.state, int(record.applied), job),
+                )
+            db.execute("create index if not exists jobs_waiting on jobs (dataset, state, applied)")
 
     def _emit(self, dataset: str | None, *event) -> None:
         """An event of the write that runs: told when it commits."""
@@ -192,7 +215,9 @@ class Store:
 
     def unapplied(self, dataset: str) -> list[JobRecord]:
         rows = self._rows(
-            "select document from jobs where dataset = ? and kind = 'job' order by number", dataset
+            "select document from jobs where dataset = ? and kind = 'job' and state = 'done'"
+            " and applied = 0 order by number",
+            dataset,
         )
         records = [JobRecord.model_validate_json(row[0]) for row in rows]
         return [
@@ -294,8 +319,19 @@ class Store:
         else:
             number, dataset = row
         db.execute(
-            "insert or replace into jobs values (?, ?, ?, ?, ?, ?)",
-            (str(record.job), str(record.run), dataset, kind, number, _text(record)),
+            "insert or replace into jobs"
+            " (job, run, dataset, kind, number, document, state, applied)"
+            " values (?, ?, ?, ?, ?, ?, ?, ?)",
+            (
+                str(record.job),
+                str(record.run),
+                dataset,
+                kind,
+                number,
+                _text(record),
+                record.state,
+                int(record.applied),
+            ),
         )
         if kind == "probe":
             self._emit(dataset, "probes")
@@ -404,26 +440,52 @@ class Store:
                     (dataset, scan.scan, _text(scan)),
                 )
 
-    def runs(self, dataset: str | None = None, state: str | None = None) -> list[dict]:
-        """Each run record, the newest first, with its number and its error text."""
-        rows = self._rows(
-            "select document, number, error, dataset, state, error_kind from runs"
-            " order by rowid desc"
+    def runs(
+        self,
+        dataset: str | None = None,
+        state: str | None = None,
+        limit: int | None = None,
+        before: int | None = None,
+    ) -> list[dict]:
+        """The run records, the newest first, with their number and their error. With
+        ``limit``, at most so many; with ``before``, the runs of the dataset with a
+        smaller number: the next page of a list."""
+        where, values = [], []
+        if dataset is not None:
+            where.append("dataset = ?")
+            values.append(dataset)
+        if state is not None:
+            where.append("state = ?")
+            values.append(state)
+        if before is not None:
+            where.append("number < ?")
+            values.append(before)
+        sql = "select document, number, error, error_kind from runs"
+        if where:
+            sql += " where " + " and ".join(where)
+        # The number orders the runs of one dataset; the rowid orders them all.
+        sql += (
+            " order by number desc, rowid desc" if dataset is not None else " order by rowid desc"
         )
-        return [
-            {
-                "record": RunRecord.model_validate_json(row[0]),
-                "number": row[1],
-                "error": row[2],
-                "error_kind": row[5],
-            }
-            for row in rows
-            if (dataset is None or row[3] == dataset) and (state is None or row[4] == state)
-        ]
+        if limit is not None:
+            sql += " limit ?"
+            values.append(limit)
+        return [self._found(row) for row in self._rows(sql, *values)]
+
+    @staticmethod
+    def _found(row) -> dict:
+        return {
+            "record": RunRecord.model_validate_json(row[0]),
+            "number": row[1],
+            "error": row[2],
+            "error_kind": row[3],
+        }
 
     def run(self, run) -> dict | None:
-        found = [one for one in self.runs() if str(one["record"].run) == str(run)]
-        return found[0] if found else None
+        rows = self._rows(
+            "select document, number, error, error_kind from runs where run = ?", str(run)
+        )
+        return self._found(rows[0]) if rows else None
 
     def probes(self, dataset: str) -> list[ProbeRecord]:
         rows = self._rows(

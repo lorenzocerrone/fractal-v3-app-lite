@@ -4,7 +4,7 @@
 	import { run, stop, scan } from './stores/actions.js';
 	import { data } from './stores/data.svelte.js';
 	import { page, fail } from './stores/page.svelte.js';
-	import { history, showRun, jobLog, logPart, ended, failure } from './stores/runs.svelte.js';
+	import { history, showRun, jobLog, logPart, ended, failure, moreRuns } from './stores/runs.svelte.js';
 	import { flow } from './stores/workflow.svelte.js';
 
 	let shown = $state({}); // the groups of the gate that are open
@@ -190,7 +190,7 @@
 			{#if history.runs.length === 0}
 				<div class="muted">No run yet.</div>
 			{:else}
-				<table>
+				<table data-testid="runs">
 					<thead
 						><tr><th>#</th><th>state</th><th>started</th><th class="num">time</th><th class="num">deleted</th><th class="num">done</th><th class="num">failed</th></tr></thead
 					>
@@ -212,6 +212,9 @@
 						{/each}
 					</tbody>
 				</table>
+				{#if history.more}
+					<button class="quiet" onclick={() => moreRuns(page.name).catch(fail)}>load more runs</button>
+				{/if}
 			{/if}
 		</section>
 

@@ -324,6 +324,11 @@ Started on 2026-12-08. Each item below has its state.
   page is designed in `docs/viewer.md`, and not built. A UI test uses a fake napari;
   the reader of `napari-ome-zarr` 0.11 reads the plate, the image and the label of
   the demo.
+- Item 6, runs: reduced to a paged list. The Runs tab reads 50 runs and loads more on
+  demand (`GET /api/datasets/{dataset}/runs?limit=&before=`); the store reads a run,
+  a page of runs and the job results that wait by SQL queries with indexes (A11).
+  Deferred to a later phase: the diff of the workflows of two runs, and the cleanup
+  of the work folders of old runs.
 
 1. **An apply while other jobs run.** Apply the results while other jobs run, so that a
    later step starts as soon as its nodes exist. Today the loop waits for the slowest job

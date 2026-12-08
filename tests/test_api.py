@@ -3,6 +3,8 @@
 import copy
 import sys
 import time
+import uuid
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
@@ -365,3 +367,27 @@ def test_a_node_opens_in_the_viewer_through_the_runner(client, tmp_path):
     table = next(path for path, kind in nodes.items() if kind not in Application.VIEWABLE)
     answer = client.post(view, json={"path": table})
     assert answer.status_code == 422 and "the viewer opens" in answer.json()["detail"]
+
+
+def test_the_runs_come_in_pages(client):
+    from fractal_spec.models.run.common import RunRequest
+    from fractal_spec.models.run.db import RunRecord
+
+    name = client.post("/api/demo", json={"rows": "A", "columns": 1, "fields": 1}).json()["name"]
+    store = client.app.state.application.store
+    for _ in range(120):
+        store.start_run(
+            RunRecord(
+                run=uuid.uuid4(),
+                dataset=name,
+                request=RunRequest(dataset=name),
+                workflow={"scans": [], "steps": []},
+                state="complete",
+                started=datetime.now(UTC),
+            )
+        )
+    first = client.get(f"/api/datasets/{name}/runs").json()
+    assert [one["number"] for one in first] == list(range(120, 70, -1))
+    page = client.get(f"/api/datasets/{name}/runs?limit=100&before=71").json()
+    assert [one["number"] for one in page] == list(range(70, 0, -1))
+    assert client.get(f"/api/datasets/{name}/runs?limit=0").status_code == 422

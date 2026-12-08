@@ -3,9 +3,33 @@
 import { api } from '../api.js';
 
 export const history = $state({
-	runs: [], // the summaries of the runs, the newest first
+	runs: [], // the summaries of the runs that the page read, the newest first
+	more: false, // the server holds older runs than these
 	run: null // the run record on the page, with its jobs
 });
+
+export const PAGE = 50; // the runs of one page
+
+/** The query of the newest runs: as many as the page shows already, at least a page. */
+export const runsQuery = () => `?limit=${Math.max(PAGE, history.runs.length)}`;
+
+/** The runs that the server gave for ``runsQuery``. */
+export function putRuns(runs) {
+	history.more = runs.length >= Math.max(PAGE, history.runs.length);
+	history.runs = runs;
+}
+
+/** The next page: the runs older than the last one on the page. */
+export async function moreRuns(dataset) {
+	const last = history.runs.at(-1);
+	if (!last) return;
+	const page = await api.get(
+		`/datasets/${encodeURIComponent(dataset)}/runs?limit=${PAGE}&before=${last.number}`
+	);
+	const seen = new Set(history.runs.map((one) => one.run));
+	history.runs = [...history.runs, ...page.filter((one) => !seen.has(one.run))];
+	history.more = page.length === PAGE;
+}
 
 export const showRun = async (id) => {
 	history.run = await api.get(`/runs/${id}`);

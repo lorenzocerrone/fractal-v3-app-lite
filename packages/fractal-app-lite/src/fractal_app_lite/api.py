@@ -37,6 +37,9 @@ from fractal_app_lite.requests import (
 # with more jobs than this tells the page to read everything again.
 EVENTS_EVERY = 0.2
 MAX_JOBS_IN_A_MESSAGE = 500
+# The runs of a dataset come in pages of this size, and at most the second number.
+RUNS_PAGE = 50
+MAX_RUNS_PAGE = 1000
 
 
 def _json(model, **options):
@@ -90,7 +93,7 @@ def create_app(application: Application | None = None) -> FastAPI:
     # The datasets -----------------------------------------------------------------
 
     def summary(record) -> dict:
-        runs = core.store.runs(record.name)
+        runs = core.store.runs(record.name, limit=1)
         return _json(record) | {
             "busy": core.busy(record.name),
             "changes": core.events.last(record.name),
@@ -239,9 +242,14 @@ def create_app(application: Application | None = None) -> FastAPI:
         return _run(core.store.run(record.run) or {"record": record, "number": None, "error": None})
 
     @api.get("/api/datasets/{dataset}/runs")
-    def runs(dataset: str):
+    def runs(dataset: str, limit: int = RUNS_PAGE, before: int | None = None):
+        """The runs of a dataset, the newest first: at most ``limit``, and with
+        ``before`` the runs with a smaller number, for the next page."""
         core.store.dataset(dataset)
-        return [_run(found, workflow=False) for found in core.store.runs(dataset)]
+        if not 1 <= limit <= MAX_RUNS_PAGE:
+            raise HTTPException(422, f"limit is a number from 1 to {MAX_RUNS_PAGE}")
+        found = core.store.runs(dataset, limit=limit, before=before)
+        return [_run(one, workflow=False) for one in found]
 
     @api.get("/api/runs/{run}")
     def run(run: uuid.UUID):

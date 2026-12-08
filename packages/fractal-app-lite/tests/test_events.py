@@ -74,3 +74,56 @@ def test_a_database_of_an_older_version_gets_the_kind_of_error(tmp_path):
     assert store.run(record.run)["error_kind"] is None
     store.set_run_error(record.run, "the runner failed")
     assert store.run(record.run)["error_kind"] == "framework"
+
+
+def test_the_runs_of_a_dataset_in_pages_and_one_run_by_its_id():
+    store = Store()
+    records = [run_record() for _ in range(500)]
+    for record in records:
+        store.start_run(record)
+    store.start_run(run_record("other"))
+    first = store.runs("screen", limit=50)
+    assert [one["number"] for one in first] == list(range(500, 450, -1))
+    second = store.runs("screen", limit=50, before=first[-1]["number"])
+    assert [one["number"] for one in second] == list(range(450, 400, -1))
+    assert len(store.runs("screen")) == 500 and len(store.runs()) == 501
+    assert store.run(records[7].run)["number"] == 8
+    assert store.run(uuid.uuid4()) is None
+    store.end_run(records[3].run, "complete", datetime.now(UTC))
+    assert len(store.runs("screen", state="active")) == 499
+    plan = store.db.execute(
+        "explain query plan select document from runs where dataset = ? and number < ?"
+        " order by number desc limit 50",
+        ("screen", 10),
+    ).fetchall()
+    assert "runs_of_dataset" in str(plan)
+
+
+def test_the_job_results_that_wait_are_a_query(tmp_path):
+    from fractal_spec.models.run.db import JobRecord
+
+    store = Store(tmp_path / "db.sqlite")
+    record = run_record()
+    store.start_run(record)
+    job = JobRecord.model_validate(
+        {
+            "run": str(record.run),
+            "job": str(uuid.uuid4()),
+            "hash": "0" * 64,
+            "state": "done",
+            "step": "segment",
+            "primary": {"path": "plate.zarr/A/1/0"},
+        }
+    )
+    store.add_jobs([job])
+    # No job to apply: a done job with no ``to_apply`` is not a waiting result.
+    assert store.unapplied("screen") == []
+    row = store.db.execute("select state, applied from jobs").fetchone()
+    assert row == ("done", 0)
+    # A database of an older version gets the columns from the documents.
+    store.db.execute("drop index jobs_waiting")
+    store.db.execute("alter table jobs drop column state")
+    store.db.execute("alter table jobs drop column applied")
+    store.db.close()
+    again = Store(tmp_path / "db.sqlite")
+    assert again.db.execute("select state, applied from jobs").fetchone() == ("done", 0)

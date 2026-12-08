@@ -9,7 +9,7 @@ import { page, path, fail } from './page.svelte.js';
 import { catalog } from './catalog.svelte.js';
 import { data } from './data.svelte.js';
 import { flow, load, clear, readPreview } from './workflow.svelte.js';
-import { history, putRun, putJob } from './runs.svelte.js';
+import { history, putRun, putJob, putRuns, runsQuery } from './runs.svelte.js';
 
 let stopEvents = null;
 let refreshTimer = null;
@@ -35,6 +35,7 @@ export async function select(name) {
 	clear();
 	history.run = null;
 	history.runs = [];
+	history.more = false;
 	data.nodes = [];
 	data.probes = [];
 	if (!name) return;
@@ -63,14 +64,14 @@ export async function refresh() {
 		const [datasets, nodes, runs, probes] = await Promise.all([
 			api.get('/datasets'),
 			api.get(path('/nodes')),
-			api.get(path('/runs')),
+			api.get(path(`/runs${runsQuery()}`)),
 			api.get(path('/probes'))
 		]);
 		if (name !== page.name) return;
 		catalog.datasets = datasets;
 		page.busy = datasets.find((one) => one.name === name)?.busy ?? null;
 		data.nodes = nodes;
-		history.runs = runs;
+		putRuns(runs);
 		data.probes = probes;
 		if (history.run) history.run = await api.get(`/runs/${history.run.run}`);
 		await readPreview();
