@@ -10,7 +10,10 @@ import pytest
 
 PACKAGES = Path(__file__).resolve().parent.parent / "packages"
 MODULE_OF = {path.name: path.name.replace("-", "_") for path in PACKAGES.iterdir() if path.is_dir()}
-DIST_OF = {module: dist for dist, module in MODULE_OF.items()} | {"fractal_spec": "fractal-spec"}
+DIST_OF = {module: dist for dist, module in MODULE_OF.items()} | {
+    "fractal_spec": "fractal-spec",
+    "skimage": "scikit-image",
+}
 
 # Where the dataset is, and the part of the server. Neither side imports the other.
 DISK_SIDE = {
@@ -19,7 +22,11 @@ DISK_SIDE = {
     "fractal-system-tasks",
     "fractal-task-lib",
     "example-tasks",
+    "basic-analysis-tasks",
+    "cellvoyager-converter",
 }
+# A task package imports the task library, and no other task package.
+TASK_PACKAGES = {"example-tasks", "basic-analysis-tasks", "cellvoyager-converter"}
 APP_SIDE = {"fractal-engine", "fractal-runner-local", "fractal-app-lite"}
 FORBIDDEN = {
     "fractal-hash": DISK_SIDE | APP_SIDE | {"fractal-predictor"},
@@ -32,6 +39,12 @@ FORBIDDEN = {
     "fractal-system-tasks": APP_SIDE | {"fractal-predictor", "fractal-harness", "example-tasks"},
     "fractal-task-lib": APP_SIDE | {"fractal-harness", "fractal-system-tasks", "example-tasks"},
     "example-tasks": APP_SIDE | {"fractal-harness", "fractal-system-tasks"},
+    "basic-analysis-tasks": APP_SIDE
+    | {"fractal-harness", "fractal-system-tasks"}
+    | (TASK_PACKAGES - {"basic-analysis-tasks"}),
+    "cellvoyager-converter": APP_SIDE
+    | {"fractal-harness", "fractal-system-tasks"}
+    | (TASK_PACKAGES - {"cellvoyager-converter"}),
 }
 
 

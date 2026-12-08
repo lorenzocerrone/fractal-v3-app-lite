@@ -45,6 +45,41 @@ example-tasks = { path = "packages/example-tasks", editable = true }
 [feature.tasks.tasks]
 test = "pytest -q packages/fractal-hash packages/fractal-disk packages/fractal-harness packages/fractal-system-tasks packages/fractal-task-lib packages/example-tasks"
 
+# The environment of one task package: a segmentation and a measurement on ngio. No
+# harness and no system task is installed here: they are of the environment tasks.
+[feature.basic-analysis-tasks.dependencies]
+python = "3.13.*"
+pytest = ">=8"
+# The conftest of the repository reads hypothesis.
+hypothesis = ">=6.100"
+
+[feature.basic-analysis-tasks.pypi-dependencies]
+fractal-spec = { git = "https://github.com/fractal-analytics-platform/fractal-v3-spec", tag = "v0.1.0a2" }
+fractal-hash = { path = "packages/fractal-hash", editable = true }
+fractal-disk = { path = "packages/fractal-disk", editable = true }
+fractal-task-lib = { path = "packages/fractal-task-lib", editable = true }
+basic-analysis-tasks = { path = "packages/basic-analysis-tasks", editable = true }
+
+[feature.basic-analysis-tasks.tasks]
+test = "pytest -q packages/basic-analysis-tasks"
+
+# The environment of one task package: the converter for Yokogawa CellVoyager plates.
+[feature.cellvoyager-converter.dependencies]
+python = "3.13.*"
+pytest = ">=8"
+# The conftest of the repository reads hypothesis.
+hypothesis = ">=6.100"
+
+[feature.cellvoyager-converter.pypi-dependencies]
+fractal-spec = { git = "https://github.com/fractal-analytics-platform/fractal-v3-spec", tag = "v0.1.0a2" }
+fractal-hash = { path = "packages/fractal-hash", editable = true }
+fractal-disk = { path = "packages/fractal-disk", editable = true }
+fractal-task-lib = { path = "packages/fractal-task-lib", editable = true }
+cellvoyager-converter = { path = "packages/cellvoyager-converter", editable = true }
+
+[feature.cellvoyager-converter.tasks]
+test = "pytest -q packages/cellvoyager-converter"
+
 # Everything, for the lint, the boundary test and the end-to-end story.
 [feature.dev.dependencies]
 python = "3.13.*"
@@ -68,6 +103,8 @@ fractal-harness = { path = "packages/fractal-harness", editable = true }
 fractal-system-tasks = { path = "packages/fractal-system-tasks", editable = true }
 fractal-task-lib = { path = "packages/fractal-task-lib", editable = true }
 example-tasks = { path = "packages/example-tasks", editable = true }
+basic-analysis-tasks = { path = "packages/basic-analysis-tasks", editable = true }
+cellvoyager-converter = { path = "packages/cellvoyager-converter", editable = true }
 
 [feature.dev.tasks]
 # The crash tests are not in this suite: they are slow, see the task crash.
@@ -88,3 +125,5 @@ bench = "python benchmarks/scale.py"
 app = { features = ["app"], no-default-feature = true }
 tasks = { features = ["tasks"], no-default-feature = true }
 dev = { features = ["dev"], no-default-feature = true }
+basic-analysis-tasks = { features = ["basic-analysis-tasks"], no-default-feature = true }
+cellvoyager-converter = { features = ["cellvoyager-converter"], no-default-feature = true }
