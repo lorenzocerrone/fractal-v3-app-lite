@@ -11,7 +11,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 import jsonschema
-from fractal_engine import Loop, analyse, delete_cascade
+from fractal_engine import FrameworkFailed, Loop, analyse, apply_results, delete_cascade
 from fractal_hash import provenance_hash
 from fractal_predictor import Refused as PredictRefused
 from fractal_predictor import predict_scan
@@ -444,6 +444,13 @@ class Application:
         record = self.store.dataset(dataset)
         self._take(dataset, "a delete")
         try:
+            # docs/server.md: a run that stopped can leave waiting job results. The
+            # records do not hold their nodes, so the apply comes before the delete.
+            # When the apply fails, the delete does not start.
+            try:
+                apply_results(self.store, self.runner, record, self.store.unapplied(dataset))
+            except FrameworkFailed as error:
+                raise Refused(f"the apply before the delete failed: {error}") from error
             stored = StoredDelete(
                 dataset=dataset, system_task="delete", nodes=self.nodes_to_delete(dataset, nodes)
             )
