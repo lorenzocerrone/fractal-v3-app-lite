@@ -240,6 +240,8 @@ def test_e3_a_result_of_a_system_task_that_is_not_valid_ends_the_run():
     state, record, loop = run(database, runner, workflow())
     assert state == "stopped" and record.state == "stopped" and record.ended is not None
     assert loop.error.startswith("the result of the apply is not valid")
+    # The error and its kind are in the write that ends the run.
+    assert database.errors[record.run] == (loop.error, "framework")
     assert not unended(database, record)
 
 
@@ -253,6 +255,7 @@ def test_e3_an_error_of_the_database_ends_the_run():
     state, record, loop = run(database, runner, workflow())
     assert state == "stopped" and record.state == "stopped" and record.ended is not None
     assert loop.error == "RuntimeError: the disk is full"
+    assert database.errors[record.run] == (loop.error, "application")
 
 
 def test_e4_a_runner_that_fails_leaves_no_job_submitted_or_running():

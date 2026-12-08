@@ -22,6 +22,7 @@ class MemoryDatabase:
         self.deletes: list[StoredDelete] = []
         self.jobs: dict[uuid.UUID, JobRecord] = {}
         self.runs: dict[uuid.UUID, RunRecord] = {}
+        self.errors: dict[uuid.UUID, tuple] = {}  # the error and its kind, by run
 
     def start_run(self, workflow: Workflow) -> RunRecord:
         run = RunRecord(
@@ -132,5 +133,6 @@ class MemoryDatabase:
     def write_counts(self, run, counts):
         self.runs[run] = self.runs[run].model_copy(update={"counts": tuple(counts)})
 
-    def end_run(self, run, state, time):
+    def end_run(self, run, state, time, error=None, kind=None):
         self.runs[run] = self.runs[run].model_copy(update={"state": state, "ended": time})
+        self.errors[run] = (error, kind)

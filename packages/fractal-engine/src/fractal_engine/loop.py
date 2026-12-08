@@ -431,6 +431,6 @@ class Loop:
                 self._wait_for_every_call(limit=60)  # the runner cancels its jobs
             with contextlib.suppress(Exception):
                 self._end_jobs(f"the run ended: {self.error}")
-        database.end_run(self.record.run, state, datetime.now(UTC))
+        database.end_run(self.record.run, state, datetime.now(UTC), self.error, self.error_kind)
         self.notify()
         return state

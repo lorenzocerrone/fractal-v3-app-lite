@@ -549,9 +549,7 @@ class Application:
 
         def work() -> None:
             try:
-                loop.run()
-                if loop.error:
-                    self.store.set_run_error(record.run, loop.error, loop.error_kind or "framework")
+                loop.run()  # it writes its error with the end of the run
             except Exception as error:  # a mistake of the application, not of a job
                 self.store.end_run(
                     record.run,

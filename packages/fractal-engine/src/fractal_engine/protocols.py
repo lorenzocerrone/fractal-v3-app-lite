@@ -120,4 +120,14 @@ class Database(Protocol):
         ...
 
     def write_counts(self, run: uuid.UUID, counts: Sequence[StepCounts]) -> None: ...
-    def end_run(self, run: uuid.UUID, state: str, time: datetime) -> None: ...
+    def end_run(
+        self,
+        run: uuid.UUID,
+        state: str,
+        time: datetime,
+        error: str | None = None,
+        kind: str | None = None,
+    ) -> None:
+        """End a run, with its error and the kind of the error in the same write: a
+        reader never sees a run that stopped with an error and no text."""
+        ...
