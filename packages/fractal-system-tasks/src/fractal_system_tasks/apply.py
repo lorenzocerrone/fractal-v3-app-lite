@@ -163,18 +163,20 @@ def apply(apply_input: ApplyInput, work: str) -> ApplyResult:
     dataset = Path(apply_input.dataset.folder)
     writer = LedgerWriter(dataset)
     records, job_lines, refused, scans = [], [], [], []
-    claimed: set[tuple] = set()  # the node references that the jobs of this set name
+    results = []
     for one in apply_input.jobs:
         file = Path(result_file(work, one.job))
-        if not file.exists():
-            continue  # a job that fails has no job result
-        work_on = _Job(dataset, writer, one, JobResult0x.model_validate_json(file.read_text()))
+        if file.exists():  # a job that fails has no job result
+            results.append((one, JobResult0x.model_validate_json(file.read_text())))
+    shared = _shared(results)
+    for one, result in results:
+        work_on = _Job(dataset, writer, one, result)
         if isinstance(one.job, ProbeJob):
             scan = _apply_probe(work_on, records)
             if scan is not None:
                 scans.append(scan)
         else:
-            _apply_job(work_on, records, claimed)
+            _apply_job(work_on, records, shared)
         if work_on.refused:
             refused += work_on.refused
         else:
@@ -182,7 +184,24 @@ def apply(apply_input: ApplyInput, work: str) -> ApplyResult:
     return ApplyResult(records=records, jobs=job_lines, refused=refused, scans=scans)
 
 
-def _apply_job(work: _Job, records: list[NodeRecord], claimed: set[tuple]) -> None:
+def _shared(results: list[tuple[JobToApply, JobResult0x]]) -> set[tuple]:
+    """The node references that more than one job of the set names. The apply refuses
+    each of these jobs (docs/apply.md): it checks the whole set before the first write,
+    so the first job is not applied either."""
+    named: dict[tuple, set] = {}
+    for one, result in results:
+        if isinstance(one.job, ProbeJob):
+            continue
+        for change in result.changesets:
+            try:
+                node = new_node(change, one.job)
+            except ValueError:
+                continue  # the job is refused for this changeset, see ``_Job``
+            named.setdefault(node.ref, set()).add(one.job.job)
+    return {ref for ref, jobs in named.items() if len(jobs) > 1}
+
+
+def _apply_job(work: _Job, records: list[NodeRecord], shared: set[tuple]) -> None:
     # 1. Check every changeset. A job with one refusal is not applied.
     created: dict[tuple, str | None] = {}
     for node in work.nodes:
@@ -191,8 +210,11 @@ def _apply_job(work: _Job, records: list[NodeRecord], claimed: set[tuple]) -> No
             where = node.path if not node.auxiliary else f"{node.path} {node.id}"
             if old is not None and old.hash != node.hash:
                 work.refuse(node.node_ref, "path_exists", f"a node exists at {where}")
-            elif node.ref in claimed or node.ref in created:
-                text = f"another job of the set creates {where}"
+            elif node.ref in shared:
+                text = f"another job of the set names {where}"
+                work.refuse(node.node_ref, "path_exists", text)
+            elif node.ref in created:
+                text = f"another changeset of the job creates {where}"
                 work.refuse(node.node_ref, "path_exists", text)
         created[node.ref] = node.role
     if not work.refused:
@@ -201,7 +223,6 @@ def _apply_job(work: _Job, records: list[NodeRecord], claimed: set[tuple]) -> No
         return
     # 2. List, 3. ledger, 4. record. The job line is the last write of the job.
     for node in work.nodes:
-        claimed.add(node.ref)
         work.list_and_line(node)
         records.append(_record(node, work.result))
 

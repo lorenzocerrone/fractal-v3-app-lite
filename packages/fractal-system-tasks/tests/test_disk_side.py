@@ -249,6 +249,47 @@ def test_the_refusals(data):
     assert ("plate.zarr/A/1/tables/nuclei", None) in data.records
 
 
+def test_two_jobs_of_one_set_that_name_one_node_are_both_refused(data):
+    """docs/apply.md: the apply refuses the two jobs when it reads them in one set."""
+    first, second = segment(data, "plate.zarr/A/1/0"), segment(data, "plate.zarr/A/1/0", sigma=2)
+    other = segment(data, "plate.zarr/B/3/0")
+    for job, _outputs in (first, second, other):
+        run_job(job, data.work)
+    ledger = data.ledger()
+    result = data.apply(first, second, other)
+    assert [(one.job, one.reason) for one in result.refused] == [
+        (first[0].job, "path_exists"),
+        (second[0].job, "path_exists"),
+    ]
+    assert "another job of the set" in result.refused[0].text
+    # No list and no record names the node, and the third job is applied.
+    assert [line.hash for line in result.jobs] == [other[0].hash]
+    assert [one.path for one in result.records] == ["plate.zarr/B/3/0/labels/nuclei"]
+    assert ("plate.zarr/A/1/0/labels/nuclei", None) not in data.records
+    assert "plate.zarr/A/1/0/labels/nuclei" not in data.ledger()[len(ledger) :]
+
+
+def test_the_acquisition_is_in_the_plate_before_the_image_is_in_the_well(data, monkeypatch):
+    """docs/apply.md, "An image in a well": the plate first, then the well."""
+    from fractal_disk import v05
+
+    written, write = [], v05._write
+
+    def record(file, document):
+        written.append(str(file.relative_to(data.folder)))
+        write(file, document)
+
+    monkeypatch.setattr(v05, "_write", record)
+    v05.list_node(
+        data.folder, "image", "well", "plate.zarr/A/1", "plate.zarr/A/1/1", "1", {"acquisition": 7}
+    )
+    assert written == ["plate.zarr/zarr.json", "plate.zarr/A/1/zarr.json"]
+    assert {"id": 7} in data.attributes("plate.zarr")["ome"]["plate"]["acquisitions"]
+    assert {"path": "1", "acquisition": 7} in data.attributes("plate.zarr/A/1")["ome"]["well"][
+        "images"
+    ]
+
+
 def test_the_sync_returns_the_records_of_the_apply(data):
     job = segment(data, "plate.zarr/A/1/0")
     run_job(job[0], data.work)

@@ -106,10 +106,17 @@ def node_above(dataset: Path, path: str) -> str | None:
 
 
 def _read(file: Path) -> dict | None:
-    try:
-        return json.loads(file.read_text())
-    except (OSError, json.JSONDecodeError):
-        return None
+    """The JSON document of a file for a reader, or None. An apply can replace the
+    document of a list while a task reads it, and the read can then fail with an error
+    of the file system: the reader reads the document again (docs/task.md)."""
+    for _attempt in range(2):
+        try:
+            return json.loads(file.read_text())
+        except FileNotFoundError:
+            return None
+        except (OSError, json.JSONDecodeError):
+            continue
+    return None
 
 
 def _write(file: Path, document: dict) -> None:
@@ -333,7 +340,8 @@ def list_node(
                 images.append(entry)
             return well
 
-        _edit(dataset, parent, "well", add_image)
+        # The plate first (docs/apply.md): the well never names an acquisition that the
+        # plate lacks.
         if acquisition is not None:
 
             def add_acquisition(plate: dict) -> dict:
@@ -343,6 +351,7 @@ def list_node(
                 return plate
 
             _edit(dataset, posixpath.dirname(posixpath.dirname(parent)), "plate", add_acquisition)
+        _edit(dataset, parent, "well", add_image)
     else:
         folder = f"{parent}/{'labels' if role == 'label' else 'tables'}"
         _edit_names(dataset, folder, role, lambda names: name in names or names.append(name))

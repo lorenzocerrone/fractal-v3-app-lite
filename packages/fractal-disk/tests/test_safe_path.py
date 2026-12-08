@@ -122,3 +122,21 @@ def test_the_two_unicode_forms_of_a_name_are_not_refused(dataset):
     for form in ("NFC", "NFD"):
         spelled = unicodedata.normalize(form, name)
         assert v05.safe(dataset, spelled) == spelled
+
+
+def test_a_reader_reads_a_document_again_after_an_error_of_the_file_system(tmp_path, monkeypatch):
+    """docs/task.md: the apply replaces the document of a list while a task reads it."""
+    file = tmp_path / "zarr.json"
+    file.write_text(json.dumps({"attributes": {"ome": {"version": "0.5"}}}))
+    read, errors = Path.read_text, [OSError("stale file handle")]
+
+    def read_text(self, *args, **kwargs):
+        if errors:
+            raise errors.pop()
+        return read(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "read_text", read_text)
+    assert v05._read(file) == {"attributes": {"ome": {"version": "0.5"}}}
+    errors += [OSError("stale file handle"), OSError("stale file handle")]
+    assert v05._read(file) is None  # two errors: the reader takes the document as absent
+    assert v05._read(tmp_path / "absent.json") is None
