@@ -295,10 +295,11 @@ class Store:
             if record is None:
                 return
             change = {"state": update.state, "error": update.error}
-            if update.state == "running":
-                change["started"] = update.time
-            if update.state in ("done", "failed"):
-                change["ended"] = update.time
+            # A job update holds the state at the time of the request (v0.1.0a2).
+            if update.started is not None:
+                change["started"] = update.started
+            if update.ended is not None:
+                change["ended"] = update.ended
             self._put_job(db, record.model_copy(update=change))
 
     def end_apply(self, dataset: str, result, read) -> None:

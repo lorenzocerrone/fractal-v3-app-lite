@@ -29,14 +29,14 @@ class FakeRunner:
         for job in jobs:
             now = datetime.now(UTC)
             if stop():
-                yield JobUpdate(job=job.job, state="failed", time=now, error="cancelled")
+                yield JobUpdate(job=job.job, state="failed", ended=now, error="cancelled")
                 continue
-            yield JobUpdate(job=job.job, state="running", time=now)
+            yield JobUpdate(job=job.job, state="running", started=now)
             if self.fails(job):
-                yield JobUpdate(job=job.job, state="failed", time=now, error="ValueError: no")
+                yield JobUpdate(job=job.job, state="failed", ended=now, error="ValueError: no")
             else:
                 self.results[job.job] = job
-                yield JobUpdate(job=job.job, state="done", time=now)
+                yield JobUpdate(job=job.job, state="done", ended=now)
 
     def system_task(self, dataset, name, document):
         self.calls.append(name)
@@ -255,7 +255,7 @@ def test_e4_a_runner_that_fails_leaves_no_job_submitted_or_running():
 
     def broken(dataset, jobs, stop):
         asked.append(stop)
-        yield JobUpdate(job=jobs[0].job, state="running", time=datetime.now(UTC))
+        yield JobUpdate(job=jobs[0].job, state="running", started=datetime.now(UTC))
         raise OSError("the place is gone")
 
     runner.run = broken
@@ -273,7 +273,7 @@ def test_e4_a_runner_that_ends_early_leaves_no_job_submitted_or_running():
 
     def early(dataset, jobs, stop):
         for job in jobs:
-            yield JobUpdate(job=job.job, state="running", time=datetime.now(UTC))
+            yield JobUpdate(job=job.job, state="running", started=datetime.now(UTC))
 
     runner.run = early
     state, record, _ = run(database, runner, workflow())

@@ -151,7 +151,7 @@ class Loop:
         for record in self.database.job_records(self.record.run):
             if record.state in ("submitted", "running"):
                 update = JobUpdate(
-                    job=record.job, state="failed", time=datetime.now(UTC), error=text
+                    job=record.job, state="failed", ended=datetime.now(UTC), error=text
                 )
                 self.database.update_job(update)
 

@@ -12,6 +12,7 @@ from disk_jobs import converted, probe_job, segment
 from fractal_disk import files, v05
 from fractal_harness import JobFailed, run_job, task_input
 from fractal_harness.cli import TIME_LIMIT, main, time_limit
+from fractal_hash import provenance_hash
 
 
 @pytest.fixture
@@ -66,6 +67,11 @@ def test_a_job_writes_its_block_and_its_result(data):
     stored = json.loads(result_of(data, job).read_text())
     assert stored == result.model_dump(mode="json")
     assert stored["provenance"] == block["provenance"]
+    # The provenance holds the node reference of each input beside its hash (v0.1.0a2),
+    # and the hash of the job does not hold it.
+    primary = block["provenance"]["primary"]
+    assert primary["path"] == "plate.zarr/A/1/0" and primary["node"] == job.primary.node.hash
+    assert provenance_hash(result.provenance) == job.hash
     folder = Path(data.work) / "jobs" / str(job.job)
     assert {one.name for one in folder.iterdir()} == {"input.json", "output.json", "log.txt"}
 

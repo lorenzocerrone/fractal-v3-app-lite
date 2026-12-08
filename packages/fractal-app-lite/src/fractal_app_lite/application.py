@@ -214,7 +214,7 @@ class Application:
             self._fail(job, f"{text} before the apply")
 
     def _fail(self, job: uuid.UUID, text: str) -> None:
-        update = JobUpdate(job=job, state="failed", time=datetime.now(UTC), error=text)
+        update = JobUpdate(job=job, state="failed", ended=datetime.now(UTC), error=text)
         self.store.update_job(update)
 
     # The datasets -----------------------------------------------------------------

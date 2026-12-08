@@ -76,7 +76,7 @@ environments:
       - pypi: ./packages/fractal-hash
       - pypi: ./packages/fractal-predictor
       - pypi: ./packages/fractal-runner-local
-      - pypi: git+https://github.com/fractal-analytics-platform/fractal-v3-spec?tag=v0.1.0a1#7df87c5648d812d29ba157bcee342eb67892d0dd
+      - pypi: git+https://github.com/fractal-analytics-platform/fractal-v3-spec?tag=v0.1.0a2#77d4107bd111548fc9b6a72b66e0c81da34c0ca1
       - pypi: https://files.pythonhosted.org/packages/04/4b/29cac41a4d98d144bf5f6d33995617b185d14b22401f75ca86f384e87ff1/h11-0.16.0-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/13/c2/62015187d0e986dafc530ea4df390fce3d3379c744959148806668d40ab9/pydantic_core-2.50.5-cp313-cp313-manylinux2014_x86_64.manylinux_2_17_x86_64.whl
       - pypi: https://files.pythonhosted.org/packages/1a/b2/3b613e8a32f9de30d202ae40031f4946248eb716797a3ecb4fc9d9610ef5/idna-3.21-py3-none-any.whl
@@ -153,7 +153,7 @@ environments:
       - pypi: ./packages/fractal-hash
       - pypi: ./packages/fractal-predictor
       - pypi: ./packages/fractal-runner-local
-      - pypi: git+https://github.com/fractal-analytics-platform/fractal-v3-spec?tag=v0.1.0a1#7df87c5648d812d29ba157bcee342eb67892d0dd
+      - pypi: git+https://github.com/fractal-analytics-platform/fractal-v3-spec?tag=v0.1.0a2#77d4107bd111548fc9b6a72b66e0c81da34c0ca1
       - pypi: https://files.pythonhosted.org/packages/04/4b/29cac41a4d98d144bf5f6d33995617b185d14b22401f75ca86f384e87ff1/h11-0.16.0-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/04/c1/02a725e7698134c647904bdee6589e2be14a0e7fc9942c74f86e2b90d48b/uvloop-0.23.0-cp313-cp313-macosx_10_13_x86_64.whl
       - pypi: https://files.pythonhosted.org/packages/13/8e/287eca6d399a953253492189153976676994dfba1b7e82f0f992d14c1404/websockets-17.4-cp313-cp313-macosx_10_13_x86_64.whl
@@ -230,7 +230,7 @@ environments:
       - pypi: ./packages/fractal-hash
       - pypi: ./packages/fractal-predictor
       - pypi: ./packages/fractal-runner-local
-      - pypi: git+https://github.com/fractal-analytics-platform/fractal-v3-spec?tag=v0.1.0a1#7df87c5648d812d29ba157bcee342eb67892d0dd
+      - pypi: git+https://github.com/fractal-analytics-platform/fractal-v3-spec?tag=v0.1.0a2#77d4107bd111548fc9b6a72b66e0c81da34c0ca1
       - pypi: https://files.pythonhosted.org/packages/04/4b/29cac41a4d98d144bf5f6d33995617b185d14b22401f75ca86f384e87ff1/h11-0.16.0-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/1a/b2/3b613e8a32f9de30d202ae40031f4946248eb716797a3ecb4fc9d9610ef5/idna-3.21-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/1f/c3/1536ad41fd962d3915f3f8252ecc7f91192ab15c3120ba72ff45e76b7077/pyyaml-6.0.4-cp313-cp313-macosx_11_0_arm64.whl
@@ -331,7 +331,7 @@ environments:
       - pypi: ./packages/fractal-runner-local
       - pypi: ./packages/fractal-system-tasks
       - pypi: ./packages/fractal-task-lib
-      - pypi: git+https://github.com/fractal-analytics-platform/fractal-v3-spec?tag=v0.1.0a1#7df87c5648d812d29ba157bcee342eb67892d0dd
+      - pypi: git+https://github.com/fractal-analytics-platform/fractal-v3-spec?tag=v0.1.0a2#77d4107bd111548fc9b6a72b66e0c81da34c0ca1
       - pypi: https://files.pythonhosted.org/packages/04/4b/29cac41a4d98d144bf5f6d33995617b185d14b22401f75ca86f384e87ff1/h11-0.16.0-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/0c/d5/c5db1ea3394c6e1732fb3286b3bd878b59507a8f77d32a2cebda7d7b7cd4/donfig-0.8.1.post1-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/13/c2/62015187d0e986dafc530ea4df390fce3d3379c744959148806668d40ab9/pydantic_core-2.50.5-cp313-cp313-manylinux2014_x86_64.manylinux_2_17_x86_64.whl
@@ -423,7 +423,7 @@ environments:
       - pypi: ./packages/fractal-runner-local
       - pypi: ./packages/fractal-system-tasks
       - pypi: ./packages/fractal-task-lib
-      - pypi: git+https://github.com/fractal-analytics-platform/fractal-v3-spec?tag=v0.1.0a1#7df87c5648d812d29ba157bcee342eb67892d0dd
+      - pypi: git+https://github.com/fractal-analytics-platform/fractal-v3-spec?tag=v0.1.0a2#77d4107bd111548fc9b6a72b66e0c81da34c0ca1
       - pypi: https://files.pythonhosted.org/packages/04/4b/29cac41a4d98d144bf5f6d33995617b185d14b22401f75ca86f384e87ff1/h11-0.16.0-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/04/c1/02a725e7698134c647904bdee6589e2be14a0e7fc9942c74f86e2b90d48b/uvloop-0.23.0-cp313-cp313-macosx_10_13_x86_64.whl
       - pypi: https://files.pythonhosted.org/packages/0c/d5/c5db1ea3394c6e1732fb3286b3bd878b59507a8f77d32a2cebda7d7b7cd4/donfig-0.8.1.post1-py3-none-any.whl
@@ -515,7 +515,7 @@ environments:
       - pypi: ./packages/fractal-runner-local
       - pypi: ./packages/fractal-system-tasks
       - pypi: ./packages/fractal-task-lib
-      - pypi: git+https://github.com/fractal-analytics-platform/fractal-v3-spec?tag=v0.1.0a1#7df87c5648d812d29ba157bcee342eb67892d0dd
+      - pypi: git+https://github.com/fractal-analytics-platform/fractal-v3-spec?tag=v0.1.0a2#77d4107bd111548fc9b6a72b66e0c81da34c0ca1
       - pypi: https://files.pythonhosted.org/packages/04/4b/29cac41a4d98d144bf5f6d33995617b185d14b22401f75ca86f384e87ff1/h11-0.16.0-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/0c/d5/c5db1ea3394c6e1732fb3286b3bd878b59507a8f77d32a2cebda7d7b7cd4/donfig-0.8.1.post1-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/1a/b2/3b613e8a32f9de30d202ae40031f4946248eb716797a3ecb4fc9d9610ef5/idna-3.21-py3-none-any.whl
@@ -599,7 +599,7 @@ environments:
       - pypi: ./packages/fractal-hash
       - pypi: ./packages/fractal-system-tasks
       - pypi: ./packages/fractal-task-lib
-      - pypi: git+https://github.com/fractal-analytics-platform/fractal-v3-spec?tag=v0.1.0a1#7df87c5648d812d29ba157bcee342eb67892d0dd
+      - pypi: git+https://github.com/fractal-analytics-platform/fractal-v3-spec?tag=v0.1.0a2#77d4107bd111548fc9b6a72b66e0c81da34c0ca1
       - pypi: https://files.pythonhosted.org/packages/0c/d5/c5db1ea3394c6e1732fb3286b3bd878b59507a8f77d32a2cebda7d7b7cd4/donfig-0.8.1.post1-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/13/c2/62015187d0e986dafc530ea4df390fce3d3379c744959148806668d40ab9/pydantic_core-2.50.5-cp313-cp313-manylinux2014_x86_64.manylinux_2_17_x86_64.whl
       - pypi: https://files.pythonhosted.org/packages/31/c3/eb7c8be54416b678286221728e196484b73c6abb47bab8a356d196a71475/msgspec-0.23.0-cp313-cp313-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl
@@ -649,7 +649,7 @@ environments:
       - pypi: ./packages/fractal-hash
       - pypi: ./packages/fractal-system-tasks
       - pypi: ./packages/fractal-task-lib
-      - pypi: git+https://github.com/fractal-analytics-platform/fractal-v3-spec?tag=v0.1.0a1#7df87c5648d812d29ba157bcee342eb67892d0dd
+      - pypi: git+https://github.com/fractal-analytics-platform/fractal-v3-spec?tag=v0.1.0a2#77d4107bd111548fc9b6a72b66e0c81da34c0ca1
       - pypi: https://files.pythonhosted.org/packages/0c/d5/c5db1ea3394c6e1732fb3286b3bd878b59507a8f77d32a2cebda7d7b7cd4/donfig-0.8.1.post1-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/0f/fa/4ae71d860267f2f9eaf7640516f693acf61c9575d48157cdea459c0215aa/numpy-2.5.5-cp313-cp313-macosx_10_13_x86_64.whl
       - pypi: https://files.pythonhosted.org/packages/4d/78/119878110660b2ad709888c8a1614fce7e2fab39080ab960656dc8605bf6/rfc8785-0.1.4-py3-none-any.whl
@@ -699,7 +699,7 @@ environments:
       - pypi: ./packages/fractal-hash
       - pypi: ./packages/fractal-system-tasks
       - pypi: ./packages/fractal-task-lib
-      - pypi: git+https://github.com/fractal-analytics-platform/fractal-v3-spec?tag=v0.1.0a1#7df87c5648d812d29ba157bcee342eb67892d0dd
+      - pypi: git+https://github.com/fractal-analytics-platform/fractal-v3-spec?tag=v0.1.0a2#77d4107bd111548fc9b6a72b66e0c81da34c0ca1
       - pypi: https://files.pythonhosted.org/packages/0c/d5/c5db1ea3394c6e1732fb3286b3bd878b59507a8f77d32a2cebda7d7b7cd4/donfig-0.8.1.post1-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/1f/c3/1536ad41fd962d3915f3f8252ecc7f91192ab15c3120ba72ff45e76b7077/pyyaml-6.0.4-cp313-cp313-macosx_11_0_arm64.whl
       - pypi: https://files.pythonhosted.org/packages/45/4b/d4a8958d31fcff9f4974baf16f99d570e90b68de87c9f46b4cc6d1eeba3f/google_crc32c-1.9.1-cp313-cp313-macosx_12_0_arm64.whl
@@ -2632,7 +2632,7 @@ packages:
   - fractal-disk
   - pydantic>=2.7
   requires_python: '>=3.12'
-- pypi: git+https://github.com/fractal-analytics-platform/fractal-v3-spec?tag=v0.1.0a1#7df87c5648d812d29ba157bcee342eb67892d0dd
+- pypi: git+https://github.com/fractal-analytics-platform/fractal-v3-spec?tag=v0.1.0a2#77d4107bd111548fc9b6a72b66e0c81da34c0ca1
   name: fractal-spec
   version: 0.1.0a0
   requires_dist:

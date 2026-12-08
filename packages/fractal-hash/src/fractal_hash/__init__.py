@@ -3,10 +3,17 @@
 import hashlib
 import json
 from functools import lru_cache
-from typing import Any
+from typing import Any, Protocol
 
 import rfc8785
-from fractal_spec.models.changeset.common import JobProvenance, ProbeProvenance
+from fractal_spec.models.changeset.common import (
+    JobProvenance,
+    PrimaryHash,
+    ProbeProvenance,
+    ProvenanceNode,
+)
+from fractal_spec.models.node.common import Bound
+from fractal_spec.models.task.common import TaskRef
 
 SCHEME = 1
 
@@ -73,9 +80,23 @@ def _canonical_of(text: str) -> bytes:
 _NO_NUMBER = {"primary", "scan", "secondary", "task"}
 
 
+def _hash_part(node: dict | None) -> dict | None:
+    """A node of a provenance in the hash: its hash only. The path and the id are
+    for a person, and the hash of the job does not hold them."""
+    return None if node is None else {"node": node["node"]}
+
+
 def provenance_hash(provenance: JobProvenance | ProbeProvenance) -> str:
-    """The hash of a job, or of a probe: the hash of its provenance."""
+    """The hash of a job, or of a probe: the hash of its provenance, without the
+    fields ``path`` and ``id`` of each node (``docs/node.md``)."""
     document = provenance.model_dump(mode="json")
+    if isinstance(provenance, JobProvenance):
+        primary = document["primary"]
+        document["primary"] = {"name": primary["name"], "node": primary["node"]}
+        document["secondary"] = {
+            name: [_hash_part(one) for one in used] if isinstance(used, list) else _hash_part(used)
+            for name, used in document["secondary"].items()
+        }
     form = None
     scheme = document.get("scheme")
     if (
@@ -115,6 +136,49 @@ def scan_node_hash(
     return hash_document({"scheme": SCHEME, "node": node})
 
 
+class HashedNode(Protocol):
+    """A node of a job: its node reference and its hash."""
+
+    @property
+    def path(self) -> str: ...
+    @property
+    def id(self) -> str | None: ...
+    @property
+    def hash(self) -> str: ...
+
+
+def _provenance_node(node: HashedNode) -> ProvenanceNode:
+    return ProvenanceNode(node=node.hash, path=node.path, id=node.id)
+
+
+def job_provenance(
+    task: TaskRef,
+    parameters: dict[str, Any],
+    primary_name: str,
+    primary: HashedNode,
+    secondary: dict[str, Any],
+) -> JobProvenance:
+    """The provenance of a job: each node by its hash, with the node reference that
+    the job holds beside it, for a person (``docs/changeset.md``). Each node is a
+    node reference with a ``hash``; a secondary entry is one node, a tuple of nodes
+    or None."""
+    nodes: dict[str, Bound[ProvenanceNode]] = {
+        name: tuple(_provenance_node(one) for one in node)
+        if isinstance(node, (tuple, list))
+        else None
+        if node is None
+        else _provenance_node(node)
+        for name, node in secondary.items()
+    }
+    return JobProvenance(
+        scheme=SCHEME,
+        task=task,
+        parameters=parameters,
+        primary=PrimaryHash(name=primary_name, node=primary.hash, path=primary.path, id=primary.id),
+        secondary=nodes,
+    )
+
+
 def provenance_inputs(provenance: JobProvenance | ProbeProvenance | None) -> list[str]:
     """The hash of each node that the provenance names as an input."""
     if not isinstance(provenance, JobProvenance):
@@ -122,7 +186,7 @@ def provenance_inputs(provenance: JobProvenance | ProbeProvenance | None) -> lis
     inputs = [provenance.primary.node]
     for used in provenance.secondary.values():
         if isinstance(used, tuple):
-            inputs += list(used)
+            inputs += [one.node for one in used]
         elif used is not None:
-            inputs.append(used)
+            inputs.append(used.node)
     return inputs

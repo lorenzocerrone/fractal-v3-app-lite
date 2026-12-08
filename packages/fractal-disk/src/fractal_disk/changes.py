@@ -7,12 +7,11 @@ See docs/changeset.md and docs/node.md, "The hash".
 from dataclasses import dataclass
 from pathlib import Path
 
-from fractal_hash import node_hash, scan_node_hash
+from fractal_hash import job_provenance, node_hash, scan_node_hash
 from fractal_spec.models.changeset.common import (
     AddValue,
     JobMark,
     JobProvenance,
-    PrimaryHash,
     ProbeProvenance,
 )
 from fractal_spec.models.changeset.v0x import AddNode0x
@@ -87,18 +86,8 @@ def provenance_of(job: Job | ProbeJob) -> JobProvenance | ProbeProvenance:
     """The provenance that every new node of the job states. The provenance is the job."""
     if isinstance(job, ProbeJob):
         return ProbeProvenance(scheme=1, scan=job.scan, task=job.task, parameters=job.parameters)
-    hashes = {}
-    for name, node in job.secondary.items():
-        if isinstance(node, tuple):
-            hashes[name] = tuple(one.hash for one in node)
-        else:
-            hashes[name] = None if node is None else node.hash
-    return JobProvenance(
-        scheme=1,
-        task=job.task,
-        parameters=job.parameters,
-        primary=PrimaryHash(name=job.primary.name, node=job.primary.node.hash),
-        secondary=hashes,
+    return job_provenance(
+        job.task, job.parameters, job.primary.name, job.primary.node, job.secondary
     )
 
 

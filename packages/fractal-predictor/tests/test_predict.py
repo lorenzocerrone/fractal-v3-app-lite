@@ -62,7 +62,7 @@ PREDICTION = {
     "type": "prediction",
     "parameters": {"label_name": "nuclei", "threshold": 0.5},
     "secondary": {"container": {"path": "plate/A1", "id": None}},
-    "job_hash": "4a8a615e920c0c49a59eaa9c3f1e30ce800ea9b974d831c1954a42d91fc26448",
+    "job_hash": "540e9f0a3ea937173eae79751fe8e564bdfb057c6bbfb4e90d2ec35a1a58309d",
     "outputs": {
         "label": {
             "type": "multiscale",
@@ -70,7 +70,7 @@ PREDICTION = {
             "name": "0_nuclei",
             "path": "plate/A1/0_nuclei.zarr",
             "parent": {"path": "plate/A1", "id": None},
-            "hash": "c100d623c54de1b3fbe8e9e365c00e58371c869be0841aa2dff7f6c5eeecd708",
+            "hash": "ee4848049690995f461ed21488ba7b74c4917d69bd024bc4679d2737431a1912",
         }
     },
     "maybe": [],

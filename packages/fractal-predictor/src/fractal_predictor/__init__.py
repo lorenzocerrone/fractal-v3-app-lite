@@ -8,8 +8,7 @@ and reads no database.
 import posixpath
 import re
 
-from fractal_hash import SCHEME, HashError, node_hash, provenance_hash, scan_node_hash
-from fractal_spec.models.changeset.common import JobProvenance, PrimaryHash
+from fractal_hash import HashError, job_provenance, node_hash, provenance_hash, scan_node_hash
 from fractal_spec.models.node.common import NodeRef
 from fractal_spec.models.task.common import (
     TEMPLATE,
@@ -201,18 +200,8 @@ def _predict(request: PredictRequest) -> Prediction:
         filled[name] = (output, node_name, path, NodeRef(path=inside.path, id=inside.id))
 
     # 4. The hash of the job: the hash of its provenance.
-    hashes = {}
-    for name, node in secondary.items():
-        if isinstance(node, tuple):
-            hashes[name] = tuple(one.hash for one in node)
-        else:
-            hashes[name] = None if node is None else node.hash
-    provenance = JobProvenance(
-        scheme=SCHEME,
-        task=request.task,
-        parameters=parameters,
-        primary=PrimaryHash(name=definition.primary.name, node=request.primary.node.hash),
-        secondary=hashes,
+    provenance = job_provenance(
+        request.task, parameters, definition.primary.name, request.primary.node, secondary
     )
     try:
         job_hash = provenance_hash(provenance)

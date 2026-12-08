@@ -12,7 +12,7 @@ hypothesis = ">=6.100"
 nodejs = ">=22"
 
 [feature.app.pypi-dependencies]
-fractal-spec = { git = "https://github.com/fractal-analytics-platform/fractal-v3-spec", tag = "v0.1.0a1" }
+fractal-spec = { git = "https://github.com/fractal-analytics-platform/fractal-v3-spec", tag = "v0.1.0a2" }
 httpx = "*"
 fractal-hash = { path = "packages/fractal-hash", editable = true }
 fractal-predictor = { path = "packages/fractal-predictor", editable = true }
@@ -34,7 +34,7 @@ pytest = ">=8"
 hypothesis = ">=6.100"
 
 [feature.tasks.pypi-dependencies]
-fractal-spec = { git = "https://github.com/fractal-analytics-platform/fractal-v3-spec", tag = "v0.1.0a1" }
+fractal-spec = { git = "https://github.com/fractal-analytics-platform/fractal-v3-spec", tag = "v0.1.0a2" }
 fractal-hash = { path = "packages/fractal-hash", editable = true }
 fractal-disk = { path = "packages/fractal-disk", editable = true }
 fractal-harness = { path = "packages/fractal-harness", editable = true }
@@ -56,7 +56,7 @@ pyright = ">=1.1.400"
 nodejs = ">=20"
 
 [feature.dev.pypi-dependencies]
-fractal-spec = { git = "https://github.com/fractal-analytics-platform/fractal-v3-spec", tag = "v0.1.0a1" }
+fractal-spec = { git = "https://github.com/fractal-analytics-platform/fractal-v3-spec", tag = "v0.1.0a2" }
 httpx = "*"
 fractal-hash = { path = "packages/fractal-hash", editable = true }
 fractal-predictor = { path = "packages/fractal-predictor", editable = true }

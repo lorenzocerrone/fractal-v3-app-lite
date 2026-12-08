@@ -266,14 +266,14 @@ class LocalRunner:
         if pid is not None and started_at(pid) is not None:
             passed = time.time() - float(record.get("time") or time.time())
             if self.job_time is None or passed <= self.job_time:
-                return JobUpdate(job=job, state="running", time=now)
+                return JobUpdate(job=job, state="running", started=now)
             self._end_group(pid)
-            return JobUpdate(job=job, state="failed", time=datetime.now(UTC), error=self._late())
+            return JobUpdate(job=job, state="failed", ended=datetime.now(UTC), error=self._late())
         if pid is not None:
             self._end_group(pid)  # no harness is left to write the job result
         if self.result_file(dataset, run, job).exists():
-            return JobUpdate(job=job, state="done", time=now)
-        return JobUpdate(job=job, state="failed", time=now, error="the process is gone")
+            return JobUpdate(job=job, state="done", ended=now)
+        return JobUpdate(job=job, state="failed", ended=now, error="the process is gone")
 
     def cancel(self, dataset: DatasetRecord, run: uuid.UUID, job: uuid.UUID) -> JobUpdate:
         """End the processes of a job, also of one that another runner started, and
@@ -283,7 +283,7 @@ class LocalRunner:
         if pid is None:
             return self.state(dataset, run, job)
         self._end_group(pid)
-        return JobUpdate(job=job, state="failed", time=datetime.now(UTC), error="cancelled")
+        return JobUpdate(job=job, state="failed", ended=datetime.now(UTC), error="cancelled")
 
     def _late(self) -> str:
         return f"the time limit of {self.job_time:g} s passed, and the runner ended the job"
@@ -306,7 +306,12 @@ class LocalRunner:
 
     def _one(self, dataset, job, stop, updates: queue.Queue) -> None:
         def update(state: JobState, error: str | None = None) -> None:
-            updates.put(JobUpdate(job=job.job, state=state, time=datetime.now(UTC), error=error))
+            now = datetime.now(UTC)
+            started = now if state == "running" else None
+            ended = now if state in ("done", "failed") else None
+            updates.put(
+                JobUpdate(job=job.job, state=state, started=started, ended=ended, error=error)
+            )
 
         try:
             if stop():
@@ -373,7 +378,7 @@ class LocalRunner:
         submitted = ended = 0
         try:
             for job in jobs:
-                yield JobUpdate(job=job.job, state="submitted", time=datetime.now(UTC))
+                yield JobUpdate(job=job.job, state="submitted")
                 submitted += 1
                 self._submit(lambda job=job: self._one(dataset, job, stop, updates))
             while ended < submitted:

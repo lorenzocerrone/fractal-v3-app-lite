@@ -11,11 +11,11 @@ import uuid
 from dataclasses import dataclass, field
 
 import jsonschema
+from fractal_hash import job_provenance
 from fractal_predictor import predict
 from fractal_spec.models.changeset.common import (
     JobMark,
     JobProvenance,
-    PrimaryHash,
     ProbeProvenance,
 )
 from fractal_spec.models.node.common import FractalTrait, NodeRef
@@ -348,20 +348,8 @@ class Analysis:
         """The node of each exact output of a job that is not applied. The predictor
         gives its type, its role, its name, its path and its hash before the job
         runs, so a later step can count it, and its job waits."""
-        hashes = {
-            name: None
-            if node is None
-            else tuple(one.hash for one in node)
-            if isinstance(node, tuple)
-            else node.hash
-            for name, node in job.secondary.items()
-        }
-        provenance = JobProvenance(
-            scheme=1,
-            task=job.task,
-            parameters=job.parameters,
-            secondary=hashes,
-            primary=PrimaryHash(name=job.primary.name, node=job.primary.node.hash),
+        provenance = job_provenance(
+            job.task, job.parameters, job.primary.name, job.primary.node, job.secondary
         )
         for name, node in outputs.items():
             if node.hash in self.index.by_hash:

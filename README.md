@@ -2,7 +2,7 @@
 
 A prototype of a local Fractal app on the
 [Fractal v3 specification](https://github.com/fractal-analytics-platform/fractal-v3-spec),
-tag `v0.1.0a1`. The specification gives the documents and the shapes (`fractal-spec`); this
+tag `v0.1.0a2`. The specification gives the documents and the shapes (`fractal-spec`); this
 repository implements the components, one package for each, and an app on top.
 
 Status: a prototype. OME-Zarr 0.5 only. Phase 0 and phase 1 of `docs/roadmap.md` are

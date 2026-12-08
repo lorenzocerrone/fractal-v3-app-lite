@@ -6,8 +6,8 @@ import re
 import uuid
 
 from fractal_engine import Analysis
-from fractal_hash import DATASET_HASH, node_hash, provenance_hash, scan_node_hash
-from fractal_spec.models.changeset.common import JobMark, JobProvenance, PrimaryHash
+from fractal_hash import DATASET_HASH, job_provenance, node_hash, provenance_hash, scan_node_hash
+from fractal_spec.models.changeset.common import JobMark
 from fractal_spec.models.node.db import DatasetRecord, NodeRecord
 from fractal_spec.models.task.common import TaskDefinition
 from fractal_spec.models.workflow.common import Workflow
@@ -300,20 +300,8 @@ class World:
         nodes = {job.primary.name: job.primary.node} | {
             name: node for name, node in job.secondary.items() if hasattr(node, "path")
         }
-        hashes = {
-            name: None
-            if node is None
-            else tuple(one.hash for one in node)
-            if isinstance(node, tuple)
-            else node.hash
-            for name, node in job.secondary.items()
-        }
-        provenance = JobProvenance(
-            scheme=1,
-            task=job.task,
-            parameters=job.parameters,
-            secondary=hashes,
-            primary=PrimaryHash(name=job.primary.name, node=job.primary.node.hash),
+        provenance = job_provenance(
+            job.task, job.parameters, job.primary.name, job.primary.node, job.secondary
         )
         assert provenance_hash(provenance) == job.hash
         values = {name: str(value) for name, value in job.parameters.items()}

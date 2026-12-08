@@ -1,4 +1,4 @@
-"""The hashes that the pages of the specification print (v0.1.0a1)."""
+"""The hashes that the pages of the specification print (v0.1.0a2)."""
 
 import hashlib
 import json
@@ -23,10 +23,34 @@ SEGMENT = {
     "primary": {
         "name": "image",
         "node": "3369021edd6d2b9ae6e2df0c36874d0557aadcc8c378688cc8077f86901d5c76",
+        "path": "plate/A1/0.zarr",
     },
-    "secondary": {"container": "9917a9ae7b85a38edda16ce60781c2b5c1fcc3730bd68d632a4f5598cfe2e563"},
+    "secondary": {
+        "container": {
+            "node": "9917a9ae7b85a38edda16ce60781c2b5c1fcc3730bd68d632a4f5598cfe2e563",
+            "path": "plate/A1",
+        }
+    },
 }
-SEGMENT_JOB = "4a8a615e920c0c49a59eaa9c3f1e30ce800ea9b974d831c1954a42d91fc26448"
+SEGMENT_JOB = "540e9f0a3ea937173eae79751fe8e564bdfb057c6bbfb4e90d2ec35a1a58309d"
+
+
+def without_references(document: dict) -> dict:
+    """A provenance without the field ``path`` and ``id`` of each node: the document
+    of the hash of the job (docs/node.md)."""
+
+    def bare(node):
+        return None if node is None else {"node": node["node"]}
+
+    return document | {
+        "primary": {"name": document["primary"]["name"], "node": document["primary"]["node"]},
+        "secondary": {
+            name: [bare(one) for one in used] if isinstance(used, list) else bare(used)
+            for name, used in document["secondary"].items()
+        },
+    }
+
+
 PROBE = {
     "scheme": 1,
     "scan": "convert_init",
@@ -44,9 +68,47 @@ def test_a_job_and_its_node():
     # docs/node.md, "The hash".
     provenance = JobProvenance.model_validate(SEGMENT)
     assert provenance_hash(provenance) == SEGMENT_JOB
-    label = "c100d623c54de1b3fbe8e9e365c00e58371c869be0841aa2dff7f6c5eeecd708"
+    label = "ee4848049690995f461ed21488ba7b74c4917d69bd024bc4679d2737431a1912"
     assert node_hash(SEGMENT_JOB, "label", None) == label
-    assert len(provenance_inputs(provenance)) == 2
+    assert provenance_inputs(provenance) == [
+        SEGMENT["primary"]["node"],
+        SEGMENT["secondary"]["container"]["node"],
+    ]
+
+
+def test_the_node_reference_of_an_input_is_not_in_the_hash_of_the_job():
+    # docs/changeset.md: the path and the id are for a person; the engine compares the hash.
+    moved = SEGMENT | {
+        "primary": SEGMENT["primary"] | {"path": "elsewhere/0.zarr", "id": "x/0"},
+        "secondary": {"container": {"node": SEGMENT["secondary"]["container"]["node"]}},
+    }
+    assert provenance_hash(JobProvenance.model_validate(moved)) == SEGMENT_JOB
+    # An entry of secondary is an object, and no longer a hash.
+    with pytest.raises(ValueError):
+        JobProvenance.model_validate(SEGMENT | {"secondary": {"container": "9" * 64}})
+
+
+def test_job_provenance_writes_the_node_reference_beside_each_hash():
+    from fractal_hash import job_provenance
+    from fractal_spec.models.task.common import JobNode
+
+    image = JobNode(path="plate/A1/0.zarr", hash=SEGMENT["primary"]["node"])
+    well = JobNode(path="plate/A1", hash=SEGMENT["secondary"]["container"]["node"])
+    region = JobNode(path="plate/A1/0.zarr", id="regions/r0", hash="e" * 64)
+    provenance = job_provenance(
+        SEGMENT["task"],
+        SEGMENT["parameters"],
+        "image",
+        image,
+        {"container": well, "regions": (region,), "other": None},
+    )
+    document = provenance.model_dump(mode="json", exclude_none=True)
+    assert document["primary"] == SEGMENT["primary"]
+    assert document["secondary"]["container"] == SEGMENT["secondary"]["container"]
+    assert document["secondary"]["regions"] == [
+        {"node": "e" * 64, "path": "plate/A1/0.zarr", "id": "regions/r0"}
+    ]
+    assert "other" not in document["secondary"] or document["secondary"]["other"] is None
 
 
 def test_a_node_of_a_scan():
@@ -67,7 +129,7 @@ def test_a_probe():
 def test_the_canonical_form_is_rfc_8785():
     # For the examples of the pages, sorted keys and no white space give the same
     # text. A number has one form: 1 and 1.0 give the same hash.
-    text = json.dumps(SEGMENT, sort_keys=True, separators=(",", ":"))
+    text = json.dumps(without_references(SEGMENT), sort_keys=True, separators=(",", ":"))
     assert hashlib.sha256(text.encode()).hexdigest() == SEGMENT_JOB
     assert hash_document({"a": 1}) == hash_document({"a": 1.0})
 
@@ -109,12 +171,18 @@ def test_the_fast_canonical_form_is_the_form_of_rfc8785():
                 scheme=1,
                 task={"package": text() or "p", "name": text() or "n", "version": "1.0.0"},
                 parameters={text(other): value(2, other) for _ in range(3)},
-                primary={"name": text(other) or "image", "node": "a" * 64},
+                primary={"name": text(other) or "image", "node": "a" * 64, "path": text(other)},
                 secondary={
-                    text(other) or "x": random.choice([None, "b" * 64, ("c" * 64, "d" * 64)])
+                    text(other) or "x": random.choice(
+                        [
+                            None,
+                            {"node": "b" * 64, "path": text(other)},
+                            ({"node": "c" * 64}, {"node": "d" * 64, "id": text(other)}),
+                        ]
+                    )
                 },
             )
-            whole = rfc8785.dumps(provenance.model_dump(mode="json"))
+            whole = rfc8785.dumps(without_references(provenance.model_dump(mode="json")))
             assert provenance_hash(provenance) == hashlib.sha256(whole).hexdigest()
 
 

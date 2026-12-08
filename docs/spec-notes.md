@@ -1,4 +1,4 @@
-# Notes on the specification (v0.1.0a1)
+# Notes on the specification (v0.1.0a2)
 
 Points that the pages leave open or state in two ways, and what this implementation does.
 Each one is a question for the specification, not a decision of it.
@@ -93,6 +93,20 @@ the specification, "Unreleased").
 25. **A reader reads a document again** one time after an error of the file system. A
     second error gives the same answer as an absent document. The writers replace a
     document with one rename, so a local disk gives no such error.
+
+## What `v0.1.0a2` changed, and what this implementation does
+
+26. **The provenance holds the node reference of each input.** `primary` has `path` and
+    `id` beside `node`, and an entry of `secondary` is an object `{node, path, id}`, no
+    longer a hash. `fractal_hash.job_provenance` builds the provenance for the harness,
+    the engine and the predictor, and `provenance_hash` leaves out each `path` and `id`.
+    So the hash of a job with a secondary node changed (the example of `docs/node.md`
+    is now `540e9f0a…`), and a dataset written on `v0.1.0a1` does not match it.
+27. **A job update has `started` and `ended`** in the place of one `time`. The runner
+    sets `started` on `running` and `ended` on `done` and `failed`; the store writes
+    each one that is set. The rest of the runner change (four operations, a loop that
+    requests the state of the jobs, one system task at a time for a dataset) is not
+    adopted yet.
 
 ## The choices of phase 1
 

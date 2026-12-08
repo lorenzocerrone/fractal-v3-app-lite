@@ -65,13 +65,13 @@ class InProcessRunner(LocalRunner):
 
     def run(self, dataset, jobs, stop):
         for job in jobs:
-            yield JobUpdate(job=job.job, state="submitted", time=datetime.now(UTC))
+            yield JobUpdate(job=job.job, state="submitted")
         for job in jobs:
             error = None
             if stop():
                 error = "cancelled"
             else:
-                yield JobUpdate(job=job.job, state="running", time=datetime.now(UTC))
+                yield JobUpdate(job=job.job, state="running", started=datetime.now(UTC))
                 try:
                     if self.fails(job):
                         raise ValueError("the test says that this job fails")
@@ -79,13 +79,13 @@ class InProcessRunner(LocalRunner):
                 except Exception as problem:
                     error = f"{type(problem).__name__}: {problem}"
             state = "done" if error is None else "failed"
-            yield JobUpdate(job=job.job, state=state, time=datetime.now(UTC), error=error)
+            yield JobUpdate(job=job.job, state=state, ended=datetime.now(UTC), error=error)
 
     def state(self, dataset, run, job):
         now = datetime.now(UTC)
         if self.result_file(dataset, run, job).exists():
-            return JobUpdate(job=job, state="done", time=now)
-        return JobUpdate(job=job, state="failed", time=now, error="the process is gone")
+            return JobUpdate(job=job, state="done", ended=now)
+        return JobUpdate(job=job, state="failed", ended=now, error="the process is gone")
 
     cancel = state
 
