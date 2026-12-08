@@ -7,6 +7,7 @@ with the same input.
 from pathlib import Path
 
 from fractal_disk import v05
+from fractal_disk.errors import Refused
 from fractal_disk.ledger import LedgerWriter
 from fractal_hash import provenance_inputs
 from fractal_spec.models.clear.common import ClearInput, ClearResult
@@ -25,8 +26,21 @@ def _unlist(dataset: Path, exists: dict, line: NodeLine) -> None:
     v05.unlist_node(dataset, line.fractal.role, parent_role, line.parent.path, line.path, line.name)
 
 
+def _safe_paths(dataset: Path, nodes, what: str) -> list[str]:
+    """The safe path of each node of the input. The check of every node comes before
+    the first write, so an input that is refused changes nothing."""
+    try:
+        paths = [v05.safe(dataset, ref.path) for ref in nodes]
+    except ValueError as error:
+        raise Refused(str(error)) from None
+    if any(path == "." and ref.id is None for path, ref in zip(paths, nodes, strict=True)):
+        raise Refused(f"the dataset is not a node to {what}")
+    return paths
+
+
 def delete(delete_input: DeleteInput) -> DeleteResult:
     dataset = Path(delete_input.dataset.folder)
+    paths = _safe_paths(dataset, delete_input.nodes, "delete")
     writer = LedgerWriter(dataset)
     ledger = writer.ledger
     removed: dict[tuple, NodeRef] = {}
@@ -38,8 +52,7 @@ def delete(delete_input: DeleteInput) -> DeleteResult:
         removed[(entry.path, entry.id)] = NodeRef(path=entry.path, id=entry.id)
         gone.add(entry.hash)
 
-    for ref in delete_input.nodes:
-        path = v05.safe(ref.path)
+    for ref, path in zip(delete_input.nodes, paths, strict=True):
         exists = ledger.exists_at()
         line = exists.get((path, ref.id))
         if ref.id is not None:
@@ -50,8 +63,6 @@ def delete(delete_input: DeleteInput) -> DeleteResult:
                 if (entry.path, entry.id) == (path, ref.id):
                     end(entry, write=False)
             continue
-        if path == ".":
-            raise ValueError("the dataset is not a node to delete")
         # 1. Ledger: the node, and each ledger entry inside the node.
         #    An entry that an earlier delete ended is in the result too, so that a
         #    delete that runs again gives the same delete result.
@@ -89,26 +100,25 @@ def delete(delete_input: DeleteInput) -> DeleteResult:
 
 def clear(clear_input: ClearInput) -> ClearResult:
     dataset = Path(clear_input.dataset.folder)
+    paths = _safe_paths(dataset, clear_input.nodes, "clear")
     writer = LedgerWriter(dataset)
     ledger = writer.ledger
     cleared: list[NodeRef] = []
-    for ref in clear_input.nodes:
-        path = v05.safe(ref.path)
+    for ref, path in zip(clear_input.nodes, paths, strict=True):
         exists = ledger.exists_at()
         line = exists.get((path, ref.id))
-        # An auxiliary node has no data, and the clear does nothing for a node that
-        # has no data already.
+        # An auxiliary node has no data.
         if line is None or ref.id is not None:
             continue
-        had_data = ledger.state[line.hash] == "data"
         for entry in ledger.inside(path):
             if entry.type == "auxiliary":
                 continue
             if ledger.state[entry.hash] == "data":
                 writer.state(entry.hash, "no_data")
             cleared.append(NodeRef(path=entry.path))
-        if not had_data:
-            continue
+        # 2. List, 3. folder: also for a node that has no data already. A clear that
+        #    stopped after its ledger write left them, and both steps change nothing
+        #    when the list and the folder are gone.
         _unlist(dataset, exists, line)
         v05.remove_folder(dataset, path)
     return ClearResult(cleared=cleared)

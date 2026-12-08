@@ -8,7 +8,10 @@ of the place.
 
 import os
 import queue
+import shlex
+import signal
 import subprocess
+import time
 import uuid
 from collections.abc import Callable, Iterator, Sequence
 from concurrent.futures import ThreadPoolExecutor
@@ -24,7 +27,13 @@ ERROR_LINES = 8
 
 
 class CommandFailed(Exception):
-    """A process of the place ended with an error. The text is its error output."""
+    """A process of the place ended with an error. The text is its error output, and
+    ``code`` is its exit code, or None when it did not start. A system task ends with
+    2 when it refuses its input and changed nothing."""
+
+    def __init__(self, text: str, code: int | None = None):
+        super().__init__(text)
+        self.code = code
 
 
 def _last_lines(text: str) -> str:
@@ -32,16 +41,36 @@ def _last_lines(text: str) -> str:
     return "\n".join(lines[-ERROR_LINES:]) or "the process ended with an error"
 
 
+def one_name(name: object) -> bool:
+    """True for one name of a file or of a folder: not ``.`` or ``..``, and with no
+    separator and no control character. A path that is joined with such a name stays
+    inside its folder."""
+    return (
+        isinstance(name, str)
+        and name not in ("", ".", "..")
+        and not any(letter in "/\\" or ord(letter) < 32 for letter in name)
+    )
+
+
 class LocalRunner:
-    def __init__(self, work: str | Path, environment: str | Path, max_workers: int = 4):
+    def __init__(
+        self,
+        work: str | Path,
+        environment: str | Path,
+        max_workers: int = 4,
+        kill_after: float = 10.0,
+    ):
         """``work`` holds one work folder for each dataset. ``environment`` is the
-        folder ``bin`` of the default environment of the task packages."""
+        folder ``bin`` of the default environment of the task packages. A cancel asks
+        the processes of a job to end, and kills them after ``kill_after`` seconds."""
         self.work_root, self.default = Path(work), Path(environment)
-        self.max_workers = max_workers
+        self.max_workers, self.kill_after = max_workers, kill_after
         self.environments: dict[tuple[str, str], Path] = {}  # by package and version
 
     def work(self, dataset: DatasetRecord | str) -> Path:
         name = dataset if isinstance(dataset, str) else dataset.name
+        if not one_name(name):
+            raise ValueError(f"{name!r} is not a name for the work folder of a dataset")
         return self.work_root / name
 
     def bin_of(self, task=None) -> Path:
@@ -52,9 +81,33 @@ class LocalRunner:
     def _environment(self, folder: Path) -> dict[str, str]:
         return os.environ | {"PATH": f"{folder}{os.pathsep}{os.environ.get('PATH', '')}"}
 
+    def is_command(self, name: object, task=None) -> bool:
+        """True for the name of a file in the folder ``bin`` of the environment."""
+        return one_name(name) and (self.bin_of(task) / name).is_file()
+
+    def refuses(self, command: object, task=None) -> str | None:
+        """Why the runner starts no job with this command of a task, or None. The
+        first word of the command is the name of a file in the folder ``bin`` of the
+        environment of the task: a manifest names no other program."""
+        try:
+            words = shlex.split(command) if isinstance(command, str) else []
+        except ValueError:
+            words = []
+        if words and self.is_command(words[0], task):
+            return None
+        first = words[0] if words else command
+        return (
+            f"the command {command!r} of a task: {first!r} is not a command of the "
+            f"environment {self.bin_of(task)}"
+        )
+
     def command(self, arguments: Sequence[str], task=None) -> str:
-        """Run a command of an environment to its end, and return what it prints."""
+        """Run a command of an environment to its end, and return what it prints.
+        The command is the name of a file in the folder ``bin`` of the environment:
+        the runner starts no other program."""
         folder = self.bin_of(task)
+        if not self.is_command(arguments[0], task):
+            raise CommandFailed(f"{arguments[0]} is not a command of the environment {folder}")
         try:
             done = subprocess.run(
                 [str(folder / arguments[0]), *arguments[1:]],
@@ -66,13 +119,36 @@ class LocalRunner:
         except OSError as error:
             raise CommandFailed(f"{arguments[0]} cannot start: {error}") from error
         if done.returncode != 0:
-            raise CommandFailed(_last_lines(done.stderr))
+            raise CommandFailed(_last_lines(done.stderr), done.returncode)
         return done.stdout
 
     # The jobs ---------------------------------------------------------------------
 
     def job_folder(self, dataset: DatasetRecord | str, job: uuid.UUID | str) -> Path:
         return self.work(dataset) / "jobs" / str(job)
+
+    @staticmethod
+    def _signal(process: subprocess.Popen, number: int) -> bool:
+        """Send a signal to the process group of the harness: the harness, its task
+        and what the task started. False when the group holds no process."""
+        try:
+            os.killpg(process.pid, number)
+        except OSError:  # no such group, or only processes that have ended
+            return False
+        return True
+
+    def _end_group(self, process: subprocess.Popen) -> None:
+        """End every process of the job, and return when none is left: a job that
+        has ended writes nothing. First SIGTERM, and SIGKILL after ``kill_after``."""
+        number, limit = signal.SIGTERM, time.monotonic() + self.kill_after
+        while self._signal(process, number):
+            number = 0  # then only ask whether a process is left
+            process.poll()
+            if time.monotonic() > limit:
+                self._signal(process, signal.SIGKILL)
+                limit = float("inf")
+            time.sleep(0.02)
+        process.wait()
 
     def _one(self, dataset, job, stop, updates: queue.Queue) -> None:
         def update(state: str, error: str | None = None) -> None:
@@ -85,6 +161,9 @@ class LocalRunner:
             folder.mkdir(parents=True, exist_ok=True)
             (folder / "job.json").write_text(job.model_dump_json(indent=2, by_alias=True))
             environment = self.bin_of(job.task)
+            refused = self.refuses(job.command, job.task)
+            if refused is not None:
+                return update("failed", refused)
             with open(folder / "harness.err", "w") as errors:
                 process = subprocess.Popen(
                     [
@@ -95,17 +174,22 @@ class LocalRunner:
                     stdout=subprocess.DEVNULL,
                     stderr=errors,
                     env=self._environment(environment),
+                    start_new_session=True,  # its own process group, for the cancel
                 )
                 update("running")
-                while True:
-                    try:
-                        code = process.wait(timeout=0.1)
-                        break
-                    except subprocess.TimeoutExpired:
-                        if stop():
-                            process.terminate()
-                            process.wait()
-                            return update("failed", "cancelled")
+                try:
+                    while True:
+                        try:
+                            code = process.wait(timeout=0.1)
+                            break
+                        except subprocess.TimeoutExpired:
+                            if stop():
+                                self._end_group(process)
+                                return update("failed", "cancelled")
+                finally:
+                    # No process of the job is left when the job has its end state,
+                    # also when the harness ended and its task did not.
+                    self._end_group(process)
             if code == 0:
                 update("done")
             else:
@@ -165,7 +249,7 @@ class LocalRunner:
             )
             return result_file.read_text()
         except CommandFailed as error:
-            raise CommandFailed(f"the {name} failed: {error}") from error
+            raise CommandFailed(f"the {name} failed: {error}", error.code) from error
         finally:
             input_file.unlink(missing_ok=True)
             result_file.unlink(missing_ok=True)

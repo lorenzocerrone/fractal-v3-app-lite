@@ -79,6 +79,26 @@ DEFINITIONS = {
             required=["table_name"],
         ),
         definition(
+            "measure_optional",
+            IMAGE,
+            {"table": exact("table", "image", "{table_name}", "tables/{table_name}")},
+            {"label": {"accepts": {"type": "label"}, "optional": True}},
+            required=["table_name"],
+        ),
+        definition(
+            "check",
+            IMAGE,
+            {"verdict": exact("table", "image", "{table_name}", "tables/{table_name}")},
+            required=["table_name"],
+        ),
+        definition(
+            "well_labels",
+            {"name": "well", "accepts": {"type": "well"}, "writable": True},
+            {"table": exact("table", "well", "{table_name}", "tables/{table_name}")},
+            {"labels": {"accepts": {"type": "label"}, "many": True, "optional": True}},
+            required=["table_name"],
+        ),
+        definition(
             "well_table",
             {"name": "well", "accepts": {"type": "well"}, "writable": True},
             {"table": exact("table", "well", "{table_name}", "tables/{table_name}")},
@@ -155,6 +175,8 @@ class World:
         self.started: list = []
         self.nodes_of_job: dict[str, set[str]] = {}
         self.probe_nodes: list[str] = []
+        # The free values that a task sets on a new node when it runs.
+        self.values = lambda job, output: {}
         self._add(path=".", type="collection", name="screen", hash=DATASET_HASH)
         probe = {
             "scheme": 1,
@@ -233,7 +255,11 @@ class World:
             name: node for name, node in job.secondary.items() if hasattr(node, "path")
         }
         hashes = {
-            name: tuple(one.hash for one in node) if isinstance(node, tuple) else node.hash
+            name: None
+            if node is None
+            else tuple(one.hash for one in node)
+            if isinstance(node, tuple)
+            else node.hash
             for name, node in job.secondary.items()
         }
         provenance = JobProvenance(
@@ -256,7 +282,7 @@ class World:
                 type=output.type,
                 name=node_name,
                 parent={"path": inside.path},
-                fractal={"role": output.role},
+                fractal={"role": output.role, "values": self.values(job, name)},
                 hash=hash_,
                 output=name,
                 provenance=provenance,

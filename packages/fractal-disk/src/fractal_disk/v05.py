@@ -8,10 +8,13 @@ The list of rules is closed. See docs/node.md, docs/apply.md and docs/delete.md.
   ``attributes.ome``, and the Fractal block is beside it, under ``attributes.fractal``.
 """
 
+import contextlib
 import json
 import os
 import posixpath
 import shutil
+import stat
+import unicodedata
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -31,12 +34,75 @@ HOLDS = {  # the roles that a node of a role can hold
 }
 
 
-def safe(path: str) -> str:
-    """A path relative to the dataset and inside it, or an error."""
+def safe(dataset: Path, path: str) -> str:
+    """The normal form of a path of a node: relative to the dataset and inside it, or
+    an error. Each reader and each writer of the disk side uses the path that this
+    function returns, so one folder has one path.
+
+    The folder ``fractal`` is no node, in any case of its letters: a file system can
+    ignore the case. No part of the path is a symbolic link: a link takes the path
+    out of the dataset, or gives a folder of the dataset a second path. A part that
+    is on disk has the spelling of the disk: on a file system that ignores the case,
+    ``PLATE.zarr`` is no second path of ``plate.zarr``. The dataset is ``.``.
+    """
+    refused = f"{path} is not the path of a node of the dataset"
     clean = posixpath.normpath(path)
-    if clean.startswith(("/", "..")) or clean == "fractal" or clean.startswith("fractal/"):
-        raise ValueError(f"{path} is not the path of a node of the dataset")
+    if "\x00" in path or clean.startswith(("/", "..")):
+        raise ValueError(refused)
+    parts = [] if clean == "." else clean.split("/")
+    if parts and parts[0].casefold() == "fractal":
+        raise ValueError(refused)
+    at = os.fspath(dataset)
+    for part in parts:
+        below = os.path.join(at, part)
+        try:
+            is_link = stat.S_ISLNK(os.lstat(below).st_mode)
+        except (FileNotFoundError, NotADirectoryError):
+            break  # nothing is on disk from here on
+        except OSError as error:
+            raise ValueError(f"{refused}: {error}") from None
+        if is_link:
+            raise ValueError(f"{refused}: {part} is a symbolic link")
+        if not _spelled(at, part):
+            raise ValueError(f"{refused}: the folder on disk has another spelling of {part}")
+        at = below
     return clean
+
+
+_NAMES: dict[str, set[str]] = {}  # the names in a folder, in the two Unicode forms
+
+
+def _spelled(folder: str, name: str) -> bool:
+    """True when the folder holds ``name`` with this spelling. The names of a folder
+    are read one time for each process, and again before a refusal: a process of the
+    disk side is short, and another process can add a name."""
+    for read_again in (False, True):
+        if read_again or folder not in _NAMES:
+            try:
+                names = os.listdir(folder)
+            except OSError:
+                return False
+            _NAMES[folder] = set(names) | {_nfc(one) for one in names}
+        if name in _NAMES[folder] or _nfc(name) in _NAMES[folder]:
+            return True
+    return False
+
+
+def _nfc(name: str) -> str:
+    """One form for the two Unicode forms of a name: some file systems store a name
+    in another form than the one they receive."""
+    return unicodedata.normalize("NFC", name)
+
+
+def node_above(dataset: Path, path: str) -> str | None:
+    """The nearest folder above ``path`` that holds the document of a node, or None."""
+    above = posixpath.dirname(safe(dataset, path))
+    while above:
+        document = _read(dataset / above / "zarr.json") or {}
+        if is_node_document(document.get("attributes") or {}):
+            return above
+        above = posixpath.dirname(above)
+    return None
 
 
 def _read(file: Path) -> dict | None:
@@ -54,9 +120,59 @@ def _write(file: Path, document: dict) -> None:
     temporary.replace(file)
 
 
-def _group(file: Path, attributes: dict) -> dict:
-    """The document of a group, or a new group with ``attributes``."""
-    return _read(file) or {"zarr_format": 3, "node_type": "group", "attributes": attributes}
+def _document(file: Path) -> dict | None:
+    """The JSON document of a file, or None when the file does not exist. A file that
+    exists and is no JSON document is an error: no writer takes it for an absent
+    document and writes a new one over it."""
+    try:
+        text = file.read_text()
+    except (FileNotFoundError, NotADirectoryError):
+        return None
+    except (OSError, UnicodeDecodeError) as error:
+        raise ValueError(f"{file} cannot be read: {error}") from None
+    try:
+        document = json.loads(text)
+    except json.JSONDecodeError:
+        document = None
+    if not isinstance(document, dict):
+        raise ValueError(f"{file} is not a JSON document")
+    return document
+
+
+def _names(dataset: Path, folder: str, role: str) -> tuple[Path, dict, list]:
+    """The file, the document and the list of names of the group ``<node>/labels`` or
+    ``<node>/tables``. A new group when the file does not exist, and an error when
+    the document or its list cannot be read."""
+    file = dataset / safe(dataset, folder) / "zarr.json"
+    group = _document(file) or {"zarr_format": 3, "node_type": "group"}
+    attributes = group.setdefault("attributes", {})
+    if role == "label" and isinstance(attributes, dict):
+        attributes = attributes.setdefault("ome", {"version": "0.5"})
+    key = "labels" if role == "label" else "tables"
+    names = attributes.setdefault(key, []) if isinstance(attributes, dict) else None
+    if not isinstance(names, list):
+        raise ValueError(f"{file} holds no list of {key}")
+    return file, group, names
+
+
+def list_problem(dataset: Path, role: str, parent_role: str, parent: str) -> str | None:
+    """Why the list that names a new node of ``role`` cannot be read, or None. The
+    apply asks before its first write: it changes no list that it cannot read."""
+    try:
+        if parent_role == "dataset":
+            file = dataset / DATASET_DOCUMENT
+            block = (_document(file) or {}).get("fractal")
+            if not isinstance(block, dict) or not isinstance(block.get("nodes"), list):
+                return f"{file} holds no list of nodes"
+        elif role in ("label", "table"):
+            _names(dataset, f"{parent}/{'labels' if role == 'label' else 'tables'}", role)
+        else:
+            file = dataset / safe(dataset, parent) / "zarr.json"
+            if _document(file) is None:
+                return f"{parent} has no document"
+    except ValueError as error:
+        return str(error)
+    return None
 
 
 # The documents ------------------------------------------------------------------
@@ -74,7 +190,7 @@ def write_dataset_document(dataset: Path, name: str) -> None:
 
 def read_attributes(dataset: Path, path: str) -> dict | None:
     """The attributes of the group of a node, or None when the node is not on disk."""
-    document = _read(dataset / safe(path) / "zarr.json")
+    document = _read(dataset / safe(dataset, path) / "zarr.json")
     return None if document is None else document.get("attributes") or {}
 
 
@@ -85,7 +201,7 @@ def read_block(dataset: Path, path: str) -> dict | None:
 
 def write_block(dataset: Path, path: str, block: dict | None) -> None:
     """Write the Fractal block of a node, or remove it with None."""
-    file = dataset / safe(path) / "zarr.json"
+    file = dataset / safe(dataset, path) / "zarr.json"
     document = json.loads(file.read_text())
     attributes = document.setdefault("attributes", {})
     if block is None:
@@ -96,7 +212,7 @@ def write_block(dataset: Path, path: str, block: dict | None) -> None:
 
 
 def remove_folder(dataset: Path, path: str) -> None:
-    clean = safe(path)
+    clean = safe(dataset, path)
     if clean == ".":
         raise ValueError("the dataset is not a node to remove")
     shutil.rmtree(dataset / clean, ignore_errors=True)
@@ -121,11 +237,19 @@ def check_rule(dataset: Path, role: str, parent_role: str, parent: str, path: st
         return f"the folder of the {role} {name} is {folder}, not {path}"
     if role == "well" and len(name.split("/")) != 2:
         return f"the name of a well is <row>/<column>, not {name}"
-    if parent_role == "dataset" and (path == "." or path.startswith("fractal")):
-        return f"{path} is not a folder for a {role}"
+    if parent_role == "dataset":
+        # Free, and inside no node. ``safe`` refuses the folder ``fractal``.
+        if safe(dataset, path) == ".":
+            return f"{path} is not a folder for a {role}"
+        above = node_above(dataset, path)
+        if above is not None:
+            return f"{path} is inside the node {above}"
     attributes = read_attributes(dataset, path)
     if attributes is None:
         return f"{path} has no document"
+    problem = list_problem(dataset, role, parent_role, parent)
+    if problem is not None:
+        return problem
     ome = attributes.get("ome") or {}
     if role == "plate" and "plate" not in ome:
         return f"the document of {path} has no plate"
@@ -140,7 +264,7 @@ def check_rule(dataset: Path, role: str, parent_role: str, parent: str, path: st
 
 def _edit(dataset: Path, path: str, key: str, change) -> None:
     """Change ``attributes.ome.<key>`` of the document of a node."""
-    file = dataset / safe(path) / "zarr.json"
+    file = dataset / safe(dataset, path) / "zarr.json"
     document = json.loads(file.read_text())
     ome = document.setdefault("attributes", {}).setdefault("ome", {"version": "0.5"})
     before = json.dumps(ome.get(key), sort_keys=True)
@@ -151,13 +275,7 @@ def _edit(dataset: Path, path: str, key: str, change) -> None:
 
 def _edit_names(dataset: Path, folder: str, role: str, change) -> None:
     """Change the list of names of the group ``<node>/labels`` or ``<node>/tables``."""
-    file = dataset / safe(folder) / "zarr.json"
-    if role == "label":
-        group = _group(file, {"ome": {"version": "0.5", "labels": []}})
-        names = group["attributes"].setdefault("ome", {"version": "0.5"}).setdefault("labels", [])
-    else:
-        group = _group(file, {"tables": []})
-        names = group["attributes"].setdefault("tables", [])
+    file, group, names = _names(dataset, folder, role)
     before = list(names)
     change(names)
     if names != before or not file.exists():
@@ -247,10 +365,14 @@ def unlist_node(
         return
     if role in ("label", "table"):
         folder = f"{parent}/{'labels' if role == 'label' else 'tables'}"
-        if (dataset / safe(folder) / "zarr.json").exists():
-            _edit_names(dataset, folder, role, lambda names: name in names and names.remove(name))
+        if (dataset / safe(dataset, folder) / "zarr.json").exists():
+            # A list that cannot be read names nothing, and stays as it is.
+            with contextlib.suppress(ValueError):
+                _edit_names(
+                    dataset, folder, role, lambda names: name in names and names.remove(name)
+                )
         return
-    if not (dataset / safe(parent) / "zarr.json").exists():
+    if not (dataset / safe(dataset, parent) / "zarr.json").exists():
         return
     key, listed = ("plate", "wells") if role == "well" else ("well", "images")
 
@@ -295,12 +417,20 @@ def listed_in(dataset: Path, role: str, path: str) -> Iterator[tuple[str, str, s
         for image in (ome.get("well") or {}).get("images", []):
             yield "image", image["path"], f"{path}/{image['path']}"
     if role == "image":
-        labels = (read_attributes(dataset, f"{path}/labels") or {}).get("ome") or {}
-        for name in labels.get("labels", []):
+        for name in (_list_group(dataset, f"{path}/labels").get("ome") or {}).get("labels", []):
             yield "label", name, f"{path}/labels/{name}"
     if role in ("plate", "well", "image"):
-        for name in (read_attributes(dataset, f"{path}/tables") or {}).get("tables", []):
+        for name in _list_group(dataset, f"{path}/tables").get("tables", []):
             yield "table", name, f"{path}/tables/{name}"
+
+
+def _list_group(dataset: Path, folder: str) -> dict:
+    """The attributes of the group ``<node>/labels`` or ``<node>/tables``. A group
+    that is absent, or at a path that is not safe, lists nothing."""
+    try:
+        return read_attributes(dataset, folder) or {}
+    except ValueError:
+        return {}
 
 
 def is_node_document(attributes: dict) -> bool:

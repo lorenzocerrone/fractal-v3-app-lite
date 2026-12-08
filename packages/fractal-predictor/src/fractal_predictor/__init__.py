@@ -5,6 +5,7 @@ on each name, each path and each hash. The predictor opens no file of a dataset
 and reads no database.
 """
 
+import posixpath
 import re
 
 from fractal_hash import node_hash, provenance_hash, scan_node_hash
@@ -92,7 +93,13 @@ def _text(value: JsonValue) -> str:
 def _checked(name: str, path: str | None, output: str) -> None:
     if not name:
         raise Refused(f"the name of the output {output} is empty")
-    if path is not None and (not path or path.startswith("/") or ".." in path):
+    if path is None:
+        return
+    # A relative path below the node of ``in``, in its normal form: one folder has
+    # one path. So no ``.``, no ``//``, no ``./`` and no ``/`` at the end.
+    normal = path == posixpath.normpath(path) and path != "."
+    control = any(ord(letter) < 32 for letter in path)
+    if not path or path.startswith("/") or ".." in path or not normal or control:
         raise Refused(f"the path of the output {output} is not a relative path: {path!r}")
 
 

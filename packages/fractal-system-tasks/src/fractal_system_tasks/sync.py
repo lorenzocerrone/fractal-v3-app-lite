@@ -5,6 +5,7 @@ See docs/sync.md. For OME-Zarr 0.5.
 from pathlib import Path
 
 from fractal_disk import v05
+from fractal_disk.errors import Refused
 from fractal_disk.ledger import LedgerWriter
 from fractal_hash import DATASET_HASH, provenance_hash, provenance_inputs
 from fractal_spec.models.changeset.v0x import FractalBlock0x
@@ -20,10 +21,17 @@ def sync(sync_input: SyncInput) -> SyncResult:
     if record.ome_zarr_version != "0.5":
         raise ValueError("this sync is for OME-Zarr 0.5")
     dataset = Path(record.folder)
-    # The sync writes the document of a new dataset.
-    if v05.read_dataset_document(dataset) is None:
+    # The sync writes the document of a new dataset: only when the folder has none.
+    # A document that the sync cannot read stays as it is, and the sync writes nothing.
+    file = dataset / v05.DATASET_DOCUMENT
+    if not file.exists() and not file.is_symlink():
         dataset.mkdir(parents=True, exist_ok=True)
         v05.write_dataset_document(dataset, record.name)
+    elif not isinstance(v05.read_dataset_document(dataset), dict):
+        raise Refused(
+            f"{file} is not a JSON document. The sync changes no file that it cannot "
+            "read: repair the file, and start the sync again."
+        )
 
     root = NodeRecord(path=".", type="collection", name=record.name, hash=DATASET_HASH)
     records: dict[tuple, NodeRecord] = {(".", None): root}
@@ -33,6 +41,14 @@ def sync(sync_input: SyncInput) -> SyncResult:
     # 1. Follow the lists, from each node to the nodes that it lists.
     def follow(role: str, path: str) -> None:
         for _, name, child in v05.listed_in(dataset, role, path):
+            try:
+                child = v05.safe(dataset, child)
+            except ValueError:
+                # The list names a path that is not the path of a node: a link, or a
+                # path out of the dataset. The sync reads nothing there, names the
+                # entry as missing, and goes on.
+                missing.append(NodeRef(path=child))
+                continue
             listed.add(child)
             attributes = v05.read_attributes(dataset, child)
             if attributes is None:

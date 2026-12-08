@@ -1,19 +1,106 @@
 """The ledger: ``fractal/ledger.jsonl`` of a dataset. See docs/ledger.md.
 
 Only a system task writes the ledger. A writer adds lines at the end.
+
+A line of the file that is not a ledger line is an error, ``LedgerNotValid``: no
+reader skips it. The one exception is of the page: a last line with no new line at
+its end that is not a full JSON document, which a writer that stopped can leave. A
+reader ignores it, and a writer removes it. ``repair_ledger`` moves every other line
+that is not valid out of the file.
 """
 
 import json
+import os
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from fractal_spec.models.ledger.common import JobLine, NodeLine, StateLine
+from fractal_spec.models.ledger.common import JobLine, LedgerLine, NodeLine, StateLine
+
+from fractal_disk.errors import Refused
 
 Ref = tuple[str, str | None]
+Line = JobLine | NodeLine | StateLine
+REJECTED = "ledger.rejected.jsonl"
+
+
+class LedgerNotValid(Refused):
+    """A line of the ledger is not a ledger line. The text names the line and the
+    command that repairs the file."""
 
 
 def ledger_file(dataset_folder: str | Path) -> Path:
     return Path(dataset_folder) / "fractal" / "ledger.jsonl"
+
+
+def _parse(raw: bytes) -> Line:
+    """The ledger line of one line of the file. Raises ``ValueError`` with the reason."""
+    try:
+        text = raw.decode("utf-8")
+    except UnicodeDecodeError:
+        raise ValueError("it is not UTF-8") from None
+    try:
+        return LedgerLine.model_validate_json(text).root
+    except ValueError as error:  # the validation error of the model is a ValueError
+        first = error.errors()[0]
+        where = ".".join(str(part) for part in first["loc"])
+        raise ValueError(f"{where}: {first['msg']}" if where else first["msg"]) from None
+
+
+def _is_cut(tail: bytes) -> bool:
+    """A last line with no new line at its end that is not a full JSON document."""
+    try:
+        json.loads(tail)
+    except ValueError:  # not JSON, or not UTF-8
+        return True
+    return False
+
+
+def _split(file: Path) -> tuple[list[bytes], bytes]:
+    """The full lines of the file, and what is after the last new line."""
+    lines = file.read_bytes().split(b"\n")
+    tail = lines.pop()
+    return lines, tail
+
+
+def _replace(file: Path, lines: list[bytes]) -> None:
+    """Write the file again with these lines, and put it in place in one rename."""
+    temporary = file.with_name(file.name + ".tmp")
+    with open(temporary, "wb") as out:
+        out.write(b"".join(line + b"\n" for line in lines))
+        out.flush()
+        os.fsync(out.fileno())
+    os.replace(temporary, file)
+
+
+def repair_ledger(dataset_folder: str | Path) -> list[int]:
+    """Move each line that is not a ledger line to ``fractal/ledger.rejected.jsonl``,
+    and keep the others in their order. Returns the numbers of the moved lines. No
+    line is thrown away. A sync after the repair writes again the lines of each node
+    that has a document."""
+    file = ledger_file(dataset_folder)
+    if not file.exists():
+        return []
+    lines, tail = _split(file)
+    if tail:
+        lines.append(tail)
+    kept, moved, numbers = [], [], []
+    for number, raw in enumerate(lines, start=1):
+        if not raw.strip():
+            continue
+        try:
+            _parse(raw)
+            kept.append(raw)
+        except ValueError:
+            moved.append(raw)
+            numbers.append(number)
+    if moved:
+        with open(file.with_name(REJECTED), "ab") as out:
+            out.write(b"".join(line + b"\n" for line in moved))
+            out.flush()
+            os.fsync(out.fileno())
+    if moved or tail:
+        _replace(file, kept)
+    return numbers
 
 
 @dataclass
@@ -32,28 +119,34 @@ class Ledger:
         file = ledger_file(dataset_folder)
         if not file.exists():
             return ledger
-        for text in file.read_text().splitlines():
+        lines, tail = _split(file)
+        if tail and not _is_cut(tail):
+            lines.append(tail)  # a full last line with no new line at its end
+        for number, raw in enumerate(lines, start=1):
+            if not raw.strip():
+                continue
             try:
-                line = json.loads(text)
-            except json.JSONDecodeError:
-                continue  # a last line that is not a full JSON document
-            ledger.add(line)
+                ledger.add(_parse(raw))
+            except ValueError as reason:
+                raise LedgerNotValid(
+                    f"line {number} of {file} is not a ledger line: {reason}. "
+                    f"No system task runs on this dataset until the file is repaired. "
+                    f"To move each such line to fractal/{REJECTED} and keep the others, "
+                    f"run: fractal-system-task repair-ledger {Path(dataset_folder)}"
+                ) from None
         return ledger
 
-    def add(self, line: dict) -> None:
-        kind = line["line"]
-        if kind == "job":
-            job = JobLine.model_validate(line)
-            self.jobs[job.hash] = job
-            self.job_lines.append(job)
-        elif kind == "node":
-            node = NodeLine.model_validate(line)
-            self.nodes[node.hash] = node
-            self.state[node.hash] = node.state
-        elif kind == "state":
-            self.state[line["hash"]] = line["state"]
-            if line["state"] == "gone" and line["hash"] in self.nodes:
-                self.ended.append(self.nodes.pop(line["hash"]))
+    def add(self, line: Line) -> None:
+        if isinstance(line, JobLine):
+            self.jobs[line.hash] = line
+            self.job_lines.append(line)
+        elif isinstance(line, NodeLine):
+            self.nodes[line.hash] = line
+            self.state[line.hash] = line.state
+        else:
+            self.state[line.hash] = line.state
+            if line.state == "gone" and line.hash in self.nodes:
+                self.ended.append(self.nodes.pop(line.hash))
 
     def exists_at(self) -> dict[Ref, NodeLine]:
         """The node line of the node that exists at each node reference."""
@@ -93,23 +186,30 @@ class LedgerWriter:
         self.file = ledger_file(dataset_folder)
         self.ledger = Ledger.read(dataset_folder)
         if self.file.exists():
-            # Remove a last line that is not a full JSON document.
-            lines = self.file.read_text().splitlines()
-            if lines:
-                try:
-                    json.loads(lines[-1])
-                except json.JSONDecodeError:
-                    self.file.write_text("".join(line + "\n" for line in lines[:-1]))
+            # Remove a last line that is not a full JSON document, through a rename.
+            lines, tail = _split(self.file)
+            if tail and _is_cut(tail):
+                _replace(self.file, lines)
 
-    def write(self, *lines: JobLine | NodeLine | StateLine) -> None:
+    def _ends_in_the_middle_of_a_line(self) -> bool:
+        if not self.file.exists() or self.file.stat().st_size == 0:
+            return False
+        with open(self.file, "rb") as file:
+            file.seek(-1, os.SEEK_END)
+            return file.read(1) != b"\n"
+
+    def write(self, *lines: Line) -> None:
         if not lines:
             return
         self.file.parent.mkdir(parents=True, exist_ok=True)
+        # An append starts on a new line, also after a last line with no new line.
+        start = "\n" if self._ends_in_the_middle_of_a_line() else ""
         with open(self.file, "a") as file:
             for line in lines:
                 text = line.model_dump_json(exclude_none=False)
-                file.write(text + "\n")
-                self.ledger.add(json.loads(text))
+                file.write(start + text + "\n")
+                start = ""
+                self.ledger.add(_parse(text.encode()))
 
     def state(self, hash_: str, state: str) -> None:
         self.write(StateLine(line="state", hash=hash_, state=state))

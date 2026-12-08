@@ -216,3 +216,18 @@ def test_the_refusals(story):
     with pytest.raises(Refused, match="no scan other"):
         app.write_workflow("screen", workflow(raw))
         app.scan("screen", ["other"])
+
+
+def test_a1_a_refused_user_delete_does_not_block_the_next_run(story):
+    """A1 of docs/bugs.md, with the real system task: it refuses the folder
+    ``fractal`` in another case, changes nothing, and the delete is not left stored."""
+    app, raw, folder = story
+    app.write_workflow("screen", workflow(raw))
+    app.scan("screen")
+    ledger = (folder / "fractal" / "ledger.jsonl").read_text()
+    with pytest.raises(Refused, match="not the path of a node"):
+        app.delete_nodes("screen", [{"path": "plate.zarr/A/1"}, {"path": "Fractal"}])
+    assert (folder / "fractal" / "ledger.jsonl").read_text() == ledger
+    assert app.store.stored_deletes("screen") == []
+    record = app.run("screen")
+    assert record.state == "complete", app.store.run(record.run)["error"]

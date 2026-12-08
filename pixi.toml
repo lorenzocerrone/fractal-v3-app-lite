@@ -68,6 +68,7 @@ test = "pytest -q tests"
 test-all = "pytest -q"
 lint = "ruff check . && ruff format --check ."
 format = "ruff format . && ruff check --fix ."
+bench = "python benchmarks/scale.py"
 
 [environments]
 app = { features = ["app"], no-default-feature = true }

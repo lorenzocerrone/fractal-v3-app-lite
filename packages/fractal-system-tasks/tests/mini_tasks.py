@@ -1,4 +1,4 @@
-"""Four small tasks for the tests, with no library: ``python mini_tasks.py <task>
+"""Five small tasks for the tests, with no library: ``python mini_tasks.py <task>
 <task input> <task output>``. Each one follows the contract of docs/task.md, 0.5."""
 
 import json
@@ -51,6 +51,16 @@ def scan(task_input: dict) -> list[dict]:
             }
         )
     return changes
+
+
+def plate_at(task_input: dict) -> list[dict]:
+    """A scan that returns one plate at the path of its parameter, as it is."""
+    dataset, path = Path(task_input["dataset_folder"]), task_input["parameters"]["path"]
+    if not (dataset / path / "zarr.json").exists():
+        group(dataset / path, {"version": "0.5", "plate": {}})
+    return [
+        {"type": "add_plate", "output": "plate", "name": "p", "path": path, "parent": {"path": "."}}
+    ]
 
 
 def convert(task_input: dict) -> list[dict]:

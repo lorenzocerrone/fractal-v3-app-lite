@@ -30,6 +30,8 @@ from pydantic import ValidationError
 
 from fractal_app_lite.store import Store
 
+REFUSED = 2  # the exit code of a system task that refuses its input before a write
+
 
 class Refused(Exception):
     """The application refuses a request. The text is the reason, for a user."""
@@ -49,6 +51,13 @@ def tasks_environment() -> Path:
         if (candidate / "fractal-harness").exists():
             return candidate
     raise Refused("no environment of the tasks: set FRACTAL_LITE_TASKS_BIN")
+
+
+def check_name(name: object) -> None:
+    """The name of a dataset is the name of its work folder: one name of a folder."""
+    bad = not isinstance(name, str) or name in ("", ".", "..")
+    if bad or any(letter in "/\\" or ord(letter) < 32 for letter in name):
+        raise Refused(f"{name!r} is not a name for a dataset")
 
 
 def reasons_of(error: ValidationError) -> str:
@@ -128,8 +137,7 @@ class Application:
     def register_dataset(self, name: str, folder: str, ome_zarr_version: str = "0.5"):
         if ome_zarr_version != "0.5":
             raise Refused("this application works on OME-Zarr 0.5 only")
-        if not name or "/" in name:
-            raise Refused(f"{name!r} is not a name for a dataset")
+        check_name(name)
         if any(one.name == name for one in self.store.datasets()):
             raise Refused(f"a dataset with the name {name} exists")
         if not Path(folder).is_absolute():
@@ -175,6 +183,12 @@ class Application:
                 parsed = Manifest.model_validate(manifest)
         except ValidationError as error:
             raise Refused(f"the manifest is not valid: {reasons_of(error)}") from error
+        # The command of a task starts a program of the environment of the tasks, and
+        # no other: the harness starts what the manifest names.
+        for task in parsed.tasks:
+            refused = self.runner.refuses(task.command, parsed)
+            if refused is not None:
+                raise Refused(f"the task {task.name}: {refused}")
         self.store.add_manifest(parsed)
         return parsed
 
@@ -438,6 +452,10 @@ class Application:
             try:
                 text = self.runner.system_task(record, "delete", document)
             except Exception as error:
+                if getattr(error, "code", None) == REFUSED:
+                    # The delete refused its input and changed nothing: a delete that
+                    # stays stored would start again, and fail again, in each run.
+                    self.store.remove_delete(stored)
                 raise Refused(str(error)) from error
             result = DeleteResult.model_validate_json(text)
             self.store.end_delete(stored, result)

@@ -56,6 +56,11 @@ pixi run -e dev test      # the boundary test, the story with real processes, th
 pixi run -e dev lint
 ```
 
+A ledger that holds a line that is not a ledger line stops each system task with an
+error that names the line. `fractal-system-task repair-ledger <dataset folder>`, in the
+environment `tasks`, moves each such line to `fractal/ledger.rejected.jsonl` and keeps
+the others; start a sync after it.
+
 | environment | holds |
 | --- | --- |
 | `app` | the packages of the app. No harness, no system task, no task package. |
@@ -85,3 +90,7 @@ pixi run -e dev lint
 
 `docs/spec-notes.md` holds the points of the specification that this implementation had to
 settle.
+`docs/spec-feedback.md` holds the issues that this implementation proposes for the
+specification, `docs/bugs.md` the known bugs, and `docs/roadmap.md` the plan.
+`docs/engine-performance.md` holds the measures of the speed of the engine and the ways
+to make it faster.

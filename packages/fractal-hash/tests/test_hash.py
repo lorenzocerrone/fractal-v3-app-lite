@@ -67,3 +67,49 @@ def test_the_canonical_form_is_rfc_8785():
     text = json.dumps(SEGMENT, sort_keys=True, separators=(",", ":"))
     assert hashlib.sha256(text.encode()).hexdigest() == SEGMENT_JOB
     assert hash_document({"a": 1}) == hash_document({"a": 1.0})
+
+
+def test_the_fast_canonical_form_is_the_form_of_rfc8785():
+    """The hash takes a short way for a document with no number, and for the members
+    of a provenance. Each way gives the bytes of ``rfc8785.dumps``."""
+    import random
+    import string
+
+    import rfc8785
+    from fractal_hash import canonical
+
+    random.seed(8785)
+    letters = string.printable + "".join(chr(code) for code in range(32)) + '\x7f/\\"'
+
+    def text(other=""):
+        return "".join(random.choice(letters + other) for _ in range(random.randint(0, 6)))
+
+    def value(depth, other):
+        kind = random.randint(0, 9 if depth else 5)
+        if kind <= 2:
+            return text(other)
+        if kind == 3:
+            return None
+        if kind == 4:
+            return random.choice([True, False, 0, 1, -7, 2**53 - 1])
+        if kind == 5:
+            return random.choice([0.5, 1.0, 1e-7, 1e21, -0.0, 3.14159])
+        if kind <= 7:
+            return [value(depth - 1, other) for _ in range(random.randint(0, 3))]
+        return {text(other): value(depth - 1, other) for _ in range(random.randint(0, 3))}
+
+    for other in ("", "\u00e9\u20ac\U0001f600\ufb01"):
+        for _ in range(1500):
+            document = value(3, other)
+            assert canonical(document) == rfc8785.dumps(document), document
+            provenance = JobProvenance(
+                scheme=1,
+                task={"package": text() or "p", "name": text() or "n", "version": "1.0.0"},
+                parameters={text(other): value(2, other) for _ in range(3)},
+                primary={"name": text(other) or "image", "node": "a" * 64},
+                secondary={
+                    text(other) or "x": random.choice([None, "b" * 64, ("c" * 64, "d" * 64)])
+                },
+            )
+            whole = rfc8785.dumps(provenance.model_dump(mode="json"))
+            assert provenance_hash(provenance) == hashlib.sha256(whole).hexdigest()

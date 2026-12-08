@@ -23,7 +23,6 @@ are in the signature, and the function returns its new nodes::
 import contextvars
 import inspect
 import json
-import posixpath
 import shutil
 import sys
 import traceback
@@ -84,10 +83,28 @@ class New:
         return str(self.folder)
 
 
+def _checked_name(name: str) -> None:
+    """One part of the name of a new node is one name of a folder."""
+    bad = not isinstance(name, str) or name in ("", ".", "..") or "/" in name or "\\" in name
+    if bad or any(ord(letter) < 32 for letter in name):
+        raise ValueError(f"{name!r} is not a name for a new node")
+
+
 def _new(type, holder_role, parent, name, path, output, values=None) -> New:
-    """Read the list before the task writes at the folder of a new node."""
+    """Read the list before the task writes at the folder of a new node.
+
+    A task creates nodes only. The one folder that this function removes is what a
+    job that stopped left at the place of the new node: so the name is checked first,
+    and the folder is in its normal form, inside its parent and, at the root, inside
+    no node."""
     dataset = Path(parent.dataset_folder)
-    path = v05.safe(posixpath.normpath(path))
+    for part in name.split("/") if type == "add_well" and isinstance(name, str) else [name]:
+        _checked_name(part)
+    below = path != "." if parent.path == "." else path.startswith(f"{parent.path}/")
+    if v05.safe(dataset, path) != path or not below:
+        raise ValueError(f"{path} is not a folder for a new node inside {parent.path}")
+    if holder_role == "dataset" and v05.node_above(dataset, path) is not None:
+        raise ValueError(f"{path} is inside the node {v05.node_above(dataset, path)}")
     listed = any(one == path for _, _, one in v05.listed_in(dataset, holder_role, parent.path))
     if listed and not _KEEP.get():
         raise NodeExists(f"a node exists at {path}")
@@ -110,6 +127,8 @@ def add_plate(dataset: Node, name: str, path: str | None = None, *, output=None,
 
 def add_well(plate, row: str, column: str, *, output=None, values=None) -> New:
     values = {"row": row, "column": column} | (values or {})
+    _checked_name(row)
+    _checked_name(column)
     name = f"{row}/{column}"
     return _new("add_well", "plate", plate, name, f"{plate.path}/{name}", output, values)
 

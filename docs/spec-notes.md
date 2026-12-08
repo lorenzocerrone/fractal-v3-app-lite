@@ -47,3 +47,13 @@ Each one is a question for the specification, not a decision of it.
     different nodes.
 14. **A scan request waits** for its probes and their apply, and returns the probe
     records. The mark `foreign` on disk is open in the specification, and is not here.
+15. **No symbolic link in a node path.** The disk side refuses a path with a part that
+    is a symbolic link, also when the link stays inside the dataset, and a part that the
+    disk spells with another case of the letters. One folder then has one path.
+16. **A list entry that is no path of a node.** No page says what the sync does with a
+    list that names `../x.zarr`, the folder `fractal` or a linked folder. This sync names
+    the entry as `missing` and reads nothing there.
+17. **A list that cannot be read.** The apply refuses a job with `not_valid` when the
+    list that names its new node is no JSON document. No page gives a reason for it.
+18. **The command of a task.** Its first word is the name of a program in the `bin` of
+    the environment of the task. The runner starts no job with another command.

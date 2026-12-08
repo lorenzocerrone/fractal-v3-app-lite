@@ -61,10 +61,17 @@ class _Job:
         self.dataset, self.writer, self.one, self.result = dataset, writer, one, result
         self.ledger: Ledger = writer.ledger
         self.job = one.job
-        self.nodes = [new_node(change, self.job) for change in result.changesets]
         self.exists = self.ledger.exists_at()
         self.parent_role: dict[tuple, str] = {}
         self.refused: list[Refusal] = []
+        self.nodes: list[NewNode] = []
+        for change in result.changesets:
+            try:
+                self.nodes.append(new_node(change, self.job))
+            except ValueError as error:
+                # A path that is not the path of a node: the job is not applied.
+                place = NodeRef(path=getattr(change, "path", change.parent.path))
+                self.refuse(place, "not_valid", str(error))
 
     def refuse(self, node: NodeRef, reason: str, text: str) -> None:
         self.refused.append(Refusal(job=self.job.job, node=node, reason=reason, text=text))
@@ -188,7 +195,8 @@ def _apply_job(work: _Job, records: list[NodeRecord], claimed: set[tuple]) -> No
                 text = f"another job of the set creates {where}"
                 work.refuse(node.node_ref, "path_exists", text)
         created[node.ref] = node.role
-    work.check_exact()
+    if not work.refused:
+        work.check_exact()
     if work.refused:
         return
     # 2. List, 3. ledger, 4. record. The job line is the last write of the job.
@@ -217,7 +225,8 @@ def _apply_probe(work: _Job, records: list[NodeRecord]) -> ScanResult | None:
             where = node.path if not node.auxiliary else f"{node.path} {node.id}"
             work.refuse(node.node_ref, "path_exists", f"a node exists at {where}")
         created[node.ref] = node.role
-    work.check_exact()
+    if not work.refused:
+        work.check_exact()
     if work.refused:
         return None  # a probe with one refusal is not applied
     replaced = set()

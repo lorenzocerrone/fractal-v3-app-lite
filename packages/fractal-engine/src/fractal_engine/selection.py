@@ -11,6 +11,10 @@ jobs than an answer needs. This engine uses these rules:
   The job of a candidate with a predicted node waits for the job of that node.
 - An answer with exactly one node, for a node argument that takes one node, is final.
 - A ``has_derived`` is final only when each step that it names is closed.
+- A predicted node has no free value: its task sets them when it runs. So an answer
+  of a condition that reads a free value is final only when each step that the
+  selection names is closed, and the nodes of a step whose primary selection reads
+  one are known only when each step that it names is closed.
 """
 
 from dataclasses import dataclass, field
@@ -119,6 +123,27 @@ class Resolver:
             elif condition.type == "has_derived":
                 names |= self.named(condition.from_)
         return names
+
+    def reads_free(self, where) -> bool:
+        """True when a predicate of the condition reads a free value."""
+        for condition in conditions_of(where):
+            if hasattr(condition, "filter"):
+                inside = self.workflow.filters[condition.filter]
+            elif hasattr(condition, "all"):
+                inside = condition.all
+            elif hasattr(condition, "any"):
+                inside = condition.any
+            elif hasattr(condition, "not_"):
+                inside = condition.not_
+            elif condition.type == "has_derived":
+                inside = condition.where
+            else:
+                if condition.attribute.startswith("values."):
+                    return True
+                continue
+            if self.reads_free(inside):
+                return True
+        return False
 
     def all_closed(self, names: set[str]) -> bool:
         return all(self.closed.get(name, False) for name in names)
@@ -233,8 +258,16 @@ class Resolver:
                     for relation in selection.related:
                         nodes = self.walk(relation, nodes)
                         sizes.append(len(nodes))
-                one = not argument.many and len(nodes) == 1 and self.all_closed(derived)
-                final = final and self.all_closed(derived) and (self.all_known(names) or one)
+                parts = [selection] if isinstance(selection, FromSelection) else selection.related
+                free = self.reads_free(argument.accepts.where) or any(
+                    self.reads_free(part.where) for part in parts
+                )
+                if free:
+                    # A node to come can still get the free value that the answer reads.
+                    final = final and self.all_closed(names)
+                else:
+                    one = not argument.many and len(nodes) == 1
+                    final = final and self.all_closed(derived) and (self.all_known(names) or one)
                 answer = Answer(nodes, final, sizes)
             answers[name] = answer
             return answer
