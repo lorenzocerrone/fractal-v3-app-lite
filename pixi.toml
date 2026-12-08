@@ -94,6 +94,13 @@ cellvoyager-converter = { path = "packages/cellvoyager-converter", editable = tr
 [feature.cellvoyager-converter.tasks]
 test = "pytest -q packages/cellvoyager-converter"
 
+# The viewer: napari with the reader of OME-Zarr. The runner starts it on a node,
+# from this environment; the application opens no file of a dataset.
+[feature.viewer.dependencies]
+python = "3.13.*"
+napari = "0.10.*"
+napari-ome-zarr = "0.11.*"
+
 # Everything, for the lint, the boundary test and the end-to-end story.
 [feature.dev.dependencies]
 python = "3.13.*"
@@ -153,3 +160,4 @@ tasks = { features = ["tasks"], no-default-feature = true }
 dev = { features = ["dev"], no-default-feature = true }
 basic-analysis-tasks = { features = ["basic-analysis-tasks"], no-default-feature = true }
 cellvoyager-converter = { features = ["cellvoyager-converter"], no-default-feature = true }
+viewer = { features = ["viewer"], no-default-feature = true }

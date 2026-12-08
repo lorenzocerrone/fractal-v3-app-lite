@@ -25,7 +25,13 @@ from pydantic import ValidationError
 from fractal_app_lite import demo
 from fractal_app_lite.application import Application, Busy, Refused, reasons_of
 from fractal_app_lite.guard import Guard, new_token
-from fractal_app_lite.requests import DeleteRequest, DemoRequest, PackageRequest, PreviewRequest
+from fractal_app_lite.requests import (
+    DeleteRequest,
+    DemoRequest,
+    PackageRequest,
+    PreviewRequest,
+    ViewRequest,
+)
 
 # The websocket of a dataset looks for new events this often, in seconds; a message
 # with more jobs than this tells the page to read everything again.
@@ -130,6 +136,11 @@ def create_app(application: Application | None = None) -> FastAPI:
             _json(record) | {"owner": owners.get((record.path, record.id))}
             for record in core.store.node_records(dataset)
         ]
+
+    @api.post("/api/datasets/{dataset}/view")
+    def view(dataset: str, body: ViewRequest):
+        """Open a node in napari, through the runner, on the machine of the server."""
+        return core.view(dataset, body.path)
 
     @api.post("/api/datasets/{dataset}/delete")
     def delete(dataset: str, body: DeleteRequest):

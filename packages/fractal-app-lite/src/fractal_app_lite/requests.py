@@ -46,3 +46,9 @@ class PackageRequest(Body):
         if (self.command is None) == (self.manifest is None):
             raise ValueError("give the command of a task package or its manifest, and not both")
         return self
+
+
+class ViewRequest(Body):
+    """The node that the viewer opens, by its path."""
+
+    path: str

@@ -81,6 +81,18 @@ def tasks_environment() -> Path:
     raise Refused("no environment of the tasks: set FRACTAL_LITE_TASKS_BIN")
 
 
+def viewer_environment() -> Path | None:
+    """The folder ``bin`` of the environment of the viewer: ``FRACTAL_LITE_VIEWER_BIN``,
+    or the pixi environment ``viewer`` beside the code. None when there is none."""
+    if os.environ.get("FRACTAL_LITE_VIEWER_BIN"):
+        return Path(os.environ["FRACTAL_LITE_VIEWER_BIN"])
+    for start in [Path.cwd(), *Path(__file__).resolve().parents]:
+        candidate = start / ".pixi" / "envs" / "viewer" / "bin"
+        if (candidate / "napari").exists():
+            return candidate
+    return None
+
+
 def task_environments(default: Path) -> dict[str, Path]:
     """The folder ``bin`` of the environment of each task package that has its own,
     by the name of the package. Nothing is installed here: each environment exists
@@ -126,7 +138,9 @@ class Application:
         self.store = Store(self.home / "db.sqlite")
         if runner is None:
             default = tasks_environment()
-            runner = LocalRunner(self.home / "work", default, max_workers)
+            runner = LocalRunner(
+                self.home / "work", default, max_workers, viewer=viewer_environment()
+            )
             runner.environments.update(task_environments(default))
         self.runner = runner
         self._lock = threading.Lock()
@@ -521,6 +535,28 @@ class Application:
             return
         text = self.runner.system_task(record, "sync", SyncInput(dataset=record))
         self.store.sync(record.name, SyncResult.model_validate_json(text))
+
+    # The viewer -------------------------------------------------------------------
+
+    VIEWABLE = ("plate", "well", "image", "label")
+
+    def view(self, dataset: str, path: str) -> dict:
+        """Open a node in the viewer, through the runner. The node is one of the
+        records of the dataset, of a type that the viewer reads; the application
+        opens no file of it."""
+        record = self.store.dataset(dataset)
+        found = [one for one in self.store.node_records(dataset) if one.path == path]
+        if not found:
+            raise Refused(f"the dataset {dataset} has no node {path}")
+        if found[0].type not in self.VIEWABLE:
+            raise Refused(
+                f"the viewer opens a {', '.join(self.VIEWABLE)}: {path} is a {found[0].type}"
+            )
+        try:
+            pid = self.runner.open_viewer(record, path)
+        except Exception as error:  # the runner cannot start it
+            raise Refused(str(error)) from error
+        return {"opened": path, "process": pid}
 
     # The run ----------------------------------------------------------------------
 

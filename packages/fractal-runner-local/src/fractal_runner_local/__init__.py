@@ -61,6 +61,16 @@ def one_name(name: object) -> TypeGuard[str]:
     )
 
 
+def normal_path(path: object) -> TypeGuard[str]:
+    """True for a relative path in its normal form, with ``/``: no empty part, no
+    ``.``, no ``..``, no ``\\`` and no NUL. The path of a node is one."""
+    if not isinstance(path, str) or not path or path.startswith("/"):
+        return False
+    if "\\" in path or "\0" in path:
+        return False
+    return all(part not in ("", ".", "..") for part in path.split("/"))
+
+
 def started_at(pid: int) -> str | None:
     """When the process started, as a text that is the same each time for one process,
     or None when no process has the id, or only one that has ended. Two processes
@@ -101,6 +111,7 @@ class LocalRunner:
         job_time: float | None = None,
         command_time: float | None = 60.0,
         system_time: float | None = None,
+        viewer: str | Path | None = None,
     ):
         """``work`` holds one work folder for each dataset. ``environment`` is the
         folder ``bin`` of the default environment: the harness and the system tasks
@@ -113,6 +124,8 @@ class LocalRunner:
         limits of a job, of a command and of a system task, in seconds; None is no
         limit. The runner ends what passes its limit."""
         self.work_root, self.default = Path(work), Path(environment)
+        # The folder ``bin`` of the environment of the viewer, or None.
+        self.viewer = Path(viewer) if viewer is not None else None
         self.max_workers, self.kill_after = max_workers, kill_after
         self.job_time, self.command_time, self.system_time = job_time, command_time, system_time
         # The folder ``bin`` of the environment of a task package, by its name and
@@ -417,6 +430,39 @@ class LocalRunner:
             # with no one to read its end: wait for each job that was submitted.
             while ended < submitted:
                 ended += updates.get().state in ("done", "failed")
+
+    # The viewer ---------------------------------------------------------------------
+
+    def open_viewer(self, dataset: DatasetRecord, path: str) -> int:
+        """Start napari on one node of a dataset, with the reader of OME-Zarr, and
+        return at once with its process id. napari runs on its own: the runner does
+        not wait for it, and the user closes it. What it prints goes to
+        ``viewer.log`` in the work folder of the dataset. The runner opens no file of
+        the dataset: it gives napari the folder of the node."""
+        if not normal_path(path):
+            raise CommandFailed(f"{path!r} is not the path of a node of the dataset")
+        if self.viewer is None or not (self.viewer / "napari").is_file():
+            raise CommandFailed(
+                "no viewer: install the environment viewer (pixi install -e viewer), "
+                "or set FRACTAL_LITE_VIEWER_BIN"
+            )
+        folder = self.work(dataset)
+        folder.mkdir(parents=True, exist_ok=True)
+        with (folder / "viewer.log").open("ab") as log:
+            process = subprocess.Popen(
+                [
+                    str(self.viewer / "napari"),
+                    "--plugin",
+                    "napari-ome-zarr",
+                    str(Path(dataset.folder) / path),
+                ],
+                stdin=subprocess.DEVNULL,
+                stdout=log,
+                stderr=subprocess.STDOUT,
+                env=self._environment(self.viewer),
+                start_new_session=True,  # it outlives a stop of the server
+            )
+        return process.pid
 
     LOG_PART = 64 * 1024  # bytes
 

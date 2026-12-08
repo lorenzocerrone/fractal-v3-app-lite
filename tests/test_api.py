@@ -329,3 +329,39 @@ def test_a_failure_of_the_framework_and_a_stop_of_the_user_are_told_apart(client
     record = wait(client, run["run"])
     assert record["state"] in ("stopped", "complete")  # a fast run can end first
     assert record["error"] is None and record["error_kind"] is None
+
+
+def test_a_node_opens_in_the_viewer_through_the_runner(client, tmp_path):
+    name = client.post("/api/demo", json={"rows": "A", "columns": 1, "fields": 1}).json()["name"]
+    client.post(f"/api/datasets/{name}/scan", json={"scans": ["convert_init"]})
+    wait(client, client.post(f"/api/datasets/{name}/runs").json()["run"])
+    nodes = {
+        node["path"]: node["type"] for node in client.get(f"/api/datasets/{name}/nodes").json()
+    }
+    runner = client.app.state.application.runner
+    view = f"/api/datasets/{name}/view"
+    # No environment of the viewer: a refusal that says how to install it.
+    runner.viewer = None
+    answer = client.post(view, json={"path": "plate.zarr"})
+    assert answer.status_code == 422 and "pixi install -e viewer" in answer.json()["detail"]
+    viewer = tmp_path / "viewer"
+    viewer.mkdir()
+    (viewer / "napari").write_text('#!/bin/sh\necho "$@" > "$(dirname "$0")/args"\n')
+    (viewer / "napari").chmod(0o755)
+    runner.viewer = viewer
+    label = next(path for path, kind in nodes.items() if kind == "label")
+    answer = client.post(view, json={"path": label})
+    assert answer.status_code == 200 and answer.json()["opened"] == label
+    for _ in range(100):
+        if (viewer / "args").exists():
+            break
+        time.sleep(0.05)
+    folder = client.get(f"/api/datasets/{name}").json()["folder"]
+    assert (viewer / "args").read_text().split()[-1] == f"{folder}/{label}"
+    # A node that the dataset does not have, and a node that the viewer cannot read.
+    for path in ("plate.zarr/Z/9", "../../etc"):
+        answer = client.post(view, json={"path": path})
+        assert answer.status_code == 422 and "has no node" in answer.json()["detail"]
+    table = next(path for path, kind in nodes.items() if kind not in Application.VIEWABLE)
+    answer = client.post(view, json={"path": table})
+    assert answer.status_code == 422 and "the viewer opens" in answer.json()["detail"]

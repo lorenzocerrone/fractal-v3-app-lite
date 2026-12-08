@@ -318,6 +318,12 @@ Started on 2026-12-08. Each item below has its state.
   from one, after a check by the server. A scan has the same rename as a step,
   and a step cannot move above a step that it selects from, also through a filter
   or a source.
+- Item 4, look at the data: done for napari. A plate, a well, an image or a label
+  opens in napari from the tab Dataset: the runner starts it from the environment
+  `viewer`, and the application only passes the path of the node. The viewer in the
+  page is designed in `docs/viewer.md`, and not built. A UI test uses a fake napari;
+  the reader of `napari-ome-zarr` 0.11 reads the plate, the image and the label of
+  the demo.
 
 1. **An apply while other jobs run.** Apply the results while other jobs run, so that a
    later step starts as soon as its nodes exist. Today the loop waits for the slowest job

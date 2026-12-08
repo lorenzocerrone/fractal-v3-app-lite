@@ -71,3 +71,10 @@ export const registerPackage = (body) =>
 		return true;
 	});
 
+
+/** Open a node in napari on the machine of the server. True when it started. */
+export const view = (nodePath) =>
+	act('view', async () => {
+		await api.post(path('/view'), { path: nodePath });
+		return true;
+	});

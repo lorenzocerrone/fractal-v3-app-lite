@@ -69,6 +69,10 @@ curl -X POST -H "X-Fractal-Token: $(cat ~/.fractal-v3-lite/token)" \
      http://127.0.0.1:8765/api/packages     # and the same for basic-analysis-tasks
 ```
 
+To look at a node in napari, from the tab Dataset: `pixi install -e viewer`. The
+runner starts napari from that environment (`FRACTAL_LITE_VIEWER_BIN`), on the
+folder of the node. See `docs/viewer.md`.
+
 The workflow of a real plate has one scan, `convert_cellvoyager_init` with the folder
 of a CellVoyager acquisition (the one with `MeasurementData.mlf`) and the name of the
 plate, and three steps: `convert_cellvoyager_compute`, `threshold_segmentation` and

@@ -1,7 +1,7 @@
 <script>
 	// The nodes of the dataset as a tree, from the node records. A filled dot is a node
 	// with its data, a hollow dot is a node whose data a clear removed.
-	import { sync, forget, deleteNodes } from './stores/actions.js';
+	import { sync, forget, deleteNodes, view } from './stores/actions.js';
 	import { catalog } from './stores/catalog.svelte.js';
 	import { data } from './stores/data.svelte.js';
 	import { page } from './stores/page.svelte.js';
@@ -11,6 +11,13 @@
 	let collapsed = $state(new Set());
 	let cascade = $state(null); // the nodes that a delete removes, before the delete
 	let synced = $state(null);
+	let opened = $state(null); // the path of the node that the viewer opened last
+	const VIEWABLE = ['plate', 'well', 'image', 'label'];
+
+	async function openViewer(path) {
+		opened = null;
+		if (await view(path)) opened = path;
+	}
 
 	const keyOf = (ref) => `${ref.path}|${ref.id ?? ''}`;
 
@@ -222,6 +229,14 @@
 						<dd class="mono" title="run {node.job_mark.run}">{node.job_mark.job.slice(0, 13)}…</dd>
 					{/if}
 				</dl>
+				{#if VIEWABLE.includes(node.type) && node.state !== 'no_data'}
+					<div class="row">
+						<button disabled={page.working === 'view'} onclick={() => openViewer(node.path)}>Open in napari</button>
+						{#if opened === node.path}<span class="muted small" data-testid="viewer-opened"
+								>napari opens on this machine: it can take a few seconds.</span
+							>{/if}
+					</div>
+				{/if}
 				{#if node.parent}
 					{#if cascade}
 						<div class="notice small">

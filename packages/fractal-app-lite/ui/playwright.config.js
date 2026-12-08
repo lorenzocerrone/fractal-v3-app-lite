@@ -4,7 +4,8 @@
 // The app runs its jobs and its system tasks from a folder `bin` of the test: links
 // to the environment `tasks`, and two wrappers that a test turns on with a file in
 // the home folder. `slow`: each example task waits two seconds and prints a line
-// first. `fail-apply`: the apply fails, as a failure of the framework.
+// first. `fail-apply`: the apply fails, as a failure of the framework. The viewer
+// is a fake napari, which writes its arguments to `viewer-args` in the home folder.
 import { defineConfig } from '@playwright/test';
 import { mkdirSync, mkdtempSync, readdirSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -42,6 +43,9 @@ fi`
 	}
 }
 testBin();
+const viewer = join(home, 'viewer-bin');
+mkdirSync(viewer, { recursive: true });
+writeFileSync(join(viewer, 'napari'), `#!/bin/sh\necho "$@" > "${home}/viewer-args"\n`, { mode: 0o755 });
 
 export default defineConfig({
 	testDir: 'tests',
@@ -55,7 +59,7 @@ export default defineConfig({
 		command: `pixi run -e app uvicorn fractal_app_lite.api:app --host 127.0.0.1 --port ${PORT}`,
 		cwd: root,
 		url: `http://127.0.0.1:${PORT}/api/health`,
-		env: { FRACTAL_LITE_HOME: home, FRACTAL_LITE_TASKS_BIN: bin },
+		env: { FRACTAL_LITE_HOME: home, FRACTAL_LITE_TASKS_BIN: bin, FRACTAL_LITE_VIEWER_BIN: viewer },
 		reuseExistingServer: false,
 		timeout: 120_000
 	}

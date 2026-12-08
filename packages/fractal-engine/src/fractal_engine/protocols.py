@@ -74,6 +74,10 @@ class Runner(Protocol):
         dict with ``text``, ``start``, ``end``, ``size`` and ``harness``."""
         ...
 
+    def open_viewer(self, dataset: DatasetRecord, path: str) -> int:
+        """Start a viewer on the node at ``path`` of a dataset, and return at once."""
+        ...
+
     def command(self, arguments: Sequence[str], task: Any = None) -> str:
         """Run a command of the environment of a task package to its end, and return
         what it prints."""
