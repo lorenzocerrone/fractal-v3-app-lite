@@ -14,6 +14,7 @@ import contextlib
 import os
 import shutil
 import signal
+import threading
 from pathlib import Path
 
 from fractal_disk import files, ledger, v05
@@ -24,19 +25,24 @@ class Crash(BaseException):
 
 
 class Points:
+    """The jobs of a run and its applies are in two threads: one lock counts the
+    points of both."""
+
     def __init__(self, at: int | None = None):
         self.at, self.count, self.dead, self.names = at, 0, None, []
+        self._lock = threading.Lock()
 
     def due(self, name: str) -> bool:
         """Count one point. True when the process is killed in it."""
-        if self.dead is not None:
-            raise Crash(self.dead)
-        self.count += 1
-        self.names.append(name)
-        if self.count == self.at:
-            self.dead = name
-            return True
-        return False
+        with self._lock:
+            if self.dead is not None:
+                raise Crash(self.dead)
+            self.count += 1
+            self.names.append(name)
+            if self.count == self.at:
+                self.dead = name
+                return True
+            return False
 
     def die(self) -> None:
         raise Crash(self.dead)

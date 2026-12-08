@@ -193,10 +193,16 @@ def test_a_delete_starts_alone_and_the_counts_follow_each_plan():
     state, record, _ = run(database, runner, workflow(threshold=0.2))
     assert state == "complete" and record.deleted > 0
     # The first plan holds the delete and jobs: only the delete starts.
-    assert events[:6] == ["counts", "delete", "counts", "jobs", "apply", "counts"]
+    assert events[:4] == ["counts", "delete", "counts", "jobs"]
+    # Each delete and each start of jobs comes from a plan, with its counts; a plan
+    # follows each apply.
+    for at, event in enumerate(events):
+        if event in ("delete", "jobs"):
+            assert events[at - 1] == "counts"
+        if event == "apply":
+            assert "counts" in events[at + 1 :]
     # The last plan holds nothing to start, and the run ends with the counts.
     assert events[-2:] == ["counts", "counts"]
-    assert events.count("counts") == events.count("delete") + events.count("apply") + 2
     assert all(one.closed for one in record.counts)
 
 
@@ -281,3 +287,90 @@ def test_e4_a_runner_that_ends_early_leaves_no_job_submitted_or_running():
     mine = database.job_records(record.run)
     assert len(mine) == 8 and not unended(database, record)
     assert {one.error for one in mine} == {"the runner gave no end state for the job"}
+
+
+# An apply while other jobs run: docs/run.md, "The loop" ----------------------------
+
+
+class SlowRunner(FakeRunner):
+    """The last job of convert ends only after the loop started a job of another
+    step, or after ten seconds. ``most`` is the largest number of system tasks that
+    ran at one time."""
+
+    def __init__(self, world):
+        super().__init__(world)
+        self.later, self.lock, self.active, self.most = threading.Event(), threading.Lock(), 0, 0
+        self.slow_waited = None
+
+    def run(self, dataset, jobs, stop):
+        if any(job.step != "convert" for job in jobs):
+            self.later.set()
+        slow = [job for job in jobs if job.step == "convert"][-1:]
+        yield from super().run(dataset, [job for job in jobs if job not in slow], stop)
+        for job in slow:
+            yield JobUpdate(job=job.job, state="running", started=datetime.now(UTC))
+            self.slow_waited = self.later.wait(10)
+            yield from super().run(dataset, [job], stop)
+
+    def system_task(self, dataset, name, document):
+        with self.lock:
+            self.active += 1
+            self.most = max(self.most, self.active)
+        try:
+            return super().system_task(dataset, name, document)
+        finally:
+            with self.lock:
+                self.active -= 1
+
+
+def slow_setup():
+    world, database, _ = setup()
+    return world, database, SlowRunner(world)
+
+
+def test_a_later_step_starts_while_a_job_of_an_earlier_step_runs():
+    _world, database, runner = slow_setup()
+    state, record, _ = run(database, runner, workflow())
+    # The slow convert ended only after a segment job started: the loop applied the
+    # other convert jobs while it ran.
+    assert runner.slow_waited is True
+    assert state == "complete"
+    assert counts(record) == {
+        "convert": (8, 0, 0, True),
+        "segment": (8, 0, 0, True),
+        "measure": (8, 0, 0, True),
+        "well_table": (4, 0, 0, True),
+    }
+    mine = database.job_records(record.run)
+    assert all(one.applied for one in mine) and len({one.hash for one in mine}) == len(mine)
+    assert runner.most == 1  # one apply at a time
+    # A second run starts no job and deletes no node.
+    state, record, _ = run(database, runner, workflow())
+    assert state == "complete" and not database.job_records(record.run) and record.deleted == 0
+
+
+def test_a_stop_while_a_job_runs_and_jobs_of_a_later_step_ended():
+    _world, database, runner = slow_setup()
+    state, record, _ = run(database, runner, workflow(), stop=runner.later.is_set)
+    assert state == "stopped"
+    assert not unended(database, record)
+    mine = database.job_records(record.run)
+    assert {one.error for one in mine if one.state == "failed"} <= {"cancelled"}
+    # The next run applies what waits, and completes the workflow.
+    state, record, _ = run(database, runner, workflow())
+    assert state == "complete" and all(one.closed for one in record.counts)
+    assert sum(one.exist for one in record.counts) == 8 + 8 + 8 + 4
+
+
+def test_a_delete_waits_for_the_jobs_that_run_and_the_results_that_wait():
+    """docs/run.md: a plan with a delete starts nothing while a job runs or a job
+    result waits for its apply."""
+    _world, database, runner = setup()
+    run(database, runner, workflow())
+    runner.calls = []
+    record = database.start_run(workflow(threshold=0.2))
+    loop = Loop(database, runner, record)
+    loop._events, loop._batches = None, {1: set()}  # a call of the runner that runs
+    assert loop.one_plan() == "wait" and loop.plan.deletes
+    loop._batches = {}
+    assert loop.one_plan() == "system task" and runner.calls == ["delete"]

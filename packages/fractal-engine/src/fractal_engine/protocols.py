@@ -35,7 +35,12 @@ class Runner(Protocol):
     ) -> Iterator[JobUpdate]:
         """Start one process of the harness for each job. Gives each job update, until
         every job has ended. When ``stop`` says true, the runner cancels each job that
-        has not ended: its last job update is ``failed`` with the text ``cancelled``."""
+        has not ended: its last job update is ``failed`` with the text ``cancelled``.
+
+        The loop reads the updates of a call in a thread of its own, and makes a new
+        call while earlier ones still give updates: the jobs of a later plan run next
+        to the jobs of an earlier one. ``system_task`` can be called while a call of
+        ``run`` gives updates."""
         ...
 
     def system_task(self, dataset: DatasetRecord, name: str, document: Model) -> str:

@@ -122,6 +122,9 @@ class LocalRunner:
         self._todo: queue.SimpleQueue = queue.SimpleQueue()
         self._workers: list[threading.Thread] = []
         self._lock = threading.Lock()
+        # One lock for each dataset: its system tasks run one after the other
+        # (docs/runner.md), whoever starts them.
+        self._system_locks: dict[str, threading.Lock] = {}
 
     def work(self, dataset: DatasetRecord | str) -> Path:
         name = dataset if isinstance(dataset, str) else dataset.name
@@ -431,8 +434,19 @@ class LocalRunner:
         package: a package cannot stand in for a system task."""
         return self._command(self.default, arguments, time_limit)
 
+    def _system_lock(self, dataset: DatasetRecord) -> threading.Lock:
+        with self._lock:
+            return self._system_locks.setdefault(dataset.name, threading.Lock())
+
     def system_task(self, dataset: DatasetRecord, name: str, document: Model) -> str:
-        """Run a system task to its end, and return its result as JSON."""
+        """Run a system task to its end, and return its result as JSON. For one
+        dataset, it starts only after each earlier system task of that dataset has
+        ended, so two system tasks never write the lists and the ledger of a dataset
+        at the same time."""
+        with self._system_lock(dataset):
+            return self._system_task(dataset, name, document)
+
+    def _system_task(self, dataset: DatasetRecord, name: str, document: Model) -> str:
         folder = self.work(dataset) / "system"
         folder.mkdir(parents=True, exist_ok=True)
         stem = folder / f"{name}-{uuid.uuid4().hex}"

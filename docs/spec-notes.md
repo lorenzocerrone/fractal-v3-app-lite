@@ -70,15 +70,21 @@ Each one is a question for the specification, not a decision of it.
 The models did not change. The rules below are new in the pages (the `CHANGELOG.md` of
 the specification, "Unreleased").
 
-19. **The loop waits for every job of a plan** before the apply. `docs/run.md` allows a
-    loop that starts an apply while other jobs run, and says that this one is also
-    correct. So no job runs and no job result waits when a delete or a clear starts,
-    and the run ends with no waiting job result. A run that the user stops is the one
-    case that leaves one.
-20. **A delete or a clear starts alone.** A plan can hold a delete, a clear and jobs.
-    The loop starts the delete and requests a new plan, then the clear and a new plan,
-    then the jobs. A delete or a clear that comes back unchanged in the next plan ends
-    the run with an error of the framework.
+19. **The loop starts an apply while other jobs run** (since phase 3; before, it waited
+    for every job of a plan). Each call of `Runner.run` gives its job updates in a
+    thread of its own, into one queue. The thread of the run reads it, writes each
+    record, and starts one apply on every job result that waits, then requests a new
+    plan and starts its jobs next to the ones that run. So one apply runs at a time,
+    and the local runner also runs the system tasks of one dataset one after the other
+    (`docs/runner.md`). A plan also follows the end of each call of the runner. The
+    run ends when no job runs, no job result waits and the plan holds nothing to
+    start. A run that the user stops is the one case that leaves a waiting result.
+20. **A delete or a clear starts alone**, and only when no job runs and no job result
+    waits. A plan can hold a delete, a clear and jobs. The loop starts the delete and
+    requests a new plan, then the clear and a new plan, then the jobs. While a job runs
+    or a result waits, the loop starts nothing from such a plan: it waits, starts the
+    apply and requests a new plan (`docs/run.md`). A delete or a clear that comes back
+    unchanged in the next plan ends the run with an error of the framework.
 21. **The counts** are written after each plan and at the end of the run.
 22. **A delete of a user** first starts the apply on each waiting job result of the
     dataset. An apply that fails refuses the delete, and nothing is stored. The preview

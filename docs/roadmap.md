@@ -289,6 +289,14 @@ size of the prototype.
 
 ## Phase 3. Usable every day
 
+Started on 2026-12-08. Each item below has its state.
+
+- Item 5, UI tests: the demo story runs in Playwright, in the Google Chrome of the
+  machine, on each push in CI on Linux (`packages/fractal-app-lite/ui/tests`).
+- Item 1, an apply while other jobs run: done. Note 19 of `docs/spec-notes.md` says
+  how. A test holds the last job of a step until a job of the next step started
+  (`packages/fractal-engine/tests/test_loop.py`).
+
 1. **An apply while other jobs run.** Apply the results while other jobs run, so that a
    later step starts as soon as its nodes exist. Today the loop waits for the slowest job
    of a plan. The specification allows the two from `v0.1.0a1` (`docs/run.md`, "The
