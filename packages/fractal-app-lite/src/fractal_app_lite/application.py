@@ -11,7 +11,14 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 import jsonschema
-from fractal_engine import FrameworkFailed, Loop, analyse, apply_results, delete_cascade
+from fractal_engine import (
+    FrameworkFailed,
+    Loop,
+    RecordsNotValid,
+    analyse,
+    apply_results,
+    delete_cascade,
+)
 from fractal_hash import provenance_hash
 from fractal_predictor import Refused as PredictRefused
 from fractal_predictor import predict_scan
@@ -292,7 +299,10 @@ class Application:
     def analysis(self, dataset: str, draft: dict | None = None):
         """One reading of the workflow, or of a draft, on the records as they are now.
         It changes nothing."""
-        return analyse(self.store, dataset, self._workflow(dataset, draft))
+        try:
+            return analyse(self.store, dataset, self._workflow(dataset, draft))
+        except RecordsNotValid as error:
+            raise Refused(str(error)) from None
 
     # The scan request -------------------------------------------------------------
 

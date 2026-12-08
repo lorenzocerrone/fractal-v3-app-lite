@@ -1,7 +1,8 @@
 """The plan on the dataset ``screen``: one plate, 96 wells, 384 images. The numbers
 are the numbers of the pages of the specification."""
 
-from fractal_engine import delete_cascade
+import pytest
+from fractal_engine import RecordsNotValid, delete_cascade
 from fractal_spec.models.node.common import NodeRef
 from fractal_spec.models.workflow.common import Workflow
 
@@ -336,3 +337,17 @@ def test_the_pause_of_the_collector_leaves_it_as_it_was():
     assert gc.isenabled()
     World(rows="A", columns=[1], fields=1).analysis(workflow())
     assert gc.isenabled()
+
+
+def test_e6_a_cycle_of_parents_is_refused():
+    """E6 of docs/bugs.md: node records where a node is above itself give an error
+    with a text, and not a plan that never ends."""
+    world = World(rows="A", columns=[1], fields=1)
+    plate, well = world.records[("plate.zarr", None)], world.records[("plate.zarr/A/1", None)]
+    world.records[("plate.zarr", None)] = plate.model_copy(
+        update={"parent": NodeRef(path=well.path)}
+    )
+    with pytest.raises(RecordsNotValid, match=r"a cycle of parents at plate\.zarr"):
+        world.analysis(workflow()).plan()
+    with pytest.raises(RecordsNotValid, match=r"a cycle of parents at plate\.zarr"):
+        delete_cascade(list(world.records.values()), [NodeRef(path="plate.zarr")])

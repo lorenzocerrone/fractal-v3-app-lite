@@ -11,6 +11,11 @@ from fractal_spec.models.node.db import NodeRecord
 Ref = tuple[str, str | None]
 
 
+class RecordsNotValid(ValueError):
+    """The node records are not a tree: a node is above itself. The engine gives no
+    plan for such records."""
+
+
 def ref_of(record: NodeRecord) -> Ref:
     return (record.path, record.id)
 
@@ -65,15 +70,34 @@ class Records:
 
     def ancestors(self, record: NodeRecord) -> list[NodeRecord]:
         """The nodes above the node, the nearest first."""
-        above = []
+        above, seen = [], {ref_of(record)}
         while (record := self.parent(record)) is not None:
+            if ref_of(record) in seen:
+                raise RecordsNotValid(_cycle(record))
+            seen.add(ref_of(record))
             above.append(record)
         return above
 
     def descendants(self, record: NodeRecord) -> list[NodeRecord]:
-        below, todo = [], [record]
+        # A predicted node can have the node reference of a node that exists, so one
+        # reference can come two times: its children are read one time.
+        below, todo, read, start = [], [record], set(), ref_of(record)
         while todo:
-            for child in self.children.get(ref_of(todo.pop()), ()):
+            ref = ref_of(todo.pop())
+            if ref in read:
+                continue
+            read.add(ref)
+            for child in self.children.get(ref, ()):
+                if ref_of(child) == start:
+                    raise RecordsNotValid(_cycle(child))
                 below.append(child)
                 todo.append(child)
         return below
+
+
+def _cycle(record: NodeRecord) -> str:
+    where = record.path if record.id is None else f"{record.path} {record.id}"
+    return (
+        f"the node records hold a cycle of parents at {where}: "
+        "a sync of the dataset reads them again"
+    )

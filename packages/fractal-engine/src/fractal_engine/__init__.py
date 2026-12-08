@@ -5,6 +5,7 @@ orders a run (``loop``), and reads and writes the database only through the
 protocols of ``protocols``.
 """
 
+from fractal_engine.index import RecordsNotValid
 from fractal_engine.loop import (
     Loop,
     analyse,
@@ -30,6 +31,7 @@ __all__ = [
     "Definitions",
     "FrameworkFailed",
     "Loop",
+    "RecordsNotValid",
     "Runner",
     "analyse",
     "applied_hashes",
