@@ -58,6 +58,32 @@ jobs:
       - name: Build the UI
         run: pixi run -e app build-ui
 
+  # The UI tests with Playwright, on Linux only: the demo story in Google Chrome, on a real
+  # app with the environment of the tasks.
+  ui:
+    name: UI tests
+    if: github.event_name == 'push' || github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: prefix-dev/setup-pixi@v0.11.3
+        with:
+          pixi-version: v0.84.0
+          environments: app tasks
+          locked: true
+          cache: true
+      # The runner has Google Chrome: Playwright downloads no browser.
+      - name: The demo story in the browser
+        run: pixi run -e app ui-test
+      - name: The trace of a failed test
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-traces
+          path: packages/fractal-app-lite/ui/test-results/
+          retention-days: 7
+
   # On Linux only: the macOS runners of GitHub are not steady enough for a test
   # that depends on the timing of real processes. The test job above covers macOS
   # with one round on each push.

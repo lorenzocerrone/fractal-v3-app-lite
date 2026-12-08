@@ -20,11 +20,23 @@ fractal-engine = { path = "packages/fractal-engine", editable = true }
 fractal-runner-local = { path = "packages/fractal-runner-local", editable = true }
 fractal-app-lite = { path = "packages/fractal-app-lite", editable = true }
 
+# npm and Playwright keep everything in the project: the cache of npm and any
+# browser of Playwright go to .pixi, and node_modules stays in the folder of the UI.
+# The UI tests use the Google Chrome of the machine, and download no browser.
+[feature.app.activation.env]
+npm_config_cache = "$PIXI_PROJECT_ROOT/.pixi/npm-cache"
+npm_config_update_notifier = "false"
+PLAYWRIGHT_BROWSERS_PATH = "$PIXI_PROJECT_ROOT/.pixi/ms-playwright"
+PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD = "1"
+
 [feature.app.tasks]
 test = "pytest -q packages/fractal-hash packages/fractal-predictor packages/fractal-engine packages/fractal-runner-local packages/fractal-app-lite"
 serve = "uvicorn fractal_app_lite.api:app --host 127.0.0.1 --port 8765"
 build-ui = { cmd = "npm install && npm run build", cwd = "packages/fractal-app-lite/ui" }
 dev-ui = { cmd = "npm install && npm run dev", cwd = "packages/fractal-app-lite/ui" }
+# The UI tests with Playwright in the Chrome of the machine, on the built UI: a real
+# app on a free home folder.
+ui-test = { cmd = "npx playwright test", cwd = "packages/fractal-app-lite/ui", depends-on = ["build-ui"] }
 
 # Where the dataset is: the harness, the system tasks, the task library and the
 # example tasks. No engine and no app is installed here.
@@ -105,6 +117,15 @@ fractal-task-lib = { path = "packages/fractal-task-lib", editable = true }
 example-tasks = { path = "packages/example-tasks", editable = true }
 basic-analysis-tasks = { path = "packages/basic-analysis-tasks", editable = true }
 cellvoyager-converter = { path = "packages/cellvoyager-converter", editable = true }
+
+# npm and Playwright keep everything in the project: the cache of npm and any
+# browser of Playwright go to .pixi, and node_modules stays in the folder of the UI.
+# The UI tests use the Google Chrome of the machine, and download no browser.
+[feature.dev.activation.env]
+npm_config_cache = "$PIXI_PROJECT_ROOT/.pixi/npm-cache"
+npm_config_update_notifier = "false"
+PLAYWRIGHT_BROWSERS_PATH = "$PIXI_PROJECT_ROOT/.pixi/ms-playwright"
+PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD = "1"
 
 [feature.dev.tasks]
 # The crash tests are not in this suite: they are slow, see the task crash.
