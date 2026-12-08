@@ -5,6 +5,10 @@ name: CI
 on:
   push:
   pull_request:
+  # Each night, and by hand: the 100 rounds of the crash tests.
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -16,6 +20,7 @@ permissions:
 jobs:
   test:
     name: ${{ matrix.os }}
+    if: github.event_name == 'push' || github.event_name == 'pull_request'
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     strategy:
@@ -40,3 +45,25 @@ jobs:
         run: pixi run -e dev test
       - name: Build the UI
         run: pixi run -e app build-ui
+
+  crash:
+    name: crash tests, ${{ matrix.os }}
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: prefix-dev/setup-pixi@v0.11.3
+        with:
+          pixi-version: v0.84.0
+          environments: dev
+          locked: true
+          cache: true
+      - name: The story with a kill at each point, in one process
+        run: pixi run -e dev crash
+      - name: 100 rounds with real processes and SIGKILL
+        run: pixi run -e dev crash-100

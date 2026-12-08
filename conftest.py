@@ -21,3 +21,17 @@ def pytest_addoption(parser):
         action="store_true",
         help="kill the story at each point, and not at one point of seven",
     )
+    parser.addoption(
+        "--times",
+        type=int,
+        default=1,
+        help="the number of rounds of the crash tests with real processes",
+    )
+    parser.addoption("--first-round", type=int, default=0, help="the number of the first round")
+
+
+def pytest_generate_tests(metafunc):
+    if "crash_round" in metafunc.fixturenames:
+        first = metafunc.config.getoption("--first-round")
+        rounds = range(first, first + metafunc.config.getoption("--times"))
+        metafunc.parametrize("crash_round", rounds)

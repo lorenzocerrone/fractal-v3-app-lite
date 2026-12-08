@@ -69,6 +69,10 @@ example-tasks = { path = "packages/example-tasks", editable = true }
 [feature.dev.tasks]
 test = "pytest -q tests"
 test-all = "pytest -q"
+# The crash tests: the story with a kill at each point in one process, and one round
+# with real processes and SIGKILL. crash-100 is the done check of phase 1.
+crash = "pytest -q tests/test_crash_points.py tests/test_crash.py --every-crash-point"
+crash-100 = "pytest -q tests/test_crash.py --times 100"
 lint = "ruff check . && ruff format --check ."
 format = "ruff format . && ruff check --fix ."
 bench = "python benchmarks/scale.py"

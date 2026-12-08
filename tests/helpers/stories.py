@@ -45,6 +45,23 @@ STEPS = [
 ]
 
 
+def not_busy(application, seconds: float = 120.0) -> None:
+    """Wait for a run or a probe that an application left when it was killed."""
+    import time
+
+    from fractal_app_lite.application import Busy
+
+    limit = time.monotonic() + seconds
+    while True:
+        try:
+            application._take(NAME, "a test")
+            application._release(NAME)
+            return
+        except Busy:
+            assert time.monotonic() < limit, "the dataset stays busy"
+            time.sleep(0.1)
+
+
 def make_base(folder: Path, runner) -> Path:
     """A home folder with the demo dataset and no scan, and a copy of it to start
     each story from. Returns the home folder."""
