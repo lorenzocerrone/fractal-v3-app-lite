@@ -57,10 +57,11 @@ def task_input(job: Job | ProbeJob) -> TaskInput | ScanInput:
     return TaskInput(primary=primary, secondary=secondary, parameters=job.parameters)
 
 
-def run_job(job: Job | ProbeJob, work: str) -> JobResult0x:
+def run_job(job: Job | ProbeJob, work: str, time_limit: float | None = None) -> JobResult0x:
     """Run the task of ``job``. The task input, the task output and the log go in
     ``<work>/jobs/<id of the job>``, and the job result in
-    ``<work>/results/<id of the run>/<id of the job>.json``."""
+    ``<work>/results/<id of the run>/<id of the job>.json``. With ``time_limit``, a
+    task that runs for more seconds is ended, and its job fails."""
     if job.ome_zarr_version != "0.5":
         raise JobFailed(f"this harness is for OME-Zarr 0.5, not {job.ome_zarr_version}")
     dataset = Path(job.dataset_folder)
@@ -80,9 +81,16 @@ def run_job(job: Job | ProbeJob, work: str) -> JobResult0x:
     command = [*shlex.split(job.command), str(input_file), str(output_file)]
     try:
         with open(log_file, "w") as log:
-            done = subprocess.run(command, stdout=log, stderr=subprocess.STDOUT, check=False)
+            done = subprocess.run(
+                command, stdout=log, stderr=subprocess.STDOUT, check=False, timeout=time_limit
+            )
     except OSError as error:
         raise JobFailed(f"the command {job.command} did not start: {error}") from None
+    except subprocess.TimeoutExpired:
+        # ``subprocess.run`` ended the task. The runner ends what the task started.
+        raise JobFailed(
+            f"{job.command} did not end in {time_limit:g} s, and the harness ended it"
+        ) from None
     if done.returncode != 0:
         # A task that fails writes no task output: the error text is the end of its
         # error output.

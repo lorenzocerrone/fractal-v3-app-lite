@@ -3,6 +3,7 @@
 import json
 import shlex
 import sys
+import time
 import uuid
 from pathlib import Path
 
@@ -10,7 +11,7 @@ import pytest
 from disk_jobs import converted, probe_job, segment
 from fractal_disk import files, v05
 from fractal_harness import JobFailed, run_job, task_input
-from fractal_harness.cli import main
+from fractal_harness.cli import TIME_LIMIT, main, time_limit
 
 
 @pytest.fixture
@@ -235,6 +236,32 @@ def test_a_path_that_is_no_path_of_a_node(data, path):
     output = json.dumps({"changesets": [label(path, "plate.zarr/A/1/0")]}).encode()
     with pytest.raises(JobFailed):
         run_job(job_with(data, writes(output)), data.work)
+
+
+def test_ha1_a_task_that_hangs_fails_its_job_at_the_limit(data):
+    job = job_with(data, python("import time; time.sleep(600)"))
+    started = time.monotonic()
+    with pytest.raises(JobFailed, match=r"did not end in 0\.5 s, and the harness ended it"):
+        run_job(job, data.work, time_limit=0.5)
+    assert time.monotonic() - started < 30
+    assert not result_of(data, job).exists()
+    assert "fractal" not in data.attributes("plate.zarr/A/1/0")["ome"]
+
+
+def test_ha1_the_limit_of_the_command_is_in_the_environment(data, tmp_path, monkeypatch, capsys):
+    monkeypatch.delenv(TIME_LIMIT, raising=False)
+    assert time_limit() is None
+    monkeypatch.setenv(TIME_LIMIT, "2.5")
+    assert time_limit() == 2.5
+    file = tmp_path / "job.json"
+    file.write_text(job_with(data, python("import time; time.sleep(600)")).model_dump_json())
+    monkeypatch.setenv(TIME_LIMIT, "0.5")
+    assert run_command(monkeypatch, str(file), data.work) == 1
+    assert capsys.readouterr().err.strip().endswith("and the harness ended it")
+    for bad in ("soon", "0", "-1", "nan"):
+        monkeypatch.setenv(TIME_LIMIT, bad)
+        assert run_command(monkeypatch, str(file), data.work) == 1
+        assert "not a number of seconds above 0" in capsys.readouterr().err
 
 
 def run_command(monkeypatch, *arguments):
