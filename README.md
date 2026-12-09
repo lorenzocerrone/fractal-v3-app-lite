@@ -46,12 +46,18 @@ pixi run -e app serve     # the API and the UI on http://127.0.0.1:8765
 ```
 
 The page opens on the projects. A project is one dataset with its workflow and its
-runs. "Create the demo project" writes synthetic raw data, registers the example task
-package and writes a workflow with four steps. The page of a project holds the three
-at the same time: an outline of the workflow on the left, the editor of one step in the
-middle, the tree of the dataset on the right, and the runs in a drawer at the bottom.
-The button on the bar says what the next run does. Then: "scan now", Run, change a
-parameter and read on the button and in the outline what a second run does.
+runs, with a title and a description. "Create the demo project" writes synthetic raw
+data, registers the example task package and writes a workflow with four steps. "New
+project" asks for a title and for the folder of the dataset, which you choose in a
+browser of the folders: a new folder, or a folder that holds a dataset already. Its
+workflow starts from nothing, from a file, or from another project. A project can be
+exported as a file: its title, its description and its workflow, and no data.
+
+The page of a project holds the three at the same time: an outline of the workflow on
+the left, the editor of one step in the middle, the tree of the dataset on the right,
+and the runs in a drawer at the bottom. The button on the bar says what the next run
+does. Then: "scan now", Run, change a parameter and read on the button and in the
+outline what a second run does.
 
 The app keeps its database and its work folders in `~/.fractal-v3-lite`
 (`FRACTAL_LITE_HOME`). It starts the harness, the system tasks and the tasks from the

@@ -217,3 +217,32 @@ the specification, "Unreleased").
     `tables` that the list of its parent names. The real tasks write the tables of
     the Fractal table specification, through ngio; the example tasks keep a format of
     their own.
+45. **A project.** `docs/server.md`: "A dataset has one workflow, and a workflow is for
+    one dataset". So the project of the application is no new record of the server: it
+    is the dataset record, its workflow and its runs. The application keeps, beside
+    the dataset record, what the specification has no place for: a title and a
+    description for a person, and when the project was created, opened and edited
+    (`fractal_app_lite/projects.py`). The name of the dataset is the identity, and it
+    does not change: it is the name of the work folder, and each record holds it. A
+    request with a title and no name takes the name from the title.
+46. **The folder of a new dataset.** The specification says where a dataset is, and
+    not which folders a server accepts. This application refuses a folder that is
+    the folder of another dataset, holds one, or is inside one: two datasets never
+    share files. The paths are compared as texts, so two paths to one folder through
+    a link are not found. A folder that does not exist is created, and the folders
+    above it are not: before, the sync of a new dataset created the whole path, also
+    for a path with a mistake. A folder that holds something and no dataset becomes
+    a dataset only when the request says `adopt`.
+47. **The project file.** `{"format": "fractal-lite-project/1", title, description,
+    ome_zarr_version, workflow, packages}`: what a user says about a project, its
+    workflow as it is stored, and the task packages that the workflow names. No data,
+    no folder and no run. A new dataset can start from such a file. A task package of
+    the file that is not registered refuses nothing: the answer names it, and the run
+    request refuses it later, as for any workflow. The file is of this application,
+    and no document of the specification.
+48. **The folders of the place.** A user chooses the folder of a dataset, and the
+    dataset is where the runner is, which can be another machine than the one of the
+    server. So the runner lists the folders (`Runner.folders`), and the application
+    opens no folder itself. The runner reads names and kinds, and opens no file. It
+    knows a dataset by the name of its document, `fractal_dataset.json`, for OME-Zarr
+    0.5; a test holds that this is the name of `fractal-disk`.

@@ -940,6 +940,25 @@ many secondary nodes and selects among them by a value has to open each one.
 **Proposal.** Add the role and the free values of the Fractal block to each node of
 the task input. **Risk.** A larger task input for a task with many secondary nodes.
 
+### 31. A runner that lists the folders of its place, and which folder a dataset may take
+
+**Scope.** `runner.md` and `server.md`. **What the implementation hit.** A dataset
+record holds an absolute folder, and a person must give it. A page with one field for a
+path is where the first users failed: the path is of the machine of the runner, a
+mistake in it created a tree of folders (the sync of a new dataset made each parent),
+and two datasets could take one folder or one inside the other, and then delete each
+other's nodes. This application now has a fourth kind of call on the runner, beside
+the jobs, the system tasks and the log: the folders inside a folder, by name, with a
+mark on a folder that holds a dataset.
+
+**Proposal.** Say in `server.md` that the folders of two datasets do not overlap, and
+who checks it. Say in `runner.md` whether "list the folders of the place" is an action
+of a runner or outside the specification; a cluster runner would list a file system
+that the server does not see.
+
+**Risk.** One more action on the runner, see issue 22. And "the folders do not
+overlap" cannot be checked through links without a read of the disk.
+
 ## What I would open first
 
 1. **Issues 1, 2 and 3.** They are where an implementation that follows the pages

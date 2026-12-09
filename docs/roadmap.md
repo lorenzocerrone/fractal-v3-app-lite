@@ -347,9 +347,17 @@ Started on 2026-12-08. Each item below has its state.
   deletes nodes which no job creates again asks first
   (`packages/fractal-app-lite/ui/tests/workspace.spec.js`). The page enters one
   project at a time: a late answer for a project that the page left is dropped, and
-  a draft that waits is saved on the way out. Not done yet: the title and the
-  description of a project, a browser for its folder, the export and the import of
-  a project; the tree with the effect of the next run; the runs as tabs with the
+  a draft that waits is saved on the way out.
+  The projects are done: a project has a title, a description and three times
+  beside its dataset record (note 45 of `docs/spec-notes.md`); the home says how
+  big each one is and what its last run did; a new project is a dialog with a
+  browser of the folders of the runner, a check by the server while the user
+  writes, and a start from nothing, from a file or from another project; a project
+  goes to a file and comes back (note 47); two projects never share a folder, and
+  a path with a mistake creates no tree of folders (A16, A17); "Activity" on the
+  bar shows the runs of every project
+  (`packages/fractal-app-lite/ui/tests/projects.spec.js`).
+  Not done yet: the tree with the effect of the next run; the runs as tabs with the
   workflow copy of a run and its diff (A13); the page of the task packages with
   their environments and an unregister; the viewer in the page.
 - The done check, a person who did not write the app runs the real plate from the
