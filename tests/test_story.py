@@ -128,7 +128,7 @@ def test_the_story(story):
         "auxiliary": 8,
         "image": 8,
         "label": 8,
-        "table": 12,
+        "table": 20,  # a ROI table of segment and a table of measure an image, one a well
     }
     assert (folder / "plate.zarr/A/1/0/labels/nuclei/0/zarr.json").exists()
     # After a complete run, a second run starts no job and deletes no node.
@@ -142,12 +142,13 @@ def test_the_story(story):
     assert not result.missing and not result.unlisted
     assert app.check("screen") == [] and app.analysis("screen").plan().jobs == ()
 
-    # A new parameter: the run deletes 8 labels, 8 + 4 tables, and creates them again.
+    # A new parameter: the run deletes 8 labels, 8 + 8 + 4 tables (of segment, of
+    # measure, of the wells), and creates them again.
     app.write_workflow("screen", workflow(raw, threshold=0.3))
     preview = app.analysis("screen").preview()
-    assert len(preview.overwrite) == 20 and not preview.deleted
+    assert len(preview.overwrite) == 28 and not preview.deleted
     record = app.run("screen")
-    assert record.state == "complete" and record.deleted == 20
+    assert record.state == "complete" and record.deleted == 28
     assert counts(record)["convert"] == (0, 0, 8, True)
     assert counts(record)["segment"] == (8, 0, 8, True)
 
@@ -203,7 +204,9 @@ def test_a_task_that_fails_and_a_temporary_step(story):
     assert record.state == "complete"
     assert counts(record)["convert"] == (0, 0, 8, True)
     states = [one.state for one in app.store.node_records("screen") if one.type == "table"]
-    assert states.count("no_data") == 8 and states.count("data") == 4
+    # The tables of measure lose their data; the ROI tables of segment and the tables
+    # of the wells keep it.
+    assert states.count("no_data") == 8 and states.count("data") == 8 + 4
     assert app.run("screen").state == "complete"
     assert app.sync("screen").missing == ()
 

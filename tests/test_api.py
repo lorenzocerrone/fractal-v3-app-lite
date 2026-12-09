@@ -92,7 +92,8 @@ def test_the_story_through_http(client):
     # The preview of a draft reads the draft, and changes nothing.
     flow["steps"][1]["parameters"]["threshold"] = 0.3
     draft = client.post(f"/api/datasets/{name}/preview", json={"workflow": flow}).json()
-    assert len(draft["preview"]["overwrite"]) == 4 + 4 + 2
+    # the labels, their ROI tables, the tables of measure, the tables of the wells
+    assert len(draft["preview"]["overwrite"]) == 4 + 4 + 4 + 2
     assert (
         client.post(f"/api/datasets/{name}/preview", json={}).json()["preview"]["overwrite"] == []
     )
@@ -100,7 +101,7 @@ def test_the_story_through_http(client):
     assert bad["error"].startswith("the workflow is not valid")
     assert client.put(f"/api/datasets/{name}/workflow", json=flow).json() == {"check": []}
     record = wait(client, client.post(f"/api/datasets/{name}/runs").json()["run"])
-    assert record["deleted"] == 10 and record["workflow"]["steps"][1]["parameters"] == {
+    assert record["deleted"] == 14 and record["workflow"]["steps"][1]["parameters"] == {
         "label_name": "nuclei",
         "threshold": 0.3,
     }
@@ -109,11 +110,18 @@ def test_the_story_through_http(client):
     # A delete that a user starts: the nodes first, then the delete.
     body = {"nodes": [{"path": "plate.zarr/A/1/0/labels/nuclei"}], "dry": True}
     cascade = client.post(f"/api/datasets/{name}/delete", json=body).json()["nodes"]
-    assert len(cascade) == 3
+    # The label, the ROI table that its job wrote with it, the table of measure and
+    # the table of the well.
+    assert sorted(one["path"] for one in cascade) == [
+        "plate.zarr/A/1/0/labels/nuclei",
+        "plate.zarr/A/1/0/tables/nuclei",
+        "plate.zarr/A/1/0/tables/nuclei_ROI_table",
+        "plate.zarr/A/1/tables/well",
+    ]
     removed = client.post(f"/api/datasets/{name}/delete", json=body | {"dry": False}).json()
-    assert len(removed["removed"]) == 3
+    assert len(removed["removed"]) == 4
     synced = client.post(f"/api/datasets/{name}/sync").json()
-    assert synced == {"records": len(nodes) - 3, "missing": [], "unlisted": []}
+    assert synced == {"records": len(nodes) - 4, "missing": [], "unlisted": []}
     assert client.delete(f"/api/datasets/{name}").json() == {"forgotten": name}
     assert client.get("/api/datasets").json() == []
 
@@ -346,8 +354,8 @@ def test_the_preview_names_each_node_that_the_next_run_creates(client):
     assert empty["gone"] == []
     client.post(f"/api/datasets/{name}/scan", json={"scans": ["convert_init"]})
 
-    # Before the first run: an image, a label and a table for each of the two units,
-    # and a table for each well. The image is of a job that starts now; the others
+    # Before the first run: an image, a label, its ROI table and a table for each of
+    # the two units, and a table for each well. The image is of a job that starts now; the others
     # wait for it.
     found = client.post(f"/api/datasets/{name}/preview", json={"new": True}).json()
     new = {one["path"]: one for one in found["new"]}
@@ -355,10 +363,12 @@ def test_the_preview_names_each_node_that_the_next_run_creates(client):
         "plate.zarr/A/1/0",
         "plate.zarr/A/1/0/labels/nuclei",
         "plate.zarr/A/1/0/tables/nuclei",
+        "plate.zarr/A/1/0/tables/nuclei_ROI_table",
         "plate.zarr/A/1/tables/well",
         "plate.zarr/A/2/0",
         "plate.zarr/A/2/0/labels/nuclei",
         "plate.zarr/A/2/0/tables/nuclei",
+        "plate.zarr/A/2/0/tables/nuclei_ROI_table",
         "plate.zarr/A/2/tables/well",
     ]
     assert new["plate.zarr/A/1/0"] == {
@@ -396,7 +406,8 @@ def test_the_preview_names_each_node_that_the_next_run_creates(client):
     assert again["plate.zarr/A/1/0/labels/nuclei"]["replaces"] is True
     assert again["plate.zarr/A/1/0/labels/nuclei"]["ready"] is True
     assert again["plate.zarr/A/1/0/tables/nuclei"]["ready"] is False
-    assert len(again) == 2 + 2 + 2
+    assert again["plate.zarr/A/1/0/tables/nuclei_ROI_table"]["step"] == "segment"
+    assert len(again) == 2 + 2 + 2 + 2
     assert {one["path"] for one in draft["preview"]["overwrite"]} == set(again)
     assert draft["gone"] == []
 
@@ -428,9 +439,12 @@ def test_the_preview_names_each_node_that_the_next_run_creates(client):
     draft = client.post(
         f"/api/datasets/{name}/preview", json={"workflow": flow, "new": True}
     ).json()
-    assert draft["clears"] == 2 and draft["cleared"] == [
+    # Each node of the step: the labels, and their ROI tables.
+    assert draft["clears"] == 4 and sorted(draft["cleared"], key=lambda one: one["path"]) == [
         {"path": "plate.zarr/A/1/0/labels/nuclei", "id": None},
+        {"path": "plate.zarr/A/1/0/tables/nuclei_ROI_table", "id": None},
         {"path": "plate.zarr/A/2/0/labels/nuclei", "id": None},
+        {"path": "plate.zarr/A/2/0/tables/nuclei_ROI_table", "id": None},
     ]
     assert client.post(f"/api/datasets/{name}/preview", json={"new": "yes"}).status_code == 422
 

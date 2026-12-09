@@ -111,8 +111,9 @@ the build of the UI, and loads in that window only. It reads the pixels from a
 read-only server of the files of the dataset, which the runner starts on this
 machine and which ends when nothing reads from it. "Open in napari"
 starts napari on the folder of the node: `pixi install -e viewer` one time, and the
-runner starts it from that environment (`FRACTAL_LITE_VIEWER_BIN`). See
-`docs/viewer.md`.
+runner starts it from that environment (`FRACTAL_LITE_VIEWER_BIN`). A ROI table of an
+image has "Open in vizarr" too: its image, with a box for each region, and their list.
+See `docs/viewer.md`.
 
 The workflow of a real plate has one scan, `convert_cellvoyager_init` with the folder
 of a CellVoyager acquisition (the one with `MeasurementData.mlf`) and the name of the

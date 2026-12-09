@@ -233,3 +233,93 @@ test('React and vizarr load in the window of the viewer, and in no other page', 
 	expect(scripts.some((one) => one.viewer)).toBe(true);
 	await request.delete(`/api/datasets/${name}/files`, { headers: api.headers });
 });
+
+test('the regions of a ROI table over the image, and the clicks both ways', async ({ page, request, context }) => {
+	// `segment` writes a masking ROI table of its label; the table of an image opens
+	// the image with the regions of the table (`ui/src/lib/viewer/vizarr/regions.jsx`).
+	const name = 'viewer-regions';
+	const api = await demo(request, name);
+	await finishRun(api, name);
+	const image = 'plate.zarr/A/1/0';
+	const rois = `${image}/tables/nuclei_ROI_table`;
+
+	// The button of the ROI table opens its image, with the table, in the window.
+	await page.goto(`${projectPath(name)}?node=${encodeURIComponent(`${rois}|`)}`);
+	const [view] = await Promise.all([context.waitForEvent('page'), page.getByTestId('open-vizarr').click()]);
+	await expect(view).toHaveURL(/node=plate\.zarr%2FA%2F1%2F0&table=nuclei_ROI_table$/);
+	await expect(view.getByTestId('view-table')).toHaveText('table nuclei_ROI_table');
+	await expect(view.getByTestId('regions').getByRole('button').first()).toBeVisible();
+	await view.close();
+
+	// A camera of the address: the image of 128 pixels of 0.65 um, about 400 pixels
+	// wide in the middle of the viewer, away from the menu of vizarr and the list.
+	const camera = { target: [41.6, 41.6], zoom: 2.25 };
+	await page.goto(windowOn(name, image, `&table=nuclei_ROI_table&view=41.6,41.6,2.25`));
+	const panel = page.getByTestId('regions');
+	const read = async (what) => JSON.parse(await panel.getAttribute(`data-${what}`));
+	await expect.poll(() => read('view')).toEqual(camera);
+	// The regions that the window read, in micrometres: one for each object, in
+	// the image, and named in the list.
+	const boxes = await read('regions');
+	expect(boxes.length).toBeGreaterThan(2);
+	expect(await panel.getByRole('button').allTextContents()).toEqual(boxes.map((one) => one.name));
+	for (const { x, y, lenX, lenY } of boxes) {
+		expect(x >= 0 && y >= 0 && lenX > 0 && lenY > 0 && x + lenX <= 83.2 && y + lenY <= 83.2).toBe(true);
+	}
+
+	// Each outline by the pixels: red on the middle of each side of the box of a
+	// region, where the camera puts it.
+	const size = await page.getByTestId('vizarr').boundingBox();
+	const at = (point) => onScreen(point, camera, size);
+	// An outline of 2 pixels at a place between pixels mixes with the grey image
+	// under it: red is red well above green and blue, yellow the same with blue.
+	const red = ([r, g, b]) => r > 180 && r - Math.max(g, b) > 100;
+	const yellow = ([r, g, b]) => Math.min(r, g) > 180 && Math.min(r, g) - b > 100;
+	const sides = ({ x, y, lenX, lenY }) =>
+		[
+			[x + lenX / 2, y],
+			[x + lenX / 2, y + lenY],
+			[x, y + lenY / 2],
+			[x + lenX, y + lenY / 2]
+		].map(at);
+	await expect.poll(async () => (await colours(page, boxes.flatMap(sides))).every(red)).toBe(true);
+	// The image is under them.
+	expect((await drawn(page)).bright).toBeGreaterThan(500);
+
+	// A click on a region in the image chooses it in the list; the camera stays.
+	const one = boxes[1];
+	const [cx, cy] = at([one.x + one.lenX / 2, one.y + one.lenY / 2]);
+	await page.mouse.click(size.x + cx, size.y + cy);
+	await expect(panel.getByRole('button', { name: one.name, exact: true })).toHaveAttribute('aria-pressed', 'true');
+	await expect(page).toHaveURL(new RegExp(`roi=${one.name}(&|$)`));
+	expect(await read('view')).toEqual(camera);
+	await expect.poll(async () => (await colours(page, sides(one))).every(yellow)).toBe(true);
+	// A click on no region takes the choice away.
+	const [ex, ey] = at([1, 82]);
+	await page.mouse.click(size.x + ex, size.y + ey);
+	await expect(panel).toHaveAttribute('data-chosen', '');
+	await expect(page).not.toHaveURL(/roi=/);
+
+	// A click on a region in the list moves the camera to it.
+	const other = boxes[0];
+	await panel.getByRole('button', { name: other.name, exact: true }).click();
+	await expect
+		.poll(async () => (await read('view')).target)
+		.toEqual([other.x + other.lenX / 2, other.y + other.lenY / 2]);
+	const moved = await read('view');
+
+	// The choice and the camera are in the address: a reload keeps them.
+	await expect(page).toHaveURL(/view=/);
+	await expect.poll(() => new URL(page.url()).searchParams.get('roi')).toBe(other.name);
+	await page.waitForTimeout(500); // the camera at rest goes to the address
+	await page.reload();
+	await expect(panel.getByRole('button', { name: other.name, exact: true })).toHaveAttribute('aria-pressed', 'true');
+	await expect.poll(async () => (await read('view'))?.target.map((v) => Math.round(v * 10))).toEqual(moved.target.map((v) => Math.round(v * 10)));
+
+	// A table that is no ROI table: the window says so, and shows the image.
+	await page.goto(windowOn(name, image, '&table=nuclei'));
+	await expect(page.getByTestId('regions-error')).toHaveText('nuclei is a table with no type, not a ROI table');
+	await expect.poll(async () => (await drawn(page)).bright).toBeGreaterThan(500);
+	await request.delete(`/api/datasets/${name}/files`, { headers: api.headers });
+});
+

@@ -95,10 +95,15 @@ function Window({ box, context, label, onLabel, onSource }) {
  * `onLabel('on' | 'missing')`: what came of it.
  * `onSource(address)`: what vizarr shows, which changes when the user goes into a
  * well of a plate.
+ * `setQuery({ key: value or null })`: change words of the address of the window, with
+ * no new load of the viewer.
  * Answers the function that takes vizarr away again.
  */
-export function mount(box, { dataset, node, source, files, query, label = null, onLabel = null, onSource = null }) {
-	const context = { dataset, node, source, files, query, sources: [source] };
+export function mount(
+	box,
+	{ dataset, node, source, files, query, setQuery = () => {}, label = null, onLabel = null, onSource = null }
+) {
+	const context = { dataset, node, source, files, query, setQuery, sources: [source] };
 	const root = createRoot(box);
 	root.render(<Window box={box} context={context} label={label} onLabel={onLabel} onSource={onSource} />);
 	return () => root.unmount();

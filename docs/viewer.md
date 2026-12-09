@@ -34,6 +34,14 @@ has the button "Open in vizarr". It opens a small window of the browser, with
   object in a colour, over the pixels.
 - **A plate**: its wells in one picture, by row and column. A click on a well goes
   into it, in the same window. **A well**: its images.
+- **A table of an image** opens the image, with the regions of the table over it when
+  it is a ROI table of ngio (the task `segment` of the example tasks writes one for
+  each label, `<label>_ROI_table`): a red box for each region, and their list beside
+  the image. A click on a region in the list moves the camera to it; a click on a
+  region in the image chooses it in the list. The region and the camera stay in the
+  address of the window, so a reload keeps the view. A table that is no ROI table:
+  the window says so. A table of a well or a plate has no button. See "The regions of
+  a ROI table" below, and `docs/roi-viewer.md`.
 
 The window has a name, so the next node opens in the same window, and a click with
 a key of the browser (a new tab) stays a plain link. Nothing of the viewer is in the
@@ -146,8 +154,8 @@ it serves; with gzip the 2.9 MB would be 0.83 MB.
 
 ### Where the window adds to vizarr
 
-For the viewer of regions (`docs/roi-viewer.md` on the branch `claude/roi-viewer`),
-and for each later thing that draws over an image. The window has one place for
+For the regions of a ROI table (`vizarr/regions.jsx`, below), and for each later thing
+that draws over an image. The window has one place for
 them, and the setup around it stays as it is.
 
 **The place** is the list in `ui/src/lib/viewer/vizarr/plugins.js`. A plugin is a
@@ -161,6 +169,7 @@ it answers to `Vizarr`.
 | `query` | the query of the address of the window, for a word of its own (`table=`, `roi=`) |
 | `info` | what vizarr says of itself: the source on the screen, the bounds of the image, z and t, the size of the viewer, whether it loads |
 | `view`, `setView(view)` | the camera `{ target: [x, y], zoom }` as vizarr last reported it, and the way to move it |
+| `setQuery(words)` | change words of the address of the window (`{ key: value }`, `null` takes one away), with no new load of the viewer: what a reload or a shared link keeps |
 
 | the plugin answers | prop of `Vizarr` | |
 | --- | --- | --- |
@@ -199,6 +208,34 @@ Three things that the check found:
 - **The camera can be set when the image is there** (`info.imageBounds` is set and
   `info.isLoading` is false). Before that vizarr fits the image itself.
 
+### The regions of a ROI table
+
+`ui/src/lib/viewer/vizarr/regions.jsx`, the second plugin of the list. It is on when
+the address of the window has `table`:
+
+```
+/view/<project>?node=<image>&table=<name>[&roi=<region>][&view=<x>,<y>,<zoom>]
+```
+
+- **The table** is read by the window from the server of the files, at
+  `${source}/tables/<name>`, with `ui/src/lib/viewer/rois.js` on `zarrita` 0.7.7. The
+  zarrita inside vizarr is 0.6, which reads no Zarr v3 `string`, and ngio writes the
+  names of the rows and of the columns as such. The reader takes the ngio table
+  specification (v1): `X`, the names of its columns in `var/_index`, the names of the
+  regions in the index of `obs`, each index a plain array or a nullable group.
+- **The regions** are a `PolygonLayer` from `./deck.js`, in micrometres as the table
+  has them: red, and yellow for the one chosen.
+- **A click** in the image (`onClick`) chooses the smallest region under it
+  (`regionAt` of `ui/src/lib/viewer/geometry.js`) and takes the click from vizarr; a
+  click on no region takes the choice away and goes on to vizarr. A click in the list
+  moves the camera to the region (`cameraOn`). The pointer is a hand over a region.
+- **The address** keeps the region (`roi`) and the camera (`view`, written 300 ms
+  after the camera rests), with `setQuery`. At the start the camera of `view` wins over
+  the region of `roi`, and either is set once the image is there.
+- **The table of the demo**: `segment` of the example tasks writes the box of each
+  object of its label as a masking ROI table, `<label>_ROI_table`, with plain zarr in
+  the layout of ngio 1.1. `tests/test_valid_ome_zarr.py` reads it with ngio.
+
 ### What was tried before
 
 - **A panel of our own in the dataset pane** (`zarrita` to read, `ome-zarr.js` to
@@ -213,7 +250,9 @@ Three things that the check found:
 
 ### What it does not do
 
-- No view in three dimensions, no table, no points, no shapes: napari does these.
+- No view in three dimensions, no feature table, no points, no shapes: napari does
+  these. The regions of a ROI table are drawn for one plane, all of them, and not on a
+  plate or a well.
 - A label whose image has no data, or that is not inside an image, opens alone, and
   vizarr shows it as an image of numbers.
 - An object with a number above 16 777 216 can get the colour of its neighbour
@@ -239,19 +278,27 @@ Three things that the check found:
   `packages/fractal-app-lite/tests/test_projects.py`, `tests/test_api.py` with the
   real process).
 - What the page works out (`ui/src/lib/viewer/window.test.js`): the node that a label
-  opens, the address of the window, the numbers of an address, and where a point of
-  the view is on the screen.
+  or a table opens, which node has the button, the address of the window, the numbers
+  of an address, and where a point of the view is on the screen. The regions
+  (`geometry.test.js`): the region under a point, the camera on a region, the camera
+  in the address.
 - The window (`ui/tests/viewer.spec.js`), on the demo plate in Chrome. vizarr draws
   with WebGL, so each test looks at a picture of the window.
   - An image opens in a window with a name, and the picture is grey and not black. A
     label opens its image in the same window with the label on, and the picture has
     colours. A label that the image does not have is said. The plate draws, and a
-    click on a well goes into it. A table has no button. The viewer draws again after
+    click on a well goes into it. A table of a well has no button. The viewer draws again after
     the file server ended. A node that the dataset does not have is an error text.
   - What the window adds: a `PolygonLayer` through `additionalLayers` has a red edge
     at the pixels where the camera puts it, and no red inside or outside; the camera
     that the window set comes back; the pointer and a click arrive in the coordinates
     of the view; a turn of the wheel is reported.
+  - The regions of a ROI table: the button of the ROI table opens its image with
+    `table=`; with a camera of the address, each side of each box is red at its place
+    on the picture; a click on a region in the image chooses it in the list and the
+    camera stays, yellow; a click on no region takes the choice away; a click in the
+    list moves the camera to the region; a reload keeps the region and the camera; a
+    feature table is said to be no ROI table.
   - A sharded image draws: the example convert task has the parameter `shards` for
     it. The one file of a level is read with ranges of bytes, through the real file
     server, one of them past the end of the file, and no read fails.

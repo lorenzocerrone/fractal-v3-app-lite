@@ -1,27 +1,45 @@
 // Run with `node --test` (pixi run -e app ui-unit).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { viewTarget, viewAddress, labelSwitch, numbers, corners, onScreen } from './window.js';
+import { viewTarget, viewAddress, canView, labelSwitch, numbers, corners, onScreen } from './window.js';
 
 test('what the viewer opens for a node', () => {
 	const image = { type: 'image', path: 'plate.zarr/A/1/0', name: '0' };
 	const label = { type: 'label', path: 'plate.zarr/A/1/0/labels/nuclei', name: 'nuclei' };
-	assert.deepEqual(viewTarget(image), { path: 'plate.zarr/A/1/0', labels: null });
-	assert.deepEqual(viewTarget({ type: 'plate', path: 'plate.zarr' }), { path: 'plate.zarr', labels: null });
+	assert.deepEqual(viewTarget(image), { path: 'plate.zarr/A/1/0', labels: null, table: null });
+	assert.deepEqual(viewTarget({ type: 'plate', path: 'plate.zarr' }), { path: 'plate.zarr', labels: null, table: null });
 	// A label opens its image, with the label on.
-	assert.deepEqual(viewTarget(label, image), { path: 'plate.zarr/A/1/0', labels: 'nuclei' });
+	assert.deepEqual(viewTarget(label, image), { path: 'plate.zarr/A/1/0', labels: 'nuclei', table: null });
 	// Not when the image has no data, is not known, or is not an image.
-	assert.deepEqual(viewTarget(label, { ...image, state: 'no_data' }), { path: label.path, labels: null });
-	assert.deepEqual(viewTarget(label), { path: label.path, labels: null });
-	assert.deepEqual(viewTarget(label, { type: 'well', path: 'plate.zarr/A/1' }), { path: label.path, labels: null });
+	assert.deepEqual(viewTarget(label, { ...image, state: 'no_data' }), { path: label.path, labels: null, table: null });
+	assert.deepEqual(viewTarget(label), { path: label.path, labels: null, table: null });
+	assert.deepEqual(viewTarget(label, { type: 'well', path: 'plate.zarr/A/1' }), { path: label.path, labels: null, table: null });
 	// The name is the one of the folder, which is what vizarr knows. A label that
 	// is not in the folder `labels` of the image opens alone.
-	assert.deepEqual(viewTarget({ ...label, name: 'Nuclei of the well' }, image), { path: image.path, labels: 'nuclei' });
+	assert.deepEqual(viewTarget({ ...label, name: 'Nuclei of the well' }, image), { path: image.path, labels: 'nuclei', table: null });
 	for (const path of ['plate.zarr/A/1/0/masks/nuclei', 'plate.zarr/A/1/0/labels/a/b', 'plate.zarr/A/1/0/labels/', 'other.zarr/nuclei']) {
-		assert.deepEqual(viewTarget({ ...label, path }, image), { path, labels: null }, path);
+		assert.deepEqual(viewTarget({ ...label, path }, image), { path, labels: null, table: null }, path);
 	}
 	// An image is opened as itself, whatever it is inside.
-	assert.deepEqual(viewTarget(image, { type: 'well', path: 'plate.zarr/A/1' }), { path: image.path, labels: null });
+	assert.deepEqual(viewTarget(image, { type: 'well', path: 'plate.zarr/A/1' }), { path: image.path, labels: null, table: null });
+});
+
+test('a table of an image opens its image, with its regions', () => {
+	const image = { type: 'image', path: 'plate.zarr/A/1/0', name: '0' };
+	const well = { type: 'well', path: 'plate.zarr/A/1', name: '1' };
+	const rois = { type: 'table', path: 'plate.zarr/A/1/0/tables/nuclei_ROI_table', name: 'nuclei_ROI_table' };
+	assert.deepEqual(viewTarget(rois, image), { path: image.path, labels: null, table: 'nuclei_ROI_table' });
+	assert.equal(canView(rois, image), true);
+	// A table of a well, of an image with no data, or not in the folder `tables`: no viewer.
+	const joined = { type: 'table', path: 'plate.zarr/A/1/tables/well', name: 'well' };
+	assert.equal(canView(joined, well), false);
+	assert.equal(canView(rois, { ...image, state: 'no_data' }), false);
+	assert.equal(canView({ ...rois, path: 'plate.zarr/A/1/0/other/t' }, image), false);
+	assert.equal(canView(rois), false);
+	// The others as before.
+	assert.equal(canView(image), true);
+	assert.equal(canView({ ...image, state: 'no_data' }), false);
+	assert.equal(canView({ type: 'value', path: 'x' }), false);
 });
 
 test('the address of the page of the viewer', () => {
@@ -34,6 +52,10 @@ test('the address of the page of the viewer', () => {
 	const back = new URL(viewAddress('d', { path: 'a b#1.zarr/x?/50%', labels: 'my label&1' }), 'http://h');
 	assert.equal(back.searchParams.get('node'), 'a b#1.zarr/x?/50%');
 	assert.equal(back.searchParams.get('labels'), 'my label&1');
+	assert.equal(
+		viewAddress('demo', { path: 'plate.zarr/A/1/0', table: 'nuclei_ROI_table' }),
+		'/view/demo?node=plate.zarr%2FA%2F1%2F0&table=nuclei_ROI_table'
+	);
 });
 
 test('what the window reads from its address, and where a point is on the screen', () => {
