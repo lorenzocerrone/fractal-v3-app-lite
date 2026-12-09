@@ -30,7 +30,8 @@ spec is the source of truth; the dataset tree and an image viewer are not in the
 version.
 
 **Order of work:** phase 4 (the package, its pixi environment, the catalogue on the
-spike fixture and on the demo; built, see "Phase 4, as built"), then phase 6 on the spike fixture (it has a 10^6-row
+spike fixture and on the demo; built, see "Phase 4, as built"), then phase 6 (built
+on the spike fixture, see "Phase 6, as built") on the spike fixture (it has a 10^6-row
 plate table), then phase 1 (fixtures written by the real tasks) and phase 5 (the
 plate-table task). Phases 2 and 3 are done. Each phase below has its "done when".
 
@@ -479,6 +480,10 @@ drawn as an overlay, and a plate table of 10^7 rows.
    table, and on the image tables when there is none. Done when: the real plate gives a
    heatmap of `area` by well equal to the one that polars computes from the same table
    in a test.
+   **Built on 2026-12-09 on the spike fixture** (see "Phase 6, as built"): the heatmap
+   of `feat_0` by well equals what polars computes, for the mean, the median and the
+   count, with and with no filter. Not yet on the real plate, which needs phases 1 and
+   5 first (no real plate table exists).
 7. **Later**: the viewer in the explorer, and a click from a point to its object; the
    dataset tree (mocked, not needed for the first version); a plate table that is out
    of date; 0.6 and 1.x; a table in parts; consolidated metadata for large plates.
@@ -518,6 +523,44 @@ with the environments `app` and `tasks`). CI runs the three in the job `explorer
   and a list of the requests it saw) on port 8417, not the real data service: it names
   only the origin of the app, and serving the explorer under `/explorer/` of the app is
   not built yet. The test through the real server is still phase 2's.
+
+## Phase 6, as built (2026-12-09)
+
+On the spike fixture, in Chrome: `tests/explore.spec.js`, run by `explorer-test`.
+
+- **The table reader** (`src/lib/tables/`): `openTable({source, tables})` then
+  `read(names)`. A column is a typed array of floats (NaN for missing) or a dictionary
+  of text (`codes` and `labels`). Parquet goes through hyparquet; AnnData through our
+  reader on zarrita. Image tables of one name are read 8 at a time and joined, with
+  `row`, `column` and `path_in_well` from the place of each image.
+- **What ngio writes in AnnData**, found on the way: `X` is float64 here; the index
+  `obs/label` is a `nullable-string-array` even for an integer index (the explorer
+  makes it a number when `index_type` is `int`).
+- **The engine** (`src/lib/engine/`): pure functions in `core.js` (tested with node),
+  a worker that holds only the columns of the current view and drops the others.
+  Filters are `range`, `values` (with `exclude`, and a column `well` made from `row` and
+  `column`) and `polygon`. The plate is the smallest standard plate (96, 384, 1536)
+  that holds every well of the table, not the plate metadata: the spike's plate lists 2
+  wells, its plate table covers 384.
+- **On 10^6 rows**: the view opens in about 0.9 s and reads 10.8 MB of 188 MB (the
+  footer and 4 columns); in the worker, load about 100 ms, filters about 30 ms, scatter
+  about 30 ms, plate 5 ms.
+- **The scatter**: points when the kept rows are at most 3 × 10^5; the filtered-out
+  rows are drawn only when all rows fit, else the note says they are not drawn. Above,
+  a 200 × 200 density binned in the worker, drawn as a heatmap, with four invisible
+  points so that the lasso still works.
+- **Plotly**: `plotly.js/lib/core` with `scattergl`, `bar` and `heatmap`, 520 kB
+  gzipped, in a chunk that loads with the first table (the catalogue page is 75 kB).
+  Its source needs `global` defined (`vite.config.js`).
+- **The view in the URL**: `&table=<path or images:<name>>&view=<JSON>`, with the
+  plots, the filters and the selected well. A change of the view replaces the entry of
+  the history; opening a node or a table adds one.
+- **Not built**: the by-condition table (the spike fixture has no condition table), the
+  `nullable-boolean` and categorical columns are read but untested on real data, and a
+  colour by condition.
+- **The tests** serve the built page with `tests/serve.mjs` too, not `vite preview`,
+  which refuses a second preview of the same project. `EXPLORER_PAGE_PORT` and
+  `EXPLORER_DATA_PORT` move the two ports.
 
 ## Open questions
 
