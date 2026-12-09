@@ -222,6 +222,7 @@ a {
 }
 /* A page that scrolls as a whole: the projects, the tasks. */
 .sheet {
+	flex: none;
 	padding: 14px 16px 40px;
 	display: flex;
 	flex-direction: column;

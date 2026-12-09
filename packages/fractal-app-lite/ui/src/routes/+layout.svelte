@@ -18,14 +18,17 @@
 </div>
 
 <style>
+	/* The page is as high as the window. The workspace of a project fills it, and
+	   its panes scroll; every other page scrolls below the bar. */
 	.app {
 		display: flex;
 		flex-direction: column;
-		min-height: 100dvh;
+		height: 100dvh;
 	}
 	main {
 		flex: 1;
 		min-height: 0;
+		overflow: auto;
 		display: flex;
 		flex-direction: column;
 	}

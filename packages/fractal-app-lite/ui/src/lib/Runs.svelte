@@ -1,12 +1,12 @@
 <script>
 	import { untrack } from 'svelte';
 	// The gate before a run, the runs of the dataset and the record of one run.
-	import { run, stop, scan } from './stores/actions.js';
 	import { data } from './stores/data.svelte.js';
 	import { page, fail } from './stores/page.svelte.js';
 	import { history, jobLog, logPart, ended, failure, moreRuns } from './stores/runs.svelte.js';
 	import { select } from './stores/selection.svelte.js';
 	import { flow } from './stores/workflow.svelte.js';
+	import { GROUPS, planTotals } from './run/runButton.js';
 
 	let shown = $state({}); // the groups of the gate that are open
 	let log = $state(null);
@@ -15,20 +15,7 @@
 	const preview = $derived(flow.preview?.preview);
 	const check = $derived(flow.preview?.check || []);
 	const active = $derived(history.runs.find((one) => one.state === 'active'));
-	const GROUPS = [
-		['deleted', 'refuse', 'deleted', 'The workflow no longer requires these nodes.'],
-		['not_seen', 'refuse', 'not seen', 'They come from a node that the last probe did not return.'],
-		['overwrite', 'warn', 'created again', 'The run deletes these nodes and creates them again.'],
-		['maybe_overwrite', 'warn', 'maybe deleted', 'The answer waits for a step that is not closed.']
-	];
-	const total = (key) => (preview?.steps || []).reduce((sum, step) => sum + step[key], 0);
-	const nothing = $derived(
-		preview &&
-			total('jobs') === 0 &&
-			total('waiting') === 0 &&
-			GROUPS.every(([group]) => preview[group].length === 0) &&
-			!flow.preview.clears
-	);
+	const nothing = $derived(Boolean(planTotals(flow.preview)?.nothing));
 
 	const time = (text) => (text ? new Date(text).toLocaleTimeString() : '');
 	const seconds = (from, to) =>
@@ -105,30 +92,13 @@
 			<div class="row">
 				<h2>The next run</h2>
 				<span class="grow"></span>
-				{#if active}
-					<span class="chip accent">run {active.number} is active</span>
-					<button class="danger" data-testid="run-button" onclick={() => stop(active.run)}>Stop</button>
-				{:else}
-					<button
-						class="primary"
-						data-testid="run-button"
-						disabled={Boolean(page.busy) || Boolean(page.working) || check.length > 0 || !preview}
-						onclick={run}>{page.working === 'run' ? 'Starting…' : 'Run'}</button
-					>
-				{/if}
+				{#if active}<span class="chip accent">run {active.number} is active</span>{/if}
 			</div>
 			{#if flow.preview?.error}
 				<div class="notice">{flow.preview.error}</div>
 			{/if}
 			{#each check as reason}
-				<div class="notice warn small">
-					{reason}
-					{#if reason.includes('has not probed')}
-						<button class="quiet" disabled={Boolean(page.busy) || Boolean(page.working)} onclick={() => scan()}
-							>{page.working === 'scan' ? 'scanning…' : 'scan now'}</button
-						>
-					{/if}
-				</div>
+				<div class="notice warn small">{reason}</div>
 			{/each}
 			{#if preview}
 				{#if nothing && !check.length}

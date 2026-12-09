@@ -63,6 +63,7 @@
 			<button
 				class="item"
 				class:on={selected === one.id}
+				aria-current={selected === one.id ? 'true' : undefined}
 				data-testid="outline-row"
 				data-step={one.id}
 				onclick={() => select({ step: one.id })}
@@ -92,6 +93,7 @@
 				class="item"
 				class:on={selected === step.id}
 				class:temporary={step.temporary}
+				aria-current={selected === step.id ? 'true' : undefined}
 				data-testid="outline-row"
 				data-step={step.id}
 				onclick={() => select({ step: step.id })}

@@ -2,11 +2,10 @@
 	// The bar of every page: the places of the application, and the project on the page.
 	import { page as route } from '$app/state';
 	import { page } from '$lib/stores/page.svelte.js';
-	import { history } from '$lib/stores/runs.svelte.js';
 	import { flow, dirty } from '$lib/stores/workflow.svelte.js';
+	import RunButton from '$lib/run/RunButton.svelte';
 
 	const at = (place) => route.url.pathname === place || route.url.pathname.startsWith(`${place}/`);
-	const lastRun = $derived(history.runs[0]);
 </script>
 
 <header class="bar">
@@ -23,11 +22,9 @@
 		{/if}
 	{/if}
 	<span class="grow"></span>
-	{#if page.name}
-		{#if page.busy}<span class="chip accent">{page.busy}…</span>{/if}
-		{#if lastRun && !page.busy}
-			<span class="chip" title="the last run">run {lastRun.number} · {lastRun.state}</span>
-		{/if}
+	{#if page.name && flow.draft}
+		{#if page.busy}<span class="chip accent" data-testid="busy">{page.busy}…</span>{/if}
+		<RunButton />
 	{/if}
 </header>
 

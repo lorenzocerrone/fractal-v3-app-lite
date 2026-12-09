@@ -58,7 +58,8 @@ export const showTasks = (page) => page.goto('/tasks');
 export const runButton = (page) => page.getByTestId('run-button');
 
 /** The row of a step or of a scan in the outline of the workflow, by its name. */
-export const outlineRow = (page, name) => page.getByTestId('outline-row').filter({ hasText: name });
+export const outlineRow = (page, name) =>
+	page.getByTestId('outline-row').filter({ has: page.getByText(name, { exact: true }) });
 
 /** The editor of a step: by the name of the step in the outline. */
 export async function openStep(page, name) {
