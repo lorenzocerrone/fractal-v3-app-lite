@@ -12,7 +12,9 @@ PACKAGES = Path(__file__).resolve().parent.parent / "packages"
 # The Python packages: a folder with a pyproject. `fractal-roi-viewer` is a page (npm),
 # with no Python and no row here.
 MODULE_OF = {
-    path.name: path.name.replace("-", "_") for path in PACKAGES.iterdir() if (path / "pyproject.toml").is_file()
+    path.name: path.name.replace("-", "_")
+    for path in PACKAGES.iterdir()
+    if (path / "pyproject.toml").is_file()
 }
 DIST_OF = {module: dist for dist, module in MODULE_OF.items()} | {
     "fractal_spec": "fractal-spec",
