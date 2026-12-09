@@ -308,7 +308,7 @@ Started on 2026-12-08. Each item below has its state.
   loop writes the counts when jobs end, at most every half second, and the page
   counts the jobs that run. The log panel follows the end of the log of a running
   job (`/api/jobs/{job}/log/part`). A run that stops with an error has a kind,
-  `framework` or `application`, and a banner on every tab; a stop of the user is no
+  `framework` or `application`, and a banner on every page; a stop of the user is no
   error. The text of a failed system task already holds the last lines of its
   stderr. The UI state is split by concern in `ui/src/lib/stores/`. A UI test
   follows a slow run, stops it, and makes the apply fail
@@ -325,16 +325,33 @@ Started on 2026-12-08. Each item below has its state.
   and a step cannot move above a step that it selects from, also through a filter
   or a source.
 - Item 4, look at the data: done for napari. A plate, a well, an image or a label
-  opens in napari from the tab Dataset: the runner starts it from the environment
+  opens in napari from the dataset pane: the runner starts it from the environment
   `viewer`, and the application only passes the path of the node. The viewer in the
   page is designed in `docs/viewer.md`, and not built. A UI test uses a fake napari;
   the reader of `napari-ome-zarr` 0.11 reads the plate, the image and the label of
   the demo.
-- Item 6, runs: reduced to a paged list. The Runs tab reads 50 runs and loads more on
+- Item 6, runs: reduced to a paged list. The list of the runs reads 50 runs and loads more on
   demand (`GET /api/datasets/{dataset}/runs?limit=&before=`); the store reads a run,
   a page of runs and the job results that wait by SQL queries with indexes (A11).
   Deferred to a later phase: the diff of the workflows of two runs, and the cleanup
   of the work folders of old runs.
+- Item 7, three places: started on 2026-12-09, the skeleton is done. The page has an
+  address for each place: the projects (`/projects`), one project
+  (`/projects/{name}`) and the tasks (`/tasks`). A project is the dataset record of
+  the server: one dataset, its workflow and its runs. The workspace of a project
+  holds the three in one page: an outline of the scans and the steps with what the
+  next run does for each, the editor of the step that the outline selects, the tree
+  of the dataset, and the runs in a drawer at the bottom. The step, the node and the
+  run of the selection are in the address, so a reload and the back button keep
+  them. The run button is on the bar and says what the next run does; a run that
+  deletes nodes which no job creates again asks first
+  (`packages/fractal-app-lite/ui/tests/workspace.spec.js`). The page enters one
+  project at a time: a late answer for a project that the page left is dropped, and
+  a draft that waits is saved on the way out. Not done yet: the title and the
+  description of a project, a browser for its folder, the export and the import of
+  a project; the tree with the effect of the next run; the runs as tabs with the
+  workflow copy of a run and its diff (A13); the page of the task packages with
+  their environments and an unregister; the viewer in the page.
 - The done check, a person who did not write the app runs the real plate from the
   README alone: not done yet. What they stumble on goes here.
 
@@ -351,6 +368,9 @@ Started on 2026-12-08. Each item below has its state.
 5. **UI tests.** The demo story as a Playwright test in CI.
 6. **Runs.** A history that survives many runs, the comparison of the workflow of two
    runs, and the removal of old work folders.
+7. **Three places.** A home for the projects, where a project is a dataset with its
+   workflow and its runs; a workspace that holds the workflow, the dataset and the
+   runs in one page; and a page to manage the task packages.
 
 Done when: a person who did not write the app completes the story of phase 2 with no
 help.

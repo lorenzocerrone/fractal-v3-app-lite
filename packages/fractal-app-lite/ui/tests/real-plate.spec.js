@@ -9,7 +9,7 @@ import { test, expect } from '@playwright/test';
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { openProject, showTasks, showRuns, showDataset, runButton } from './helpers.js';
+import { openProject, showTasks, showRuns, showDataset, runButton, outlineRow } from './helpers.js';
 
 const RAW = process.env.FRACTAL_REAL_DATA;
 const CONVERTER = { package: 'cellvoyager-converter', version: '0.1.0' };
@@ -83,7 +83,7 @@ test('a real plate from raw files to a table of measurements, in the page', asyn
 	writeFileSync(file, JSON.stringify(workflow(), null, 1));
 	await page.getByTestId('import-file').setInputFiles(file);
 	await page.getByRole('button', { name: 'Use it' }).click();
-	await expect(page.getByRole('heading', { name: 'Measure' })).toBeVisible();
+	await expect(outlineRow(page, 'Measure')).toBeVisible();
 	await expect.poll(async () => (await (await request.get(`/api/datasets/${name}/workflow`)).json()).steps?.length).toBe(3);
 
 	// The scan finds the wells, and the run converts, segments and measures each image.

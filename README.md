@@ -45,9 +45,13 @@ pixi run -e app build-ui  # build the UI one time (SvelteKit, static files)
 pixi run -e app serve     # the API and the UI on http://127.0.0.1:8765
 ```
 
-In the page, "Create the demo dataset" writes synthetic raw data, registers the example
-task package and writes a workflow with four steps. Then: Scan, Run, change a parameter
-and read the gate in the tab Runs.
+The page opens on the projects. A project is one dataset with its workflow and its
+runs. "Create the demo project" writes synthetic raw data, registers the example task
+package and writes a workflow with four steps. The page of a project holds the three
+at the same time: an outline of the workflow on the left, the editor of one step in the
+middle, the tree of the dataset on the right, and the runs in a drawer at the bottom.
+The button on the bar says what the next run does. Then: "scan now", Run, change a
+parameter and read on the button and in the outline what a second run does.
 
 The app keeps its database and its work folders in `~/.fractal-v3-lite`
 (`FRACTAL_LITE_HOME`). It starts the harness, the system tasks and the tasks from the
@@ -69,7 +73,7 @@ curl -X POST -H "X-Fractal-Token: $(cat ~/.fractal-v3-lite/token)" \
      http://127.0.0.1:8765/api/packages     # and the same for basic-analysis-tasks
 ```
 
-To look at a node in napari, from the tab Dataset: `pixi install -e viewer`. The
+To look at a node in napari, from the tree of the dataset: `pixi install -e viewer`. The
 runner starts napari from that environment (`FRACTAL_LITE_VIEWER_BIN`), on the
 folder of the node. See `docs/viewer.md`.
 

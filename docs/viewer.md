@@ -2,8 +2,8 @@
 
 ## Today: napari through the runner
 
-In the tab Dataset, a plate, a well, an image or a label with data has the button
-"Open in napari". The page sends `POST /api/datasets/{dataset}/view` with the path
+In the dataset pane of a project, a plate, a well, an image or a label with data has
+the button "Open in napari". The page sends `POST /api/datasets/{dataset}/view` with the path
 of the node. The application checks that the node is a record of the dataset, of a
 type that napari reads, and asks the runner to open it. The runner starts
 
