@@ -6,6 +6,7 @@
 	// loads here and in no other page.
 	import { untrack } from 'svelte';
 	import { page as route } from '$app/state';
+	import { replaceState } from '$app/navigation';
 	import { api } from '$lib/api.js';
 
 	const KEEP = 4 * 60_000; // the server of the files ends after 15 minutes with no request
@@ -13,6 +14,7 @@
 	const dataset = $derived(route.params.name);
 	const path = $derived(route.url.searchParams.get('node'));
 	const labels = $derived(route.url.searchParams.get('labels'));
+	const table = $derived(route.url.searchParams.get('table')); // its regions: `vizarr/regions.jsx`
 
 	let found = $state(null); // where the files are: { url, node }
 	let error = $state(null);
@@ -39,6 +41,17 @@
 
 	const again = () => read(dataset, path);
 
+	// A plugin of the viewer keeps a word of its own in the address (the region of a
+	// table, the camera): the page changes the address, and loads nothing again.
+	function setQuery(words) {
+		const url = new URL(location.href);
+		for (const [key, value] of Object.entries(words)) {
+			if (value === null || value === undefined) url.searchParams.delete(key);
+			else url.searchParams.set(key, value);
+		}
+		if (url.href !== location.href) replaceState(url, route.state);
+	}
+
 	$effect(() => {
 		const [name, node] = [dataset, path];
 		if (!node) error = 'The address names no node.';
@@ -64,6 +77,7 @@
 					source: where.node,
 					files: where.url,
 					query: untrack(() => route.url.searchParams),
+					setQuery,
 					label,
 					onLabel: (state) => (shown = state),
 					onSource: (address) => (inside = address)
@@ -111,6 +125,7 @@
 <div class="window">
 	<header class="row small">
 		<span class="mono node" data-testid="view-node" title={showing}><bdi dir="ltr">{showing}</bdi></span>
+		{#if table}<span class="chip" data-testid="view-table">table {table}</span>{/if}
 		{#if labels}
 			<span class="chip" data-testid="view-label" data-state={shown}
 				>label {labels}{shown === 'missing' ? ': not found by the viewer' : ''}</span

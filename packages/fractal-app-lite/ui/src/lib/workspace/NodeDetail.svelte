@@ -9,7 +9,7 @@
 	import { history } from '../stores/runs.svelte.js';
 	import { select } from '../stores/selection.svelte.js';
 	import { flow } from '../stores/workflow.svelte.js';
-	import { VIEWABLE, WINDOW, FEATURES, viewTarget, viewAddress } from '../viewer/window.js';
+	import { VIEWABLE, WINDOW, FEATURES, canView, viewTarget, viewAddress } from '../viewer/window.js';
 
 	// `node`: a node record, or a node that the next run creates (`ghost`).
 	// `mark`: what the lens says about it. `has`: whether a key is a node of the tree.
@@ -61,7 +61,8 @@
 	}
 
 	// vizarr, in a small window of its own, which the next node opens in too. A
-	// label opens the image that it is of, with the label over it.
+	// label opens the image that it is of, with the label over it; a table of an
+	// image opens the image, with the regions of the table over it.
 	const inside = $derived(node.parent ? data.nodes.find((one) => one.path === node.parent.path && !one.id) : null);
 	const window_ = $derived(page.name ? viewAddress(page.name, viewTarget(node, inside)) : null);
 
@@ -184,19 +185,23 @@
 		{/if}
 	</dl>
 	{#if !node.ghost}
-		{#if VIEWABLE.includes(node.type) && node.state !== 'no_data'}
+		{#if canView(node, inside)}
 			<div class="row">
 				<a
 					class="button"
 					href={window_}
 					target={WINDOW}
 					data-testid="open-vizarr"
-					title="a viewer in a small window of the browser: one plane, with pan and zoom"
+					title={node.type === 'table'
+						? 'the image of the table in a small window of the browser, with the regions of a ROI table over it'
+						: 'a viewer in a small window of the browser: one plane, with pan and zoom'}
 					onclick={openWindow}>Open in vizarr</a
 				>
-				<button disabled={page.working === 'view'} title="napari, as a program on this machine" onclick={openViewer}
-					>Open in napari</button
-				>
+				{#if VIEWABLE.includes(node.type)}
+					<button disabled={page.working === 'view'} title="napari, as a program on this machine" onclick={openViewer}
+						>Open in napari</button
+					>
+				{/if}
 				{#if opened}<span class="muted small" data-testid="viewer-opened"
 						>napari opens on this machine: it can take a few seconds.</span
 					>{/if}
