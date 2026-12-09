@@ -9,7 +9,18 @@
 	import { history } from '../stores/runs.svelte.js';
 	import { select } from '../stores/selection.svelte.js';
 	import { flow } from '../stores/workflow.svelte.js';
-	import { VIEWABLE, WINDOW, FEATURES, canView, viewTarget, viewAddress } from '../viewer/window.js';
+	import {
+		VIEWABLE,
+		WINDOW,
+		FEATURES,
+		EXPLORER_WINDOW,
+		EXPLORER_FEATURES,
+		canExplore,
+		canView,
+		explorerAddress,
+		viewTarget,
+		viewAddress
+	} from '../viewer/window.js';
 
 	// `node`: a node record, or a node that the next run creates (`ghost`).
 	// `mark`: what the lens says about it. `has`: whether a key is a node of the tree.
@@ -66,15 +77,23 @@
 	const inside = $derived(node.parent ? data.nodes.find((one) => one.path === node.parent.path && !one.id) : null);
 	const window_ = $derived(page.name ? viewAddress(page.name, viewTarget(node, inside)) : null);
 
-	function openWindow(event) {
-		// A click with a key, or with the middle button, is the browser's: a tab.
-		if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return;
-		// A browser that opens no window leaves the link to do its work: a tab.
-		const opened = globalThis.open(window_, WINDOW, FEATURES);
-		if (!opened) return;
-		event.preventDefault();
-		opened.focus();
+	// A link that opens a small window of its own, which the next node opens in too.
+	function inWindow(address, name, features) {
+		return (event) => {
+			// A click with a key, or with the middle button, is the browser's: a tab.
+			if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return;
+			// A browser that opens no window leaves the link to do its work: a tab.
+			const opened = globalThis.open(address, name, features);
+			if (!opened) return;
+			event.preventDefault();
+			opened.focus();
+		};
 	}
+	const openWindow = (event) => inWindow(window_, WINDOW, FEATURES)(event);
+
+	// The explorer of feature tables, on the tables of this node and of what it holds.
+	const explorer_ = $derived(page.name ? explorerAddress(page.name, node.path) : null);
+	const openExplorer = (event) => inWindow(explorer_, EXPLORER_WINDOW, EXPLORER_FEATURES)(event);
 
 	async function askDelete() {
 		const result = await deleteNodes([{ path: node.path, id: node.id }], true);
@@ -185,6 +204,18 @@
 		{/if}
 	</dl>
 	{#if !node.ghost}
+		{#if canExplore(node) && explorer_}
+			<div class="row">
+				<a
+					class="button"
+					href={explorer_}
+					target={EXPLORER_WINDOW}
+					data-testid="open-explorer"
+					title="the feature tables of this node in the explorer, in a window of the browser: filters, plots, the plate"
+					onclick={openExplorer}>Explore tables</a
+				>
+			</div>
+		{/if}
 		{#if canView(node, inside)}
 			<div class="row">
 				<a

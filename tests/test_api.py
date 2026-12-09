@@ -909,3 +909,33 @@ def test_an_unknown_request_of_the_api_is_not_the_page(tmp_path, monkeypatch):
             answer = client.get(path)
             assert answer.status_code == 404, path
             assert path in answer.json()["detail"]
+
+
+def test_the_explorer_of_feature_tables_under_explorer(tmp_path, monkeypatch):
+    explorer = tmp_path / "explorer"
+    (explorer / "assets").mkdir(parents=True)
+    (explorer / "index.html").write_text("<!doctype html><title>the explorer</title>")
+    (explorer / "assets" / "index.js").write_text("export {};")
+    monkeypatch.setenv("FRACTAL_LITE_EXPLORER", str(explorer))
+    home = tmp_path / "home"
+    runner = LocalRunner(home / "work", Path(sys.executable).parent)
+    app = create_app(Application(home, runner))
+    with TestClient(app, base_url="http://127.0.0.1:8765") as client:
+        assert client.get("/explorer", follow_redirects=False).headers["location"] == "/explorer/"
+        for path in ("/explorer/", "/explorer/index.html", "/explorer/anything"):
+            answer = client.get(path)
+            assert answer.status_code == 200 and "the explorer" in answer.text, path
+        script = client.get("/explorer/assets/index.js")
+        assert script.status_code == 200 and "javascript" in script.headers["content-type"]
+        # A file of the build that is not there is not the page.
+        assert client.get("/explorer/assets/gone.js").status_code == 404
+        # A file outside the build is never served: the address is the page.
+        (tmp_path / "secret.txt").write_text("not of the explorer")
+        answer = client.get("/explorer/%2e%2e/secret.txt")
+        assert "not of the explorer" not in answer.text
+    # With no build, a text that says how to make one.
+    monkeypatch.setenv("FRACTAL_LITE_EXPLORER", str(tmp_path / "none"))
+    unbuilt = create_app(Application(home, runner))
+    with TestClient(unbuilt, base_url="http://127.0.0.1:8765") as client:
+        answer = client.get("/explorer/")
+        assert answer.status_code == 404 and "explorer-build" in answer.json()["detail"]
