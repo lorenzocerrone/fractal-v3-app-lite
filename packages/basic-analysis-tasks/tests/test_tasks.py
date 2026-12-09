@@ -8,10 +8,11 @@ from pathlib import Path
 
 import ngio
 import numpy as np
+import pandas as pd
 import pytest
 from basic_analysis_tasks import package
 from fractal_task_lib import NodeExists, ParametersNotValid
-from ngio.tables import open_table
+from ngio.tables import GenericTable, open_table, write_table
 
 
 def node(dataset, path, **more):
@@ -83,7 +84,11 @@ def measure(dataset, **parameters):
 
 def test_the_manifest_holds_a_nested_parameter():
     manifest = package.manifest()
-    assert [task.name for task in manifest.tasks] == ["threshold_segmentation", "measure_features"]
+    assert [task.name for task in manifest.tasks] == [
+        "threshold_segmentation",
+        "measure_features",
+        "plate_table",
+    ]
     schema = manifest.tasks[0].parameters
     assert schema["properties"]["channel"]["$ref"] == "#/$defs/Channel"
     assert schema["$defs"]["Channel"]["additionalProperties"] is False
@@ -177,3 +182,111 @@ def test_the_command(dataset, tmp_path):
     )
     output = json.loads((tmp_path / "out.json").read_text())
     assert output["changesets"][0]["path"] == "image.zarr/labels/nuclei"
+
+
+# The table of a plate ------------------------------------------------------------
+
+# Two wells, the second with two images: (row, column, image, number of objects).
+IMAGES = [("A", "01", "0", 3), ("B", "03", "0", 2), ("B", "03", "1", 1)]
+
+
+@pytest.fixture
+def plate(tmp_path):
+    """A dataset folder with a plate of 0.5: each image has its objects, segmented and
+    measured by the two tasks above."""
+    folder = tmp_path / "screen"
+    ngio.create_empty_plate(
+        folder / "plate.zarr",
+        name="plate",
+        images=[ngio.ImageInWellPath(row=r, column=c, path=i) for r, c, i, _ in IMAGES],
+        ngff_version="0.5",
+    )
+    for row, column, image, count in IMAGES:
+        path = f"plate.zarr/{row}/{column}/{image}"
+        data = blobs((64, 64), [(10 + 15 * k, 10 + 15 * k) for k in range(count)], 1000)
+        ngio.create_ome_zarr_from_array(
+            folder / path,
+            data,
+            pixelsize=0.5,
+            channels_meta=["DAPI"],
+            levels=1,
+            ngff_version="0.5",
+            consolidation_mode="auto",
+        )
+        image_node = {"name": "image", "node": node(folder, path)}
+        package.run(
+            "threshold_segmentation",
+            {"primary": image_node, "parameters": {"label_name": "nuclei", "min_size": 4}},
+        )
+        package.run(
+            "measure_features",
+            {
+                "primary": image_node,
+                "secondary": {"label": node(folder, f"{path}/labels/nuclei")},
+                "parameters": {"table_name": "features"},
+            },
+        )
+    return folder
+
+
+def join(folder, tables, name="plate_features"):
+    return package.run(
+        "plate_table",
+        {
+            "primary": {"name": "plate", "node": node(folder, "plate.zarr")},
+            "secondary": {"tables": [node(folder, path) for path in tables]},
+            "parameters": {"table_name": name},
+        },
+    )
+
+
+def image_tables():
+    return [f"plate.zarr/{r}/{c}/{i}/tables/features" for r, c, i, _ in IMAGES]
+
+
+def test_the_table_of_a_plate(plate):
+    output = join(plate, image_tables())
+    assert output["warnings"] == []
+    assert [(one["type"], one["path"]) for one in output["changesets"]] == [
+        ("add_table", "plate.zarr/tables/plate_features")
+    ]
+    folder = plate / "plate.zarr" / "tables" / "plate_features"
+    attributes = json.loads((folder / "zarr.json").read_text())["attributes"]
+    # A feature table of ngio, in Parquet, that belongs to no image.
+    assert attributes["type"] == "feature_table"
+    assert attributes["backend"] == "parquet"
+    assert attributes["index_key"] == "label"
+    assert "region" not in attributes
+    assert (folder / "table.parquet").is_file()
+    # The plate-location columns and the label first, then the features. ngio writes
+    # the index, the label, before the other columns.
+    frame = open_table(folder, mode="r").dataframe.reset_index()
+    assert list(frame.columns[:4]) == ["label", "row", "column", "path_in_well"]
+    assert "area" in frame.columns and "DAPI_intensity_mean" in frame.columns
+    places = list(
+        zip(frame["row"], frame["column"], frame["path_in_well"], frame["label"], strict=True)
+    )
+    assert places == [
+        ("A", 1, "0", 1),
+        ("A", 1, "0", 2),
+        ("A", 1, "0", 3),
+        ("B", 3, "0", 1),
+        ("B", 3, "0", 2),
+        ("B", 3, "1", 1),
+    ]
+    # The values are those of the image tables.
+    first = open_table(plate / image_tables()[0], mode="r").dataframe
+    assert list(frame["area"][:3]) == list(first["area"])
+    # The task wrote the node, and no list: the apply lists the table.
+    assert not (plate / "plate.zarr" / "tables" / "zarr.json").exists()
+
+
+def test_a_table_that_is_not_a_feature_table_or_not_of_the_plate(plate):
+    image = plate / "plate.zarr/A/01/0"
+    write_table(image / "tables" / "other", GenericTable(pd.DataFrame({"x": [1.0]})))
+    with pytest.raises(ValueError, match="is a generic_table, not a feature table"):
+        join(plate, ["plate.zarr/A/01/0/tables/other"])
+    with pytest.raises(ValueError, match="is not a table of an image of the plate"):
+        join(plate, ["plate.zarr/tables/other"])
+    with pytest.raises(ValueError, match="no feature table"):
+        join(plate, [])

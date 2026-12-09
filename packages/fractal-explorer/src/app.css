@@ -1,0 +1,184 @@
+/* After the mocks in docs/explorer-mocks: Inter, a light grey page, white cards. */
+:root {
+	font-family: Inter, system-ui, sans-serif;
+	color: #191919;
+	background: #f4f5f7;
+	font-size: 14px;
+	line-height: 1.45;
+}
+body { margin: 0; }
+a { color: #1757ac; }
+a:hover { color: #0e3d7e; }
+code { font-family: 'JetBrains Mono', 'SF Mono', Menlo, Consolas, monospace; font-size: 12px; }
+h2 { font-size: 16px; margin: 0 0 10px; }
+
+.top { display: flex; gap: 12px; align-items: baseline; padding: 14px 24px; background: #fff; border-bottom: 1px solid #d9dde3; }
+main { padding: 20px 24px; display: grid; gap: 16px; max-width: 1280px; }
+.card { background: #fff; border: 1px solid #d9dde3; border-radius: 8px; padding: 16px; overflow-x: auto; }
+.muted { color: #5f6570; }
+.small { font-size: 12px; }
+
+.open { display: flex; gap: 12px; align-items: end; flex-wrap: wrap; }
+.open label { display: grid; gap: 4px; flex: 3 1 360px; font-size: 12px; font-weight: 600; color: #4d535c; }
+.open label.node { flex: 1 1 200px; }
+.open input { font: inherit; font-weight: 400; color: #191919; padding: 7px 9px; border: 1px solid #cfd4db; border-radius: 6px; }
+.open button { font: inherit; padding: 7px 18px; border-radius: 6px; border: 1px solid #1757ac; background: #1757ac; color: #fff; cursor: pointer; }
+.open button:disabled { opacity: 0.6; cursor: default; }
+
+.status { color: #4d535c; }
+.error { background: #fdf0ef; border: 1px solid #e8b4ae; color: #7a1d12; border-radius: 8px; padding: 12px 16px; margin: 0; }
+
+.facts { display: flex; flex-wrap: wrap; gap: 8px 28px; margin: 0 0 8px; }
+.facts dt { font-size: 12px; color: #5f6570; }
+.facts dd { margin: 0; font-weight: 600; }
+.plates { margin: 8px 0; padding-left: 18px; }
+
+.cat { border-collapse: separate; border-spacing: 0; width: 100%; min-width: 960px; }
+.cat th { font-weight: 600; font-size: 12px; color: #4d535c; text-align: left; padding: 10px 12px; border-bottom: 1px solid #d9dde3; background: #f8f9fb; }
+.cat td { padding: 10px 12px 4px; vertical-align: top; }
+.cat tr.nodes td { padding: 0 12px 10px; border-bottom: 1px solid #e6e9ee; }
+.cat tbody:last-child tr.nodes td { border-bottom: none; }
+.cat summary { cursor: pointer; color: #5f6570; font-size: 12px; }
+.cat ul { margin: 6px 0 0; padding-left: 18px; }
+.parameters { display: inline-flex; flex-wrap: wrap; gap: 4px 10px; margin-left: 6px; color: #4d535c; }
+
+/* The explorer of one table, after the mock "2 · Explore a feature table". */
+h3 { font-size: 14px; margin: 0 0 6px; }
+.explore-shell { display: grid; gap: 16px; }
+.explore-head { display: flex; gap: 16px; align-items: end; flex-wrap: wrap; }
+.explore-head label { display: grid; gap: 4px; font-size: 12px; font-weight: 600; color: #4d535c; flex: 1 1 360px; }
+.explore-head select, .select select, .export-row select { font: inherit; padding: 5px 8px; border: 1px solid #cfd4db; border-radius: 6px; background: #fff; }
+.explore-head > button, .export-row button, .add-range button { font: inherit; padding: 6px 14px; border-radius: 6px; border: 1px solid #1757ac; background: #fff; color: #1757ac; cursor: pointer; }
+button.link { background: none; border: none; padding: 0; color: #1757ac; cursor: pointer; font: inherit; }
+button.link:disabled { color: #9aa1ab; cursor: default; }
+.warning { background: #fff8e6; border: 1px solid #f0d58a; border-radius: 8px; padding: 10px 14px; margin: 0; }
+.explore { display: grid; grid-template-columns: 320px 1fr; gap: 16px; align-items: start; }
+.side, .plots { display: grid; gap: 16px; min-width: 0; }
+.plot-head { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; margin-bottom: 6px; }
+.plot-head h3 { margin: 0; }
+.select { display: inline-flex; gap: 6px; align-items: center; font-size: 12px; color: #4d535c; }
+.plot { width: 100%; }
+.filters { list-style: none; margin: 0 0 10px; padding: 0; display: grid; gap: 4px; }
+.filters li { display: grid; grid-template-columns: 1fr auto auto; gap: 8px; align-items: baseline; padding: 4px 0; border-bottom: 1px solid #eef0f3; font-size: 13px; }
+.filters li.kept { border-bottom: none; font-weight: 600; }
+.add-range { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.add-range input { width: 70px; font: inherit; padding: 4px 6px; border: 1px solid #cfd4db; border-radius: 6px; }
+#root select[multiple] { width: 100%; font: inherit; border: 1px solid #cfd4db; border-radius: 6px; }
+.export-row { display: flex; gap: 8px; margin-top: 8px; }
+@media (max-width: 900px) { .explore { grid-template-columns: 1fr; } }
+.badge { display: inline-block; margin-left: 8px; padding: 1px 7px; border-radius: 9px; font-size: 11px; font-weight: 600; vertical-align: 1px; }
+.badge.fresh { background: #e7f6ec; color: #1f7a3d; }
+.badge.stale { background: #fff1d6; color: #8a5a00; }
+.small.stale { color: #8a5a00; }
+.by-condition { width: 100%; border-collapse: collapse; font-size: 13px; }
+.by-condition th, .by-condition td { text-align: left; padding: 5px 8px; border-bottom: 1px solid #eef0f3; }
+.by-condition th { font-weight: 600; color: #5b6472; }
+.by-condition .number { text-align: right; font-variant-numeric: tabular-nums; }
+.swatch { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 7px; vertical-align: -1px; }
+
+/* The object of a clicked point: its values, and vizarr. */
+.values {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 4px 16px;
+	margin: 0 0 8px;
+}
+.values div {
+	display: flex;
+	gap: 4px;
+}
+.values dt {
+	color: var(--muted, #4d535c);
+}
+.values dd {
+	margin: 0;
+	font-variant-numeric: tabular-nums;
+}
+.viewer {
+	position: relative;
+	height: 400px;
+	border-radius: 6px;
+	overflow: hidden;
+	background: #000;
+}
+
+/* The tabs of a dataset: its tables, its tree. */
+.tabs { display: flex; gap: 4px; border-bottom: 1px solid #d9dde3; }
+.tabs button { font: inherit; padding: 7px 14px; border: none; border-bottom: 2px solid transparent; background: none; color: #4d535c; cursor: pointer; }
+.tabs button[aria-pressed='true'] { color: #191919; font-weight: 600; border-bottom-color: #1757ac; }
+
+/* The tree of the dataset, after the mock "0 · Dataset tree". */
+.mono { font-family: 'JetBrains Mono', 'SF Mono', Menlo, Consolas, monospace; font-size: 12.5px; }
+.tree-shell { display: grid; grid-template-columns: minmax(320px, 2fr) 3fr; gap: 16px; align-items: start; }
+.tree-pane { display: grid; gap: 10px; }
+.tree-search { font: inherit; padding: 7px 9px; border: 1px solid #cfd4db; border-radius: 6px; }
+.tree-kinds { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { font: inherit; font-size: 12px; padding: 3px 10px; border-radius: 999px; border: 1px solid #cfd4db; background: #fff; color: #4d535c; cursor: pointer; }
+.chip[aria-pressed='true'] { background: #eef4fc; border-color: #b6d5f8; color: #0e3d7e; }
+.tree-rows { list-style: none; margin: 0; padding: 0; max-height: 560px; overflow: auto; }
+.tree-row { display: flex; align-items: center; gap: 6px; width: 100%; padding: 3px 6px; border: none; border-radius: 4px; background: none; font: inherit; text-align: left; cursor: pointer; color: inherit; }
+.tree-row:hover { background: #f4f5f7; }
+[aria-selected='true'] > .tree-row { background: #eef4fc; font-weight: 600; }
+.caret { width: 12px; color: #5f6570; flex: none; }
+.badge { display: inline-grid; place-items: center; min-width: 20px; height: 18px; padding: 0 3px; border-radius: 4px; font-size: 10px; font-weight: 700; flex: none; }
+.kind-dataset { background: #191919; color: #fff; }
+.kind-plate { background: #1757ac; color: #fff; }
+.kind-well { background: #cce3fd; color: #0e3d7e; }
+.kind-image { background: #e7ecf3; color: #191919; }
+.kind-label { background: #fde3d4; color: #7a2e08; }
+.kind-table { background: #f1f2f4; color: #4d535c; }
+.kind-group { background: #fff; color: #4d535c; border: 1px solid #d9dde3; }
+.tree-label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tree-meta { margin-left: auto; color: #5f6570; font-size: 12px; white-space: nowrap; font-weight: 400; }
+.tree-details { display: grid; gap: 10px; }
+.tree-details h3 { font-size: 13px; margin: 6px 0 0; }
+.tree-head { display: flex; gap: 10px; align-items: start; }
+.tree-head .badge { min-width: 28px; height: 24px; font-size: 12px; margin-top: 2px; }
+.tree-head h2 { margin: 0; }
+.tree-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.tree-actions .button, .tree-actions button { font: inherit; padding: 6px 14px; border-radius: 6px; border: 1px solid #cfd4db; background: #fff; color: #191919; cursor: pointer; text-decoration: none; }
+.tree-actions .button.primary { background: #1757ac; border-color: #1757ac; color: #fff; }
+.record { display: grid; grid-template-columns: max-content 1fr; gap: 3px 16px; margin: 0; }
+.record div { display: contents; }
+.record dt { color: #5f6570; }
+.record dd { margin: 0; overflow-wrap: anywhere; }
+.json { background: #f4f5f7; border-radius: 6px; padding: 10px; font-size: 12px; max-height: 320px; overflow: auto; margin: 8px 0 0; }
+@media (max-width: 900px) { .tree-shell { grid-template-columns: 1fr; } }
+
+/* The panel that floats over the page: the object of a clicked point. */
+.floating {
+	position: fixed;
+	box-sizing: border-box; /* the size it is given is the size it has: no growth */
+	z-index: 1100; /* over the bar of Plotly */
+	display: flex;
+	flex-direction: column;
+	background: #fff;
+	border: 1px solid #cfd4db;
+	border-radius: 8px;
+	box-shadow: 0 8px 28px rgba(25, 25, 25, 0.22);
+	overflow: hidden;
+	resize: both;
+	min-width: 320px;
+	min-height: 240px;
+}
+.floating.folded { resize: none; min-height: 0; }
+.floating-head {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	padding: 6px 8px 6px 12px;
+	background: #f4f5f7;
+	border-bottom: 1px solid #d9dde3;
+	cursor: move;
+	user-select: none;
+	touch-action: none;
+}
+.floating.folded .floating-head { border-bottom: none; }
+.floating-title { flex: 1; min-width: 0; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.floating-button { font: inherit; font-size: 15px; line-height: 1; width: 26px; height: 26px; border: none; border-radius: 4px; background: none; color: #4d535c; cursor: pointer; }
+.floating-button:hover { background: #e4e7eb; color: #191919; }
+.floating-body { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 8px 12px 10px; }
+.object-body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.object-body .viewer-wrap { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.object-body .viewer { flex: 1; height: auto; min-height: 120px; }
+.object-body [data-testid='viewer-note'] { margin: 6px 0 0; }

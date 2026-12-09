@@ -1,15 +1,69 @@
 # The explorer: the feature tables of a Fractal dataset, in the browser
 
-> On this branch for context only. The explorer is built on the branch
-> `claude/explorer-dashboard`, which also holds its UI mocks (`docs/explorer-mocks/`) and
-> its spike code (`prototypes/explorer-spike/`).
-
-A design for a prototype, not built. It is the successor of
+A design for a prototype, built in phases (see "Phases"); what is left is in
+`docs/roadmap.md`, "The explorer of feature tables". It is the successor of
 [fractal-feature-explorer](https://github.com/fractal-analytics-platform/fractal-feature-explorer).
 
 The first proposal had two parts: feature tables, and the regions of ROI tables drawn on
 the image. They are two projects since 2026-12-09. This page is the explorer of feature
 tables. The regions are in `docs/roi-viewer.md`: a page of vizarr, opened from the app.
+
+## Start here: for the session that builds the explorer
+
+This branch, `claude/explorer-dashboard`, was cut from main at `1324b76` on 2026-12-09 with
+everything the prototyping session found. The ROI viewer is a separate project on the
+branch `claude/roi-viewer`, built in its own session; the two share no code until the
+explorer has its table reader (see `docs/roi-viewer.md`, "The parts").
+
+**Read first:** this page; `docs/viewer.md` ("Who serves the pixels": the data service
+the explorer reads from); `docs/explorer-mocks/README.md` (the screens);
+`packages/fractal-explorer/README.md` (how to run and test the package); the ngio table specs (`docs/table_specs/` in the ngio
+repository, v1.1.6).
+
+**Settled, do not reopen without the user:** React + Vite, built to static files, in
+`packages/fractal-explorer`; no server of its own; OME-Zarr 0.5 and Fractal v3 data only;
+hyparquet for Parquet and our own AnnData reader on zarrita ≥ 0.7.7; the engine in a Web
+Worker; Plotly.js (custom bundle) behind `src/lib/plots`, points up to about 3 × 10^5
+and a density above; the view in the URL fragment; served by the app under
+`/explorer/`; large tables are one Parquet plate table with `region: None`; the ngio
+spec is the source of truth; the dataset tree and an image viewer were not in the first
+version (asked for by the user on 2026-12-09, and built: "The viewer and the tree, as
+built").
+
+**Order of work:** phase 4 (the package, its pixi environment, the catalogue on the
+spike fixture and on the demo; built, see "Phase 4, as built"), then phase 6 (built
+on the spike fixture, see "Phase 6, as built") on the spike fixture (it has a 10^6-row
+plate table), then phase 1 (fixtures written by the real tasks; built, see "Phases 1
+and 5, as built") and phase 5 (the plate-table task; built, same section). Phases 2 and
+3 are done. Each phase below has its "done when".
+
+**Ask the user before deciding:** nothing open now.
+
+**Decided with the user on 2026-12-09:** in the app, the explorer asks the app itself
+for a new address of the data service, as the vizarr window of the app does (see "In
+the Fractal app, as built"). The plate-table task is in
+`basic-analysis-tasks`. The example tasks stay as they are and are not made ready for
+the explorer: its fixtures come from `basic-analysis-tasks`.
+
+**Facts that cost time to find** (details in the sections below):
+
+- The data service puts the token in the path (`<base URL>/<path>`), allows only the
+  origins it was given, and clamps ranges as RFC 9110 says. Serve the explorer from the
+  app's origin or every read is a CORS error.
+- zarrita < 0.7 cannot decode Zarr v3 `string`; ngio writes `var/_index` and the `obs`
+  index as groups (`values` + `mask`, encoding `nullable-string-array` or a nullable
+  integer), not arrays. `@biongff/anndata-zarr` reads neither.
+- In the Parquet plate table, `row` is a string (`"A"`), `column` an integer; ngio's
+  plate paths zero-pad columns (`"01"`). `create_empty_plate` writes 0.4 unless given
+  `ngff_version="0.5"`.
+- ngio's own plate-table path writes the wrong `region` (issue posted upstream; the
+  text and its reproduction: `packages/fractal-explorer/tests/fixtures/ngio-plate-table-region/`); the
+  plate-table task sets `region: None` itself, and the explorer ignores `region` on a
+  plate table.
+- Plotly: split kept and filtered-out points into two `scattergl` traces; one trace with
+  a per-point colour array does not draw 10^6 points.
+- Python's `http.server` ignores `Range`; use `packages/fractal-explorer/tests/serve.mjs` or
+  the real data service in tests.
 
 Decided on 2026-12-09:
 
@@ -245,7 +299,7 @@ user picks, in CSV or Parquet.
 
 ## The viewer, later
 
-Not in the first version. When it comes, it is the component `Vizarr` of
+Built on 2026-12-09: see "The viewer and the tree, as built". The plan was: it is the component `Vizarr` of
 `@biongff/vizarr`, as in `docs/roi-viewer.md`: a click on a point of the scatter plot
 opens its image, and the label of the row marks its object, through the
 `additionalLayers` and the camera of the component. The old explorer drew a PNG of the
@@ -408,6 +462,9 @@ drawn as an overlay, and a plate table of 10^7 rows.
    the demo story has nothing to show. Either the example tasks move to ngio, or the
    fixtures come from `threshold_segmentation` + `measure_features` on the demo plate.
    Done when: the fixture of the explorer is written by the real tasks.
+   **Built on 2026-12-09** (see "Phases 1 and 5, as built"): the example tasks stay as
+   they are; the fixture is the demo plate segmented and measured by
+   `basic-analysis-tasks`, through a real app.
 2. **The data service.** Done on main (above). What is left for the explorer: its
    origin (served by the app, or passed with `--origin`), and one test that reads a
    Parquet table and a sharded image through the real server.
@@ -420,29 +477,293 @@ drawn as an overlay, and a plate table of 10^7 rows.
    opens a URL and lists the plates, the images and the tables, with the step of each
    table, and a link to the ROI viewer for each ROI table. Done when: it lists the tables
    of the demo and of the real plate.
+   **Built on 2026-12-09** (see "Phase 4, as built"): it lists the tables of the spike
+   fixture and of the demo, in Chrome. **Checked on the real plate on 2026-12-09**
+   (`tests/real.spec.js`, see "Conditions, as built").
 5. **The plate table.** A task that writes one Parquet feature table for a plate from
    the tables of its images, with the key columns, in `basic-analysis-tasks`. Done
    when: the real plate gets one, a second run writes nothing, and a new run of the
    measurement makes it run again.
+   **Built on 2026-12-09** (see "Phases 1 and 5, as built"): `plate_table` in
+   `basic-analysis-tasks`. The real plate gets one (`tests/real.spec.js`); that a second
+   run writes nothing and a new segmentation runs it again is checked on the demo plate
+   through a real app (`tests/tasks.spec.js`), not on the real plate.
 6. **Feature tables, at the level of the old explorer.** The engine, the three filters,
    scatter (points up to about 3 × 10^5, density above), histogram, heatmap of the plate,
    export, the view in the URL. On a plate
    table, and on the image tables when there is none. Done when: the real plate gives a
    heatmap of `area` by well equal to the one that polars computes from the same table
    in a test.
-7. **Later**: the viewer in the explorer, and a click from a point to its object; the
-   dataset tree (mocked, not needed for the first version); a plate table that is out
-   of date; 0.6 and 1.x; a table in parts; consolidated metadata for large plates.
+   **Built on 2026-12-09 on the spike fixture** (see "Phase 6, as built"): the heatmap
+   of `feat_0` by well equals what polars computes, for the mean, the median and the
+   count, with and with no filter. And on the plate of the real tasks (phase 1): the
+   heatmap of `area` by well equals polars, from the plate table and from the 24 image
+   tables. **And on the real plate on 2026-12-09**: the heatmap of `area` by well equals
+   polars for the mean, the median and the count, from the plate table and from the
+   image tables (`tests/real.spec.js`).
+7. **Later**: the viewer in the explorer, and a click from a point to its object, and
+   the dataset tree (**built on 2026-12-09**, see "The viewer and the tree, as built");
+   a plate table that is out of date (**built on 2026-12-09**, see "A plate table that
+   is out of date"); 0.6 and 1.x; a table in parts; consolidated metadata for large
+   plates.
 
 Phase 5 can run beside phases 3 and 4.
+
+## Phase 4, as built (2026-12-09)
+
+`packages/fractal-explorer`: React 19 and Vite 8 to static files, 74 kB gzipped. The
+pixi environment `explorer` has Node only; `explorer-fixtures` (ngio 1.1.6, pyarrow,
+fractal-spec, fractal-hash) writes the spike fixture. Tasks: `explorer-build`,
+`explorer-dev`, `explorer-unit`, `explorer-test` (spike), `explorer-test-demo` (demo,
+with the environments `app` and `tasks`). CI runs the three in the job `explorer`.
+
+- **The catalogue** (`src/lib/catalogue/v05.js`) reads JSON only: no zarrita and no
+  hyparquet yet; they come with the table reader in phase 6. 18 documents for the
+  spike, 47 for the demo (8 images), at most 8 requests at once.
+- **"The step" of a table is its task and parameters**, from the provenance of its
+  Fractal block. The specification stores no step id on disk (docs/node.md: "No record
+  and no document stores the step of a node").
+- **The lists**: the labels of an image are in `labels/zarr.json` under
+  `attributes.ome.labels`; the tables of a node in `tables/zarr.json` under
+  `attributes.tables`, not under `ome`. A node with no `tables` group has no table.
+- **The spike fixture as a Fractal dataset**: `tests/fixtures/make_spike_fixture.py` is
+  the spike's script plus `fractal_dataset.json` and a Fractal block on each node, built
+  with the models of the specification and fractal-hash (made-up jobs of a task package
+  `spike-tasks`). ngio wrote no `region` on the plate table here: the wrong region comes
+  only from its path through `concatenate_image_tables_as`.
+- **The demo** has tables of the example tasks (`table: {version: "example-1"}`), on the
+  images (`nuclei`) and on the wells (`well`). They are listed as "not an ngio table",
+  with their task, and do not open. The example tasks stay so (decided in phase 1).
+- **The ROI viewer link** is `<VITE_ROI_VIEWER_URL>#source=…&image=…&table=…`, as
+  `docs/roi-viewer.md` names it; with no `VITE_ROI_VIEWER_URL` at build time, no link.
+  The tests build with `/roi-viewer/`.
+- **The tests** serve the data with `tests/serve.mjs` (ranges as RFC 9110 says, CORS,
+  and a list of the requests it saw) on port 8417, not the real data service: it names
+  only the origin of the app, and serving the explorer under `/explorer/` of the app is
+  not built yet. The test through the real server is still phase 2's.
+
+## Phase 6, as built (2026-12-09)
+
+On the spike fixture, in Chrome: `tests/explore.spec.js`, run by `explorer-test`.
+
+- **The table reader** (`src/lib/tables/`): `openTable({source, tables})` then
+  `read(names)`. A column is a typed array of floats (NaN for missing) or a dictionary
+  of text (`codes` and `labels`). Parquet goes through hyparquet; AnnData through our
+  reader on zarrita. Image tables of one name are read 8 at a time and joined, with
+  `row`, `column` and `path_in_well` from the place of each image.
+- **What ngio writes in AnnData**, found on the way: `X` is float64 here; the index
+  `obs/label` is a `nullable-string-array` even for an integer index (the explorer
+  makes it a number when `index_type` is `int`).
+- **The engine** (`src/lib/engine/`): pure functions in `core.js` (tested with node),
+  a worker that holds only the columns of the current view and drops the others.
+  Filters are `range`, `values` (with `exclude`, and a column `well` made from `row` and
+  `column`) and `polygon`. The plate is the smallest standard plate (96, 384, 1536)
+  that holds every well of the table, not the plate metadata: the spike's plate lists 2
+  wells, its plate table covers 384.
+- **On 10^6 rows**: the view opens in about 0.9 s and reads 10.8 MB of 188 MB (the
+  footer and 4 columns); in the worker, load about 100 ms, filters about 30 ms, scatter
+  about 30 ms, plate 5 ms.
+- **The scatter**: points when the kept rows are at most 3 × 10^5; the filtered-out
+  rows are drawn only when all rows fit, else the note says they are not drawn. Above,
+  a 200 × 200 density binned in the worker, drawn as a heatmap, with four invisible
+  points so that the lasso still works.
+- **Plotly**: `plotly.js/lib/core` with `scattergl`, `bar` and `heatmap`, 520 kB
+  gzipped, in a chunk that loads with the first table (the catalogue page is 75 kB).
+  Its source needs `global` defined (`vite.config.js`).
+- **The view in the URL**: `&table=<path or images:<name>>&view=<JSON>`, with the
+  plots, the filters and the selected well. A change of the view replaces the entry of
+  the history; opening a node or a table adds one.
+- **Not built then**: the conditions, built since (see "Conditions, as built"). The
+  `nullable-boolean` and categorical columns of AnnData are read but still untested on
+  real data: the conditions came in CSV.
+- **The tests** serve the built page with `tests/serve.mjs` too, not `vite preview`,
+  which refuses a second preview of the same project. `EXPLORER_PAGE_PORT` and
+  `EXPLORER_DATA_PORT` move the two ports.
+
+## Phases 1 and 5, as built (2026-12-09)
+
+- **`plate_table`** (`basic-analysis-tasks`): primary the plate (writable), secondary
+  `tables`, many, the feature tables of its images; output `tables/{table_name}` in
+  the plate. It reads each table with ngio, adds `row`, `column` (an integer) and
+  `path_in_well` from the path of the table, joins them, and writes a `FeatureTable` in
+  Parquet with no `region`. ngio writes the index, `label`, as the first column, then
+  the key columns and the features. It refuses a table that is not a feature table or
+  not of an image of the plate, and warns when the columns differ. Its provenance
+  names each table it read. Tests in `tests/test_tasks.py`.
+- **In a workflow** the secondary is
+  `{"tables": {"related": [{"type": "descendant_of", "from": [{"step": "measure", "output": "table"}]}]}}`
+  and the primary the plate of the scan, as in `tests/app.js` (`analysisWorkflow`).
+- **The fixture of the real tasks** (`tests/tasks.setup.js`): a real app on
+  `tests/data/tasks-home` makes the demo plate (3 rows × 4 columns, 2 fields: 24
+  images), registers `basic-analysis-tasks`, and runs convert (example tasks), then
+  `threshold_segmentation`, `measure_features` and `plate_table`: about 50 s, written
+  once and kept. 122 objects. polars computes `area` by well from it, as for the spike.
+- **The tests** (`tests/tasks.spec.js`, `explorer-test-tasks`, in CI): the catalogue
+  lists the plate table and the image tables with their tasks; the heatmap of `area` by
+  well equals polars for the mean, the median and the count, with and with no filter,
+  from the plate table and from the image tables; and the done check of phase 5 on a
+  second app (`rerun-home`, 2 images): the first run makes the plate table, a second
+  run runs no job, and a new `min_size` of the segmentation runs the segmentation, the
+  measurement and the plate table again. The run record counts the jobs of each step
+  (`counts[].done`).
+- **The demo plate fills 12 wells of a 96-well plate**: the heatmap draws a count of 0
+  in the other wells, which polars does not list.
+
+## A plate table that is out of date (built 2026-12-09)
+
+A table made from other tables records each of them in its provenance with the hash of
+its node when it was read (`provenance.secondary.tables: [{node, path}]`), and each table
+carries its own hash (`fractal.hash`). The catalogue has read both, so the check costs
+no request (`src/lib/catalogue/fresh.js`):
+
+- **changed**: a table it read has another hash now; **gone**: a table it read is not
+  there; **added**: a table of the same name under the same node that it did not read.
+  Only inputs that are tables count, not the plate.
+- The catalogue shows "up to date" or "out of date" on the row of such a table, and the
+  reason on each table. The explorer opens an out-of-date table, says so, and offers the
+  image tables of the same name.
+- **Checked on real hashes**: the plate table of `basic-analysis-tasks` and the well
+  tables of the example tasks are "up to date" on fixtures that a real app wrote. The
+  out-of-date case is a test that changes one hash with `page.route`: through the app,
+  the engine writes the plate table again in the run that wrote an image table again,
+  so a plate table is out of date only after a run that stopped or failed between the
+  two, or after a change outside the app.
+
+## Conditions, as built (2026-12-09)
+
+Decided with the user: the condition table comes from the compute part of a converter.
+
+- **Who writes it.** `ome-zarr-converters-tools` already writes one in each image when
+  the image has attributes: `condition_table`, ngio type `condition_table`, backend
+  **CSV**, one line (more when a well has several values of a condition), no key
+  columns: the image is the place. The CellVoyager parser of `fractal_uzh_converters`
+  makes the attributes from a CSV of the wells (`row`, `column` or `col`, optionally
+  `acquisition`, then the conditions). `convert_cellvoyager_init` takes that CSV as
+  `condition_table_path`; each unit holds its path, size and time of change, so a new
+  CSV converts the images again, and a plate with no CSV keeps the hashes it had.
+  `convert_cellvoyager_compute` already makes each table that the writer wrote a node.
+- **The explorer** reads CSV (`src/lib/tables/csv.js`) and joins the conditions on a
+  feature table as text columns (`src/lib/tables/conditions.js`): the condition tables
+  of the images are read when the table opens; the place of each row is computed once,
+  from `row`, `column` and `path_in_well`; each condition is then a lookup for each
+  place. Several values of one image are one text (`drug A, drug B`), and the page says
+  so. A row of an image with no condition table is `(none)`. A condition with the name
+  of a column of the table is `<name> (condition)`.
+- **The page**: a card "By condition" (the statistic of the plate for each value, after
+  the filters; a click on a value adds a set filter on it); a colour of the scatter by a
+  condition, with a legend, in points mode only, up to 8 values: the categorical
+  palette of the dataviz reference, validated for colour blindness on white; a colour
+  follows its value among all the values, so a filter does not paint the others again;
+  the selected well is then a dark ring. `by` and `color` are in the view, only for a
+  table with conditions, so the links of other tables do not change.
+- **Checked**: on the spike fixture (A/01 DMSO; A/02 two drugs in one image), the table
+  by condition equals polars for the mean, the median and the count after a filter; the
+  colours, the legend and the click filter. On the real plate (`tests/real.spec.js`,
+  `explorer-test-real`, local only): a real app converts the acquisition with a CSV of
+  the conditions, segments, measures and writes the plate table; the plate table is up
+  to date, and the heatmap of `area` and the table by drug equal polars, from the plate
+  table and from the image tables. On `hcs_2w1p3c9z1t_SequentialChannels`: 175 objects,
+  C/02 DMSO (106), C/03 drug A (69).
+- **The tests start their own app on a free port**, and fail if it stops before it is
+  ready (`tests/app.js`). With a fixed port, a run once found the app of another session
+  on it and sent it its requests: a dataset was created there, then forgotten again.
+
+## In the Fractal app, as built (2026-12-09)
+
+- **Served by the app** under `/explorer/`, from `packages/fractal-explorer/dist` or the
+  folder that `FRACTAL_LITE_EXPLORER` names (`api.py`, `explorer_folder`). The build
+  needs no other base: its base is `./`. Each address under `/explorer/` is the page,
+  but a missing file under `assets/` is a 404, never the page; with no build, a 404
+  that says `pixi run -e explorer explorer-build`. On the origin of the app, the data
+  service answers the explorer.
+- **Opened from the app**: the record of a plate, a well or an image has "Explore
+  tables", a link to `/explorer/#app=<dataset>&node=<path>`, in a window of its own
+  (`fractal-explorer`), as "Open in vizarr" (`ui/src/lib/viewer/window.js`). The
+  records of the app do not say which tables are feature tables, so the link opens the
+  catalogue of the node, where only feature tables have "Explore".
+- **The address of the files is never in the link.** With `#app=`, the page asks the
+  app (`src/lib/app.js`, the only module that knows its API): the token from
+  `/api/session`, then `POST /api/datasets/<name>/files`; a refused token is asked for
+  again once. A request every 4 minutes, and one when the window is seen again, keeps
+  the data service alive; when it does not answer, or the catalogue cannot be read,
+  the page asks the app again (once in a row) and reads at the new address. The view
+  stays: it is in the link. So a Share link in the app opens after the data service, or
+  the app, started again.
+- **A ROI table** links to the vizarr window of the app on its image
+  (`/view/<dataset>?node=<image>&table=<name>`, in the window `fractal-viewer`), which
+  draws its regions since PR #3; outside the app, to the ROI viewer page when the build
+  names one.
+- **Checked** (`tests/tasks.spec.js`, a real app): a plate table of
+  `basic-analysis-tasks`; "Explore tables" on the plate opens the explorer; it reads
+  from the real data service (another origin, with a token) and draws the heatmap; its
+  address holds `app=` and no `source=`. The data service is stopped
+  (`DELETE /api/datasets/<name>/files`): the explorer asks again, reads at a second
+  address, and shows the same view. The vizarr link is checked by a unit test only: the
+  fixture of the test has no ROI table.
+
+## The viewer and the tree, as built (2026-12-09)
+
+Asked for by the user after the app integration, with the package README and the end
+of the spike folder (its ngio reproduction moved to
+`packages/fractal-explorer/tests/fixtures/ngio-plate-table-region/`).
+
+- **React 18.3, not 19**: `@biongff/vizarr` 1.5.0 asks for React ^18.2; the app and the
+  ROI viewer are on 18.3 too. The explorer used nothing of 19.
+- **A click on a point** (points mode: up to about 3 × 10^5 kept rows) sets `object`,
+  the row in the table, in the view: a Share link opens the object again. Each part of
+  the scatter carries the row of each point (`index`), kept beside the Plotly traces so
+  that Plotly does not compare it on each draw. The object is not part of the question
+  to the engine: a click draws no plot again. In density mode the card says to filter
+  first. A new table empties the view, and so the object.
+- **From a row to its object** (`src/lib/locate.js`, unit tests): the image is the
+  image of the table, or the well of `row` and `column` and the `path_in_well` of the
+  row (the column of a plate table is a number, the folder `"03"`). The label is the
+  `region` of the image table; a plate table has none, so it is the region of the image
+  tables that its provenance names. The box is the row of the label in a masking ROI
+  table of that label in the image (the spike); else `centroid_x`, `centroid_y` (in
+  micrometres, as `measure_features` writes them with a spacing) and a circle of
+  `area`, or a ball of that volume with `centroid_z` (the real plate); else the whole
+  image. The camera shows 3 times the box, at least 40 µm. In an image with z, the
+  viewer goes to the plane of the object: `round(centroid_z / size)` for a centroid
+  (skimage puts plane k at k × size), the plane of the middle for a ROI box (edge to
+  edge).
+- **The viewer** (`src/components/Viewer.jsx`) is loaded on the first click: vizarr,
+  Material UI and deck.gl are 2 MB, in their own chunk. It follows the vizarr window of
+  the app: the camera through `viewState` once vizarr has fitted the image, the box as
+  a deck.gl `PolygonLayer` through `additionalLayers` (with the app's fix for the two
+  copies of deck.gl, copied to `src/lib/viewer/deck.js`: keep the two in step), the
+  label on by a click on its switch in vizarr's menu. The object is in a panel that
+  floats over the page (`src/components/Floating.jsx`, chosen by the user over a
+  column beside the scatter and a window of its own): fixed to the window, so it stays
+  in sight while the page scrolls; its title bar moves it, its corner sizes it, a
+  button folds it to its title bar (vizarr stays loaded), and its place, size and fold
+  are kept in the browser. It opens at the bottom right, 600 × 560. In it, the viewer
+  closes vizarr's panel ("Collapse spatial controls"; its `>` opens it again), so the
+  image has the whole canvas and the object is in its middle.
+- **The tree** (`src/lib/tree.js`, `src/components/DatasetTree.jsx`) is a tab beside
+  the list of tables, after the mock "0 · Dataset tree": a search (a node that matches
+  and the nodes above it), filters by kind (a hidden kind moves its children up), and
+  the record of the chosen node (its task, parameters, run and hash from its Fractal
+  block, what it holds, the block itself). Actions: "Its tables" on a plate, a well or
+  an image (opens that node); "Show the image" on an image and "Show over its image" on
+  a label (the same viewer, no object); "Explore" on a feature table; the ROI link on
+  a ROI table of an image. `tree=<path>` in the address is the chosen node. It is built
+  from the catalogue that the page has already read; the block of a label, which the
+  catalogue does not read, is read when the label is chosen. Not done from the mock:
+  wells in pages of 24 for very large plates.
+- **Checked**: unit tests of `locate.js` and `tree.js`; `tests/viewer.spec.js` and
+  `tests/tree.spec.js` on the spike (a click on a point, the box of the masking ROI
+  table, the camera on it, the link reopens it; the joined image tables; the tree, its
+  search, its filters, a label over its image, Explore from a table); in the app
+  (`tests/tasks.spec.js`), a point opens its object through the real data service, its
+  box from the centroid. On the real plate by hand: a 3D image, the plane of the object.
 
 ## Open questions
 
 - **The parts of a large table.** One Parquet file is enough for the prototype. A
   table in parts (row groups of a set size, or one file for each well) is the later
   answer for very large plates, and changes only the Parquet reader.
-- **The end of the data service.** It stops after 15 minutes with no request, and its
-  next address is new. How the explorer gets the new one without knowing the app: a
-  message from the window of the app (`postMessage`), or a reload from the app.
+- **The end of the data service.** Answered on 2026-12-09: the explorer asks the app
+  again (see "In the Fractal app, as built").
 - **A plate of 384 image tables with no plate table.** 384 reads, each of a few
   requests. The mock shows a warning; a limit on parallel requests is needed.

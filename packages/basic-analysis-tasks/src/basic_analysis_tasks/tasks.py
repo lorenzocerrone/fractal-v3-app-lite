@@ -8,6 +8,7 @@ of its parent, and that list is of the apply: a node that a list names is a node
 exists, for the task library and for the harness.
 """
 
+from pathlib import PurePosixPath
 from typing import Annotated, Literal
 
 import ngio
@@ -15,7 +16,7 @@ import numpy as np
 import pandas as pd
 from fractal_task_lib import Field, Node, Package, add_label, add_table, warn
 from ngio.images import derive_label
-from ngio.tables import FeatureTable, write_table
+from ngio.tables import FeatureTable, open_table, write_table
 from pydantic import BaseModel, ConfigDict, model_validator
 from skimage.filters import threshold_otsu
 from skimage.measure import label as connected_components
@@ -174,4 +175,72 @@ def measure_features(image: Node, label: Node, table_name: str):
     frame = frame.rename(columns=names).astype({"label": "int64"}).set_index("label")
     frame = frame.astype(np.float32)
     write_table(table.folder, FeatureTable(frame, reference_label=label.name))
+    return [table]
+
+
+def _place(plate: Node, table: Node) -> tuple[str, int, str]:
+    """The row, the column and the path in its well of the image of a table:
+    ``<plate>/<row>/<column>/<image>/tables/<name>``."""
+    parts = PurePosixPath(table.path).relative_to(plate.path).parts
+    if len(parts) != 5 or parts[3] != "tables" or not parts[1].isdigit():
+        raise ValueError(f"{table.path} is not a table of an image of the plate {plate.path}")
+    return parts[0], int(parts[1]), parts[2]
+
+
+@package.task(
+    primary={
+        "name": "plate",
+        "accepts": {"type": "plate", "role": "plate"},
+        "writable": True,
+        "description": "The plate that gets the table.",
+    },
+    secondary={
+        "tables": {
+            "accepts": {"type": "table"},
+            "many": True,
+            "description": "The feature tables of the images of the plate.",
+        }
+    },
+    outputs={
+        "table": {
+            "promise": "exact",
+            "type": "table",
+            "role": "table",
+            "in": "plate",
+            "name": "{table_name}",
+            "path": "tables/{table_name}",
+        }
+    },
+)
+def plate_table(plate: Node, tables: list[Node], table_name: str):
+    """Join the feature tables of the images of a plate in one feature table of the
+    plate, in Parquet: one row for each object, with the columns ``row``, ``column`` and
+    ``path_in_well`` of the ngio table specification first, then ``label`` and the
+    features. The table belongs to no image: it has no region. The explorer of feature
+    tables reads it in one read of each column, where the image tables take one read
+    each."""
+    table = add_table(plate, table_name, output="table")
+    frames = []
+    for one in sorted(tables, key=lambda node: node.path):
+        row, column, path_in_well = _place(plate, one)
+        source = open_table(one.folder, mode="r")
+        if source.table_type() != "feature_table":
+            raise ValueError(f"{one.path} is a {source.table_type()}, not a feature table")
+        frame = source.dataframe
+        index = frame.index.name or "label"
+        frame = frame.reset_index().rename(columns={"index": index})
+        frame.insert(0, "row", row)
+        frame.insert(1, "column", np.int32(column))
+        frame.insert(2, "path_in_well", path_in_well)
+        frames.append((one.path, index, frame))
+    if not frames:
+        raise ValueError(f"no feature table of an image of {plate.path}")
+    indexes = {index for _, index, _ in frames}
+    if len(indexes) > 1:
+        raise ValueError(f"the tables have different indexes: {sorted(indexes)}")
+    columns = [set(frame.columns) for _, _, frame in frames]
+    if any(names != columns[0] for names in columns):
+        warn("the tables have different columns: a missing value is empty in the plate table")
+    joined = pd.concat([frame for _, _, frame in frames], ignore_index=True, sort=False)
+    write_table(table.folder, FeatureTable(joined.set_index(indexes.pop())), backend="parquet")
     return [table]

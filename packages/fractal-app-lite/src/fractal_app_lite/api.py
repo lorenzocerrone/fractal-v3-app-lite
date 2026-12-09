@@ -15,7 +15,7 @@ from pathlib import Path
 
 from fastapi import Body, FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
+from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fractal_predictor import readable_names
 from fractal_spec.models.run.common import ScanRequest
@@ -52,6 +52,15 @@ def ui_folder() -> Path:
     if os.environ.get("FRACTAL_LITE_UI"):
         return Path(os.environ["FRACTAL_LITE_UI"])
     return Path(__file__).resolve().parents[2] / "ui" / "build"
+
+
+def explorer_folder() -> Path:
+    """The build of the explorer of feature tables (``packages/fractal-explorer``), which
+    the app serves under ``/explorer/``: on the origin of the app, the data service of
+    a dataset answers it."""
+    if os.environ.get("FRACTAL_LITE_EXPLORER"):
+        return Path(os.environ["FRACTAL_LITE_EXPLORER"])
+    return Path(__file__).resolve().parents[3] / "fractal-explorer" / "dist"
 
 
 def create_app(application: Application | None = None) -> FastAPI:
@@ -428,6 +437,31 @@ def create_app(application: Application | None = None) -> FastAPI:
                     return
         except (WebSocketDisconnect, RuntimeError):
             return
+
+    # The explorer of feature tables -----------------------------------------------
+
+    explorer = explorer_folder()
+
+    @api.get("/explorer", include_in_schema=False)
+    def explorer_root():
+        return RedirectResponse("/explorer/")
+
+    @api.get("/explorer/{path:path}", include_in_schema=False)
+    def explorer_page(path: str):
+        """The page of the explorer and its files. Its view is in the fragment of the
+        address, which the browser does not send: each address is the one page."""
+        if not (explorer / "index.html").is_file():
+            raise HTTPException(
+                404, "the explorer is not built: pixi run -e explorer explorer-build"
+            )
+        file = explorer / path
+        if path and file.is_file() and explorer.resolve() in file.resolve().parents:
+            return FileResponse(file)
+        # A file of the build that is not there is an error, never the page: the page
+        # would load HTML as a script.
+        if path.startswith("assets/"):
+            raise HTTPException(404, f"the explorer has no file {path}")
+        return FileResponse(explorer / "index.html")
 
     # The UI -----------------------------------------------------------------------
 

@@ -86,3 +86,23 @@ export function onScreen([x, y], { target, zoom }, { width, height }) {
 	const scale = 2 ** zoom;
 	return [width / 2 + (x - target[0]) * scale, height / 2 + (y - target[1]) * scale];
 }
+
+// The explorer of feature tables (packages/fractal-explorer), which the application
+// serves under /explorer/. It opens a plate, a well or an image: the list of its
+// tables, then a feature table. It asks the application where the files are itself,
+// from the name of the dataset, so its address holds no address of files.
+
+/** The name of the window of the explorer: the next node opens in the same one. */
+export const EXPLORER_WINDOW = 'fractal-explorer';
+export const EXPLORER_FEATURES = 'popup=yes,width=1400,height=950';
+
+/** The nodes that the explorer opens: what holds tables. */
+export const EXPLORABLE = ['plate', 'well', 'image'];
+
+/** Whether a node has the button of the explorer. */
+export const canExplore = (node) => EXPLORABLE.includes(node.type) && node.state !== 'no_data' && !node.ghost;
+
+/** The address of the explorer on a node of a dataset of this application. */
+export function explorerAddress(dataset, path) {
+	return `/explorer/#${new URLSearchParams({ app: dataset, node: path })}`;
+}

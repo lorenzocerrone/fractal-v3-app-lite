@@ -159,6 +159,52 @@ bench = "python benchmarks/scale.py"
 # with no FRACTAL_REAL_DATA.
 real = "pytest -q tests/test_real_plate.py"
 
+# The explorer of feature tables: a static page of React and Vite, with Node only. Its
+# tests run in the Google Chrome of the machine, as the tests of the app's UI do.
+[feature.explorer.dependencies]
+nodejs = ">=22"
+
+[feature.explorer.activation.env]
+npm_config_cache = "$PIXI_PROJECT_ROOT/.pixi/npm-cache"
+npm_config_update_notifier = "false"
+PLAYWRIGHT_BROWSERS_PATH = "$PIXI_PROJECT_ROOT/.pixi/ms-playwright"
+PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD = "1"
+
+[feature.explorer.tasks]
+explorer-install = { cmd = "npm install", cwd = "packages/fractal-explorer" }
+explorer-build = { cmd = "npm run build", cwd = "packages/fractal-explorer", depends-on = ["explorer-install"] }
+explorer-dev = { cmd = "npm run dev", cwd = "packages/fractal-explorer", depends-on = ["explorer-install"] }
+# The tests of the pure modules, with the test runner of node.
+explorer-unit = { cmd = "node --test src/lib/", cwd = "packages/fractal-explorer" }
+# The tests build the page with a ROI viewer at /roi-viewer/, to check its links.
+# The page in Chrome on the spike fixture, which the environment explorer-fixtures
+# writes the first time (about 190 MB, in tests/data, not in git).
+explorer-test = { cmd = "npm run build && npx playwright test --project spike", cwd = "packages/fractal-explorer", depends-on = ["explorer-install"], env = { VITE_ROI_VIEWER_URL = "/roi-viewer/" } }
+# The page in Chrome on a plate that the real tasks write (phase 1), and the plate
+# table that follows its image tables (phase 5): needs the environments app, tasks and
+# basic-analysis-tasks.
+# The page on a real plate, local only: FRACTAL_REAL_DATA names a CellVoyager
+# acquisition. Needs the environments app, cellvoyager-converter and basic-analysis-tasks.
+explorer-test-real = { cmd = "npm run build && npx playwright test --project real", cwd = "packages/fractal-explorer", depends-on = ["explorer-install"], env = { VITE_ROI_VIEWER_URL = "/roi-viewer/" } }
+explorer-test-tasks = { cmd = "npm run build && npx playwright test --project tasks", cwd = "packages/fractal-explorer", depends-on = ["explorer-install"], env = { VITE_ROI_VIEWER_URL = "/roi-viewer/" } }
+# The page in Chrome on the demo dataset, which a real app writes: needs the
+# environments app and tasks.
+explorer-test-demo = { cmd = "npm run build && npx playwright test --project demo", cwd = "packages/fractal-explorer", depends-on = ["explorer-install"], env = { VITE_ROI_VIEWER_URL = "/roi-viewer/" } }
+
+# What writes the fixtures of the explorer: ngio and the shapes of the specification.
+# No task package is installed here.
+[feature.explorer-fixtures.dependencies]
+python = "3.13.*"
+
+[feature.explorer-fixtures.pypi-dependencies]
+fractal-spec = { git = "https://github.com/fractal-analytics-platform/fractal-v3-spec", tag = "v0.1.0a2" }
+fractal-hash = { path = "packages/fractal-hash", editable = true }
+ngio = "==1.1.6"
+pandas = "*"
+pyarrow = "*"
+# The numbers that the explorer must show, computed apart from it (phase 6).
+polars = "*"
+
 [environments]
 app = { features = ["app"], no-default-feature = true }
 tasks = { features = ["tasks"], no-default-feature = true }
@@ -166,3 +212,5 @@ dev = { features = ["dev"], no-default-feature = true }
 basic-analysis-tasks = { features = ["basic-analysis-tasks"], no-default-feature = true }
 cellvoyager-converter = { features = ["cellvoyager-converter"], no-default-feature = true }
 viewer = { features = ["viewer"], no-default-feature = true }
+explorer = { features = ["explorer"], no-default-feature = true }
+explorer-fixtures = { features = ["explorer-fixtures"], no-default-feature = true }

@@ -1,7 +1,7 @@
 // Run with `node --test` (pixi run -e app ui-unit).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { viewTarget, viewAddress, canView, labelSwitch, numbers, corners, onScreen } from './window.js';
+import { viewTarget, viewAddress, canView, labelSwitch, numbers, corners, onScreen, canExplore, explorerAddress } from './window.js';
 
 test('what the viewer opens for a node', () => {
 	const image = { type: 'image', path: 'plate.zarr/A/1/0', name: '0' };
@@ -76,4 +76,13 @@ test('what the window reads from its address, and where a point is on the screen
 	assert.deepEqual(onScreen([50, 50], { target: [50, 50], zoom: 0 }, size), [500, 300]);
 	assert.deepEqual(onScreen([60, 45], { target: [50, 50], zoom: 2 }, size), [540, 280]);
 	assert.deepEqual(onScreen([0, 0], { target: [50, 50], zoom: -1 }, size), [475, 275]);
+});
+
+test('the explorer opens a plate, a well or an image with data, by the name of the dataset', () => {
+	assert.equal(canExplore({ type: 'plate', state: 'ok' }), true);
+	assert.equal(canExplore({ type: 'image' }), true);
+	assert.equal(canExplore({ type: 'image', state: 'no_data' }), false);
+	assert.equal(canExplore({ type: 'well', ghost: true }), false);
+	assert.equal(canExplore({ type: 'table' }), false);
+	assert.equal(explorerAddress('my screen', 'plate.zarr/B/03'), '/explorer/#app=my+screen&node=plate.zarr%2FB%2F03');
 });

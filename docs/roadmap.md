@@ -467,6 +467,34 @@ help.
    with updates.
 3. **Documentation** for a user and for a task developer.
 
+## The explorer of feature tables
+
+A static page that opens a Fractal dataset and explores its feature tables, the
+successor of fractal-feature-explorer. `docs/explorer.md` holds its design, its
+phases with their checks, and what each built phase found; this section lists only
+what is left, in the order I would do it.
+
+Built on 2026-12-09 on branch `claude/explorer-dashboard`: the package
+`packages/fractal-explorer`, the catalogue of plates, images and tables, the engine
+with filters, scatter, histogram, plate heatmap, export and the view in the URL, the
+task `plate_table` of `basic-analysis-tasks`, fixtures that the real tasks write, and
+a mark on a plate table that is out of date, and the conditions (a CSV given to the
+CellVoyager converter, the table by condition, a colour by condition). The catalogue,
+the plate table, the heatmap and the conditions were checked on a real CellVoyager
+plate (`explorer-test-real`, local).
+
+In the app since 2026-12-09: served under `/explorer/`, "Explore tables" on a plate,
+a well or an image, and a new address of the data service asked of the app when the
+old one stops (`docs/explorer.md`, "In the Fractal app, as built").
+
+Since 2026-12-09 too: a click on a point opens its object in vizarr, and the tree of
+the dataset (`docs/explorer.md`, "The viewer and the tree, as built").
+
+1. **Categorical and nullable-boolean columns of AnnData** on real data: read, but no
+   real table has one yet.
+2. **Later**, as `docs/explorer.md` lists it: OME-Zarr 0.6 and 1.x, a table in parts,
+   consolidated metadata for large plates, the tree in pages for very large plates.
+
 ## What I would start with
 
 Phase 0, phase 1 and phase 2 are done, on 2026-12-07 and 2026-12-08. What follows
