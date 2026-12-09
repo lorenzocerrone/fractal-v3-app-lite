@@ -1,4 +1,4 @@
-"""A segmentation and a measurement for Fractal v3, OME-Zarr 0.5, on ngio and
+"""A segmentation, a measurement and the table of a plate for Fractal v3, OME-Zarr 0.5, on ngio and
 scikit-image.
 
 ``basic-analysis-tasks <task> <task input> <task output>`` is the command of each
