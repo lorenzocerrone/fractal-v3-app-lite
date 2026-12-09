@@ -9,11 +9,12 @@ of the dataset stays its identity, and the name of its work folder.
 
 import re
 from datetime import datetime
-from typing import Annotated
+from typing import Annotated, Any, Literal
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field
 
 MAX_NAME = 64
+FORMAT = "fractal-lite-project/1"
 
 
 def _one_line(text: str) -> str:
@@ -42,6 +43,30 @@ class ProjectRecord(BaseModel):
     opened: datetime | None = None
     # The last write of the workflow that changed it.
     edited: datetime | None = None
+
+
+class PackageRef(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    package: str
+    version: str
+
+
+class ProjectFile(BaseModel):
+    """A project as a file: what a user says about it, its workflow, and the task
+    packages that the workflow names. It holds no data, no folder and no run: a new
+    project from the file starts on a folder of its own.
+
+    A file with the ``format`` and a ``workflow`` alone is a project file too."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    format: Literal["fractal-lite-project/1"]
+    title: Title | None = None
+    description: Description = ""
+    ome_zarr_version: str = "0.5"
+    workflow: dict[str, Any]
+    packages: list[PackageRef] = []
 
 
 def name_of(title: str) -> str:

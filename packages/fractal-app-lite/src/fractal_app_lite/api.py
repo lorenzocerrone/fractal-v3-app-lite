@@ -119,19 +119,26 @@ def create_app(application: Application | None = None) -> FastAPI:
     def register_dataset(body: ProjectRequest):
         """A new dataset in a folder, and so a new project. With ``dry``, what the
         request does and why it is refused."""
+        title, description, workflow, warnings = body.title, body.description, None, []
+        if body.project is not None:
+            file, warnings = core.project_file(body.project, body.ome_zarr_version)
+            title, description = title or file.title, description or file.description
+            workflow = file.workflow
         if body.dry:
-            return core.plan_dataset(
-                body.name, body.folder, body.ome_zarr_version, body.title, body.adopt
+            plan = core.plan_dataset(
+                body.name, body.folder, body.ome_zarr_version, title, body.adopt
             )
+            return plan | {"warnings": warnings}
         record = core.register_dataset(
             body.name,
             body.folder,
             body.ome_zarr_version,
-            title=body.title,
-            description=body.description,
+            title=title,
+            description=description,
             adopt=body.adopt,
+            workflow=workflow,
         )
-        return summary(record)
+        return summary(record) | {"warnings": warnings}
 
     @api.get("/api/fs")
     def folders(path: str | None = None, hidden: bool = False):
@@ -155,6 +162,13 @@ def create_app(application: Application | None = None) -> FastAPI:
         """A user opened the project in the page."""
         core.open_project(dataset)
         return summary(core.store.dataset(dataset))
+
+    @api.get("/api/datasets/{dataset}/export")
+    def export_project(dataset: str):
+        """The project as a file, to keep or to start another project from."""
+        name = f"{dataset}.fractal-project.json".replace('"', "")
+        headers = {"content-disposition": f'attachment; filename="{name}"'}
+        return JSONResponse(core.export_project(dataset), headers=headers)
 
     @api.delete("/api/datasets/{dataset}")
     def forget(dataset: str):
@@ -327,6 +341,12 @@ def create_app(application: Application | None = None) -> FastAPI:
         if start is not None and start < 0:
             raise HTTPException(422, "start is a number of bytes, 0 or more")
         return core.runner.log_part(dataset, job, start)
+
+    @api.get("/api/activity")
+    def activity():
+        """What the application does now and did last, for every project: the page
+        asks again every few seconds while it is on the screen."""
+        return core.activity()
 
     @api.post("/api/demo")
     def create_demo(body: DemoRequest | None = None):

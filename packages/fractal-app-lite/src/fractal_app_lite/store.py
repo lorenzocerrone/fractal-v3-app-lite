@@ -228,6 +228,39 @@ class Store:
             counts["by_type"][kind] = counts["by_type"].get(kind, 0) + count
         return found
 
+    def activity(self, limit: int) -> list[dict]:
+        """The runs that are active, and the last ``limit`` runs of every dataset,
+        the newest first: what the application does now and did last. One query,
+        and no run record is read whole: a run record holds a copy of its workflow."""
+        rows = self._rows(
+            "select r.run, r.dataset, r.state, r.number, r.error_kind, "
+            "json_extract(r.document, '$.started'), json_extract(r.document, '$.ended'), "
+            "json_extract(r.document, '$.counts'), json_extract(p.document, '$.title') "
+            "from runs r left join projects p on p.dataset = r.dataset "
+            "where r.state = 'active' "
+            "or r.rowid in (select rowid from runs order by rowid desc limit ?) "
+            "order by r.rowid desc",
+            limit,
+        )
+        found = []
+        for run, dataset, state, number, kind, started, ended, counts, title in rows:
+            steps = json.loads(counts) if counts else []
+            found.append(
+                {
+                    "run": run,
+                    "dataset": dataset,
+                    "title": title or dataset,
+                    "number": number,
+                    "state": state,
+                    "error_kind": kind,
+                    "started": started,
+                    "ended": ended,
+                    "done": sum(step.get("done", 0) for step in steps),
+                    "failed": sum(step.get("failed", 0) for step in steps),
+                }
+            )
+        return found
+
     def packages(self) -> set[tuple[str, str]]:
         """The name and the version of each registered task package."""
         return {(row[0], row[1]) for row in self._rows("select package, version from manifests")}

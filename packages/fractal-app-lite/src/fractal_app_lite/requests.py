@@ -52,7 +52,9 @@ class ProjectRequest(Body):
     """A new dataset, and so a new project. With no ``name``, the dataset takes one
     from the ``title``. ``adopt``: the folder holds something that is no dataset, and
     the user wants a dataset there. ``dry``: the answer says what the request does
-    and why it is refused, and nothing is written."""
+    and why it is refused, and nothing is written. ``project``: a project file; the
+    new project starts with its workflow, and with its title and its description
+    when the request gives none."""
 
     name: str | None = None
     title: str | None = None
@@ -61,10 +63,14 @@ class ProjectRequest(Body):
     ome_zarr_version: str
     adopt: bool = False
     dry: bool = False
+    project: dict[str, Any] | None = None
 
     @model_validator(mode="after")
     def a_name_or_a_title(self):
-        if self.name is None and not (self.title or "").strip():
+        title = self.title
+        if title is None and self.project is not None:
+            title = self.project.get("title")
+        if self.name is None and not (isinstance(title, str) and title.strip()):
             raise ValueError("give the name of the dataset or the title of the project")
         return self
 

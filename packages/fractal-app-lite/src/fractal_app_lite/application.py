@@ -45,7 +45,7 @@ from fractal_spec.models.workflow.common import Workflow
 from pydantic import ValidationError
 
 from fractal_app_lite.events import Events
-from fractal_app_lite.projects import ProjectRecord, name_of, unique
+from fractal_app_lite.projects import FORMAT, ProjectFile, ProjectRecord, name_of, unique
 from fractal_app_lite.store import Store
 
 ATTEND_EVERY = 0.5  # seconds between two questions to the runner about a job
@@ -356,10 +356,12 @@ class Application:
         title: str | None = None,
         description: str = "",
         adopt: bool = False,
+        workflow: dict | None = None,
     ):
         """A new dataset, and so a new project: its title is its name when the
         request gives none, and its name comes from its title when it gives none.
-        See ``plan_dataset`` for what is refused."""
+        See ``plan_dataset`` for what is refused. With ``workflow``, the project
+        starts with it, and with no step otherwise."""
         plan = self.plan_dataset(name, folder, ome_zarr_version, title, adopt)
         if plan["reasons"]:
             raise Refused(plan["reasons"][0], plan["reasons"])
@@ -372,7 +374,7 @@ class Application:
             )
         except ValidationError as error:
             raise Refused(f"the project is not valid: {reasons_of(error)}") from error
-        self.store.add_dataset(record, project)
+        self.store.add_dataset(record, project, workflow)
         try:
             self.sync(name)
         except Exception:
@@ -405,6 +407,68 @@ class Application:
         last ones first."""
         self.store.dataset(dataset)
         self.store.project_opened(dataset, datetime.now(UTC))
+
+    def export_project(self, dataset: str) -> dict:
+        """The project as a file: its title, its description, its workflow as it is
+        stored, and the task packages that the workflow names. No data, no folder and
+        no run."""
+        record, project = self.store.dataset(dataset), self.store.project(dataset)
+        packages = self.workflow_summary(dataset)["packages"]
+        return {
+            "format": FORMAT,
+            "title": project.title,
+            "description": project.description,
+            "ome_zarr_version": record.ome_zarr_version,
+            "workflow": self.store.workflow(dataset),
+            "packages": [
+                {"package": one["package"], "version": one["version"]} for one in packages
+            ],
+        }
+
+    def project_file(self, document: dict, ome_zarr_version: str) -> tuple[ProjectFile, list[str]]:
+        """Read a project file for a new project, and what a user should know before
+        the first run: each task that no registered package has, and each parameter
+        that its task does not accept. The file is refused when it is no project
+        file, when its workflow is no workflow, and when it is for another version
+        of OME-Zarr. A package that is not registered refuses nothing: the user
+        registers it later."""
+        try:
+            file = ProjectFile.model_validate(document)
+        except ValidationError as error:
+            raise Refused(f"the project file is not valid: {reasons_of(error)}") from error
+        if file.ome_zarr_version != ome_zarr_version:
+            raise Refused(
+                f"the project file is for OME-Zarr {file.ome_zarr_version}, and the "
+                f"new dataset is for {ome_zarr_version}"
+            )
+        try:
+            workflow = Workflow.model_validate(file.workflow)
+        except ValidationError as error:
+            raise Refused(
+                f"the workflow of the project file is not valid: {reasons_of(error)}"
+            ) from error
+        registered = self.store.packages()
+        warnings = [
+            f"the task package {one.package} {one.version} is not registered: "
+            "register it in Tasks before a run"
+            for one in file.packages
+            if (one.package, one.version) not in registered
+        ]
+        return file, warnings + self._check(workflow, ome_zarr_version, None)
+
+    def activity(self, limit: int = 8) -> dict:
+        """What the application does now, for every project: the runs that are
+        active and the last runs, and each dataset that another request changes."""
+        with self._lock:
+            busy = dict(self._busy)
+        titles = {name: self.store.project(name).title for name in busy}
+        return {
+            "runs": self.store.activity(limit),
+            "busy": [
+                {"dataset": name, "title": titles[name], "what": what}
+                for name, what in sorted(busy.items())
+            ],
+        }
 
     def workflow_summary(self, dataset: str, registered: set | None = None) -> dict:
         """The size of the workflow as it is stored, and the task packages that it
@@ -514,8 +578,14 @@ class Application:
             workflow = self._workflow(dataset, draft)
         except Refused as reason:
             return [str(reason)]
+        probes = {one.scan: one.probe.provenance for one in self.store.scan_lists(dataset)}
+        return self._check(workflow, record.ome_zarr_version, probes)
+
+    def _check(self, workflow: Workflow, version: str, probes: dict | None) -> list[str]:
+        """The reasons for a workflow and a version of OME-Zarr. ``probes`` holds the
+        provenance of the last probe of each scan; with None, a workflow of no
+        dataset is checked, and no scan has to have probed."""
         reasons = []
-        version = record.ome_zarr_version
         definitions, scan_tasks = self.store.definitions(version), self.store.scan_tasks(version)
         declared: dict[str, tuple[set[str], bool]] = {}
         for scan in workflow.scans:
@@ -564,7 +634,8 @@ class Application:
                             f"{name} does not declare"
                         )
         # A scan has probed since its id, its task or its parameters changed.
-        probes = {one.scan: one.probe.provenance for one in self.store.scan_lists(dataset)}
+        if probes is None:
+            return list(dict.fromkeys(reasons))
         for scan in workflow.scans:
             last = probes.get(scan.id)
             if last is None or last.task != scan.task or last.parameters != scan.parameters:

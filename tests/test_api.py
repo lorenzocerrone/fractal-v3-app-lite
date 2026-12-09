@@ -186,6 +186,7 @@ def test_a_new_project_in_a_folder_that_the_user_chooses(client, tmp_path):
         "state": "new",
         "entries": 0,
         "reasons": [],
+        "warnings": [],
     }
     assert client.get("/api/datasets").json() == [] and not Path(body["folder"]).exists()
 
@@ -221,6 +222,116 @@ def test_a_new_project_in_a_folder_that_the_user_chooses(client, tmp_path):
     assert (place / "raw" / "image.tif").read_text() == "x"
     for bad in ({"folder": str(place / "x"), "ome_zarr_version": "0.5"}, body | {"title": " "}):
         assert client.post("/api/datasets", json=bad).status_code == 422
+
+
+def test_a_project_goes_to_a_file_and_a_new_project_starts_from_it(client, tmp_path):
+    name = client.post("/api/demo", json={"rows": "A", "columns": 1, "fields": 1}).json()["name"]
+    client.patch(f"/api/datasets/{name}", json={"title": "Demo plate", "description": "four steps"})
+    answer = client.get(f"/api/datasets/{name}/export")
+    assert f'filename="{name}.fractal-project.json"' in answer.headers["content-disposition"]
+    file = answer.json()
+    flow = client.get(f"/api/datasets/{name}/workflow").json()
+    assert file == {
+        "format": "fractal-lite-project/1",
+        "title": "Demo plate",
+        "description": "four steps",
+        "ome_zarr_version": "0.5",
+        "workflow": flow,
+        "packages": [{"package": "example-tasks", "version": "1.0.0"}],
+    }
+    assert client.get("/api/datasets/nothing/export").status_code == 404
+
+    # A new project from the file: its title, its description and its workflow.
+    body = {"folder": str(tmp_path / "copy"), "ome_zarr_version": "0.5", "project": file}
+    dry = client.post("/api/datasets", json=body | {"dry": True}).json()
+    assert dry["name"] == "Demo-plate" and dry["reasons"] == [] and dry["warnings"] == []
+    made = client.post("/api/datasets", json=body).json()
+    assert made["name"] == "Demo-plate" and made["warnings"] == []
+    assert (
+        made["project"]["title"] == "Demo plate" and made["project"]["description"] == "four steps"
+    )
+    assert made["workflow"]["steps"] == 4 and made["nodes"]["total"] == 1
+    assert client.get("/api/datasets/Demo-plate/workflow").json() == flow
+    # No scan of the new project has probed: its dataset is new.
+    check = client.post("/api/datasets/Demo-plate/preview", json={}).json()["check"]
+    assert check == ["the scan convert_init has not probed: send a scan request"]
+
+    # The request names the project when it gives a title or a name.
+    named = body | {"folder": str(tmp_path / "named"), "title": "Another", "name": "another"}
+    other = client.post("/api/datasets", json=named).json()
+    assert other["name"] == "another" and other["project"]["title"] == "Another"
+    assert other["project"]["description"] == "four steps"
+
+    # A package that is not registered refuses nothing: the answer says what to do.
+    later = copy.deepcopy(file)
+    later["packages"] = [{"package": "example-tasks", "version": "9.0.0"}]
+    for step in later["workflow"]["steps"]:
+        step["task"]["version"] = "9.0.0"
+    body = {"folder": str(tmp_path / "later"), "ome_zarr_version": "0.5", "project": later}
+    answer = client.post("/api/datasets", json=body | {"title": "Later"})
+    assert answer.status_code == 200
+    warnings = answer.json()["warnings"]
+    assert warnings[0].startswith("the task package example-tasks 9.0.0 is not registered")
+    assert sum("names a task that no manifest has" in one for one in warnings) == 4
+    assert answer.json()["workflow"]["packages"][1] == {
+        "package": "example-tasks",
+        "version": "9.0.0",
+        "registered": False,
+    }
+
+    # A workflow alone, with the format, is a project file; the request names it.
+    bare = {"format": "fractal-lite-project/1", "workflow": flow}
+    body = {"folder": str(tmp_path / "bare"), "ome_zarr_version": "0.5", "project": bare}
+    assert client.post("/api/datasets", json=body).status_code == 422
+    assert client.post("/api/datasets", json=body | {"title": "Bare"}).json()["name"] == "Bare"
+
+    # What is no project file is refused, and nothing is written.
+    before = [one["name"] for one in client.get("/api/datasets").json()]
+    refused = [
+        (file | {"format": "other/1"}, "the project file is not valid"),
+        (file | {"other": 1}, "the project file is not valid"),
+        ({"format": "fractal-lite-project/1"}, "the project file is not valid"),
+        (file | {"ome_zarr_version": "1.0"}, "is for OME-Zarr 1.0"),
+        (file | {"workflow": {"steps": [{"id": "x"}]}}, "the workflow of the project file"),
+        (file | {"workflow": {}}, "the workflow of the project file"),
+    ]
+    for document, reason in refused:
+        body = {"folder": str(tmp_path / "bad"), "ome_zarr_version": "0.5", "project": document}
+        for more in ({}, {"dry": True}):
+            answer = client.post("/api/datasets", json=body | {"title": "Bad"} | more)
+            assert answer.status_code == 422 and reason in answer.json()["detail"], document
+    assert [one["name"] for one in client.get("/api/datasets").json()] == before
+    assert not (tmp_path / "bad").exists()
+
+
+def test_what_the_application_does_now_for_every_project(client):
+    assert client.get("/api/activity").json() == {"runs": [], "busy": []}
+    first = client.post("/api/demo", json={"name": "first", "rows": "A", "columns": 1}).json()
+    second = client.post("/api/demo", json={"name": "second", "rows": "A", "columns": 1}).json()
+    client.patch("/api/datasets/second", json={"title": "The second one"})
+    for name in (first["name"], second["name"]):
+        client.post(f"/api/datasets/{name}/scan", json={"scans": ["convert_init"]})
+    assert client.get("/api/activity").json() == {"runs": [], "busy": []}
+
+    runs = []
+    for name in ("first", "second", "first"):
+        run = client.post(f"/api/datasets/{name}/runs").json()
+        assert wait(client, run["run"])["state"] == "complete"
+        runs.append(run["run"])
+    found = client.get("/api/activity").json()
+    assert found["busy"] == []
+    # The newest first, with the title of the project and the jobs that ended.
+    assert [one["run"] for one in found["runs"]] == runs[::-1]
+    assert [one["title"] for one in found["runs"]] == ["first", "The second one", "first"]
+    assert [one["number"] for one in found["runs"]] == [2, 1, 1]
+    last, _, earliest = found["runs"]
+    assert earliest["state"] == "complete" and earliest["done"] == 2 * 3 + 1
+    assert earliest["failed"] == 0 and earliest["started"] and earliest["ended"]
+    assert last["done"] == 0 and last["error_kind"] is None  # the second run found nothing to do
+    assert set(last) == {
+        "run", "dataset", "title", "number", "state", "error_kind", "started", "ended",
+        "done", "failed",
+    }  # fmt: skip
 
 
 def test_a2_a_package_command_is_a_name_in_the_bin_of_the_tasks(client, tmp_path):
