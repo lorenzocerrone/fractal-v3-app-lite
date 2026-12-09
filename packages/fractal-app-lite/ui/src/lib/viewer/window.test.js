@@ -1,7 +1,7 @@
 // Run with `node --test` (pixi run -e app ui-unit).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { viewTarget, viewAddress, vizarrAddress } from './window.js';
+import { viewTarget, viewAddress, labelSwitch, numbers, corners, onScreen } from './window.js';
 
 test('what the viewer opens for a node', () => {
 	const image = { type: 'image', path: 'plate.zarr/A/1/0', name: '0' };
@@ -36,11 +36,22 @@ test('the address of the page of the viewer', () => {
 	assert.equal(back.searchParams.get('labels'), 'my label&1');
 });
 
-test('the address of vizarr for a node', () => {
-	const source = 'http://127.0.0.1:5000/tok/my%20plate.zarr/A/1/0';
-	const plain = new URL(vizarrAddress(source), 'http://h');
-	assert.equal(plain.pathname, '/vizarr/index.html');
-	assert.equal(plain.searchParams.get('source'), source); // the quoted path stays quoted
-	assert.equal(plain.searchParams.has('show_labels'), false);
-	assert.equal(new URL(vizarrAddress(source, 'nuclei'), 'http://h').searchParams.get('show_labels'), 'nuclei');
+test('what the window reads from its address, and where a point is on the screen', () => {
+	assert.equal(labelSwitch('nuclei'), 'Toggle label nuclei');
+	assert.deepEqual(numbers('10,20.5,-3,4e1', 4), [10, 20.5, -3, 40]);
+	assert.deepEqual(numbers(' 1 , 2 , 3 ', 3), [1, 2, 3]);
+	for (const text of [null, '', '1,2,3', '1,2,3,4,5', '1,2,,4', '1,2,x,4', '1,2,3,Infinity']) {
+		assert.equal(numbers(text, 4), null, String(text));
+	}
+	assert.deepEqual(corners([10, 20, 30, 40]), [
+		[10, 20],
+		[40, 20],
+		[40, 60],
+		[10, 60]
+	]);
+	// The target of the camera is at the middle of the viewer, and y goes down.
+	const size = { width: 1000, height: 600 };
+	assert.deepEqual(onScreen([50, 50], { target: [50, 50], zoom: 0 }, size), [500, 300]);
+	assert.deepEqual(onScreen([60, 45], { target: [50, 50], zoom: 2 }, size), [540, 280]);
+	assert.deepEqual(onScreen([0, 0], { target: [50, 50], zoom: -1 }, size), [475, 275]);
 });

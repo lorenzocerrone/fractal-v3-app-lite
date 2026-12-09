@@ -385,8 +385,11 @@ Started on 2026-12-08. Each item below has its state.
   drew a label with an offset (A25), so it is removed. Now the record has the button
   "Open in vizarr", beside "Open in napari": a small window of the browser with
   vizarr on the image and its channels, on a label over its image, or on a plate.
-  vizarr is built from its source at one commit, with a small patch, by
-  `pixi run -e app build-vizarr`, and the application serves it beside its page.
+  vizarr is the npm package `@biongff/vizarr` 1.5.0, a React component that the
+  window loads and no other page does. (Its first day it was the vizarr of
+  hms-dbmi, built from its source with a patch.) The window has one place where a
+  later page adds layers, the camera and the clicks to it, for the viewer of
+  regions (`docs/viewer.md`, "Where the window adds to vizarr").
   The pixels come from a read-only server of the files of the dataset, a system task
   that the runner starts and that ends when nothing reads from it: the application
   still opens no file of a dataset. No three dimensions, no tables

@@ -7,7 +7,6 @@ __pycache__/
 .ruff_cache/
 node_modules/
 packages/fractal-app-lite/ui/build/
-packages/fractal-app-lite/ui/static/vizarr/
 packages/fractal-app-lite/ui/.svelte-kit/
 .DS_Store
 test-results/

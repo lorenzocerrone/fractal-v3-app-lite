@@ -108,6 +108,38 @@ def test_the_tasks_one_after_the_other(dataset, tmp_path):
     assert len(columns["area"][:]) == labels.max() and np.all(columns["image"][:] == 0)
 
 
+def test_a_sharded_image(dataset, tmp_path):
+    """``shards`` puts the chunks of a level in one file. A viewer reads the index at
+    the end of that file, with a range of bytes: the UI tests draw such an image."""
+    raw = str(tmp_path / "raw")
+    scan = package.run(
+        "convert_init",
+        {"dataset_folder": str(dataset), "parameters": {"raw_path": raw, "plate_name": "plate"}},
+    )
+    unit = scan["changesets"][2]
+    package.run(
+        "convert_compute",
+        {
+            "primary": {
+                "name": "unit",
+                "node": node(dataset, "plate.zarr/A/1", id="unit/0", value=unit["value"]),
+            },
+            "secondary": {"well": node(dataset, "plate.zarr/A/1")},
+            "parameters": {"shards": True},
+        },
+    )
+    level = dataset / "plate.zarr/A/1/0/0"
+    codecs = json.loads((level / "zarr.json").read_text())["codecs"]
+    assert [codec["name"] for codec in codecs] == ["sharding_indexed"]
+    assert codecs[0]["configuration"]["chunk_shape"] == [64, 64]
+    # Four chunks of 64 by 64, in the one file of the level.
+    files = [str(one.relative_to(level)) for one in sorted(level.rglob("*")) if one.is_file()]
+    assert files == ["c/0/0", "zarr.json"]
+    pixels = zarr.open_array(level, mode="r")[:]
+    assert pixels.shape == (128, 128)
+    assert np.array_equal(pixels, np.load(unit["value"]["file"]))
+
+
 def test_the_checks_of_the_library(dataset):
     with pytest.raises(ValueError, match="raw_path"):  # T4
         package.run("convert_init", {"dataset_folder": str(dataset), "parameters": {}})

@@ -42,7 +42,6 @@ The runner starts the harness and the system tasks as commands, and imports neit
 
 ```
 pixi run -e app build-ui  # build the UI one time (SvelteKit, static files)
-pixi run -e app build-vizarr  # the viewer of the page, one time: needs git and the network
 pixi run -e app serve     # the API and the UI on http://127.0.0.1:8765
 ```
 
@@ -107,10 +106,10 @@ curl -X POST -H "X-Fractal-Token: $(cat ~/.fractal-v3-lite/token)" \
 The record of a plate, a well, an image or a label has two buttons to look at it.
 "Open in vizarr" opens a small window of the browser with the image and its
 channels, the objects of a label over its image, or the wells of a plate, with pan
-and zoom. The viewer is vizarr, built from its source by `build-vizarr`: the app
-works with no build of it, and the window then says which command to run. It reads
-the pixels from a read-only server of the files of the dataset, which the runner
-starts on this machine and which ends when nothing reads from it. "Open in napari"
+and zoom. The viewer is vizarr, the npm package `@biongff/vizarr`: it comes with
+the build of the UI, and loads in that window only. It reads the pixels from a
+read-only server of the files of the dataset, which the runner starts on this
+machine and which ends when nothing reads from it. "Open in napari"
 starts napari on the folder of the node: `pixi install -e viewer` one time, and the
 runner starts it from that environment (`FRACTAL_LITE_VIEWER_BIN`). See
 `docs/viewer.md`.
@@ -195,7 +194,7 @@ the others; start a sync after it.
   how, and installs nothing.
 - Progress of a task, and resources that the runner reads.
 - A viewer of our own, and one that shows three dimensions, tables or points: the
-  window of the page is vizarr, with three small fixes; napari does the rest.
+  window of the page is vizarr as its npm package gives it; napari does the rest.
 - An Electron shell.
 - The UI edits the conditions `exists`, `=` and `in`, with `not`. Other conditions, the
   filters and the sources are edited as JSON.

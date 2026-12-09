@@ -444,10 +444,6 @@ def create_app(application: Application | None = None) -> FastAPI:
             file = folder / path
             if path and file.is_file() and folder in file.resolve().parents:
                 return FileResponse(file)
-            # The viewer is a page of its own, built apart. With no build of it,
-            # the answer is not the page of the application inside its window.
-            if path == "vizarr" or path.startswith("vizarr/"):
-                raise HTTPException(404, "the viewer is not built: pixi run -e app build-vizarr")
             return FileResponse(folder / "index.html")
 
     return api

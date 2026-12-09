@@ -4,12 +4,18 @@
   "tasks": [
     {
       "name": "convert_compute",
-      "description": "Convert the raw file of one field of view to an image of its well.",
+      "description": "Convert the raw file of one field of view to an image of its well. With\n``shards``, the arrays of the image are sharded.",
       "command": "example-tasks convert_compute",
       "ome_zarr_version": "0.5",
       "parameters": {
         "additionalProperties": false,
-        "properties": {},
+        "properties": {
+          "shards": {
+            "default": false,
+            "title": "Shards",
+            "type": "boolean"
+          }
+        },
         "type": "object"
       },
       "other_outputs": false,

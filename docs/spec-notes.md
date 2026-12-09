@@ -305,6 +305,6 @@ the specification, "Unreleased").
     of the application does not change. With the path of a node, the request checks
     that the node is a record of the dataset, of a type that a viewer reads, and
     answers its address too. The viewer of the page is vizarr, in a window of its
-    own, which the application serves as static files beside its page: it has the
-    origin of the application, and it reads the metadata of the node from the files.
+    own, which is a page of the application: it has the origin of the application,
+    and it reads the metadata of the node from the files.
     The page gives it the address of an image for a label, from the node records.

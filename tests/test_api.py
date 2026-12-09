@@ -884,7 +884,9 @@ def test_an_unknown_request_of_the_api_is_not_the_page(tmp_path, monkeypatch):
     with TestClient(app, base_url="http://127.0.0.1:8765") as client:
         # An address of the page that is no file answers the page: the page reads
         # the address.
-        for path in ("/", "/projects", "/projects/a%20name?step=convert", "/tasks/example-tasks"):
+        # The window of the viewer is one of them.
+        pages = ("/", "/projects", "/projects/a%20name?step=convert", "/tasks/example-tasks")
+        for path in (*pages, "/view/demo?node=plate.zarr"):
             answer = client.get(path)
             assert answer.status_code == 200 and "the page" in answer.text, path
         # A request of the API that no route answers is an error with a text, and
@@ -893,16 +895,3 @@ def test_an_unknown_request_of_the_api_is_not_the_page(tmp_path, monkeypatch):
             answer = client.get(path)
             assert answer.status_code == 404, path
             assert path in answer.json()["detail"]
-        # The viewer is a page of its own, built apart. With no build of it, the
-        # answer is an error that names the build, and not the page inside the
-        # window of the viewer. The window itself is a page of the application.
-        answer = client.get("/view/demo?node=plate.zarr")
-        assert answer.status_code == 200 and "the page" in answer.text
-        for path in ("/vizarr", "/vizarr/index.html", "/vizarr/BUILD.json"):
-            answer = client.get(path)
-            assert answer.status_code == 404, path
-            assert "build-vizarr" in answer.json()["detail"]
-        (ui / "vizarr").mkdir()
-        (ui / "vizarr" / "BUILD.json").write_text('{"commit": "one"}')
-        assert client.get("/vizarr/BUILD.json").json() == {"commit": "one"}
-        assert client.get("/vizarr/index.html").status_code == 404

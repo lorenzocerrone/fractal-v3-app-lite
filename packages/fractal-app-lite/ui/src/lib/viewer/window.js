@@ -1,6 +1,6 @@
 // The viewer of the page is vizarr, in a window of its own. What the page works
-// out to open it: which node the viewer reads, and the addresses. Pure functions,
-// with tests for `node --test`.
+// out to open it: which node the viewer reads, and the address of the window.
+// Pure functions, with tests for `node --test`.
 
 export const VIEWABLE = ['plate', 'well', 'image', 'label'];
 
@@ -32,11 +32,33 @@ export function viewAddress(dataset, { path, labels = null }) {
 }
 
 /**
- * The address of vizarr, which the application serves, for a node on the server
- * of the files. `labels`: the name of a label to show from the start.
+ * The text that vizarr gives to the box that turns a label on and off. vizarr has
+ * no word to start with a label on, so the window finds this box and clicks it.
  */
-export function vizarrAddress(source, labels = null) {
-	const query = new URLSearchParams({ source });
-	if (labels) query.set('show_labels', labels);
-	return `/vizarr/index.html?${query}`;
+export const labelSwitch = (name) => `Toggle label ${name}`;
+
+/** `count` numbers with commas between them, as an address holds them, or null. */
+export function numbers(text, count) {
+	const found = (text ?? '').split(',').map((one) => (one.trim() === '' ? NaN : Number(one)));
+	return found.length === count && found.every(Number.isFinite) ? found : null;
+}
+
+/** The corners of the rectangle `[x, y, width, height]`, for a polygon layer. */
+export function corners([x, y, width, height]) {
+	return [
+		[x, y],
+		[x + width, y],
+		[x + width, y + height],
+		[x, y + height]
+	];
+}
+
+/**
+ * Where a point of the view is on the screen, in pixels from the top left of the
+ * viewer. The camera of vizarr is the point of the view at the middle of the
+ * viewer (`target`) and a zoom: one unit of the view is 2^zoom pixels.
+ */
+export function onScreen([x, y], { target, zoom }, { width, height }) {
+	const scale = 2 ** zoom;
+	return [width / 2 + (x - target[0]) * scale, height / 2 + (y - target[1]) * scale];
 }

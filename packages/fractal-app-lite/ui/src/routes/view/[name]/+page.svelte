@@ -2,11 +2,11 @@
 	// A node of a dataset in vizarr, in a window of its own. The application opens no
 	// file of a dataset: this page asks it where the files are, which starts a
 	// read-only server of them through the runner, and gives the address of the node
-	// to vizarr. vizarr is a page that the application serves beside its own.
+	// to vizarr. vizarr is a React component of the package `@biongff/vizarr`: it
+	// loads here and in no other page.
 	import { untrack } from 'svelte';
 	import { page as route } from '$app/state';
 	import { api } from '$lib/api.js';
-	import { vizarrAddress } from '$lib/viewer/window.js';
 
 	const KEEP = 4 * 60_000; // the server of the files ends after 15 minutes with no request
 
@@ -14,28 +14,25 @@
 	const path = $derived(route.url.searchParams.get('node'));
 	const labels = $derived(route.url.searchParams.get('labels'));
 
-	let source = $state(null); // the address of the node on the server of the files
+	let found = $state(null); // where the files are: { url, node }
 	let error = $state(null);
-	let missing = $state(false); // the application has no vizarr to serve
 	let round = $state(0); // a new number loads the viewer again
+	let shown = $state(null); // 'on' when vizarr shows the label, 'missing' when it has none
+	let inside = $state(null); // the address that vizarr shows, after a click on a well of a plate
+	let stage = $state(null);
 	let asked = 0;
 
 	async function read(name, node) {
 		const mine = ++asked;
 		error = null;
 		try {
-			// The build of vizarr leaves a small file beside its page.
-			const built = await fetch('/vizarr/BUILD.json', { cache: 'no-store' });
-			if (mine !== asked) return;
-			missing = !built.ok;
-			if (missing) return;
 			const answer = await api.post(`/datasets/${encodeURIComponent(name)}/files`, { path: node });
 			if (mine !== asked) return;
-			source = answer.node;
+			found = answer;
 			round++;
 		} catch (reason) {
 			if (mine !== asked) return;
-			source = null;
+			found = null;
 			error = reason?.message || String(reason);
 		}
 	}
@@ -48,11 +45,55 @@
 		else untrack(() => read(name, node));
 	});
 
+	// vizarr, in the part of the window below the line. It starts again for each
+	// address of the files: a new address is a new server.
+	$effect(() => {
+		const [box, where, label, name, node] = [stage, found, labels, dataset, path];
+		void round;
+		if (!box || !where) return;
+		let gone = false;
+		let unmount = null;
+		shown = null;
+		inside = null;
+		import('$lib/viewer/vizarr/mount.jsx')
+			.then(({ mount }) => {
+				if (gone) return;
+				unmount = mount(box, {
+					dataset: name,
+					node,
+					source: where.node,
+					files: where.url,
+					query: untrack(() => route.url.searchParams),
+					label,
+					onLabel: (state) => (shown = state),
+					onSource: (address) => (inside = address)
+				});
+			})
+			.catch((reason) => {
+				if (!gone) error = `The viewer did not load: ${reason?.message || reason}`;
+			});
+		return () => {
+			gone = true;
+			unmount?.();
+		};
+	});
+
+	// The path of what vizarr shows: the node of the address, or a node inside it.
+	const showing = $derived.by(() => {
+		const base = found ? `${found.url}/` : null;
+		if (!base || !inside?.startsWith(base)) return path;
+		try {
+			return decodeURI(inside.slice(base.length)).replace(/\/+$/, '') || path;
+		} catch {
+			return path;
+		}
+	});
+
 	// The window keeps the server of the files alive while it is open. When the
 	// server is gone, after a sleep of the machine or a new start of the
 	// application, the page asks for it again and the viewer loads again.
 	$effect(() => {
-		const address = source;
+		const address = found?.node;
 		if (!address) return;
 		const alive = () => fetch(`${address}/zarr.json`, { method: 'HEAD', cache: 'no-store' }).catch(again);
 		const seen = () => document.visibilityState === 'visible' && alive();
@@ -65,35 +106,29 @@
 	});
 </script>
 
-<svelte:head><title>{path ?? 'viewer'} · {dataset}</title></svelte:head>
+<svelte:head><title>{showing ?? 'viewer'} · {dataset}</title></svelte:head>
 
 <div class="window">
 	<header class="row small">
-		<span class="mono node" data-testid="view-node" title={path}><bdi dir="ltr">{path}</bdi></span>
-		{#if labels}<span class="chip" data-testid="view-label">label {labels}</span>{/if}
+		<span class="mono node" data-testid="view-node" title={showing}><bdi dir="ltr">{showing}</bdi></span>
+		{#if labels}
+			<span class="chip" data-testid="view-label" data-state={shown}
+				>label {labels}{shown === 'missing' ? ': not found by the viewer' : ''}</span
+			>
+		{/if}
 		<span class="muted">{dataset}</span>
 		<span class="grow"></span>
 		<span class="muted hint">drag to move · wheel to zoom</span>
 		<button class="quiet" title="ask where the files are again, and load the viewer again" onclick={again}>↻ load again</button>
 	</header>
-	{#if missing}
-		<section class="words" data-testid="view-missing">
-			<h3>The viewer is not built</h3>
-			<p>
-				The viewer of the page is vizarr, built from its source. In a terminal, in the folder of the application:
-			</p>
-			<pre>pixi run -e app build-vizarr</pre>
-			<p class="muted">It needs the network one time. Then "load again". "Open in napari" needs none of this.</p>
-		</section>
-	{:else if error}
+	{#if error}
 		<section class="words" data-testid="view-error">
 			<h3>The viewer cannot open this node</h3>
 			<p>{error}</p>
 		</section>
-	{:else if source}
-		{#key round}
-			<iframe title="vizarr, on {path}" data-testid="vizarr" src={vizarrAddress(source, labels)}></iframe>
-		{/key}
+	{:else if found}
+		<!-- vizarr places some of its parts on the whole window: `stage` is that window for it. -->
+		<div class="stage" data-testid="vizarr" bind:this={stage}></div>
 	{:else}
 		<section class="words muted">The viewer starts…</section>
 	{/if}
@@ -127,12 +162,14 @@
 	button {
 		white-space: nowrap;
 	}
-	iframe {
+	.stage {
 		flex: 1;
 		min-height: 0;
-		width: 100%;
-		border: none;
+		position: relative;
+		overflow: hidden;
 		background: #000;
+		/* A part of vizarr with `position: fixed` stays inside this box, and under the line. */
+		transform: translateZ(0);
 	}
 	.words {
 		margin: auto;
@@ -143,8 +180,5 @@
 		display: flex;
 		flex-direction: column;
 		gap: 8px;
-	}
-	pre {
-		margin: 0;
 	}
 </style>

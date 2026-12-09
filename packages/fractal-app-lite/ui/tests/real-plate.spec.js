@@ -113,14 +113,14 @@ test('a real plate from raw files to a table of measurements, in the page', asyn
 	const label = after.find((node) => node.type === 'label' && node.parent?.path === image.path);
 	await page.goto(`${projectPath(name)}?node=${encodeURIComponent(`${image.path}|`)}`);
 	const [view] = await Promise.all([page.context().waitForEvent('page'), page.getByTestId('open-vizarr').click()]);
-	const vizarr = view.frameLocator('[data-testid="vizarr"]');
-	await expect(vizarr.getByText('channels:')).toBeVisible();
-	await expect(vizarr.getByText('labels:')).toBeVisible();
+	const vizarr = view.getByTestId('vizarr');
+	await expect(vizarr.getByRole('checkbox', { name: `Toggle label ${label.name}` })).not.toBeChecked();
 	await expect.poll(async () => (await drawn(view)).bright).toBeGreaterThan(500);
 	await page.goto(`${projectPath(name)}?node=${encodeURIComponent(`${label.path}|`)}`);
 	await page.getByTestId('open-vizarr').click();
 	await expect(view.getByTestId('view-label')).toHaveText(`label ${label.name}`);
+	await expect(view.getByTestId('view-label')).toHaveAttribute('data-state', 'on');
 	await expect(view.getByTestId('view-node')).toHaveText(image.path);
-	await expect(vizarr.getByText('labels:')).toBeVisible();
+	await expect(vizarr.getByRole('checkbox', { name: `Toggle label ${label.name}` })).toBeChecked();
 	await expect(view.getByTestId('view-error')).toHaveCount(0);
 });

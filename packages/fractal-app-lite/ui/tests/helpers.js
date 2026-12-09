@@ -14,6 +14,11 @@ export async function server(request) {
 			const answer = await request.post(`/api${path}`, { headers, data });
 			expect(answer.ok(), `POST ${path}: ${answer.status()}`).toBe(true);
 			return answer.json();
+		},
+		put: async (path, data) => {
+			const answer = await request.put(`/api${path}`, { headers, data });
+			expect(answer.ok(), `PUT ${path}: ${answer.status()}`).toBe(true);
+			return answer.json();
 		}
 	};
 }
@@ -57,31 +62,66 @@ export async function newProject(page, { title, parent, folder = null, fill = nu
 	await expect(dialog).toHaveCount(0);
 }
 
+// The viewer draws on a canvas of WebGL, so a test looks at a picture of the
+// window. The picture is of the part with vizarr, below the line of the window:
+// a point of it is in pixels from the top left of that part.
+
+/** Run `read(pixels, width, height, more)` in the page on a picture of the viewer. */
+async function picture(view, read, more = null) {
+	const data = (await view.getByTestId('vizarr').screenshot()).toString('base64');
+	return view.evaluate(
+		async ([data, read, more]) => {
+			const image = new Image();
+			image.src = `data:image/png;base64,${data}`;
+			await image.decode();
+			const canvas = Object.assign(document.createElement('canvas'), { width: image.width, height: image.height });
+			const context = canvas.getContext('2d', { willReadFrequently: true });
+			context.drawImage(image, 0, 0);
+			const pixels = context.getImageData(0, 0, image.width, image.height).data;
+			return new Function('pixels', 'width', 'height', 'more', `return (${read})(pixels, width, height, more)`)(
+				pixels,
+				image.width,
+				image.height,
+				more
+			);
+		},
+		[data, read.toString(), more]
+	);
+}
+
 /**
- * What the viewer drew in its window, from a picture of it: how many pixels are
- * not dark, and how many have a colour (are not grey). Only the part to the right
- * of the menu of vizarr counts.
+ * What the viewer drew: how many pixels are not dark, how many have a colour (are
+ * not grey), and one that is not dark, to click on. Only the part to the right of
+ * the menu of vizarr and above its messages counts.
  */
-export async function drawn(view) {
-	const picture = (await view.getByTestId('vizarr').screenshot()).toString('base64');
-	return view.evaluate(async (data) => {
-		const image = new Image();
-		image.src = `data:image/png;base64,${data}`;
-		await image.decode();
-		const canvas = Object.assign(document.createElement('canvas'), { width: image.width, height: image.height });
-		const context = canvas.getContext('2d');
-		context.drawImage(image, 0, 0);
-		const from = Math.round(image.width * 0.25);
-		const pixels = context.getImageData(from, 0, image.width - from, image.height).data;
-		const found = { bright: 0, coloured: 0 };
-		for (let at = 0; at < pixels.length; at += 4) {
-			const most = Math.max(pixels[at], pixels[at + 1], pixels[at + 2]);
-			const least = Math.min(pixels[at], pixels[at + 1], pixels[at + 2]);
-			if (most > 100) found.bright++;
-			if (most - least > 60) found.coloured++;
+export function drawn(view) {
+	return picture(view, (pixels, width, height) => {
+		const found = { bright: 0, coloured: 0, spot: null };
+		for (let y = 0; y < Math.round(height * 0.85); y++) {
+			for (let x = Math.round(width * 0.4); x < width; x++) {
+				const at = 4 * (y * width + x);
+				const most = Math.max(pixels[at], pixels[at + 1], pixels[at + 2]);
+				const least = Math.min(pixels[at], pixels[at + 1], pixels[at + 2]);
+				if (most > 100) found.bright++;
+				if (most > 100 && !found.spot) found.spot = [x, y];
+				if (most - least > 60) found.coloured++;
+			}
 		}
 		return found;
-	}, picture);
+	});
+}
+
+/** The colour `[red, green, blue]` of the viewer at each of the points `[x, y]`. */
+export function colours(view, points) {
+	return picture(
+		view,
+		(pixels, width, height, points) =>
+			points.map(([x, y]) => {
+				const at = 4 * (Math.round(y) * width + Math.round(x));
+				return [pixels[at], pixels[at + 1], pixels[at + 2]];
+			}),
+		points
+	);
 }
 
 /** The address of a project. */
