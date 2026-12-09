@@ -49,8 +49,16 @@ def _options(levels: int = 5) -> ConverterOptions:
     return options
 
 
-def _parse(path: str, plate_name: str, acquisition_id: int, image_extension: str):
-    """Each image of the acquisition, by its well and its name in the well."""
+def _parse(
+    path: str,
+    plate_name: str,
+    acquisition_id: int,
+    image_extension: str,
+    condition_table_path: str | None = None,
+):
+    """Each image of the acquisition, by its well and its name in the well. With a
+    condition table, each image has the conditions of its well as attributes, which the
+    writer of the image puts in its table ``condition_table``."""
     if not (Path(path) / MEASUREMENT).is_file():
         # Before the first write: a path with a mistake gives no empty plate.
         raise ValueError(f"{path} is not a CellVoyager acquisition: it holds no {MEASUREMENT}")
@@ -59,6 +67,7 @@ def _parse(path: str, plate_name: str, acquisition_id: int, image_extension: str
         plate_name=plate_name,
         acquisition_id=acquisition_id,
         image_extension=image_extension,  # pyright: ignore[reportArgumentType]
+        advanced={"condition_table_path": condition_table_path},  # pyright: ignore[reportArgumentType]
     )
     found: dict[tuple[str, str, str], TiledImage] = {}
     for image in parse_cellvoyager_metadata(
@@ -72,6 +81,21 @@ def _parse(path: str, plate_name: str, acquisition_id: int, image_extension: str
         row, column = place.well_path().split("/")[-2:]
         found[(row, column, place.path_in_well())] = image
     return found
+
+
+def _file(path: str) -> dict:
+    """What a unit holds of the condition table: its path, its size and the time of its
+    change, so that a new version of the file converts the images again."""
+    file = Path(path)
+    if not file.is_file():
+        # Before the first write, as for a raw folder with a mistake.
+        raise ValueError(f"the condition table {path} does not exist")
+    stat = file.stat()
+    return {
+        "condition_table_path": str(file),
+        "condition_table_size": stat.st_size,
+        "condition_table_modified": datetime.fromtimestamp(stat.st_mtime, UTC).isoformat(),
+    }
 
 
 @package.scan_task(
@@ -104,10 +128,19 @@ def convert_cellvoyager_init(
     plate_name: str,
     acquisition_id: Annotated[int, Field(ge=0)] = 0,
     image_extension: Literal[".tif", ".png"] = ".tif",
+    condition_table_path: str | None = None,
 ):
     """Read the folder of one CellVoyager acquisition, and return the plate, its wells
-    and one unit for each image. ``acquisition_path`` holds ``MeasurementData.mlf``."""
-    images = _parse(acquisition_path, plate_name, acquisition_id, image_extension)
+    and one unit for each image. ``acquisition_path`` holds ``MeasurementData.mlf``.
+
+    ``condition_table_path`` names a CSV file of the conditions of the wells: a column
+    ``row`` (``B``), a column ``column`` or ``col`` (``3``), optionally ``acquisition``,
+    then one column for each condition (``drug``, ``dose``). The conversion of each
+    image writes the conditions of its well in its table ``condition_table``."""
+    conditions = _file(condition_table_path) if condition_table_path else {}
+    images = _parse(
+        acquisition_path, plate_name, acquisition_id, image_extension, condition_table_path
+    )
     plate = add_plate(dataset, plate_name, output="plate")
     if not (plate.folder / "zarr.json").exists():
         ngio.create_empty_plate(plate.folder, name=plate_name, ngff_version="0.5")
@@ -134,6 +167,9 @@ def convert_cellvoyager_init(
             "tiles": len(image.regions),
             "measurement_size": stat.st_size,
             "measurement_modified": modified,
+            # Only with a condition table: the units of a plate with none keep their
+            # hash, and the images are not converted again.
+            **conditions,
         }
         nodes.append(add_value(wells[(row, column)], name, value, output="unit", role="unit"))
     return nodes
@@ -179,6 +215,7 @@ def convert_cellvoyager_compute(
         value["plate_name"],
         value["acquisition_id"],
         value["image_extension"],
+        value.get("condition_table_path"),
     )
     tiled = images.get((value["row"], value["column"], value["image"]))
     if tiled is None:

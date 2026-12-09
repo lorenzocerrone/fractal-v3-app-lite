@@ -120,3 +120,65 @@ def test_one_image_with_the_tables_of_its_regions(tmp_path):
     assert container.list_tables() == []
     for table in tables:
         assert (dataset / table["path"] / "zarr.json").is_file()
+
+
+def test_a_condition_table_that_does_not_exist(tmp_path):
+    dataset = tmp_path / "screen"
+    dataset.mkdir()
+    with pytest.raises(ValueError, match=r"the condition table .* does not exist"):
+        scan(dataset, acquisition_path=str(tmp_path), condition_table_path=str(tmp_path / "x.csv"))
+    assert not (dataset / "plate.zarr").exists()
+
+
+def convert(dataset, unit, **parameters):
+    well = unit["parent"]["path"]
+    return package.run(
+        "convert_cellvoyager_compute",
+        {
+            "primary": {
+                "name": "unit",
+                "node": node(dataset, well, id=f"unit/{unit['key']}", value=unit["value"]),
+            },
+            "secondary": {"well": node(dataset, well)},
+            "parameters": {"levels": 1, **parameters},
+        },
+    )
+
+
+@real
+def test_the_conditions_of_the_wells_in_a_condition_table_of_each_image(tmp_path):
+    import ngio
+    from ngio.tables import open_table
+
+    dataset = tmp_path / "screen"
+    dataset.mkdir()
+    units = [one for one in scan(dataset)["changesets"] if one["type"] == "add_value"]
+    # With no condition table, a unit holds nothing of one: its hash stays.
+    assert not any("condition_table_path" in unit["value"] for unit in units)
+    wells = sorted({(unit["value"]["row"], unit["value"]["column"]) for unit in units})
+    csv = tmp_path / "conditions.csv"
+    lines = ["row,col,drug,dose"]
+    lines += [
+        f"{row},{int(column)},drug {k},{10 * (k + 1)}" for k, (row, column) in enumerate(wells)
+    ]
+    csv.write_text("\n".join(lines) + "\n")
+
+    units = [
+        one
+        for one in scan(dataset, condition_table_path=str(csv))["changesets"]
+        if one["type"] == "add_value"
+    ]
+    assert all(unit["value"]["condition_table_path"] == str(csv) for unit in units)
+    assert all(unit["value"]["condition_table_size"] == csv.stat().st_size for unit in units)
+    for unit in units[:2]:
+        image, *tables = convert(dataset, unit)["changesets"]
+        paths = {one["path"].split("/")[-1]: one["path"] for one in tables}
+        assert "condition_table" in paths
+        table = open_table(dataset / paths["condition_table"], mode="r")
+        assert table.table_type() == "condition_table"
+        frame = table.dataframe
+        k = wells.index((unit["value"]["row"], unit["value"]["column"]))
+        assert list(frame["drug"]) == [f"drug {k}"]
+        assert list(frame["dose"]) == [10 * (k + 1)]
+        # The image is still an image of ngio.
+        assert ngio.open_ome_zarr_container(dataset / image["path"], mode="r").levels == 1
