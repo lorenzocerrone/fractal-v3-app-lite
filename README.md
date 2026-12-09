@@ -103,9 +103,13 @@ curl -X POST -H "X-Fractal-Token: $(cat ~/.fractal-v3-lite/token)" \
      http://127.0.0.1:8765/api/packages     # and the same for basic-analysis-tasks
 ```
 
-To look at a node in napari, from the tree of the dataset: `pixi install -e viewer`. The
-runner starts napari from that environment (`FRACTAL_LITE_VIEWER_BIN`), on the
-folder of the node. See `docs/viewer.md`.
+The record of a plate, a well, an image or a label shows it in the page: a plane of
+an image with its channels, the objects of a label over it, or a small picture for
+each well of a plate. The page reads the pixels from a read-only server of the files
+of the dataset, which the runner starts on this machine and which ends when nothing
+reads from it. To look at a node in napari, from the same record:
+`pixi install -e viewer`. The runner starts napari from that environment
+(`FRACTAL_LITE_VIEWER_BIN`), on the folder of the node. See `docs/viewer.md`.
 
 The workflow of a real plate has one scan, `convert_cellvoyager_init` with the folder
 of a CellVoyager acquisition (the one with `MeasurementData.mlf`) and the name of the
@@ -186,6 +190,9 @@ the others; start a sync after it.
   environment of each package is installed before, with pixi. The page "Tasks" says
   how, and installs nothing.
 - Progress of a task, and resources that the runner reads.
+- A viewer in the page that pans a large image tile by tile, or shows three
+  dimensions, tables or points. The view of the page reads one plane at one level
+  of the pyramid; napari does the rest.
 - An Electron shell.
 - The UI edits the conditions `exists`, `=` and `in`, with `not`. Other conditions, the
   filters and the sources are edited as JSON.

@@ -287,3 +287,22 @@ the specification, "Unreleased").
     A manifest with the name and the version of a registered one takes its place,
     as before. Two limits are new: not while a request changes the dataset of a
     project that uses the package, and the same manifest again changes nothing.
+
+52. **The files of a dataset, for a viewer in a page.** `docs/server.md` says that
+    the server opens no file of a dataset, and no page says how a client reads the
+    pixels of an image. This application adds a program and two requests, which are
+    not of the specification. `fractal-system-task serve <dataset folder> <state
+    file>` is a read-only HTTP server of the files of one dataset: it answers
+    `GET` and `HEAD` for a path in its normal form inside the dataset, with no
+    symbolic link, and not for the folder `fractal`. It is on the side of the disk,
+    beside `apply` and `scan`, and it changes nothing, so it takes no lock of the
+    dataset and runs while a run does. A view can so read a chunk that a job is
+    writing: it shows an error, and reads again when the node has a new hash.
+    The runner starts it (`Runner.serve`, `Runner.stop_serving`), and the
+    application gives its address to the page (`POST` and `DELETE
+    /api/datasets/{dataset}/files`). The address holds a token, and the server
+    names in its answers only the origin that the application passed, so the guard
+    of the application does not change. The answer also names the OME-Zarr version
+    of the dataset record, which says to the page which metadata files to ask for.
+    The page takes the type and the parent of each node from the node records, not
+    from the files: a plate in the page is the wells and the images of the records.

@@ -9,7 +9,7 @@ import { test, expect } from '@playwright/test';
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { openProject, newProject, showTasks, showRuns, showDataset, drawerTab, runButton, outlineRow } from './helpers.js';
+import { drawerTab, newProject, openProject, outlineRow, pixels, projectPath, runButton, showDataset, showRuns, showTasks } from './helpers.js';
 
 const RAW = process.env.FRACTAL_REAL_DATA;
 const CONVERTER = { package: 'cellvoyager-converter', version: '0.1.0' };
@@ -106,4 +106,25 @@ test('a real plate from raw files to a table of measurements, in the page', asyn
 	const after = await (await request.get(`/api/datasets/${name}/nodes`)).json();
 	expect(after.filter((node) => node.type === 'label')).toHaveLength(wells);
 	expect(after.filter((node) => node.path.endsWith('/tables/features')).length).toBe(wells);
+
+	// The viewer in the page: a plane of an image with its channels in their colours,
+	// and the objects of the segmentation over it.
+	const image = after.find((node) => node.type === 'image');
+	await page.goto(`${projectPath(name)}?node=${encodeURIComponent(`${image.path}|`)}`);
+	const canvas = page.getByTestId('viewer-canvas');
+	await expect(canvas).toHaveAttribute('data-drawn', /^\d+\/\d+\/\d+$/);
+	expect(await page.getByTestId('viewer-channel').count()).toBeGreaterThan(0);
+	const drawn = await pixels(canvas);
+	expect(drawn.most).toBeGreaterThan(0);
+	expect(drawn.filled).toBe(drawn.width * drawn.height);
+	await page.getByTestId('viewer-overlay').selectOption({ index: 1 });
+	await expect(page.getByTestId('viewer-objects')).toHaveText(/in this plane$/);
+	expect((await pixels(page.getByTestId('viewer-labels'))).width).toBeGreaterThan(1);
+	// The plate: a picture for each well.
+	const plate = after.find((node) => node.type === 'plate');
+	await page.goto(`${projectPath(name)}?node=${encodeURIComponent(`${plate.path}|`)}`);
+	const cells = page.getByTestId('viewer-cell');
+	await expect(cells).toHaveCount(wells);
+	await expect.poll(() => cells.locator('img').evaluateAll((all) => all.filter((one) => one.naturalWidth > 0).length)).toBe(wells);
+	await expect(page.getByTestId('viewer-error')).toHaveCount(0);
 });

@@ -8,6 +8,7 @@
 	import { history } from '../stores/runs.svelte.js';
 	import { select } from '../stores/selection.svelte.js';
 	import { flow } from '../stores/workflow.svelte.js';
+	import Section from './Section.svelte';
 
 	// `node`: a node record, or a node that the next run creates (`ghost`).
 	// `mark`: what the lens says about it. `has`: whether a key is a node of the tree.
@@ -88,6 +89,18 @@
 		</div>
 	{:else if mark}
 		<div class="small muted" data-testid="node-mark">{mark.title}</div>
+	{/if}
+	{#if VIEWABLE.includes(node.type) && !node.ghost}
+		<!-- The libraries that read and draw an image come with the first view. -->
+		<Section name="view" title="view" summary={node.state === 'no_data' ? 'no data' : 'in the page'}>
+			{#await import('../viewer/ViewerPanel.svelte')}
+				<div class="muted small">The viewer loads…</div>
+			{:then viewer}
+				<viewer.default {node} />
+			{:catch}
+				<div class="notice small">The viewer of the page did not load.</div>
+			{/await}
+		</Section>
 	{/if}
 	<dl>
 		<dt>path</dt>

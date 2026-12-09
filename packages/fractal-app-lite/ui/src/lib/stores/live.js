@@ -8,6 +8,7 @@ import { api, events } from '../api.js';
 import { page, path, fail } from './page.svelte.js';
 import { catalog } from './catalog.svelte.js';
 import { data } from './data.svelte.js';
+import { closeFiles } from './files.js';
 import { load, clear, flush, readPreview } from './workflow.svelte.js';
 import { history, putRun, putJob, newestRuns, noRun, readRunAgain } from './runs.svelte.js';
 
@@ -47,6 +48,7 @@ export function leave() {
 	history.more = false;
 	data.nodes = [];
 	data.probes = [];
+	if (page.name) closeFiles(page.name); // the viewer of this page was its reader
 	page.name = null;
 	page.busy = null;
 }

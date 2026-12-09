@@ -801,6 +801,7 @@ def test_a_viewer_in_the_page_reads_the_files_of_a_dataset(client, tmp_path):
         found = answer.json()
         base = found["url"]
         assert base.startswith("http://127.0.0.1:") and found["type"] == "image"
+        assert found["ome_zarr_version"] == "0.5"
         assert found["node"] == f"{base}/{image}" and found["path"] == image
 
         def get(address: str, **headers) -> tuple[int, dict, bytes]:
@@ -825,7 +826,7 @@ def test_a_viewer_in_the_page_reads_the_files_of_a_dataset(client, tmp_path):
 
         # One server for the dataset: the next question finds it.
         again = client.post(files, headers={"Origin": here}).json()
-        assert again == {"url": base}
+        assert again == {"url": base, "ome_zarr_version": "0.5"}
         # A node that a viewer does not read, and one that the dataset does not have.
         for path, reason in ((table, "the viewer opens"), ("plate.zarr/Z/9", "has no node")):
             refused = client.post(files, json={"path": path})

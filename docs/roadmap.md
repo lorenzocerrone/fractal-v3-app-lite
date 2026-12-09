@@ -324,12 +324,12 @@ Started on 2026-12-08. Each item below has its state.
   from one, after a check by the server. A scan has the same rename as a step,
   and a step cannot move above a step that it selects from, also through a filter
   or a source.
-- Item 4, look at the data: done for napari. A plate, a well, an image or a label
-  opens in napari from the dataset pane: the runner starts it from the environment
-  `viewer`, and the application only passes the path of the node. The viewer in the
-  page is designed in `docs/viewer.md`, and not built. A UI test uses a fake napari;
-  the reader of `napari-ome-zarr` 0.11 reads the plate, the image and the label of
-  the demo.
+- Item 4, look at the data: done, in napari and in the page. A plate, a well, an
+  image or a label opens in napari from the dataset pane: the runner starts it from
+  the environment `viewer`, and the application only passes the path of the node. A
+  UI test uses a fake napari; the reader of `napari-ome-zarr` 0.11 reads the plate,
+  the image and the label of the demo. The viewer in the page came with the new
+  workspace (below, and `docs/viewer.md`).
 - Item 6, runs: reduced to a paged list. The list of the runs reads 50 runs and loads more on
   demand (`GET /api/datasets/{dataset}/runs?limit=&before=`); the store reads a run,
   a page of runs and the job results that wait by SQL queries with indexes (A11).
@@ -380,7 +380,14 @@ Started on 2026-12-08. Each item below has its state.
   installs nothing: "Install a task package" says what a user does in a terminal,
   and item 6 of phase 4 is the install itself (note 51, A20 to A22)
   (`packages/fractal-app-lite/ui/tests/tasks.spec.js`).
-  Not done yet: the viewer in the page.
+  The viewer in the page is done. The record of a node shows a plane of an image
+  with its channels and their ranges, the objects of a label over its image, and a
+  picture for each well of a plate. The pixels come from a read-only server of the
+  files of the dataset, a system task that the runner starts and that ends when
+  nothing reads from it: the application still opens no file of a dataset. The page
+  reads with `zarrita` and draws with `ome-zarr.js`, which load with the first view.
+  It reads one plane at one level of the pyramid: no tiles, no three dimensions
+  (note 52, `docs/viewer.md`) (`packages/fractal-app-lite/ui/tests/viewer.spec.js`).
 - The done check, a person who did not write the app runs the real plate from the
   README alone: not done yet. What they stumble on goes here.
 

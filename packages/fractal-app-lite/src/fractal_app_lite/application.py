@@ -1018,6 +1018,9 @@ class Application:
         read-only server of them at the place of the dataset, and this is its
         address, with a token. Only a page of ``origins`` reads an answer of it.
 
+        The answer names the OME-Zarr version of the dataset, so the page asks for
+        the metadata files of that version and for no other.
+
         With ``path``, the node is one of the records of the dataset, of a type that
         a viewer reads, and the answer holds its address too."""
         record = self.store.dataset(dataset)
@@ -1037,7 +1040,7 @@ class Application:
             raise Refused(str(error)) from error
         if path is not None:
             answer["node"] = f"{address}/{quote(path)}"
-        return {"url": address} | answer
+        return {"url": address, "ome_zarr_version": record.ome_zarr_version} | answer
 
     def stop_files(self, dataset: str) -> dict:
         """End the server of the files of a dataset: no page looks at it."""

@@ -1017,6 +1017,29 @@ workflow names it. **Risk.** "One manifest for ever" is hard on a task author wh
 develops a package and runs it from a checkout: a development version would need its
 own rule.
 
+### 35. How a client reads the pixels, when the server opens no file
+
+**Scope.** `server.md`, the two sides; `runner.md`.
+**What the implementation hit.** The server opens no file of a dataset, and a user
+wants to look at an image in the client. The pages have no request for it, and no
+method of the runner. Three things had to be decided with no page to follow.
+(a) Who serves the files: a program on the side of the disk, started by the runner,
+since the runner is what reaches the place of the dataset. (b) What it serves: the
+files of the nodes, and not the folder `fractal` with the ledger and the staging.
+(c) Whether it waits for a run: it does not, so a reader can meet a chunk that a job
+is writing.
+**What this implementation does.** Note 52 of `docs/spec-notes.md`: a read-only file
+server as a system task, a method `serve` of the runner that answers an address, and
+a request of the server that passes it to the client.
+**Proposal.** Say in `server.md` that a client reads the data of a node from the
+place of the dataset and not from the server, and give the runner a method that
+answers where: an address with a time to live, for a node or for the dataset. Say
+that such a read takes no lock and can see data that a run is writing, and that the
+node record is what says when the data is whole. **Risk.** For a runner on a cluster
+the address is not reachable from the machine of the user. The method then needs a
+tunnel or a proxy, and the specification would have to say who opens it; a storage
+with its own HTTP address (an object store) needs no program at all.
+
 ## What I would open first
 
 1. **Issues 1, 2 and 3.** They are where an implementation that follows the pages
