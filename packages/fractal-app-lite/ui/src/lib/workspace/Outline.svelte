@@ -2,7 +2,7 @@
 	// The workflow at a glance: its scans and its steps in order. Each row says what
 	// the next run does for the step, and a click puts the step in the editor.
 	import { taskOf, allTasks } from '../stores/catalog.svelte.js';
-	import { layout, set } from '../stores/layout.svelte.js';
+	import { layout, set, fold } from '../stores/layout.svelte.js';
 	import { history } from '../stores/runs.svelte.js';
 	import { select } from '../stores/selection.svelte.js';
 	import { flow, stepState, edited } from '../stores/workflow.svelte.js';
@@ -66,6 +66,7 @@
 			<button class:on={layout.outlineView === 'list'} onclick={() => set('outlineView', 'list')}>list</button>
 			<button class:on={layout.outlineView === 'graph'} onclick={() => set('outlineView', 'graph')}>graph</button>
 		</div>
+		<button class="quiet" title="fold the outline of the workflow" onclick={() => fold('outline', true)}>⟨</button>
 	</div>
 
 	{#if layout.outlineView === 'graph'}

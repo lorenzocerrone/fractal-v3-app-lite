@@ -7,7 +7,7 @@
 	import { tick, untrack } from 'svelte';
 	import { sync } from '../stores/actions.js';
 	import { data } from '../stores/data.svelte.js';
-	import { set } from '../stores/layout.svelte.js';
+	import { fold } from '../stores/layout.svelte.js';
 	import { lens } from '../stores/lens.svelte.js';
 	import { page } from '../stores/page.svelte.js';
 	import { nodeKey } from '../stores/query.js';
@@ -135,7 +135,7 @@
 				title="Read the dataset on disk again: the disk is authoritative"
 				onclick={async () => (synced = await sync())}>{page.working === 'sync' ? 'Syncing…' : 'Sync'}</button
 			>
-			<button class="quiet" title="fold the dataset pane" onclick={() => set('datasetFolded', true)}>⟩</button>
+			<button class="quiet" title="fold the dataset pane" onclick={() => fold('dataset', true)}>⟩</button>
 		</div>
 		<div class="kinds muted small">
 			{#each kinds as [type, count]}<span>{count} {type}</span>{/each}

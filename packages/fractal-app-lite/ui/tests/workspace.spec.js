@@ -38,6 +38,25 @@ test('one page for a project: the selection in the address, and a run button tha
 	await expect(editorOf(page, 'Segment nuclei')).toBeVisible();
 	await expect(outlineRow(page, 'Segment nuclei')).toHaveAttribute('aria-current', 'true');
 
+	// A narrow window has room for the editor and one pane: the outline and the
+	// dataset fold to rails, and the one that the user opens takes the place of the
+	// other. A wide window comes back as it was.
+	await page.setViewportSize({ width: 820, height: 720 });
+	await expect(page.getByTestId('outline-rail')).toBeVisible();
+	await expect(page.getByTestId('dataset-rail')).toBeVisible();
+	await expect(editorOf(page, 'Segment nuclei')).toBeInViewport();
+	await page.getByTestId('dataset-rail').click();
+	await expect(tree(page)).toBeInViewport();
+	await expect(page.getByTestId('outline-rail')).toBeVisible();
+	await page.getByTestId('outline-rail').click();
+	await expect(outlineRow(page, 'Measure')).toBeInViewport();
+	await expect(page.getByTestId('dataset-rail')).toBeVisible();
+	await expect(tree(page)).toHaveCount(0);
+	await page.setViewportSize({ width: 1280, height: 720 });
+	await expect(tree(page)).toBeInViewport();
+	await expect(outlineRow(page, 'Measure')).toBeInViewport();
+	await expect(page.getByTestId('outline-rail')).toHaveCount(0);
+
 	// A run opens the runs, and the page follows it to its end. The page stays as high
 	// as the window: the tree of the dataset scrolls in its pane.
 	await runButton(page).click();

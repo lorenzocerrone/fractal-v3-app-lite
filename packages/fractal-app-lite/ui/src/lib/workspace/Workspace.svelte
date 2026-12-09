@@ -4,7 +4,7 @@
 	// the user selects in one pane, the others show.
 	import { untrack } from 'svelte';
 	import { afterNavigate } from '$app/navigation';
-	import { layout, resize, set } from '../stores/layout.svelte.js';
+	import { layout, resize, set, view, folded, fold } from '../stores/layout.svelte.js';
 	import { fail } from '../stores/page.svelte.js';
 	import { history, showRun, noRun } from '../stores/runs.svelte.js';
 	import { selection, adopt } from '../stores/selection.svelte.js';
@@ -62,7 +62,16 @@
 	let width = $state(0);
 	let height = $state(0);
 	const CENTRE = 360; // the least width of the editor
-	const outline = $derived(Math.min(layout.outline, Math.max(180, width - CENTRE - 260)));
+	const RAIL = 26; // the width of a folded pane
+	const NARROW = 900; // below it, one pane is open beside the editor
+	$effect(() => {
+		view.narrow = width > 0 && width < NARROW;
+	});
+	const noOutline = $derived(folded('outline'));
+	const noDataset = $derived(folded('dataset'));
+	const outline = $derived(
+		noOutline ? RAIL : Math.min(layout.outline, Math.max(180, width - CENTRE - (noDataset ? RAIL : 260)))
+	);
 	const dataset = $derived(Math.min(layout.dataset, Math.max(260, width - outline - CENTRE)));
 	const drawer = $derived(Math.min(layout.drawer, Math.max(120, height - 160)));
 	const full = $derived(layout.drawerOpen && layout.drawerMax);
@@ -73,15 +82,21 @@
 <div class="workspace" bind:clientWidth={width} bind:clientHeight={height} data-testid="workspace">
 	{#if !full}
 		<div class="panes">
-			<aside class="pane" style:width="{outline}px">
-				<Outline {selected} />
-			</aside>
-			<Handle label="the width of the outline" onmove={(by) => resize('outline', by, 180, width - CENTRE - 260)} />
+			{#if noOutline}
+				<button class="rail left" title="show the outline of the workflow" data-testid="outline-rail" onclick={() => fold('outline', false)}>
+					<span>workflow</span>
+				</button>
+			{:else}
+				<aside class="pane" style:width="{outline}px">
+					<Outline {selected} />
+				</aside>
+				<Handle label="the width of the outline" onmove={(by) => resize('outline', by, 180, width - CENTRE - 260)} />
+			{/if}
 			<section class="pane centre">
 				<EditorPane {selected} />
 			</section>
-			{#if layout.datasetFolded}
-				<button class="rail" title="show the dataset" onclick={() => set('datasetFolded', false)}>
+			{#if noDataset}
+				<button class="rail" title="show the dataset" data-testid="dataset-rail" onclick={() => fold('dataset', false)}>
 					<span>dataset</span>
 				</button>
 			{:else}
@@ -137,10 +152,15 @@
 		width: 26px;
 		border: none;
 		border-left: 1px solid var(--line);
+		border-right: none;
 		border-radius: 0;
 		background: var(--card);
 		color: var(--muted);
 		padding: 0;
+	}
+	.rail.left {
+		border-left: none;
+		border-right: 1px solid var(--line);
 	}
 	.rail span {
 		writing-mode: vertical-rl;

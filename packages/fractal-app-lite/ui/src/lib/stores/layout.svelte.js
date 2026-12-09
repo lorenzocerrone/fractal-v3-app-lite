@@ -7,6 +7,7 @@ const first = {
 	outlineView: 'list', // 'list' or 'graph'
 	dataset: 400, // the width of the dataset pane
 	datasetFolded: false,
+	outlineFolded: false,
 	drawer: 300, // the height of the run drawer when it is open
 	drawerOpen: false,
 	drawerMax: false, // the drawer fills the page
@@ -51,4 +52,19 @@ export function resize(key, by, low, high) {
 export function set(key, value) {
 	layout[key] = value;
 	keep();
+}
+
+// A narrow window has room for the editor and one pane beside it. The panes fold to
+// rails, and the one that the user opens takes the place of the other. Nothing of
+// it is kept: a wide window comes back as the user arranged it.
+export const view = $state({ narrow: false, side: null });
+
+/** Whether a side pane, 'outline' or 'dataset', is folded to its rail. */
+export const folded = (pane) => (view.narrow ? view.side !== pane : layout[`${pane}Folded`]);
+
+/** Fold a side pane, or open it. */
+export function fold(pane, value) {
+	if (!view.narrow) set(`${pane}Folded`, value);
+	else if (!value) view.side = pane;
+	else if (view.side === pane) view.side = null;
 }
