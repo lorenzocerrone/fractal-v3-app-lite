@@ -7,7 +7,7 @@
 	import { page } from '../stores/page.svelte.js';
 	import { history } from '../stores/runs.svelte.js';
 	import { flow } from '../stores/workflow.svelte.js';
-	import { runButton, runProgress } from './runButton.js';
+	import { runButton, runProgress, fates } from './runButton.js';
 	import RunConfirm from './RunConfirm.svelte';
 
 	const active = $derived(history.runs.find((one) => one.state === 'active'));
@@ -51,7 +51,7 @@
 			onclick={() => scan()}>{page.working === 'scan' ? 'scanning…' : 'scan now'}</button
 		>
 	{:else}
-		<button class="hint" title={button.title} onclick={() => set('drawerOpen', true)}>why?</button>
+		<button class="hint" title={button.title} onclick={() => (set('drawerTab', 'plan'), set('drawerOpen', true))}>why?</button>
 	{/if}
 {/if}
 <button
@@ -67,7 +67,7 @@
 	{button.label}
 </button>
 {#if asking}
-	<RunConfirm refs={flow.preview?.preview?.deleted || []} onconfirm={confirmed} oncancel={() => (asking = false)} />
+	<RunConfirm refs={fates(flow.preview)?.deleted || []} onconfirm={confirmed} oncancel={() => (asking = false)} />
 {/if}
 
 <style>

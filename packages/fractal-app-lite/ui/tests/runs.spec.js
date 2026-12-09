@@ -1,6 +1,6 @@
 // The runs of a dataset come in pages of 50: the page loads more on demand.
 import { test, expect } from '@playwright/test';
-import { demo, finishRun, openProject, showRuns } from './helpers.js';
+import { demo, finishRun, openProject, drawerTab } from './helpers.js';
 
 test('the runs come in pages', async ({ page, request }) => {
 	const name = 'pages';
@@ -8,7 +8,7 @@ test('the runs come in pages', async ({ page, request }) => {
 	// 60 runs: the first does the work, the others find nothing to do.
 	for (let i = 0; i < 60; i++) await finishRun(api, name);
 	await openProject(page, name);
-	await showRuns(page);
+	await drawerTab(page, 'history');
 	const rows = page.getByTestId('runs').locator('tbody tr');
 	await expect(rows).toHaveCount(50);
 	await page.getByRole('button', { name: 'load more runs' }).click();

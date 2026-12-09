@@ -9,7 +9,7 @@ import { test, expect } from '@playwright/test';
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { openProject, newProject, showTasks, showRuns, showDataset, runButton, outlineRow } from './helpers.js';
+import { openProject, newProject, showTasks, showRuns, showDataset, drawerTab, runButton, outlineRow } from './helpers.js';
 
 const RAW = process.env.FRACTAL_REAL_DATA;
 const CONVERTER = { package: 'cellvoyager-converter', version: '0.1.0' };
@@ -89,11 +89,13 @@ test('a real plate from raw files to a table of measurements, in the page', asyn
 	const wells = nodes.filter((node) => node.type === 'well').length;
 	expect(wells).toBeGreaterThan(0);
 	await runButton(page).click();
+	await drawerTab(page, 'history');
 	const runs = page.getByTestId('runs');
 	const last = runs.locator('tbody tr').first();
 	await expect(last).toContainText('complete', { timeout: 25 * 60_000 });
 	await expect(last.locator('td').nth(5)).toHaveText(String(3 * wells)); // done: one job a step and image
 	await expect(last.locator('td').nth(6)).toHaveText(''); // failed: none
+	await drawerTab(page, 'plan');
 	await expect(page.getByText('a run changes nothing')).toBeVisible();
 
 	// The table of measurements is a node of the dataset.

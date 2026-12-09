@@ -1,7 +1,7 @@
 // Run with `node --test` (pixi run -e app ui-unit).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { planTotals, planLine, runProgress, runButton } from './runButton.js';
+import { planTotals, planLine, runProgress, runButton, fates } from './runButton.js';
 
 const step = (name, more = {}) => ({
 	step: name,
@@ -51,6 +51,33 @@ test('a run that deletes nodes that no job creates again asks first', () => {
 	const gone = runButton({ answer: answer([step('a')], { preview: { deleted: [ref('x'), ref('y'), ref('z')] } }) });
 	assert.equal(gone.action, 'confirm');
 	assert.equal(gone.label, 'Run · deletes 3');
+});
+
+test('a node that no job can create again is deleted, and the run asks first', () => {
+	// A step less and a change above it: the preview has the nodes of the step in the
+	// group of the nodes that they come from, and the answer says that they are gone.
+	const found = answer([step('segment', { jobs: 2 })], {
+		preview: { overwrite: [ref('label'), ref('table'), ref('well')], maybe_overwrite: [ref('other')] },
+		gone: [ref('well'), ref('other')]
+	});
+	assert.deepEqual(fates(found), {
+		deleted: [ref('well'), ref('other')],
+		not_seen: [],
+		overwrite: [ref('label'), ref('table')],
+		maybe_overwrite: []
+	});
+	const totals = planTotals(found);
+	assert.deepEqual([totals.deleted, totals.overwrite, totals.maybe_overwrite, totals.deletes], [2, 2, 0, 2]);
+	const button = runButton({ answer: found });
+	assert.equal(button.label, 'Run · 2 jobs · deletes 2');
+	assert.equal(button.action, 'confirm');
+	assert.equal(planLine(totals), '2 jobs · 2 created again · deletes 2');
+	// With no such node, the groups are the ones of the preview.
+	const plain = answer([step('a')], { preview: { deleted: [ref('x')], overwrite: [ref('y')] } });
+	assert.deepEqual(fates(plain).deleted, [ref('x')]);
+	assert.deepEqual(fates(plain).overwrite, [ref('y')]);
+	assert.equal(fates(null), null);
+	assert.equal(fates({ error: 'no' }), null);
 });
 
 test('nothing to run, a refused request and a workflow that is not valid', () => {

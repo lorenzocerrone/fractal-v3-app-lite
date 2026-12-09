@@ -2,6 +2,7 @@
 // tree always holds every node; a lens answers one question about them. Pure
 // functions on the answer of the preview and on the node records, with tests for
 // `node --test`.
+import { fates } from '../run/runButton.js';
 import { nodeKey } from '../stores/query.js';
 
 /** The lenses, in the order of the menu: key and words. */
@@ -17,7 +18,7 @@ const many = (count, word) => `${count} ${word}${count === 1 ? '' : 's'}`;
 
 // What the next run does to a node that exists, by the group of the preview.
 const FATES = [
-	['deleted', 'refuse', 'deleted', 'The workflow no longer requires this node: the next run deletes it.'],
+	['deleted', 'refuse', 'deleted', 'The workflow no longer requires this node: the next run deletes it, and no job creates it again.'],
 	['not_seen', 'refuse', 'deleted', 'The last probe did not return the node that it comes from: the next run deletes it.'],
 	['overwrite', 'warn', 'created again', 'The next run deletes this node and creates it again.'],
 	['maybe_overwrite', 'warn', 'maybe deleted', 'The next run can delete this node: the answer waits for a step that is not closed.']
@@ -54,10 +55,10 @@ export function lensOf(lens, { answer = null, nodes = [], step = null, scan = fa
 	const fresh = (answer?.new || []).filter((one) => !have.has(nodeKey(one)));
 
 	if (lens.kind === 'next') {
-		const preview = answer?.preview;
+		const groups = fates(answer);
 		const counts = {};
 		for (const [group, tone, text, title] of FATES) {
-			for (const ref of preview?.[group] || []) {
+			for (const ref of groups?.[group] || []) {
 				marks.set(nodeKey(ref), { tone, text, title });
 				counts[text] = (counts[text] || 0) + 1;
 			}

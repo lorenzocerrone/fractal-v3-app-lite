@@ -73,6 +73,13 @@ async function drawer(page, open) {
 	await expect(page.getByTestId('drawer')).toHaveAttribute('data-open', String(open));
 }
 
+/** A tab of the runs: 'plan', 'run', 'log' or 'history'. The drawer opens on it. */
+export async function drawerTab(page, name) {
+	await page.getByTestId(`tab-${name}`).click();
+	await expect(page.getByTestId('drawer')).toHaveAttribute('data-open', 'true');
+	await expect(page.getByTestId('drawer')).toHaveAttribute('data-tab', name);
+}
+
 export const showWorkflow = (page) => drawer(page, false);
 export const showDataset = (page) => expect(page.getByTestId('dataset')).toBeVisible();
 export const showRuns = (page) => drawer(page, true);
@@ -104,11 +111,11 @@ export async function openScan(page) {
 	return editor;
 }
 
-/** The row of a step in the table of the next run. */
+/** The row of a step in the table of the next run: in the tab 'plan'. */
 export const planRow = (page, step) =>
 	page.getByTestId('plan').locator('tbody tr', { has: page.getByRole('cell', { name: step, exact: true }) });
 
-/** The record of the run on the page, the row of a step in it, and its jobs. */
+/** The record of the run on the page, the row of a step in it, and its jobs: in the tab 'run'. */
 export const runDetail = (page) => page.getByTestId('run-detail');
 export const runState = (page) => page.getByTestId('run-state');
 export const runRow = (page, step) =>

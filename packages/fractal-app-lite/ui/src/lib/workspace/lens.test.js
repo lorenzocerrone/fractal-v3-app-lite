@@ -66,6 +66,18 @@ test('what the next run changes: the fate of a node that exists, and the nodes t
 	]);
 });
 
+test('a node that no job can create again is deleted, in whatever group the preview has it', () => {
+	const answer = {
+		preview: { deleted: [], not_seen: [], overwrite: [{ path: 'plate/A/0', id: null }, { path: 'plate/A/0/label', id: null }], maybe_overwrite: [] },
+		new: [fresh('plate/A/0', 'convert', { replaces: true })],
+		gone: [{ path: 'plate/A/0/label', id: null }]
+	};
+	const found = lensOf({ kind: 'next' }, { answer, nodes: NODES });
+	assert.equal(found.marks.get('plate/A/0|').text, 'created again');
+	assert.equal(found.marks.get('plate/A/0/label|').text, 'deleted');
+	assert.equal(found.words, 'The next run: 1 created again · 1 deleted.');
+});
+
 test('a run that changes nothing, a temporary step, and no answer yet', () => {
 	const quiet = { preview: { deleted: [], not_seen: [], overwrite: [], maybe_overwrite: [] }, new: [] };
 	assert.equal(lensOf({ kind: 'next' }, { answer: quiet, nodes: NODES }).words, 'The next run changes no node.');

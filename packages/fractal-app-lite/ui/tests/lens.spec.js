@@ -54,6 +54,8 @@ test('the tree shows what the next run does, and a node leads to its step and it
 	await detail(page).getByTestId('node-run').click();
 	await expect(page).toHaveURL(/run=[0-9a-f-]+&job=[0-9a-f-]+/);
 	await expect(page.getByTestId('drawer')).toHaveAttribute('data-open', 'true');
+	await expect(page.getByTestId('drawer')).toHaveAttribute('data-tab', 'log');
+	await expect(page.getByTestId('log')).toBeVisible();
 
 	// A new threshold: the labels and what comes from them are created again.
 	const editor = await openStep(page, 'Segment nuclei');

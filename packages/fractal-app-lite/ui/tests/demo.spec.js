@@ -1,7 +1,7 @@
 // The demo story: create the demo, scan, run, change a parameter and read the plan
 // of the next run.
 import { test, expect } from '@playwright/test';
-import { showRuns, showWorkflow, runButton, openStep, planRow } from './helpers.js';
+import { showRuns, showWorkflow, drawerTab, runButton, runState, openStep, planRow } from './helpers.js';
 
 test('the demo story', async ({ page }) => {
 	// The first page is the list of the projects, and the new project opens.
@@ -26,8 +26,11 @@ test('the demo story', async ({ page }) => {
 
 	// The first run creates every node.
 	await runButton(page).click();
+	await expect(runState(page)).toHaveText('complete');
+	await drawerTab(page, 'history');
 	const runs = page.getByTestId('runs');
 	await expect(runs.locator('tbody tr').first()).toContainText('complete');
+	await drawerTab(page, 'plan');
 	await expect(page.getByText('a run changes nothing')).toBeVisible();
 
 	// A new threshold: the plan shows jobs of the segmentation, and no convert.
@@ -35,15 +38,19 @@ test('the demo story', async ({ page }) => {
 	const card = await openStep(page, 'Segment nuclei');
 	await card.locator('#p-threshold').fill('0.6');
 	await card.locator('#p-threshold').blur();
-	await showRuns(page);
+	await drawerTab(page, 'plan');
 	await expect(planRow(page, 'segment').locator('td').nth(1)).not.toHaveText('');
 	await expect(planRow(page, 'convert').locator('td').nth(1)).toHaveText('');
 
 	// The second run, and then nothing to do.
 	await expect(runButton(page)).toBeEnabled();
 	await runButton(page).click();
+	await expect(page.getByTestId('run-detail').getByRole('heading', { name: 'Run 2' })).toBeVisible();
+	await expect(runState(page)).toHaveText('complete');
+	await drawerTab(page, 'history');
 	const last = runs.locator('tbody tr').first();
 	await expect(last.locator('td').first()).toHaveText('2');
 	await expect(last).toContainText('complete');
+	await drawerTab(page, 'plan');
 	await expect(page.getByText('a run changes nothing')).toBeVisible();
 });

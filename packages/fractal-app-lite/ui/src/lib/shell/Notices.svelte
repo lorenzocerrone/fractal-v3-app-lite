@@ -12,6 +12,7 @@
 	const failed = $derived(lastRun?.error && closed !== lastRun.run ? lastRun : null);
 
 	function openFailed() {
+		set('drawerTab', 'run');
 		set('drawerOpen', true);
 		select({ run: failed.run, job: null }, { link: true });
 	}

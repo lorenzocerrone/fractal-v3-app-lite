@@ -10,6 +10,26 @@ export const GROUPS = [
 	['maybe_overwrite', 'warn', 'maybe deleted', 'The answer waits for a step that is not closed.']
 ];
 
+import { nodeKey } from '../stores/query.js';
+
+/**
+ * The nodes that the next run removes, by group, for a person. They are the groups
+ * of the preview, with one change: a node that no job can create again (`gone` in
+ * the answer: no step of the workflow has its task) is deleted, in whatever group
+ * the preview has it. The preview gives a node the group of the node that it comes
+ * from, so the node of a step that the user removed can be "created again" there.
+ */
+export function fates(answer) {
+	const preview = answer?.preview;
+	if (!preview) return null;
+	const gone = new Set((answer.gone || []).map(nodeKey));
+	const found = Object.fromEntries(GROUPS.map(([group]) => [group, []]));
+	for (const [group] of GROUPS) {
+		for (const ref of preview[group] || []) found[gone.has(nodeKey(ref)) ? 'deleted' : group].push(ref);
+	}
+	return found;
+}
+
 const sum = (steps, key) => (steps || []).reduce((total, step) => total + (step[key] || 0), 0);
 const many = (count, word) => `${count} ${word}${count === 1 ? '' : 's'}`;
 
@@ -19,7 +39,8 @@ export function planTotals(answer) {
 	if (!preview) return null;
 	const totals = { clears: answer.clears || 0 };
 	for (const key of ['jobs', 'waiting', 'exist', 'blocked', 'refused']) totals[key] = sum(preview.steps, key);
-	for (const [group] of GROUPS) totals[group] = (preview[group] || []).length;
+	const groups = fates(answer);
+	for (const [group] of GROUPS) totals[group] = groups[group].length;
 	// The jobs of a run: the ones that start now, and the ones that wait for them.
 	totals.work = totals.jobs + totals.waiting;
 	// The nodes that the run removes and that no job creates again.

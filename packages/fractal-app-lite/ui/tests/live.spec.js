@@ -3,7 +3,7 @@
 import { test, expect } from '@playwright/test';
 import { rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { demo, openProject, showRuns, showWorkflow, runButton, runState, runRow, jobs } from './helpers.js';
+import { demo, openProject, showRuns, showWorkflow, drawerTab, runButton, runState, runRow, jobs } from './helpers.js';
 
 const home = process.env.FRACTAL_LITE_UI_HOME;
 const turn = (name, on) => (on ? writeFileSync(join(home, name), '') : rmSync(join(home, name), { force: true }));
@@ -31,7 +31,9 @@ test('a run that the page follows, a stop and a failure of the framework', async
 		.locator('tbody tr', { has: page.locator('.chip', { hasText: 'running' }) })
 		.first();
 	await runningJob.getByRole('button', { name: 'log' }).click();
+	await expect(page.getByTestId('drawer')).toHaveAttribute('data-tab', 'log');
 	await expect(page.getByTestId('log')).toContainText('the UI test makes this task slow');
+	await drawerTab(page, 'run');
 
 	// A stop of the user: the run stops with no error, and no banner.
 	await expect(runButton(page)).toContainText('Stop');
@@ -61,5 +63,6 @@ test('a run that the page follows, a stop and a failure of the framework', async
 	await runButton(page).click();
 	await expect(runState(page)).toHaveText('complete');
 	await expect(banner).toHaveCount(0);
+	await drawerTab(page, 'plan');
 	await expect(page.getByText('a run changes nothing')).toBeVisible();
 });

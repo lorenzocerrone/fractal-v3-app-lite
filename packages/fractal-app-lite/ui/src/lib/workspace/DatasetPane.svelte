@@ -128,9 +128,7 @@
 	<section class="top-part">
 		<div class="row top">
 			<span class="cap">dataset</span>
-			<span class="kinds muted small">
-				{#each kinds as [type, count]}<span>{count} {type}</span>{/each}
-			</span>
+			<span class="muted small">{data.nodes.length} nodes</span>
 			<span class="grow"></span>
 			<button
 				disabled={Boolean(page.busy) || Boolean(page.working)}
@@ -138,6 +136,9 @@
 				onclick={async () => (synced = await sync())}>{page.working === 'sync' ? 'Syncing…' : 'Sync'}</button
 			>
 			<button class="quiet" title="fold the dataset pane" onclick={() => set('datasetFolded', true)}>⟩</button>
+		</div>
+		<div class="kinds muted small">
+			{#each kinds as [type, count]}<span>{count} {type}</span>{/each}
 		</div>
 		<div class="row lens">
 			<label class="row small"
@@ -280,10 +281,8 @@
 	}
 	.kinds {
 		display: flex;
-		gap: 8px;
-		min-width: 0;
-		overflow: hidden;
-		white-space: nowrap;
+		flex-wrap: wrap;
+		gap: 2px 10px;
 	}
 	.lens {
 		flex-wrap: wrap;

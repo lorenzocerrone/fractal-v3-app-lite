@@ -84,6 +84,7 @@ export const run = () =>
 		const started = await api.post(path('/runs'));
 		// The page follows the new run, and shows its jobs.
 		select({ run: null, job: null });
+		set('drawerTab', 'run');
 		set('drawerOpen', true);
 		history.run = await api.get(`/runs/${started.run}`);
 		await refresh();
