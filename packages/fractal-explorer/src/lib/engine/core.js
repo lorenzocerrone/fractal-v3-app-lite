@@ -59,6 +59,8 @@ export function applyFilter(mask, filter, column) {
 			const wanted = new Set(filter.values.map(String));
 			const hit = new Uint8Array(data.labels.length + 1);
 			data.labels.forEach((label, code) => (hit[code + 1] = wanted.has(label) ? 1 : 0));
+			// A missing value is the group `(none)` of a condition.
+			hit[0] = wanted.has(NONE) ? 1 : 0;
 			for (let i = 0; i < n; i++) if (mask[i] && hit[data.codes[i] + 1] !== keep) mask[i] = 0;
 		} else {
 			const wanted = new Set(filter.values.map(Number));
@@ -192,6 +194,98 @@ export function byWell(wells, values, mask, stat) {
 		values: wells.rows.map((_, r) => result.slice(r * width, (r + 1) * width)),
 		counts: wells.rows.map((_, r) => Array.from(count.subarray(r * width, (r + 1) * width)))
 	};
+}
+
+/** The text of a missing value of a condition, in a group and a legend. */
+export const NONE = '(none)';
+
+/**
+ * A feature by the values of a text column (a condition): the count of kept rows of
+ * each value, and the mean or the median of the feature. Missing values of the text are
+ * one group, `(none)`, last. Values of the feature that are missing are not counted in
+ * the mean or the median, as for the wells.
+ *
+ * @param {{ codes: Int32Array, labels: string[] }} groups
+ * @param {Float32Array | Float64Array | null} values
+ * @param {Uint8Array} mask
+ * @param {'mean' | 'median' | 'count'} stat
+ * @returns {{ label: string, rows: number, count: number, value: number | null }[]}
+ */
+export function byCategory(groups, values, mask, stat) {
+	const size = groups.labels.length + 1; // the last one: missing
+	const at = (code) => (code < 0 ? size - 1 : code);
+	const rows = new Float64Array(size);
+	const count = new Float64Array(size);
+	const sum = new Float64Array(size);
+	const n = mask.length;
+	for (let i = 0; i < n; i++) {
+		if (!mask[i]) continue;
+		const g = at(groups.codes[i]);
+		rows[g]++;
+		if (values && Number.isNaN(values[i])) continue;
+		count[g]++;
+		if (values) sum[g] += values[i];
+	}
+	let result;
+	if (stat === 'count' || !values) result = Array.from(rows);
+	else if (stat === 'mean') result = Array.from(sum, (s, g) => (count[g] ? s / count[g] : null));
+	else {
+		const parts = Array.from({ length: size }, (_, g) => new Float64Array(count[g]));
+		const fill = new Float64Array(size);
+		for (let i = 0; i < n; i++) {
+			if (!mask[i] || Number.isNaN(values[i])) continue;
+			const g = at(groups.codes[i]);
+			parts[g][fill[g]++] = values[i];
+		}
+		result = parts.map((part) => {
+			const k = part.length;
+			if (!k) return null;
+			part.sort();
+			return k % 2 ? part[(k - 1) / 2] : (part[k / 2 - 1] + part[k / 2]) / 2;
+		});
+	}
+	const out = groups.labels.map((label, g) => ({ label, rows: rows[g], count: stat === 'count' ? rows[g] : count[g], value: result[g] }));
+	out.sort((a, b) => a.label.localeCompare(b.label, undefined, { numeric: true }));
+	if (rows[size - 1]) out.push({ label: NONE, rows: rows[size - 1], count: stat === 'count' ? rows[size - 1] : count[size - 1], value: result[size - 1] });
+	return out.filter((group) => group.rows > 0);
+}
+
+/**
+ * The most values of a condition that a scatter colours: the categorical palette has
+ * eight colours, and a ninth is never a made-up one. Above, one colour, and the table
+ * by condition.
+ */
+export const MOST_COLOURS = 8;
+
+/**
+ * The kept points of a scatter, one part for each value of a text column: the parts
+ * that a colour by condition draws. Null with more values than `MOST_COLOURS`.
+ *
+ * @returns {{ label: string, x: Float32Array, y: Float32Array }[] | null}
+ */
+export function splitPoints(xs, ys, mask, groups) {
+	const size = groups.labels.length + 1;
+	if (size - 1 > MOST_COLOURS) return null;
+	const at = (code) => (code < 0 ? size - 1 : code);
+	const count = new Int32Array(size);
+	const n = mask.length;
+	const ok = (i) => mask[i] && !Number.isNaN(xs[i]) && !Number.isNaN(ys[i]);
+	for (let i = 0; i < n; i++) if (ok(i)) count[at(groups.codes[i])]++;
+	const parts = Array.from({ length: size }, (_, g) => ({
+		label: g === size - 1 ? NONE : groups.labels[g],
+		x: new Float32Array(count[g]),
+		y: new Float32Array(count[g])
+	}));
+	const fill = new Int32Array(size);
+	for (let i = 0; i < n; i++) {
+		if (!ok(i)) continue;
+		const g = at(groups.codes[i]);
+		parts[g].x[fill[g]] = xs[i];
+		parts[g].y[fill[g]++] = ys[i];
+	}
+	const named = parts.slice(0, -1).filter((part) => part.x.length);
+	named.sort((a, b) => a.label.localeCompare(b.label, undefined, { numeric: true }));
+	return parts[size - 1].x.length ? [...named, parts[size - 1]] : named;
 }
 
 /** The least and the most of the finite values of a column. */

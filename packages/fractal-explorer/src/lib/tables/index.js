@@ -12,6 +12,7 @@ import { fileUrl } from '../catalogue/http.js';
 import { limit } from '../catalogue/limit.js';
 import { openAnnData } from './anndata.js';
 import { ColumnBuilder, concatColumns } from './columns.js';
+import { readConditions, withConditions } from './conditions.js';
 import { openParquet } from './parquet.js';
 
 /** The plate-location columns of the ngio specification. */
@@ -21,6 +22,7 @@ export const KEYS = ['row', 'column', 'path_in_well'];
  * @typedef {{ path: string, format: string, attributes?: Record<string, any> }} TableRef
  * @typedef {{ row: string, column: string, path_in_well: string }} Place
  * @typedef {{ source: string, tables: (TableRef & { place?: Place })[], fetch?: typeof fetch,
+ *   conditions?: { path: string, place: Place }[],
  *   concurrency?: number, onProgress?: (done: number, total: number) => void }} TableSpec
  */
 
@@ -35,11 +37,22 @@ export async function openOne(source, table, fetch) {
 export const columnNumber = (name) => (/^\d+$/.test(String(name)) ? Number(name) : NaN);
 
 /**
- * A table to read: one file, or many joined.
+ * A table to read: one file, or many joined; with the conditions of its images, when
+ * the spec names condition tables and the table has the plate-location columns.
  *
  * @param {TableSpec} spec
  */
-export async function openTable({ source, tables, fetch, concurrency = 8, onProgress }) {
+export async function openTable(spec) {
+	const [table, conditions] = await Promise.all([
+		openFeatures(spec),
+		spec.conditions?.length ? readConditions(spec.source, spec.conditions, spec) : null
+	]);
+	const placed = KEYS.every((key) => table.columns.some((column) => column.name === key));
+	return conditions && placed ? withConditions(table, conditions) : table;
+}
+
+/** @param {TableSpec} spec */
+async function openFeatures({ source, tables, fetch, concurrency = 8, onProgress }) {
 	if (tables.length === 0) throw new Error('No table to open.');
 	const run = limit(concurrency);
 	let opened = 0;

@@ -18,3 +18,5 @@ export const TASKS_NAME = 'analysis';
 export const TASKS = `${TASKS_HOME}/demo/${TASKS_NAME}/data`;
 /** What polars computes from the plate table of the real tasks. */
 export const TASKS_EXPECTED = resolve(DATA_FOLDER, 'tasks-expected.json');
+/** The drug of each well of the spike, as the explorer joins it: two drugs of one image in one text. */
+export const SPIKE_DRUGS = { A01: 'DMSO', A02: 'drug A, drug B' };

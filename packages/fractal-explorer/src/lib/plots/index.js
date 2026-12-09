@@ -9,6 +9,13 @@ import Plotly from './plotly.js';
 const KEPT = '#1757ac';
 const OUT = '#cfd4db';
 const SELECTED = '#e8590c';
+// The colours of the values of a condition, in this order: the categorical palette of
+// the dataviz reference (8 slots, checked for colour blindness on white). The rows
+// with no value are grey. With colours, the selected well is a dark ring: orange is
+// slot 2.
+export const CATEGORIES = ['#257de0', '#f47230', '#00b894', '#f2a600', '#ee7fac', '#008a17', '#6a4ce2', '#ec4647'];
+const MISSING = '#9aa1ab';
+const RING = '#191919';
 const FONT = { family: 'Inter, system-ui, sans-serif', size: 12, color: '#191919' };
 const CONFIG = { displaylogo: false, responsive: true, modeBarButtonsToRemove: ['toImage', 'autoScale2d'] };
 
@@ -34,7 +41,7 @@ function handle(element, event, callback) {
  * points of the selected well; or the density of the kept rows when they are too many.
  * The lasso calls `onLasso(points)` with the polygon in the units of the axes.
  */
-export async function drawScatter(element, data, { x, y, onLasso }) {
+export async function drawScatter(element, data, { x, y, onLasso, colours = null }) {
 	const traces = [];
 	if (data.mode === 'density') {
 		const { z, bins, x0, y0, wx, wy } = data.density;
@@ -60,15 +67,23 @@ export async function drawScatter(element, data, { x, y, onLasso }) {
 			hoverinfo: 'skip'
 		});
 	} else {
-		if (data.out) traces.push(points(data.out, OUT, 'filtered out', x, y));
-		traces.push(points(data.kept, KEPT, 'kept', x, y));
+		if (data.out) traces.push({ ...points(data.out, OUT, 'filtered out', x, y), showlegend: !!data.parts });
+		if (data.parts) {
+			for (const part of data.parts) traces.push(points(part, colours?.[part.label] ?? MISSING, part.label, x, y));
+		} else traces.push(points(data.kept, KEPT, 'kept', x, y));
 	}
-	if (data.selected) traces.push(points(data.selected, SELECTED, 'selected well', x, y, 5));
+	if (data.selected) {
+		const ring = data.parts ? { marker: { color: 'rgba(0,0,0,0)', size: 7, line: { color: RING, width: 1.5 } } } : {};
+		traces.push({ ...points(data.selected, SELECTED, 'selected well', x, y, 5), ...ring });
+	}
 	await Plotly.react(
 		element,
 		traces,
 		layout({
 			dragmode: 'lasso',
+			// With colours by condition, a legend names each one: colour is not alone.
+			showlegend: !!data.parts,
+			legend: { orientation: 'h', y: -0.18, font: { size: 11 } },
 			xaxis: { title: { text: x }, range: pad(data.range.x), zeroline: false, gridcolor: '#eef0f3' },
 			yaxis: { title: { text: y }, range: pad(data.range.y), zeroline: false, gridcolor: '#eef0f3' }
 		}),

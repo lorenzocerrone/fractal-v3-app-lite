@@ -70,3 +70,8 @@ button.link:disabled { color: #9aa1ab; cursor: default; }
 .badge.fresh { background: #e7f6ec; color: #1f7a3d; }
 .badge.stale { background: #fff1d6; color: #8a5a00; }
 .small.stale { color: #8a5a00; }
+.by-condition { width: 100%; border-collapse: collapse; font-size: 13px; }
+.by-condition th, .by-condition td { text-align: left; padding: 5px 8px; border-bottom: 1px solid #eef0f3; }
+.by-condition th { font-weight: 600; color: #5b6472; }
+.by-condition .number { text-align: right; font-variant-numeric: tabular-nums; }
+.swatch { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 7px; vertical-align: -1px; }

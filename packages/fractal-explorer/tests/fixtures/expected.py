@@ -7,7 +7,12 @@ on another column, as `{ "A01": value, ... }`.
 
 Run in the environment `explorer-fixtures`:
 
-    python expected.py <table.parquet> <output.json> <feature> <column> <min> <max>
+    python expected.py <table.parquet> <output.json> <feature> <column> <min> <max> \
+        [<conditions.json>]
+
+With `conditions.json`, `{"A01": "DMSO", ...}`: the value of a condition of each well,
+and the same statistics by that value, the wells with none as `(none)`, after the
+filter, as the table by condition of the explorer shows them.
 """
 
 import json
@@ -35,6 +40,24 @@ def by_well(frame: pl.DataFrame) -> dict:
     }
 
 
+def stats(grouped) -> dict:
+    return {
+        stat: dict(zip(grouped["key"], grouped[stat].to_list(), strict=True))
+        for stat in ("mean", "median", "count")
+    }
+
+
+def by_condition(frame: pl.DataFrame, of_well: dict) -> dict:
+    well = pl.col("row") + pl.col("column").cast(pl.String).str.zfill(2)
+    keyed = frame.with_columns(key=well.replace_strict(of_well, default="(none)"))
+    grouped = keyed.group_by("key").agg(
+        mean=pl.col(feature).cast(pl.Float64).mean(),
+        median=pl.col(feature).cast(pl.Float64).median(),
+        count=pl.len(),
+    )
+    return stats(grouped)
+
+
 filtered = table.filter(pl.col(column).is_between(low, high))
 result = {
     "rows": table.height,
@@ -43,4 +66,7 @@ result = {
     "filter": {"column": column, "min": low, "max": high, "kept": filtered.height},
     "filtered": by_well(filtered),
 }
+if len(sys.argv) > 7:
+    of_well = json.loads(Path(sys.argv[7]).read_text())
+    result["conditions"] = {"of_well": of_well, "filtered": by_condition(filtered, of_well)}
 out.write_text(json.dumps(result))

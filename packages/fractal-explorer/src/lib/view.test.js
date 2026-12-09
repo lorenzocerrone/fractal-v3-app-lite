@@ -60,3 +60,19 @@ test('a filter in words, and the edge of a plate', () => {
 	assert.equal(filterText({ kind: 'values', column: 'well', values: ['A01'], exclude: true }), 'well not in {A01}');
 	assert.equal(edgeWells(['A', 'B', 'C'], [1, 2, 3]).length, 8);
 });
+
+test('a table with conditions: the table by the first one, no colour; what the table has stays', async () => {
+	const { completeView } = await import('./view.js');
+	const columns = [
+		{ name: 'area', kind: 'number', where: 'p' },
+		{ name: 'drug', kind: 'text', where: 'condition' },
+		{ name: 'dose', kind: 'text', where: 'condition' }
+	];
+	const view = completeView({}, columns, 'label');
+	assert.equal(view.by, 'drug');
+	assert.equal(view.color, null);
+	const kept = completeView({ by: 'dose', color: 'drug' }, columns, 'label');
+	assert.deepEqual([kept.by, kept.color], ['dose', 'drug']);
+	const lost = completeView({ by: 'gone', color: 'gone' }, columns, 'label');
+	assert.deepEqual([lost.by, lost.color], ['drug', null]);
+});

@@ -5,7 +5,7 @@ import { expect, test } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { parquetReadObjects } from 'hyparquet';
 import { DATA } from '../playwright.config.js';
-import { SPIKE, SPIKE_EXPECTED } from './fixtures/paths.js';
+import { SPIKE, SPIKE_DRUGS, SPIKE_EXPECTED } from './fixtures/paths.js';
 import { clearRequests, exploreUrl, heatmap, ready, requests, sameNumbers, urlView } from './helpers.js';
 
 const source = `${DATA}/${SPIKE}`;
@@ -44,7 +44,8 @@ test('the plate table: only the columns of the view are read, in a second, as a 
 	await page.goto(explore(PLATE));
 	await ready(page);
 	const seconds = (Date.now() - start) / 1000;
-	await expect(page.getByTestId('loaded')).toHaveText('row, column, feat_0, feat_1');
+	// drug: the condition of the table by condition, from the condition tables of the images.
+	await expect(page.getByTestId('loaded')).toHaveText('row, column, feat_0, feat_1, drug');
 	await expect(page.getByTestId('scatter-note')).toHaveText('Density of 1,000,000 kept rows: more than 300,000 to draw as points.');
 	const parquet = (await requests(request)).filter(({ path }) => path.endsWith('table.parquet'));
 	const bytes = parquet.reduce((sum, { range }) => {
@@ -60,11 +61,11 @@ test('the plate table: only the columns of the view are read, in a second, as a 
 	await clearRequests(request);
 	await page.getByRole('combobox', { name: 'feature', exact: true }).first().selectOption('feat_5');
 	await ready(page);
-	await expect(page.getByTestId('loaded')).toHaveText('row, column, feat_0, feat_1, feat_5');
+	await expect(page.getByTestId('loaded')).toHaveText('row, column, feat_0, feat_1, drug, feat_5');
 	await page.getByRole('combobox', { name: 'x' }).selectOption('feat_2');
 	await ready(page);
 	// feat_0 stays: the plate still shows it.
-	await expect(page.getByTestId('loaded')).toHaveText('row, column, feat_0, feat_1, feat_5, feat_2');
+	await expect(page.getByTestId('loaded')).toHaveText('row, column, feat_0, feat_1, drug, feat_5, feat_2');
 	expect(urlView(page)).toMatchObject({ x: 'feat_2', y: 'feat_1', hist: 'feat_5' });
 });
 
@@ -217,4 +218,68 @@ test('the catalogue opens the explorer, and the picker changes the table', async
 	await page.goBack();
 	await ready(page);
 	await expect(page.getByTestId('all-rows')).toHaveText('8');
+});
+
+/** What the table by condition shows: `{ value: number }` for each value, and the rows kept. */
+const byCondition = (page) =>
+	page.getByTestId('by-condition').locator('tbody tr').evaluateAll((rows) =>
+		rows.map((row) => ({
+			label: row.dataset.label,
+			rows: Number(row.children[1].textContent.replace(/,/g, '')),
+			value: row.querySelector('[data-testid="group-value"]').textContent
+		}))
+	);
+
+test('the conditions of the images: the table by condition equals polars, the colours, a filter by a click', async ({ page }) => {
+	const truth = expected();
+	const range = { kind: 'range', column: truth.filter.column, min: truth.filter.min, max: truth.filter.max };
+	// The table by condition: the statistic of the plate for each drug, after the filter.
+	// Its text rounds to four digits; the numbers to compare are in the plot of the page
+	// (data-*), so the check is on the rounded text against polars rounded the same way.
+	const round = (value) => String(Number(value.toPrecision(4)));
+	for (const stat of ['mean', 'median', 'count']) {
+		await page.goto(explore(PLATE, { heat: 'feat_0', stat, filters: [range] }));
+		await ready(page);
+		const shown = await byCondition(page);
+		const wanted = truth.conditions.filtered;
+		expect(shown.map((one) => one.label)).toEqual(['DMSO', 'drug A, drug B', '(none)']);
+		for (const one of shown) {
+			expect(one.rows, one.label).toBe(wanted.count[one.label]);
+			const value = wanted[stat][one.label];
+			expect(one.value, `${stat} of ${one.label}`).toBe(stat === 'count' ? value.toLocaleString('en-US') : round(value));
+		}
+	}
+	await expect(page.getByTestId('several')).toContainText('1 image has more than one value of a condition');
+
+	// The colour by drug, on the rows of the two wells with images: few enough to draw as
+	// points. A legend names each drug, and the table shows the same colour.
+	await page.goto(explore(PLATE, { x: 'feat_0', y: 'feat_1', color: 'drug', filters: [{ kind: 'values', column: 'well', values: ['A01', 'A02', 'B01'] }] }));
+	await ready(page);
+	const traces = await page.getByTestId('scatter').evaluate((element) => element.data.map((trace) => [trace.name, trace.marker.color, trace.x.length]));
+	const counts = await byCondition(page);
+	// 10^6 rows: the filtered-out ones are not drawn, only the kept ones, by drug.
+	expect(traces).toEqual([
+		['DMSO', '#257de0', counts[0].rows],
+		['drug A, drug B', '#f47230', counts[1].rows],
+		['(none)', '#9aa1ab', counts[2].rows]
+	]);
+	const swatches = await page.getByTestId('by-condition').locator('.swatch').evaluateAll((all) => all.map((one) => one.style.background));
+	expect(swatches).toEqual(['rgb(37, 125, 224)', 'rgb(244, 114, 48)', 'rgb(154, 161, 171)']);
+
+	// A click on a drug keeps only its rows; the other drug keeps its colour.
+	await page.getByTestId('by-condition').getByRole('button', { name: 'drug A, drug B' }).click();
+	await ready(page);
+	await expect(page.getByTestId('kept')).toHaveText(counts[1].rows.toLocaleString('en-US'));
+	expect(urlView(page).filters.at(-1)).toEqual({ kind: 'values', column: 'drug', values: ['drug A, drug B'] });
+	const after = await page.getByTestId('scatter').evaluate((element) => element.data.map((trace) => [trace.name, trace.marker.color]));
+	expect(after).toEqual([['drug A, drug B', '#f47230']]);
+
+	// The image tables have the same conditions: four objects in each image.
+	await page.goto(explore(IMAGES, { by: 'dose' }));
+	await ready(page);
+	expect((await byCondition(page)).map(({ label, rows }) => [label, rows])).toEqual([
+		['0', 4],
+		['10', 4]
+	]);
+	expect(SPIKE_DRUGS.A02).toBe('drug A, drug B');
 });

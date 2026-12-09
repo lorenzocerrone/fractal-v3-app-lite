@@ -44,12 +44,31 @@ export function tableSpec(catalogue, key) {
 				};
 			});
 		if (!tables.length) throw new Error(`No feature table ${name} in the images of this node.`);
-		return { source: catalogue.source, tables };
+		return { source: catalogue.source, tables, conditions: conditionTables(catalogue) };
 	}
 	const table = catalogue.tables.find((one) => one.path === key);
 	if (!table) throw new Error(`No table ${key} in this node.`);
 	if (!table.explorable) throw new Error(`${key} is not a feature table that the explorer reads.`);
-	return { source: catalogue.source, tables: [{ path: table.path, format: table.format, attributes: table.attributes }] };
+	return {
+		source: catalogue.source,
+		tables: [{ path: table.path, format: table.format, attributes: table.attributes }],
+		conditions: conditionTables(catalogue)
+	};
+}
+
+/**
+ * The condition tables of the images, as a converter writes them (ngio type
+ * `condition_table`, in CSV), each with the place of its image.
+ */
+export function conditionTables(catalogue) {
+	const wells = new Map(catalogue.wells.map((well) => [well.path, well]));
+	return catalogue.tables
+		.filter((table) => table.level === 'image' && table.type === 'condition_table' && table.format === 'CSV')
+		.flatMap((table) => {
+			const image = table.parent;
+			const well = wells.get(image.split('/').slice(0, -1).join('/'));
+			return well ? [{ path: table.path, place: { row: well.row, column: well.column, path_in_well: image.split('/').at(-1) } }] : [];
+		});
 }
 
 /** The columns that are features: numbers that are not keys nor the index. */
@@ -57,9 +76,13 @@ export function features(columns, indexKey = 'label') {
 	return columns.filter((column) => column.kind === 'number' && !KEYS.includes(column.name) && column.name !== indexKey).map((column) => column.name);
 }
 
+/** The columns that are conditions of the images (tables/conditions.js). */
+export const conditionNames = (columns) => columns.filter((column) => column.where === 'condition').map((column) => column.name);
+
 /** A view with every part it needs: the plots of the first features by default. */
 export function completeView(view, columns, indexKey) {
 	const names = features(columns, indexKey);
+	const conditions = conditionNames(columns);
 	const pick = (name, fallback) => (name && names.includes(name) ? name : fallback);
 	const x = pick(view?.x, names[0] ?? null);
 	const y = pick(view?.y, names[1] ?? names[0] ?? null);
@@ -73,6 +96,11 @@ export function completeView(view, columns, indexKey) {
 		hist: pick(view?.hist, x),
 		heat: pick(view?.heat, x),
 		stat: ['mean', 'median', 'count'].includes(view?.stat) ? view.stat : 'mean',
+		// The conditions, only for a table that has some: the table by condition shows
+		// the first one; no colour by default.
+		...(conditions.length
+			? { by: conditions.includes(view?.by) ? view.by : conditions[0], color: conditions.includes(view?.color) ? view.color : null }
+			: {}),
 		filters,
 		well: typeof view?.well === 'string' ? view.well : null
 	};

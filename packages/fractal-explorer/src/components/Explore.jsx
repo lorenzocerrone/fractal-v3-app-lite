@@ -4,7 +4,8 @@
 // The engine works in a worker (src/lib/engine); the view is in the URL.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createEngine } from '../lib/engine/client.js';
-import { drawHeatmap, drawHistogram, drawScatter } from '../lib/plots/index.js';
+import { MOST_COLOURS } from '../lib/engine/core.js';
+import { CATEGORIES, drawHeatmap, drawHistogram, drawScatter } from '../lib/plots/index.js';
 import { freshnessText } from '../lib/catalogue/fresh.js';
 import { completeView, edgeWells, explorable, features, filterText, tableSpec } from '../lib/view.js';
 import Plot from './Plot.jsx';
@@ -26,6 +27,9 @@ export default function Explore({ catalogue, tableKey, view: wanted, onView, onT
 		[catalogue, tableKey]
 	);
 	const indexKey = record?.indexKey ?? 'label';
+	// The colours of the values of a condition: one object for each answer, so the plot
+	// draws again only for a new answer.
+	const colours = useMemo(() => colourMap(result?.scatter?.colour), [result]);
 
 	// The worker lives as long as the view.
 	useEffect(() => {
@@ -50,7 +54,19 @@ export default function Explore({ catalogue, tableKey, view: wanted, onView, onT
 		engine.current
 			.open(spec, (done, of) => !gone && setTable((now) => ({ ...now, done, total: of })))
 			.then(
-				(opened) => !gone && setTable({ status: 'open', columns: opened.columns, rows: opened.rows, parts: opened.parts, done: total, total, error: '' }),
+				(opened) =>
+					!gone &&
+					setTable({
+						status: 'open',
+						columns: opened.columns,
+						rows: opened.rows,
+						parts: opened.parts,
+						conditions: opened.conditions,
+						several: opened.several,
+						done: total,
+						total,
+						error: ''
+					}),
 				(problem) => !gone && setTable({ status: 'error', columns: [], rows: 0, parts: 0, done: 0, total, error: problem.message })
 			);
 		return () => {
@@ -154,6 +170,15 @@ export default function Explore({ catalogue, tableKey, view: wanted, onView, onT
 							<h3>Scatter</h3>
 							<Select label="x" value={view.x} options={names} onChange={(x) => change({ x })} />
 							<Select label="y" value={view.y} options={names} onChange={(y) => change({ y })} />
+							{table.conditions?.length > 0 && (
+								<Select
+									label="colour"
+									value={view.color ?? ''}
+									options={['', ...table.conditions]}
+									labels={{ '': 'none' }}
+									onChange={(color) => change({ color: color || null })}
+								/>
+							)}
 							<span className="small muted" data-testid="scatter-note">
 								{result?.scatter ? scatterNote(result.scatter) : ''}
 							</span>
@@ -166,6 +191,7 @@ export default function Explore({ catalogue, tableKey, view: wanted, onView, onT
 							options={{
 								x: view.x,
 								y: view.y,
+								colours,
 								onLasso: (points) =>
 									addFilter({ kind: 'polygon', x: view.x, y: view.y, points: points.map(([px, py]) => [short(px), short(py)]) })
 							}}
@@ -222,6 +248,9 @@ export default function Explore({ catalogue, tableKey, view: wanted, onView, onT
 							<p className="muted">{result ? 'This table has no columns row and column: no plate.' : '…'}</p>
 						)}
 					</section>
+					{table.conditions?.length > 0 && (
+						<Conditions view={view} result={result} table={table} statLabel={statLabel} onChange={change} addFilter={addFilter} />
+					)}
 					{result && (
 						<p className="small muted" data-testid="times">
 							In the worker: load {Math.round(result.times.load)} ms, filters {Math.round(result.times.filter)} ms,
@@ -241,8 +270,16 @@ const wellCount = (plate, well) => {
 	return r >= 0 && c >= 0 ? number(plate.counts[r][c]) : '0';
 };
 
+/** The colour of each value of a condition, by its place among all the values. */
+function colourMap(colour) {
+	if (!colour?.drawn) return null;
+	return Object.fromEntries(colour.labels.map((label, k) => [label, CATEGORIES[k]]));
+}
+
 function scatterNote(data) {
 	if (data.mode === 'density') return `Density of ${number(data.kept)} kept rows: more than 300,000 to draw as points.`;
+	if (data.colour && !data.colour.drawn)
+		return `${data.colour.column} has ${data.colour.labels.length} values, more than ${MOST_COLOURS} colours: see the table by condition.`;
 	if (!data.out) return `${number(data.kept.x.length)} kept points; the ${number(data.total - data.kept.x.length)} filtered out are not drawn.`;
 	return `${number(data.kept.x.length)} kept, ${number(data.out.x.length)} filtered out.`;
 }
@@ -302,14 +339,69 @@ function Shell({ catalogue, choices, tableKey, onTable, onBack, children }) {
 	);
 }
 
-function Select({ label, value, options, onChange }) {
+/**
+ * The rows kept for each value of a condition, with the statistic of the feature of
+ * the plate: the table of the conditions, which is also what the colours of the
+ * scatter mean. A click on a value keeps only its rows.
+ */
+function Conditions({ view, result, table, statLabel, onChange, addFilter }) {
+	const groups = result?.groups;
+	const colours = view.color === view.by ? colourMap(result?.scatter?.colour) : null;
+	const format = (value) => (value === null ? '—' : view.stat === 'count' ? number(value) : Number(value.toPrecision(4)));
+	return (
+		<section className="card" data-testid="conditions">
+			<header className="plot-head">
+				<h3>By condition</h3>
+				<Select label="condition" value={view.by} options={table.conditions} onChange={(by) => onChange({ by })} />
+				<span className="small muted">The statistic of the plate, for each value. Click a value to keep only its rows.</span>
+			</header>
+			{table.several?.length > 0 && (
+				<p className="small muted" data-testid="several">
+					{table.several.length} {table.several.length === 1 ? 'image has' : 'images have'} more than one value of a condition: its
+					values are one, joined with commas.
+				</p>
+			)}
+			{groups ? (
+				<table className="by-condition" data-testid="by-condition">
+					<thead>
+						<tr>
+							<th>{groups.column}</th>
+							<th className="number">rows kept</th>
+							<th className="number">{statLabel}</th>
+						</tr>
+					</thead>
+					<tbody>
+						{groups.rows.map((group) => (
+							<tr key={group.label} data-label={group.label}>
+								<td>
+									{colours && <span className="swatch" style={{ background: colours[group.label] ?? '#9aa1ab' }} />}
+									<button type="button" className="link" onClick={() => addFilter({ kind: 'values', column: groups.column, values: [group.label] })}>
+										{group.label}
+									</button>
+								</td>
+								<td className="number">{number(group.rows)}</td>
+								<td className="number" data-testid="group-value">
+									{format(group.value)}
+								</td>
+							</tr>
+						))}
+					</tbody>
+				</table>
+			) : (
+				<p className="muted">…</p>
+			)}
+		</section>
+	);
+}
+
+function Select({ label, value, options, onChange, labels = {} }) {
 	return (
 		<label className="select">
 			<span>{label}</span>
 			<select value={value ?? ''} onChange={(event) => onChange(event.target.value)} aria-label={label}>
 				{options.map((option) => (
 					<option key={option} value={option}>
-						{option}
+						{labels[option] ?? option}
 					</option>
 				))}
 			</select>

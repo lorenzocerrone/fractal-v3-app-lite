@@ -4,26 +4,30 @@
 // of its own, which is moved in place at the end.
 import { test } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
-import { existsSync, renameSync, rmSync } from 'node:fs';
+import { existsSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
-import { DATA_FOLDER, SPIKE_EXPECTED as EXPECTED, SPIKE as NAME } from './fixtures/paths.js';
+import { DATA_FOLDER, SPIKE_DRUGS, SPIKE_EXPECTED as EXPECTED, SPIKE as NAME } from './fixtures/paths.js';
 
 const here = import.meta.dirname;
 const SPIKE = resolve(DATA_FOLDER, NAME);
 
 test('the spike fixture is on disk, with what polars computes from its plate table', () => {
-	if (!existsSync(resolve(SPIKE, 'fractal_dataset.json'))) write();
+	// A fixture of before the condition tables is written again.
+	if (!existsSync(resolve(SPIKE, 'plate.zarr/A/01/0/tables/condition_table/table.csv'))) write();
 	if (!existsSync(EXPECTED)) {
 		const parquet = resolve(SPIKE, 'plate.zarr/tables/big_features/table.parquet');
 		const script = resolve(here, 'fixtures/expected.py');
-		execFileSync('pixi', ['run', '-e', 'explorer-fixtures', 'python', script, parquet, EXPECTED, 'feat_0', 'feat_1', '0.5', '1'], {
+		const drugs = resolve(DATA_FOLDER, 'spike-drugs.json');
+		writeFileSync(drugs, JSON.stringify(SPIKE_DRUGS));
+		execFileSync('pixi', ['run', '-e', 'explorer-fixtures', 'python', script, parquet, EXPECTED, 'feat_0', 'feat_1', '0.5', '1', drugs], {
 			stdio: 'inherit'
 		});
 	}
 });
 
 function write() {
+	rmSync(SPIKE, { recursive: true, force: true });
 	const partial = `${SPIKE}.partial`;
 	rmSync(partial, { recursive: true, force: true });
 	execFileSync('pixi', ['run', '-e', 'explorer-fixtures', 'python', resolve(here, 'fixtures/make_spike_fixture.py'), partial], {

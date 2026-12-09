@@ -8,7 +8,7 @@
 //               | { id, type: 'error', message }
 import { isText } from '../tables/columns.js';
 import { openTable } from '../tables/index.js';
-import { applyFilters, byWell, filterColumns, histogram, scatter, wellName, wellsOf } from './core.js';
+import { applyFilters, byCategory, byWell, filterColumns, histogram, scatter, splitPoints, wellName, wellsOf } from './core.js';
 import { exportRows } from './export.js';
 
 /** @type {Awaited<ReturnType<typeof openTable>> | null} */
@@ -23,7 +23,7 @@ let queue = Promise.resolve();
 /** The columns of the file that a view needs. `well` comes from `row` and `column`. */
 function needed(view, extra = []) {
 	const names = new Set(['row', 'column', ...extra]);
-	for (const name of [view.x, view.y, view.hist, view.heat]) if (name) names.add(name);
+	for (const name of [view.x, view.y, view.hist, view.heat, view.color, view.by]) if (name) names.add(name);
 	for (const filter of view.filters ?? []) for (const name of filterColumns(filter)) names.add(name);
 	names.delete('well');
 	return [...names].filter((name) => table.columns.some((column) => column.name === name));
@@ -89,6 +89,15 @@ async function view(request) {
 	t = performance.now();
 	const well = wellIndex(request.well);
 	const plot = request.x && request.y ? scatter(numeric(request.x), numeric(request.y), mask, { wellId: wells?.id ?? null, well }) : null;
+	// A colour by condition: the kept points in one part for each value.
+	if (plot?.mode === 'points' && request.color) {
+		const parts = splitPoints(numeric(request.x), numeric(request.y), mask, column(request.color));
+		plot.parts = parts;
+		// Every value of the condition, filtered out or not, in order: a colour follows
+		// its value, so a filter does not paint the others again.
+		const labels = [...column(request.color).labels].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+		plot.colour = { column: request.color, drawn: parts !== null, labels };
+	}
 	times.scatter = performance.now() - t;
 	t = performance.now();
 	const hist = request.hist ? histogram(numeric(request.hist), mask) : null;
@@ -96,13 +105,17 @@ async function view(request) {
 	t = performance.now();
 	const plate = wells ? byWell(wells, request.stat === 'count' || !request.heat ? null : numeric(request.heat), mask, request.stat ?? 'mean') : null;
 	times.plate = performance.now() - t;
+	t = performance.now();
+	// The table by condition: the feature of the heatmap, by the values of a condition.
+	const groups = request.by ? { column: request.by, feature: request.heat, stat: request.stat ?? 'mean', rows: byCategory(column(request.by), request.stat === 'count' || !request.heat ? null : numeric(request.heat), mask, request.stat ?? 'mean') } : null;
+	times.groups = performance.now() - t;
 	const transfer = [];
 	if (plot) {
-		for (const part of [plot.kept, plot.out, plot.selected]) if (part?.x) transfer.push(part.x.buffer, part.y.buffer);
+		for (const part of [plot.kept, plot.out, plot.selected, ...(plot.parts ?? [])]) if (part?.x) transfer.push(part.x.buffer, part.y.buffer);
 		if (plot.density) transfer.push(plot.density.z.buffer);
 	}
 	return {
-		result: { rows: table.rows, kept, steps, scatter: plot, histogram: hist, plate, loaded: [...held.keys()], fetched: loaded, times },
+		result: { rows: table.rows, kept, steps, scatter: plot, histogram: hist, plate, groups, loaded: [...held.keys()], fetched: loaded, times },
 		transfer
 	};
 }
@@ -131,7 +144,10 @@ self.onmessage = ({ data: request }) => {
 					...request.spec,
 					onProgress: (done, total) => self.postMessage({ id, type: 'progress', done, total })
 				});
-				answer = { result: { rows: table.rows, columns: table.columns, parts: table.parts ?? 1 }, transfer: [] };
+				answer = {
+					result: { rows: table.rows, columns: table.columns, parts: table.parts ?? 1, conditions: table.conditions ?? [], several: table.several ?? [] },
+					transfer: []
+				};
 			} else if (!table) throw new Error('No table is open.');
 			else if (request.type === 'view') answer = await view(request.view);
 			else if (request.type === 'export') answer = await exportView(request);

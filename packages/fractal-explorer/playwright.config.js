@@ -38,6 +38,12 @@ export default defineConfig({
 			use: { browserName: 'chromium', channel: 'chrome' }
 		},
 		{
+			// Local only: FRACTAL_REAL_DATA names a CellVoyager acquisition.
+			name: 'real',
+			testMatch: /real\.spec\.js/,
+			use: { browserName: 'chromium', channel: 'chrome' }
+		},
+		{
 			name: 'demo',
 			testMatch: /demo\.spec\.js/,
 			dependencies: ['demo-fixture'],

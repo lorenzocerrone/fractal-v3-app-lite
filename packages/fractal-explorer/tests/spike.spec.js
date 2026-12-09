@@ -33,6 +33,17 @@ test('a link of the app opens the dataset: its plate, images and tables', async 
 			tables: ['plate.zarr/tables/big_features']
 		},
 		{
+			name: 'condition_table',
+			level: 'Image',
+			kind: 'condition',
+			format: 'CSV',
+			region: 'none',
+			task: 'spike-tasks convert_init 0.1.0',
+			count: '2 tables',
+			freshness: '',
+			tables: images.map((image) => `${image}/tables/condition_table`)
+		},
+		{
 			name: 'nuclei_features',
 			level: 'Image',
 			kind: 'feature',
@@ -88,7 +99,7 @@ test('the form opens one plate, then one image, and the URL follows', async ({ p
 	await page.getByLabel('Node (optional)').fill('plate.zarr');
 	await page.getByRole('button', { name: 'Open' }).click();
 	await expect(page.getByTestId('summary')).toContainText('Node plate.zarr');
-	expect((await catalogueRows(page)).map((row) => row.name)).toEqual(['big_features', 'nuclei_features', 'nuclei_ROI_table']);
+	expect((await catalogueRows(page)).map((row) => row.name)).toEqual(['big_features', 'condition_table', 'nuclei_features', 'nuclei_ROI_table']);
 	expect(new URL(page.url()).hash).toBe(`#${new URLSearchParams({ source, node: 'plate.zarr' })}`);
 
 	await page.getByLabel('Node (optional)').fill('plate.zarr/A/02/0');
@@ -97,6 +108,7 @@ test('the form opens one plate, then one image, and the URL follows', async ({ p
 	await expect(fact(page, 'images')).toHaveText('1');
 	const rows = await catalogueRows(page);
 	expect(rows.map((row) => [row.name, row.count])).toEqual([
+		['condition_table', 'plate.zarr/A/02/0'],
 		['nuclei_features', 'plate.zarr/A/02/0'],
 		['nuclei_ROI_table', 'plate.zarr/A/02/0']
 	]);

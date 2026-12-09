@@ -476,15 +476,16 @@ drawn as an overlay, and a plate table of 10^7 rows.
    table, and a link to the ROI viewer for each ROI table. Done when: it lists the tables
    of the demo and of the real plate.
    **Built on 2026-12-09** (see "Phase 4, as built"): it lists the tables of the spike
-   fixture and of the demo, in Chrome. Not yet checked on the real plate:
-   `FRACTAL_REAL_DATA` was not on the machine of that session.
+   fixture and of the demo, in Chrome. **Checked on the real plate on 2026-12-09**
+   (`tests/real.spec.js`, see "Conditions, as built").
 5. **The plate table.** A task that writes one Parquet feature table for a plate from
    the tables of its images, with the key columns, in `basic-analysis-tasks`. Done
    when: the real plate gets one, a second run writes nothing, and a new run of the
    measurement makes it run again.
    **Built on 2026-12-09** (see "Phases 1 and 5, as built"): `plate_table` in
-   `basic-analysis-tasks`. Checked on the demo plate through a real app; not yet on the
-   real plate (`FRACTAL_REAL_DATA` was not on the machine).
+   `basic-analysis-tasks`. The real plate gets one (`tests/real.spec.js`); that a second
+   run writes nothing and a new segmentation runs it again is checked on the demo plate
+   through a real app (`tests/tasks.spec.js`), not on the real plate.
 6. **Feature tables, at the level of the old explorer.** The engine, the three filters,
    scatter (points up to about 3 × 10^5, density above), histogram, heatmap of the plate,
    export, the view in the URL. On a plate
@@ -495,7 +496,9 @@ drawn as an overlay, and a plate table of 10^7 rows.
    of `feat_0` by well equals what polars computes, for the mean, the median and the
    count, with and with no filter. And on the plate of the real tasks (phase 1): the
    heatmap of `area` by well equals polars, from the plate table and from the 24 image
-   tables. Not yet on the real plate (`FRACTAL_REAL_DATA` is needed).
+   tables. **And on the real plate on 2026-12-09**: the heatmap of `area` by well equals
+   polars for the mean, the median and the count, from the plate table and from the
+   image tables (`tests/real.spec.js`).
 7. **Later**: the viewer in the explorer, and a click from a point to its object; the
    dataset tree (mocked, not needed for the first version); a plate table that is out
    of date (**built on 2026-12-09**, see "A plate table that is out of date"); 0.6 and
@@ -567,9 +570,9 @@ On the spike fixture, in Chrome: `tests/explore.spec.js`, run by `explorer-test`
 - **The view in the URL**: `&table=<path or images:<name>>&view=<JSON>`, with the
   plots, the filters and the selected well. A change of the view replaces the entry of
   the history; opening a node or a table adds one.
-- **Not built**: the by-condition table (the spike fixture has no condition table), the
-  `nullable-boolean` and categorical columns are read but untested on real data, and a
-  colour by condition.
+- **Not built then**: the conditions, built since (see "Conditions, as built"). The
+  `nullable-boolean` and categorical columns of AnnData are read but still untested on
+  real data: the conditions came in CSV.
 - **The tests** serve the built page with `tests/serve.mjs` too, not `vite preview`,
   which refuses a second preview of the same project. `EXPLORER_PAGE_PORT` and
   `EXPLORER_DATA_PORT` move the two ports.
@@ -622,6 +625,45 @@ no request (`src/lib/catalogue/fresh.js`):
   the engine writes the plate table again in the run that wrote an image table again,
   so a plate table is out of date only after a run that stopped or failed between the
   two, or after a change outside the app.
+
+## Conditions, as built (2026-12-09)
+
+Decided with the user: the condition table comes from the compute part of a converter.
+
+- **Who writes it.** `ome-zarr-converters-tools` already writes one in each image when
+  the image has attributes: `condition_table`, ngio type `condition_table`, backend
+  **CSV**, one line (more when a well has several values of a condition), no key
+  columns: the image is the place. The CellVoyager parser of `fractal_uzh_converters`
+  makes the attributes from a CSV of the wells (`row`, `column` or `col`, optionally
+  `acquisition`, then the conditions). `convert_cellvoyager_init` takes that CSV as
+  `condition_table_path`; each unit holds its path, size and time of change, so a new
+  CSV converts the images again, and a plate with no CSV keeps the hashes it had.
+  `convert_cellvoyager_compute` already makes each table that the writer wrote a node.
+- **The explorer** reads CSV (`src/lib/tables/csv.js`) and joins the conditions on a
+  feature table as text columns (`src/lib/tables/conditions.js`): the condition tables
+  of the images are read when the table opens; the place of each row is computed once,
+  from `row`, `column` and `path_in_well`; each condition is then a lookup for each
+  place. Several values of one image are one text (`drug A, drug B`), and the page says
+  so. A row of an image with no condition table is `(none)`. A condition with the name
+  of a column of the table is `<name> (condition)`.
+- **The page**: a card "By condition" (the statistic of the plate for each value, after
+  the filters; a click on a value adds a set filter on it); a colour of the scatter by a
+  condition, with a legend, in points mode only, up to 8 values: the categorical
+  palette of the dataviz reference, validated for colour blindness on white; a colour
+  follows its value among all the values, so a filter does not paint the others again;
+  the selected well is then a dark ring. `by` and `color` are in the view, only for a
+  table with conditions, so the links of other tables do not change.
+- **Checked**: on the spike fixture (A/01 DMSO; A/02 two drugs in one image), the table
+  by condition equals polars for the mean, the median and the count after a filter; the
+  colours, the legend and the click filter. On the real plate (`tests/real.spec.js`,
+  `explorer-test-real`, local only): a real app converts the acquisition with a CSV of
+  the conditions, segments, measures and writes the plate table; the plate table is up
+  to date, and the heatmap of `area` and the table by drug equal polars, from the plate
+  table and from the image tables. On `hcs_2w1p3c9z1t_SequentialChannels`: 175 objects,
+  C/02 DMSO (106), C/03 drug A (69).
+- **The tests start their own app on a free port**, and fail if it stops before it is
+  ready (`tests/app.js`). With a fixed port, a run once found the app of another session
+  on it and sent it its requests: a dataset was created there, then forgotten again.
 
 ## Open questions
 

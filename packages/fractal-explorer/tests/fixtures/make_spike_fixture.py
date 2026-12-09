@@ -3,8 +3,10 @@
 The data is the plate of the spike (prototypes/explorer-spike/make_fixture.py), written
 with ngio 1.1.6 in OME-Zarr 0.5: wells A/01 (not sharded) and A/02 (sharded), each
 image 1024 x 1024 at 0.65 um with four bright boxes, a label `nuclei`, the masking ROI
-table `nuclei_ROI_table`, the feature table `nuclei_features`, and the plate table
-`big_features` in Parquet (10^6 rows x 44 columns by default).
+table `nuclei_ROI_table`, the feature table `nuclei_features`, the condition table
+`condition_table` in CSV as a converter writes it (A/01: one line; A/02: two lines,
+two drugs), and the plate table `big_features` in Parquet (10^6 rows x 44 columns by
+default).
 
 Around it, what Fractal writes and ngio does not: `fractal_dataset.json` at the root,
 and a Fractal block on each node, built with the models of the specification and the
@@ -12,7 +14,7 @@ hashes of fractal-hash, so each block is valid by construction. The jobs are mad
 as if a workflow of four steps had run:
 
 - the probe of the scan `convert_init` (task `spike-tasks convert_init`): the plate,
-  the wells and the images;
+  the wells, the images and their condition tables;
 - `segment` on each image: the label;
 - `measure` on each image, with the label: the ROI table and the feature table;
 - `plate_table` on the plate, with the feature tables: the plate table.
@@ -37,11 +39,16 @@ from fractal_spec.models.changeset.common import JobMark, ProbeProvenance, TaskR
 from fractal_spec.models.changeset.v0x import FractalBlock0x
 from fractal_spec.models.node.v0x import DatasetDocument0x
 from ngio import ImageInWellPath, create_empty_plate, create_ome_zarr_from_array
-from ngio.tables import FeatureTable
+from ngio.tables import ConditionTable, FeatureTable
 
 PIX = 0.65
 # Known objects, in pixels of level 0: (y0, x0, height, width)
 BOXES = [(100, 120, 80, 60), (400, 600, 50, 150), (700, 200, 120, 120), (850, 850, 40, 40)]
+# The conditions of each image, as the converter writes them: A/02 has two drugs.
+CONDITIONS = {
+    ("A", "01"): {"drug": ["DMSO"], "dose": [0]},
+    ("A", "02"): {"drug": ["drug A", "drug B"], "dose": [10, 10]},
+}
 WELLS = [("A", "01", None), ("A", "02", (1024, 1024))]  # the second well is sharded
 PLATE = "plate.zarr"
 PACKAGE = "spike-tasks"
@@ -142,6 +149,9 @@ def write_data(dataset: Path, plate_rows: int) -> None:
             }
         ).set_index("label")
         image.add_table("nuclei_features", FeatureTable(df, reference_label="nuclei"))
+        image.add_table(
+            "condition_table", ConditionTable(pd.DataFrame(CONDITIONS[(r, c)])), backend="csv"
+        )
 
     # A plate table in Parquet, with the plate-location columns of the specification.
     n, f = plate_rows, 40
@@ -196,6 +206,7 @@ def write_fractal(dataset: Path) -> None:
     for r, c, _ in WELLS:
         scanned(dataset, mark, probe, "well", f"{PLATE}/{r}/{c}")
         image = scanned(dataset, mark, probe, "image", f"{PLATE}/{r}/{c}/0")
+        scanned(dataset, mark, probe, "table", f"{image.path}/tables/condition_table")
 
         segment = job_provenance(
             task("segment"), {"label_name": "nuclei", "threshold": 0.5}, "image", image, {}

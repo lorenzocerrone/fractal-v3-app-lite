@@ -478,20 +478,20 @@ Built on 2026-12-09 on branch `claude/explorer-dashboard`: the package
 `packages/fractal-explorer`, the catalogue of plates, images and tables, the engine
 with filters, scatter, histogram, plate heatmap, export and the view in the URL, the
 task `plate_table` of `basic-analysis-tasks`, fixtures that the real tasks write, and
-a mark on a plate table that is out of date.
+a mark on a plate table that is out of date, and the conditions (a CSV given to the
+CellVoyager converter, the table by condition, a colour by condition). The catalogue,
+the plate table, the heatmap and the conditions were checked on a real CellVoyager
+plate (`explorer-test-real`, local).
 
-1. **The real plate.** Each built phase has its check on a real CellVoyager plate
-   (`FRACTAL_REAL_DATA`), not yet run: a local test, as `ui-test-real` is.
-2. **Served by the app.** The app serves the built page under `/explorer/`, so that the
+1. **Served by the app.** The app serves the built page under `/explorer/`, so that the
    data service, which allows only the origin of the app, answers its reads; and one
    test reads a Parquet table and a sharded image through the real data service.
-3. **A new address of the data service.** It stops after 15 minutes with no request,
+2. **A new address of the data service.** It stops after 15 minutes with no request,
    and its next address is new. A message from the window of the app or a reload from
    the app: yours to decide.
-4. **Conditions.** A condition table of a plate (a task or a fixture writes one), the
-   table by condition, and a colour by condition in the plots. Categorical and
-   nullable-boolean columns on real data come with it.
-5. **Later**, as `docs/explorer.md` lists it: the image viewer in the explorer and a
+3. **Categorical and nullable-boolean columns of AnnData** on real data: read, but no
+   real table has one yet.
+4. **Later**, as `docs/explorer.md` lists it: the image viewer in the explorer and a
    click from a point to its object, the dataset tree, OME-Zarr 0.6 and 1.x, a table in parts, consolidated metadata for large plates.
 
 ## What I would start with

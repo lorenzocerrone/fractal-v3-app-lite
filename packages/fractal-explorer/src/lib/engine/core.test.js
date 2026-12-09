@@ -106,3 +106,35 @@ test('the kept rows as CSV, with quotes where needed and empty cells for missing
 	const csv = toCsv(['row', 'area'], { row: text(['A', 'B,C', null]), area: numbers([1.5, NaN, 3]) }, Uint8Array.from([1, 1, 1]));
 	assert.equal(csv, 'row,area\nA,1.5\n"B,C",\n,3\n');
 });
+
+test('a feature by condition: count, mean, median; missing values last as (none)', async () => {
+	const { byCategory, NONE } = await import('./core.js');
+	const groups = { labels: ['b', 'a'], codes: Int32Array.from([0, 0, 1, -1, 1, 0]) };
+	const values = Float64Array.from([1, 3, 10, 7, NaN, 8]);
+	const mask = Uint8Array.from([1, 1, 1, 1, 1, 0]);
+	assert.deepEqual(byCategory(groups, values, mask, 'mean'), [
+		{ label: 'a', rows: 2, count: 1, value: 10 },
+		{ label: 'b', rows: 2, count: 2, value: 2 },
+		{ label: NONE, rows: 1, count: 1, value: 7 }
+	]);
+	assert.deepEqual(
+		byCategory(groups, values, Uint8Array.from([1, 1, 1, 0, 1, 1]), 'median').map((g) => [g.label, g.value]),
+		[['a', 10], ['b', 3]]
+	);
+	assert.deepEqual(
+		byCategory(groups, null, mask, 'count').map((g) => [g.label, g.value]),
+		[['a', 2], ['b', 2], [NONE, 1]]
+	);
+});
+
+test('the kept points by condition, and (none) as a value of a set filter', async () => {
+	const { splitPoints, applyFilters, NONE } = await import('./core.js');
+	const groups = { labels: ['b', 'a'], codes: Int32Array.from([0, 1, -1, 0]) };
+	const xs = Float64Array.from([1, 2, 3, NaN]);
+	const parts = splitPoints(xs, xs, Uint8Array.from([1, 1, 1, 1]), groups);
+	assert.deepEqual(parts.map((part) => [part.label, Array.from(part.x)]), [['a', [2]], ['b', [1]], [NONE, [3]]]);
+	const many = { labels: Array.from({ length: 9 }, (_, k) => `c${k}`), codes: Int32Array.from([0]) };
+	assert.equal(splitPoints(xs.subarray(0, 1), xs.subarray(0, 1), Uint8Array.from([1]), many), null);
+	const { kept } = applyFilters(4, [{ kind: 'values', column: 'drug', values: [NONE, 'a'] }], () => groups);
+	assert.equal(kept, 2);
+});
