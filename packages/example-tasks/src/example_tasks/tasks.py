@@ -197,7 +197,15 @@ def _label(mask: np.ndarray) -> np.ndarray:
             "in": "image",
             "name": "{label_name}",
             "path": "labels/{label_name}",
-        }
+        },
+        "roi_table": {
+            "promise": "exact",
+            "type": "table",
+            "role": "table",
+            "in": "image",
+            "name": "{label_name}_ROI_table",
+            "path": "tables/{label_name}_ROI_table",
+        },
     },
 )
 def segment(
@@ -207,8 +215,10 @@ def segment(
     min_size: Annotated[int, Field(ge=0)] = 4,
 ):
     """Segment the bright objects of an image. ``threshold`` is a part of the range of
-    the image, from 0 to 1."""
+    the image, from 0 to 1. Also writes the box of each object as a masking ROI table,
+    ``<label_name>_ROI_table``."""
     label = add_label(image, label_name, output="label")  # reads the list first
+    rois = add_table(image, f"{label_name}_ROI_table", output="roi_table")
     data = _read(image.folder).astype("float64")
     low, high = float(data.min()), float(data.max())
     labels = _label(data > low + threshold * (high - low))
@@ -216,7 +226,87 @@ def segment(
     small = np.nonzero(sizes < min_size)[0]
     labels[np.isin(labels, small)] = 0
     _write_pyramid(label.folder, label_name, labels, {"image-label": {"version": "0.5"}})
-    return [label]
+    _write_masking_roi_table(rois.folder, labels, label_name, _pixel_size(image.folder))
+    return [label, rois]
+
+
+def _pixel_size(folder: Path) -> tuple[float, float]:
+    """The size of a pixel of level 0, in y and x: the scale of the first dataset."""
+    ome: Any = zarr.open_group(str(folder), mode="r").attrs["ome"]
+    multiscale = ome["multiscales"][0]
+    names = [axis["name"] for axis in multiscale["axes"]]
+    scale = next(
+        one["scale"]
+        for one in multiscale["datasets"][0]["coordinateTransformations"]
+        if one["type"] == "scale"
+    )
+    return scale[names.index("y")], scale[names.index("x")]
+
+
+def _write_masking_roi_table(
+    folder: Path, labels: np.ndarray, label_name: str, pixel: tuple[float, float]
+) -> None:
+    """The box of each object of a label, in micrometres from the origin of the image:
+    a masking ROI table of the ngio table specification (v1), in AnnData on Zarr v3, as
+    ngio 1.1 writes it. This package has no ngio; ``tests/test_valid_ome_zarr.py`` reads
+    the table with ngio. A 2D image has ``z_micrometer`` 0 and ``len_z_micrometer`` 1."""
+    columns = [
+        "x_micrometer",
+        "y_micrometer",
+        "z_micrometer",
+        "len_x_micrometer",
+        "len_y_micrometer",
+        "len_z_micrometer",
+    ]
+    ids = [int(one) for one in np.unique(labels) if one > 0]
+    rows = []
+    for one in ids:
+        ys, xs = np.nonzero(labels == one)
+        y0, x0 = ys.min(), xs.min()
+        height, width = ys.max() - y0 + 1, xs.max() - x0 + 1
+        rows.append([x0 * pixel[1], y0 * pixel[0], 0.0, width * pixel[1], height * pixel[0], 1.0])
+    matrix = np.array(rows, dtype="float64").reshape(len(ids), len(columns))
+
+    def encoded(kind: str, version: str) -> dict[str, Any]:
+        return {"encoding-type": kind, "encoding-version": version}
+
+    attributes = encoded("anndata", "0.1.0") | {
+        "backend": "anndata_v1",
+        "index_key": "label",
+        "index_type": "int",
+        "table_version": "1",
+        "type": "masking_roi_table",
+        "region": {"path": f"../labels/{label_name}"},
+        "instance_key": "label",
+    }
+    group = zarr.open_group(str(folder), mode="w", zarr_format=3, attributes=attributes)
+    group.create_array("X", data=matrix, attributes=encoded("array", "0.2.0"))
+
+    def index(holder, name: str, values: list[str]) -> None:
+        nullable = holder.create_group(
+            name, attributes={"na-value": "NaN"} | encoded("nullable-string-array", "0.1.0")
+        )
+        strings = np.array(values, dtype=object)
+        nullable.create_array(
+            "values",
+            shape=strings.shape,
+            dtype=str,
+            attributes=encoded("string-array", "0.2.0"),
+        )[:] = strings
+        nullable.create_array(
+            "mask", data=np.zeros(len(values), dtype=bool), attributes=encoded("array", "0.2.0")
+        )
+
+    obs = group.create_group(
+        "obs", attributes={"column-order": [], "_index": "label"} | encoded("dataframe", "0.2.0")
+    )
+    index(obs, "label", [str(one) for one in ids])
+    var = group.create_group(
+        "var", attributes={"column-order": [], "_index": "_index"} | encoded("dataframe", "0.2.0")
+    )
+    index(var, "_index", columns)
+    for name in ("layers", "obsm", "obsp", "uns", "varm", "varp"):
+        group.create_group(name, attributes=encoded("dict", "0.1.0"))
 
 
 def _write_table(folder: Path, columns: dict[str, np.ndarray]) -> None:

@@ -58,7 +58,7 @@
     },
     {
       "name": "segment",
-      "description": "Segment the bright objects of an image. ``threshold`` is a part of the range of\nthe image, from 0 to 1.",
+      "description": "Segment the bright objects of an image. ``threshold`` is a part of the range of\nthe image, from 0 to 1. Also writes the box of each object as a masking ROI table,\n``<label_name>_ROI_table``.",
       "command": "example-tasks segment",
       "ome_zarr_version": "0.5",
       "parameters": {
@@ -107,6 +107,15 @@
           "promise": "exact",
           "name": "{label_name}",
           "path": "labels/{label_name}",
+          "in": "image"
+        },
+        "roi_table": {
+          "type": "table",
+          "role": "table",
+          "foreign": false,
+          "promise": "exact",
+          "name": "{label_name}_ROI_table",
+          "path": "tables/{label_name}_ROI_table",
           "in": "image"
         }
       }

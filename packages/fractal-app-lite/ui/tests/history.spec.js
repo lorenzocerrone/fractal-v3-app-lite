@@ -35,13 +35,13 @@ test('the workflow of a run, what changed since, and the way back', async ({ pag
 	await drawerTab(page, 'plan');
 	await expect(planRow(page, 'segment').locator('td').nth(1)).toHaveText('2');
 	await expect(page.getByTestId('plan')).toContainText('2 nodes deleted');
-	await expect(page.getByTestId('plan')).toContainText('4 nodes created again');
+	await expect(page.getByTestId('plan')).toContainText('6 nodes created again');
 	await planRow(page, 'segment').click();
 	await expect(page).toHaveURL(/step=segment/);
 	await page.getByTestId('plan').getByRole('button', { name: 'show these nodes in the dataset' }).click();
 	await expect(page.getByTestId('lens')).toHaveValue('next');
 	await expect(page.getByTestId('lens-only')).toBeChecked();
-	await expect(page.getByTestId('lens-words')).toHaveText('The next run: 4 created again · 2 deleted.');
+	await expect(page.getByTestId('lens-words')).toHaveText('The next run: 6 created again · 2 deleted.');
 
 	// The run of before: its workflow has two changes since, in words.
 	await drawerTab(page, 'run');

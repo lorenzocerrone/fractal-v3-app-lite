@@ -20,7 +20,7 @@ test('a project from a folder to its removal', async ({ page, request }, info) =
 	await page.goto('/projects');
 	const source = row(page, 'source');
 	await expect(source).toContainText('4 steps · 1 scan');
-	await expect(source).toContainText('1 plate · 2 wells · 2 images · 2 labels · 4 tables');
+	await expect(source).toContainText('1 plate · 2 wells · 2 images · 2 labels · 6 tables');
 	await expect(source).toContainText('run 1 · complete');
 
 	// A new project: the server checks the folder while the user chooses it.

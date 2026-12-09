@@ -80,13 +80,36 @@ def test_the_tasks_one_after_the_other(dataset, tmp_path):
     )["changesets"][0]
     assert (image["type"], image["path"], image["name"]) == ("add_image", "plate.zarr/A/1/0", "0")
     image = node(dataset, image["path"])
-    label = package.run(
+    label, rois = package.run(
         "segment",
         {"primary": {"name": "image", "node": image}, "parameters": {"label_name": "nuclei"}},
-    )["changesets"][0]
+    )["changesets"]
     assert label["path"] == "plate.zarr/A/1/0/labels/nuclei"
     labels = zarr.open_array(dataset / label["path"] / "0", mode="r")[:]
     assert 3 <= labels.max() <= 12
+    # The box of each object, as a masking ROI table of ngio (read by ngio in
+    # tests/test_valid_ome_zarr.py): in micrometres, 0.65 um a pixel.
+    assert (rois["type"], rois["path"]) == ("add_table", "plate.zarr/A/1/0/tables/nuclei_ROI_table")
+    table = zarr.open_group(dataset / rois["path"], mode="r")
+    assert table.attrs["type"] == "masking_roi_table"
+    assert table.attrs["region"] == {"path": "../labels/nuclei"}
+    assert list(table["var/_index/values"][:]) == [
+        "x_micrometer",
+        "y_micrometer",
+        "z_micrometer",
+        "len_x_micrometer",
+        "len_y_micrometer",
+        "len_z_micrometer",
+    ]
+    names = [int(one) for one in table["obs/label/values"][:]]
+    assert names == list(range(1, int(labels.max()) + 1))
+    boxes = table["X"][:]
+    for one, (x, y, _, width, height, _) in zip(names, boxes, strict=True):
+        ys, xs = np.nonzero(labels == one)
+        assert (x, y) == pytest.approx((xs.min() * 0.65, ys.min() * 0.65))
+        assert (width, height) == pytest.approx(
+            ((xs.max() - xs.min() + 1) * 0.65, (ys.max() - ys.min() + 1) * 0.65)
+        )
     table = package.run(
         "measure",
         {

@@ -43,13 +43,24 @@ def test_ngio_opens_each_node_of_the_story(story):
         "well": 4,
         "image": 8,
         "label": 8,
-        "table": 12,
+        "table": 20,
     }
     plate = ngio.open_ome_zarr_plate(folder / "plate.zarr", mode="r")
     assert plate.rows == ["A", "B"] and plate.columns == ["1", "2"]
     assert sorted(plate.wells_paths()) == ["A/1", "A/2", "B/1", "B/2"]
     image = ngio.open_ome_zarr_container(folder / "plate.zarr/A/1/0", mode="r")
-    assert image.list_labels() == ["nuclei"] and image.list_tables() == ["nuclei"]
+    assert image.list_labels() == ["nuclei"]
+    assert image.list_tables() == ["nuclei_ROI_table", "nuclei"]
+    # The masking ROI table of `segment`, written with no ngio: ngio reads each box,
+    # and each one holds its object and nothing of another, in the pixels of the label.
+    rois = image.get_masking_roi_table("nuclei_ROI_table")
+    assert rois.reference_label == "nuclei"
+    label = image.get_label("nuclei")
+    assert len(rois.rois()) == label.get_array().max() > 0
+    for roi in rois.rois():
+        box = label.get_roi(roi)
+        assert np.any(box == roi.label)
+        assert set(np.unique(box)) <= {0, roi.label}
     # After a delete of the user: each list names what is left.
     app.delete_nodes("screen", [{"path": "plate.zarr/B/2"}])
     found = open_each_node(folder)
