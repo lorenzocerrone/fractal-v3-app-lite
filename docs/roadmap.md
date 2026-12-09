@@ -328,8 +328,8 @@ Started on 2026-12-08. Each item below has its state.
   image or a label opens in napari from the dataset pane: the runner starts it from
   the environment `viewer`, and the application only passes the path of the node. A
   UI test uses a fake napari; the reader of `napari-ome-zarr` 0.11 reads the plate,
-  the image and the label of the demo. The viewer in the page came with the new
-  workspace (below, and `docs/viewer.md`).
+  the image and the label of the demo. The viewer of the page, vizarr in a window
+  of its own, came with the new workspace (below, and `docs/viewer.md`).
 - Item 6, runs: reduced to a paged list. The list of the runs reads 50 runs and loads more on
   demand (`GET /api/datasets/{dataset}/runs?limit=&before=`); the store reads a run,
   a page of runs and the job results that wait by SQL queries with indexes (A11).
@@ -380,13 +380,16 @@ Started on 2026-12-08. Each item below has its state.
   installs nothing: "Install a task package" says what a user does in a terminal,
   and item 6 of phase 4 is the install itself (note 51, A20 to A22)
   (`packages/fractal-app-lite/ui/tests/tasks.spec.js`).
-  The viewer in the page is done. The record of a node shows a plane of an image
-  with its channels and their ranges, the objects of a label over its image, and a
-  picture for each well of a plate. The pixels come from a read-only server of the
-  files of the dataset, a system task that the runner starts and that ends when
-  nothing reads from it: the application still opens no file of a dataset. The page
-  reads with `zarrita` and draws with `ome-zarr.js`, which load with the first view.
-  It reads one plane at one level of the pyramid: no tiles, no three dimensions
+  The viewer of the page is done, in its second form. The first one was a panel of
+  our own under the record of a node: it was hard to see in the narrow pane, and it
+  drew a label with an offset (A25), so it is removed. Now the record has the button
+  "Open in vizarr", beside "Open in napari": a small window of the browser with
+  vizarr on the image and its channels, on a label over its image, or on a plate.
+  vizarr is built from its source at one commit, with a small patch, by
+  `pixi run -e app build-vizarr`, and the application serves it beside its page.
+  The pixels come from a read-only server of the files of the dataset, a system task
+  that the runner starts and that ends when nothing reads from it: the application
+  still opens no file of a dataset. No three dimensions, no tables
   (note 52, `docs/viewer.md`) (`packages/fractal-app-lite/ui/tests/viewer.spec.js`).
 - The done check, a person who did not write the app runs the real plate from the
   README alone: not done yet. What they stumble on goes here.

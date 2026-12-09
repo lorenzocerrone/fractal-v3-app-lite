@@ -42,6 +42,7 @@ The runner starts the harness and the system tasks as commands, and imports neit
 
 ```
 pixi run -e app build-ui  # build the UI one time (SvelteKit, static files)
+pixi run -e app build-vizarr  # the viewer of the page, one time: needs git and the network
 pixi run -e app serve     # the API and the UI on http://127.0.0.1:8765
 ```
 
@@ -103,13 +104,16 @@ curl -X POST -H "X-Fractal-Token: $(cat ~/.fractal-v3-lite/token)" \
      http://127.0.0.1:8765/api/packages     # and the same for basic-analysis-tasks
 ```
 
-The record of a plate, a well, an image or a label shows it in the page: a plane of
-an image with its channels, the objects of a label over it, or a small picture for
-each well of a plate. The page reads the pixels from a read-only server of the files
-of the dataset, which the runner starts on this machine and which ends when nothing
-reads from it. To look at a node in napari, from the same record:
-`pixi install -e viewer`. The runner starts napari from that environment
-(`FRACTAL_LITE_VIEWER_BIN`), on the folder of the node. See `docs/viewer.md`.
+The record of a plate, a well, an image or a label has two buttons to look at it.
+"Open in vizarr" opens a small window of the browser with the image and its
+channels, the objects of a label over its image, or the wells of a plate, with pan
+and zoom. The viewer is vizarr, built from its source by `build-vizarr`: the app
+works with no build of it, and the window then says which command to run. It reads
+the pixels from a read-only server of the files of the dataset, which the runner
+starts on this machine and which ends when nothing reads from it. "Open in napari"
+starts napari on the folder of the node: `pixi install -e viewer` one time, and the
+runner starts it from that environment (`FRACTAL_LITE_VIEWER_BIN`). See
+`docs/viewer.md`.
 
 The workflow of a real plate has one scan, `convert_cellvoyager_init` with the folder
 of a CellVoyager acquisition (the one with `MeasurementData.mlf`) and the name of the
@@ -190,9 +194,8 @@ the others; start a sync after it.
   environment of each package is installed before, with pixi. The page "Tasks" says
   how, and installs nothing.
 - Progress of a task, and resources that the runner reads.
-- A viewer in the page that pans a large image tile by tile, or shows three
-  dimensions, tables or points. The view of the page reads one plane at one level
-  of the pyramid; napari does the rest.
+- A viewer of our own, and one that shows three dimensions, tables or points: the
+  window of the page is vizarr, with three small fixes; napari does the rest.
 - An Electron shell.
 - The UI edits the conditions `exists`, `=` and `in`, with `not`. Other conditions, the
   filters and the sources are edited as JSON.

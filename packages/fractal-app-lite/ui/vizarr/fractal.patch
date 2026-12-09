@@ -1,0 +1,92 @@
+diff --git a/src/io.ts b/src/io.ts
+index e05cd3e..6126060 100644
+--- a/src/io.ts
++++ b/src/io.ts
+@@ -245,8 +245,10 @@ export function initLayerStateFromSource(source: SourceData & { id: string }): L
+ 
+   let labels = undefined;
+   if (source.labels && source.labels.length > 0) {
++    // `?show_labels=<name>` in the address shows that label from the start, `all` each one.
++    const shown = new URLSearchParams(globalThis.location?.search ?? "").get("show_labels");
+     labels = source.labels.map((label, i) => ({
+-      on: false,
++      on: shown === "all" || shown === label.name,
+       transformSourceSelection: getSourceSelectionTransform(label.loader[0], source.loader[0]),
+       layerProps: {
+         id: `${source.id}_${i}`,
+diff --git a/src/layers/label-layer.ts b/src/layers/label-layer.ts
+index daccab8..e372505 100644
+--- a/src/layers/label-layer.ts
++++ b/src/layers/label-layer.ts
+@@ -142,16 +142,11 @@ export class GrayscaleBitmapLayer extends BitmapLayer<{ pixelData: LabelPixelDat
+   state!: { texture: Texture } & BitmapLayer["state"];
+ 
+   getShaders() {
+-    const sampler = (
+-      {
+-        Uint8Array: "usampler2D",
+-        Uint16Array: "usampler2D",
+-        Uint32Array: "usampler2D",
+-        Int8Array: "isampler2D",
+-        Int16Array: "isampler2D",
+-        Int32Array: "isampler2D",
+-      } as const
+-    )[typedArrayConstructorName(this.props.pixelData.data)];
++    // Chrome refuses two samplers of different types here ("Two textures of
++    // different types use the same sampler location", vizarr issue 292). So the
++    // numbers of the objects go in a texture of floats, as BioNGFF/biongff-viewer
++    // does (its pull request 16). A float holds each whole number up to 16777216.
++    const sampler = "sampler2D";
+     // replace the builtin fragment shader with our own
+     return {
+       ...super.getShaders(),
+@@ -192,7 +187,7 @@ void main() {
+         texture: this.context.device.createTexture({
+           width: props.pixelData.width,
+           height: props.pixelData.height,
+-          data: props.pixelData.data,
++          data: new Float32Array(props.pixelData.data),
+           dimension: "2d",
+           mipmaps: false,
+           sampler: {
+@@ -201,16 +196,7 @@ void main() {
+             addressModeU: "clamp-to-edge",
+             addressModeV: "clamp-to-edge",
+           },
+-          format: (
+-            {
+-              Uint8Array: "r8uint",
+-              Uint16Array: "r16uint",
+-              Uint32Array: "r32uint",
+-              Int8Array: "r8sint",
+-              Int16Array: "r16sint",
+-              Int32Array: "r32sint",
+-            } as const
+-          )[typedArrayConstructorName(props.pixelData.data)],
++          format: "r32float",
+         }),
+       });
+     }
+@@ -224,6 +210,9 @@ void main() {
+       model.setUniforms({
+         colorTextureWidth: colorTexture.width,
+         colorTextureHeight: colorTexture.height,
++        // deck.gl 9.1 no longer sets `opacity` as a uniform of its own: without
++        // this the objects are drawn with no opacity, and so not at all.
++        opacity: this.props.opacity,
+       });
+       model.setBindings({
+         grayscaleTexture: texture,
+diff --git a/src/ome.ts b/src/ome.ts
+index b17b65e..f1650b0 100644
+--- a/src/ome.ts
++++ b/src/ome.ts
+@@ -340,7 +340,7 @@ async function loadOmeImageLabel(root: zarr.Location<zarr.Readable>, name: strin
+ async function resolveOmeLabelsFromMultiscales(grp: zarr.Group<zarr.Readable>): Promise<Array<string>> {
+   return zarr
+     .open(grp.resolve("labels"), { kind: "group" })
+-    .then(({ attrs }) => (attrs.labels ?? []) as Array<string>)
++    .then(({ attrs }) => (utils.resolveAttrs(attrs).labels ?? []) as Array<string>)
+     .catch((e) => {
+       utils.rethrowUnless(e, zarr.NodeNotFoundError);
+       return [];

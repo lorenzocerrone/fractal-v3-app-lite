@@ -45,14 +45,21 @@ textarea {
 	font: inherit;
 	color: inherit;
 }
-button {
+button,
+a.button {
 	border: 1px solid var(--line);
 	background: var(--card);
 	border-radius: 6px;
 	padding: 3px 10px;
 	cursor: pointer;
 }
-button:hover:not(:disabled) {
+/* A link that opens a window looks like the button beside it. */
+a.button {
+	color: inherit;
+	text-decoration: none;
+}
+button:hover:not(:disabled),
+a.button:hover {
 	border-color: var(--accent);
 }
 button:disabled {

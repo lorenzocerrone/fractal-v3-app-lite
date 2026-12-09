@@ -302,7 +302,9 @@ the specification, "Unreleased").
     application gives its address to the page (`POST` and `DELETE
     /api/datasets/{dataset}/files`). The address holds a token, and the server
     names in its answers only the origin that the application passed, so the guard
-    of the application does not change. The answer also names the OME-Zarr version
-    of the dataset record, which says to the page which metadata files to ask for.
-    The page takes the type and the parent of each node from the node records, not
-    from the files: a plate in the page is the wells and the images of the records.
+    of the application does not change. With the path of a node, the request checks
+    that the node is a record of the dataset, of a type that a viewer reads, and
+    answers its address too. The viewer of the page is vizarr, in a window of its
+    own, which the application serves as static files beside its page: it has the
+    origin of the application, and it reads the metadata of the node from the files.
+    The page gives it the address of an image for a label, from the node records.

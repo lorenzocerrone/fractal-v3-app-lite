@@ -58,22 +58,31 @@ export async function newProject(page, { title, parent, folder = null, fill = nu
 }
 
 /**
- * What a canvas of the viewer holds: its size, the plane that it drew, the least
- * and the most of its red, whether each pixel is grey, and how many pixels are
- * drawn (not clear).
+ * What the viewer drew in its window, from a picture of it: how many pixels are
+ * not dark, and how many have a colour (are not grey). Only the part to the right
+ * of the menu of vizarr counts.
  */
-export const pixels = (canvas) =>
-	canvas.evaluate((one) => {
-		const data = one.getContext('2d').getImageData(0, 0, one.width, one.height).data;
-		const found = { width: one.width, height: one.height, drawn: one.dataset.drawn ?? null, least: 255, most: 0, grey: true, filled: 0 };
-		for (let at = 0; at < data.length; at += 4) {
-			found.least = Math.min(found.least, data[at]);
-			found.most = Math.max(found.most, data[at]);
-			if (data[at] !== data[at + 1] || data[at] !== data[at + 2]) found.grey = false;
-			if (data[at + 3] > 0) found.filled++;
+export async function drawn(view) {
+	const picture = (await view.getByTestId('vizarr').screenshot()).toString('base64');
+	return view.evaluate(async (data) => {
+		const image = new Image();
+		image.src = `data:image/png;base64,${data}`;
+		await image.decode();
+		const canvas = Object.assign(document.createElement('canvas'), { width: image.width, height: image.height });
+		const context = canvas.getContext('2d');
+		context.drawImage(image, 0, 0);
+		const from = Math.round(image.width * 0.25);
+		const pixels = context.getImageData(from, 0, image.width - from, image.height).data;
+		const found = { bright: 0, coloured: 0 };
+		for (let at = 0; at < pixels.length; at += 4) {
+			const most = Math.max(pixels[at], pixels[at + 1], pixels[at + 2]);
+			const least = Math.min(pixels[at], pixels[at + 1], pixels[at + 2]);
+			if (most > 100) found.bright++;
+			if (most - least > 60) found.coloured++;
 		}
 		return found;
-	});
+	}, picture);
+}
 
 /** The address of a project. */
 export const projectPath = (name) => `/projects/${encodeURIComponent(name)}`;

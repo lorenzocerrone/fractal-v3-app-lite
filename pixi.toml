@@ -33,13 +33,16 @@ PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD = "1"
 test = "pytest -q packages/fractal-hash packages/fractal-predictor packages/fractal-engine packages/fractal-runner-local packages/fractal-app-lite"
 serve = "uvicorn fractal_app_lite.api:app --host 127.0.0.1 --port 8765"
 build-ui = { cmd = "npm install && npm run build", cwd = "packages/fractal-app-lite/ui" }
+# The viewer that the page opens in a window: vizarr, built from its source at one
+# commit. It needs git and the network one time. The UI works with no viewer.
+build-vizarr = { cmd = "node vizarr/build.mjs", cwd = "packages/fractal-app-lite/ui" }
 dev-ui = { cmd = "npm install && npm run dev", cwd = "packages/fractal-app-lite/ui" }
 # The UI tests with Playwright in the Chrome of the machine, on the built UI: a real
 # app on a free home folder.
-ui-test = { cmd = "npx playwright test", cwd = "packages/fractal-app-lite/ui", depends-on = ["build-ui"] }
+ui-test = { cmd = "npx playwright test", cwd = "packages/fractal-app-lite/ui", depends-on = ["build-vizarr", "build-ui"] }
 # The real plate through the page: FRACTAL_REAL_DATA names a CellVoyager acquisition.
 # Needs the environments of the two task packages. Never in CI: the data is private.
-ui-test-real = { cmd = "npx playwright test tests/real-plate.spec.js", cwd = "packages/fractal-app-lite/ui", depends-on = ["build-ui"] }
+ui-test-real = { cmd = "npx playwright test tests/real-plate.spec.js", cwd = "packages/fractal-app-lite/ui", depends-on = ["build-vizarr", "build-ui"] }
 # The tests of the pure modules of the UI, with the test runner of node.
 ui-unit = { cmd = "node --test src/lib/", cwd = "packages/fractal-app-lite/ui" }
 

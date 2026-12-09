@@ -6,7 +6,6 @@ const first = {
 	outline: 250, // the width of the outline, in pixels
 	outlineView: 'list', // 'list' or 'graph'
 	dataset: 400, // the width of the dataset pane
-	detail: null, // the height of the record of a node, below the tree, when the user chose one
 	datasetFolded: false,
 	outlineFolded: false,
 	drawer: 300, // the height of the run drawer when it is open

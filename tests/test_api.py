@@ -801,7 +801,6 @@ def test_a_viewer_in_the_page_reads_the_files_of_a_dataset(client, tmp_path):
         found = answer.json()
         base = found["url"]
         assert base.startswith("http://127.0.0.1:") and found["type"] == "image"
-        assert found["ome_zarr_version"] == "0.5"
         assert found["node"] == f"{base}/{image}" and found["path"] == image
 
         def get(address: str, **headers) -> tuple[int, dict, bytes]:
@@ -826,7 +825,7 @@ def test_a_viewer_in_the_page_reads_the_files_of_a_dataset(client, tmp_path):
 
         # One server for the dataset: the next question finds it.
         again = client.post(files, headers={"Origin": here}).json()
-        assert again == {"url": base, "ome_zarr_version": "0.5"}
+        assert again == {"url": base}
         # A node that a viewer does not read, and one that the dataset does not have.
         for path, reason in ((table, "the viewer opens"), ("plate.zarr/Z/9", "has no node")):
             refused = client.post(files, json={"path": path})
@@ -894,3 +893,16 @@ def test_an_unknown_request_of_the_api_is_not_the_page(tmp_path, monkeypatch):
             answer = client.get(path)
             assert answer.status_code == 404, path
             assert path in answer.json()["detail"]
+        # The viewer is a page of its own, built apart. With no build of it, the
+        # answer is an error that names the build, and not the page inside the
+        # window of the viewer. The window itself is a page of the application.
+        answer = client.get("/view/demo?node=plate.zarr")
+        assert answer.status_code == 200 and "the page" in answer.text
+        for path in ("/vizarr", "/vizarr/index.html", "/vizarr/BUILD.json"):
+            answer = client.get(path)
+            assert answer.status_code == 404, path
+            assert "build-vizarr" in answer.json()["detail"]
+        (ui / "vizarr").mkdir()
+        (ui / "vizarr" / "BUILD.json").write_text('{"commit": "one"}')
+        assert client.get("/vizarr/BUILD.json").json() == {"commit": "one"}
+        assert client.get("/vizarr/index.html").status_code == 404

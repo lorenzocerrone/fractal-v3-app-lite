@@ -2,21 +2,21 @@
 	// One node of the dataset: its record, where it comes from, and what takes it.
 	// Each name of a step, of a run and of a node is a link to it in its pane.
 	import { deleteNodes, view } from '../stores/actions.js';
+	import { data } from '../stores/data.svelte.js';
 	import { set } from '../stores/layout.svelte.js';
 	import { page } from '../stores/page.svelte.js';
 	import { nodeKey } from '../stores/query.js';
 	import { history } from '../stores/runs.svelte.js';
 	import { select } from '../stores/selection.svelte.js';
 	import { flow } from '../stores/workflow.svelte.js';
-	import Section from './Section.svelte';
+	import { VIEWABLE, WINDOW, FEATURES, viewTarget, viewAddress } from '../viewer/window.js';
 
 	// `node`: a node record, or a node that the next run creates (`ghost`).
 	// `mark`: what the lens says about it. `has`: whether a key is a node of the tree.
 	let { node, mark = null, has = () => false } = $props();
 
 	let cascade = $state(null); // the nodes that a delete removes, before the delete
-	let opened = $state(false); // the viewer opened this node
-	const VIEWABLE = ['plate', 'well', 'image', 'label'];
+	let opened = $state(false); // napari opened this node
 
 	const where = (ref) => `${ref.path}${ref.id ? ` · ${ref.id}` : ''}`;
 	const inWorkflow = (id) =>
@@ -60,6 +60,21 @@
 		if (await view(node.path)) opened = true;
 	}
 
+	// vizarr, in a small window of its own, which the next node opens in too. A
+	// label opens the image that it is of, with the label over it.
+	const inside = $derived(node.parent ? data.nodes.find((one) => one.path === node.parent.path && !one.id) : null);
+	const window_ = $derived(page.name ? viewAddress(page.name, viewTarget(node, inside)) : null);
+
+	function openWindow(event) {
+		// A click with a key, or with the middle button, is the browser's: a tab.
+		if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return;
+		// A browser that opens no window leaves the link to do its work: a tab.
+		const opened = globalThis.open(window_, WINDOW, FEATURES);
+		if (!opened) return;
+		event.preventDefault();
+		opened.focus();
+	}
+
 	async function askDelete() {
 		const result = await deleteNodes([{ path: node.path, id: node.id }], true);
 		cascade = result?.nodes ?? null;
@@ -89,18 +104,6 @@
 		</div>
 	{:else if mark}
 		<div class="small muted" data-testid="node-mark">{mark.title}</div>
-	{/if}
-	{#if VIEWABLE.includes(node.type) && !node.ghost}
-		<!-- The libraries that read and draw an image come with the first view. -->
-		<Section name="view" title="view" summary={node.state === 'no_data' ? 'no data' : 'in the page'}>
-			{#await import('../viewer/ViewerPanel.svelte')}
-				<div class="muted small">The viewer loads…</div>
-			{:then viewer}
-				<viewer.default {node} />
-			{:catch}
-				<div class="notice small">The viewer of the page did not load.</div>
-			{/await}
-		</Section>
 	{/if}
 	<dl>
 		<dt>path</dt>
@@ -183,7 +186,17 @@
 	{#if !node.ghost}
 		{#if VIEWABLE.includes(node.type) && node.state !== 'no_data'}
 			<div class="row">
-				<button disabled={page.working === 'view'} onclick={openViewer}>Open in napari</button>
+				<a
+					class="button"
+					href={window_}
+					target={WINDOW}
+					data-testid="open-vizarr"
+					title="a viewer in a small window of the browser: one plane, with pan and zoom"
+					onclick={openWindow}>Open in vizarr</a
+				>
+				<button disabled={page.working === 'view'} title="napari, as a program on this machine" onclick={openViewer}
+					>Open in napari</button
+				>
 				{#if opened}<span class="muted small" data-testid="viewer-opened"
 						>napari opens on this machine: it can take a few seconds.</span
 					>{/if}
