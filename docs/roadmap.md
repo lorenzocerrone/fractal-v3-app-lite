@@ -477,7 +477,8 @@ what is left, in the order I would do it.
 Built on 2026-12-09 on branch `claude/explorer-dashboard`: the package
 `packages/fractal-explorer`, the catalogue of plates, images and tables, the engine
 with filters, scatter, histogram, plate heatmap, export and the view in the URL, the
-task `plate_table` of `basic-analysis-tasks`, and fixtures that the real tasks write.
+task `plate_table` of `basic-analysis-tasks`, fixtures that the real tasks write, and
+a mark on a plate table that is out of date.
 
 1. **The real plate.** Each built phase has its check on a real CellVoyager plate
    (`FRACTAL_REAL_DATA`), not yet run: a local test, as `ui-test-real` is.
@@ -491,8 +492,7 @@ task `plate_table` of `basic-analysis-tasks`, and fixtures that the real tasks w
    table by condition, and a colour by condition in the plots. Categorical and
    nullable-boolean columns on real data come with it.
 5. **Later**, as `docs/explorer.md` lists it: the image viewer in the explorer and a
-   click from a point to its object, the dataset tree, a plate table that is out of
-   date, OME-Zarr 0.6 and 1.x, a table in parts, consolidated metadata for large plates.
+   click from a point to its object, the dataset tree, OME-Zarr 0.6 and 1.x, a table in parts, consolidated metadata for large plates.
 
 ## What I would start with
 

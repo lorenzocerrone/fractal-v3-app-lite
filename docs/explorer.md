@@ -498,7 +498,8 @@ drawn as an overlay, and a plate table of 10^7 rows.
    tables. Not yet on the real plate (`FRACTAL_REAL_DATA` is needed).
 7. **Later**: the viewer in the explorer, and a click from a point to its object; the
    dataset tree (mocked, not needed for the first version); a plate table that is out
-   of date; 0.6 and 1.x; a table in parts; consolidated metadata for large plates.
+   of date (**built on 2026-12-09**, see "A plate table that is out of date"); 0.6 and
+   1.x; a table in parts; consolidated metadata for large plates.
 
 Phase 5 can run beside phases 3 and 4.
 
@@ -601,6 +602,26 @@ On the spike fixture, in Chrome: `tests/explore.spec.js`, run by `explorer-test`
   (`counts[].done`).
 - **The demo plate fills 12 wells of a 96-well plate**: the heatmap draws a count of 0
   in the other wells, which polars does not list.
+
+## A plate table that is out of date (built 2026-12-09)
+
+A table made from other tables records each of them in its provenance with the hash of
+its node when it was read (`provenance.secondary.tables: [{node, path}]`), and each table
+carries its own hash (`fractal.hash`). The catalogue has read both, so the check costs
+no request (`src/lib/catalogue/fresh.js`):
+
+- **changed**: a table it read has another hash now; **gone**: a table it read is not
+  there; **added**: a table of the same name under the same node that it did not read.
+  Only inputs that are tables count, not the plate.
+- The catalogue shows "up to date" or "out of date" on the row of such a table, and the
+  reason on each table. The explorer opens an out-of-date table, says so, and offers the
+  image tables of the same name.
+- **Checked on real hashes**: the plate table of `basic-analysis-tasks` and the well
+  tables of the example tasks are "up to date" on fixtures that a real app wrote. The
+  out-of-date case is a test that changes one hash with `page.route`: through the app,
+  the engine writes the plate table again in the run that wrote an image table again,
+  so a plate table is out of date only after a run that stopped or failed between the
+  two, or after a change outside the app.
 
 ## Open questions
 

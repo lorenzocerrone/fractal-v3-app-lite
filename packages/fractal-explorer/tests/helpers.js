@@ -27,6 +27,7 @@ export async function catalogueRows(page) {
 				region: cell('region'),
 				task: cell('task'),
 				count: cell('count'),
+				freshness: cell('freshness'),
 				tables: [...group.querySelectorAll('[data-testid="table"]')].map((one) => one.dataset.path)
 			};
 		})

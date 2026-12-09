@@ -5,6 +5,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createEngine } from '../lib/engine/client.js';
 import { drawHeatmap, drawHistogram, drawScatter } from '../lib/plots/index.js';
+import { freshnessText } from '../lib/catalogue/fresh.js';
 import { completeView, edgeWells, explorable, features, filterText, tableSpec } from '../lib/view.js';
 import Plot from './Plot.jsx';
 
@@ -123,6 +124,7 @@ export default function Explore({ catalogue, tableKey, view: wanted, onView, onT
 					writes one for the plate makes this faster.
 				</p>
 			)}
+			<Stale record={record} choices={choices} onTable={onTable} />
 			{error && (
 				<p className="error" role="alert" data-testid="error">
 					{error}
@@ -240,6 +242,29 @@ function scatterNote(data) {
 	if (data.mode === 'density') return `Density of ${number(data.kept)} kept rows: more than 300,000 to draw as points.`;
 	if (!data.out) return `${number(data.kept.x.length)} kept points; the ${number(data.total - data.kept.x.length)} filtered out are not drawn.`;
 	return `${number(data.kept.x.length)} kept, ${number(data.out.x.length)} filtered out.`;
+}
+
+/**
+ * A plate table that is no longer the join of the image tables it was made from: say
+ * so, and offer the image tables, which are what is on disk now.
+ */
+function Stale({ record, choices, onTable }) {
+	const text = freshnessText(record?.fresh);
+	if (!text) return null;
+	const instead = record.fresh.names.map((name) => choices.find((choice) => choice.key === `images:${name}`)).find(Boolean);
+	return (
+		<p className="warning" role="status" data-testid="stale-warning">
+			{text} The plots show the table as it was written; run its task again to bring it up to date.
+			{instead && (
+				<>
+					{' '}
+					<button type="button" className="link" onClick={() => onTable(instead.key)} data-testid="use-image-tables">
+						Explore the {instead.count} image tables {instead.name} instead
+					</button>
+				</>
+			)}
+		</p>
+	);
 }
 
 function Shell({ catalogue, choices, tableKey, onTable, onBack, children }) {

@@ -32,8 +32,8 @@ test('the catalogue: the image tables of measure_features and the plate table of
 	await expect(fact(page, 'labels')).toHaveText('nuclei');
 	const rows = await catalogueRows(page);
 	expect(rows.map(({ tables, ...row }) => row)).toEqual([
-		{ name: 'nuclei_plate', level: 'Plate', kind: 'feature', format: 'Parquet', region: 'none', task: 'basic-analysis-tasks plate_table 0.1.0', count: 'plate.zarr' },
-		{ name: 'nuclei_features', level: 'Image', kind: 'feature', format: 'AnnData', region: 'nuclei', task: 'basic-analysis-tasks measure_features 0.1.0', count: '24 tables' }
+		{ name: 'nuclei_plate', level: 'Plate', kind: 'feature', format: 'Parquet', region: 'none', task: 'basic-analysis-tasks plate_table 0.1.0', count: 'plate.zarr', freshness: 'up to date' },
+		{ name: 'nuclei_features', level: 'Image', kind: 'feature', format: 'AnnData', region: 'nuclei', task: 'basic-analysis-tasks measure_features 0.1.0', count: '24 tables', freshness: '' }
 	]);
 });
 
@@ -54,6 +54,40 @@ test('the heatmap of area by well equals polars, from the plate table and from t
 		}
 	}
 	// The image tables: one read each, and the page says so.
+	await expect(page.getByTestId('parts-warning')).toContainText('24 image tables');
+	// The plate table is up to date: no warning.
+	await page.goto(exploreUrl(source, PLATE));
+	await ready(page);
+	await expect(page.getByTestId('stale-warning')).toHaveCount(0);
+});
+
+test('a plate table older than an image table: out of date, and the image tables instead', async ({ page }) => {
+	// As after a run that stopped between the measurement and the plate table: one image
+	// table written again, with a new hash, and the plate table as it was.
+	const changed = 'plate.zarr/B/2/0/tables/nuclei_features';
+	await page.route(`**/${changed}/zarr.json`, async (route) => {
+		const answer = await route.fetch();
+		const document = await answer.json();
+		document.attributes.fractal.hash = 'f'.repeat(64);
+		await route.fulfill({ response: answer, json: document });
+	});
+	await page.goto(`/#source=${source}`);
+	const plate = page.locator('[data-testid="table-group"][data-name="nuclei_plate"]');
+	await expect(plate.getByTestId('freshness')).toHaveText('out of date');
+	await plate.locator('summary').click();
+	await expect(plate.getByTestId('table')).toContainText(
+		'Out of date: of the nuclei_features tables, 1 table written again since.'
+	);
+
+	// The explorer opens it, says so, and offers the image tables.
+	await plate.getByRole('link', { name: 'Explore' }).click();
+	await ready(page);
+	const warning = page.getByTestId('stale-warning');
+	await expect(warning).toContainText('1 table written again since');
+	await page.getByTestId('use-image-tables').click();
+	await expect(page.getByTestId('table-picker')).toHaveValue('images:nuclei_features');
+	await ready(page);
+	await expect(page.getByTestId('stale-warning')).toHaveCount(0);
 	await expect(page.getByTestId('parts-warning')).toContainText('24 image tables');
 });
 

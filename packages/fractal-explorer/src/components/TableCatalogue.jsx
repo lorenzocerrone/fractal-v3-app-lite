@@ -1,5 +1,6 @@
 // The tables of the opened node, after the mock "1 · Open a plate": one row for the
 // tables of the same name, kind and task, and the nodes that hold them on demand.
+import { freshnessText } from '../lib/catalogue/fresh.js';
 import { groupTables } from '../lib/catalogue/tables.js';
 import { formatFragment } from '../lib/fragment.js';
 import { exploreKey } from '../lib/view.js';
@@ -44,6 +45,27 @@ function Open({ group, source, node }) {
 	return <span className="muted">{first.note || '—'}</span>;
 }
 
+/**
+ * For a table made from other tables (a plate table): whether it is still their join.
+ * Nothing for the other tables.
+ */
+function Freshness({ group }) {
+	const fresh = group.tables.map((table) => table.fresh).filter(Boolean);
+	if (!fresh.length) return null;
+	const stale = fresh.filter((one) => !one.current);
+	if (!stale.length)
+		return (
+			<span className="badge fresh" data-testid="freshness" title="the join of the tables it was made from, as they are now">
+				up to date
+			</span>
+		);
+	return (
+		<span className="badge stale" data-testid="freshness" title={stale.map(freshnessText).join(' ')}>
+			out of date
+		</span>
+	);
+}
+
 export default function TableCatalogue({ catalogue }) {
 	const groups = groupTables(catalogue.tables);
 	return (
@@ -70,6 +92,7 @@ export default function TableCatalogue({ catalogue }) {
 							<tr>
 								<td>
 									<strong>{group.name}</strong>
+									<Freshness group={group} />
 									<div className="muted small" data-testid="count">
 										{group.tables.length === 1 ? group.tables[0].parent || 'the dataset' : `${group.tables.length} tables`}
 									</div>
@@ -97,6 +120,7 @@ export default function TableCatalogue({ catalogue }) {
 												<li key={table.path} data-testid="table" data-path={table.path}>
 													<code>{table.path}</code> <Parameters task={table.task} />
 													{table.note && <span className="muted small"> · {table.note}</span>}
+													{freshnessText(table.fresh) && <div className="small stale">{freshnessText(table.fresh)}</div>}
 													{table.roi && ROI_VIEWER && (
 														<>
 															{' '}

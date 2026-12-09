@@ -24,8 +24,8 @@ test('the demo: its plate, wells and images, and the tables of the example tasks
 
 	const rows = await catalogueRows(page);
 	expect(rows.map(({ tables, ...row }) => row)).toEqual([
-		{ name: 'well', level: 'Well', kind: 'not an ngio table', format: 'example-1', region: 'none', task: 'example-tasks well_table 1.0.0', count: '4 tables' },
-		{ name: 'nuclei', level: 'Image', kind: 'not an ngio table', format: 'example-1', region: 'none', task: 'example-tasks measure 1.0.0', count: '8 tables' }
+		{ name: 'well', level: 'Well', kind: 'not an ngio table', format: 'example-1', region: 'none', task: 'example-tasks well_table 1.0.0', count: '4 tables', freshness: 'up to date' },
+		{ name: 'nuclei', level: 'Image', kind: 'not an ngio table', format: 'example-1', region: 'none', task: 'example-tasks measure 1.0.0', count: '8 tables', freshness: '' }
 	]);
 	expect(rows[0].tables).toEqual(wells.map((well) => `${well}/tables/well`));
 	expect(rows[1].tables).toEqual(wells.flatMap((well) => [`${well}/0/tables/nuclei`, `${well}/1/tables/nuclei`]));

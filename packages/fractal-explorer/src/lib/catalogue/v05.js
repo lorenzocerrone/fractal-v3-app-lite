@@ -16,6 +16,7 @@
 // (no `fractal_dataset.json`, no Fractal block, another OME-Zarr version) is an error
 // with a text, not a case to handle.
 
+import { freshness } from './fresh.js';
 import { ReadError, readJson } from './http.js';
 import { limit } from './limit.js';
 import { describeTable } from './tables.js';
@@ -153,7 +154,7 @@ export function listedNames(document, key) {
 }
 
 /**
- * @typedef {NodeRecord & import('./tables.js').TableKind & { level: string, attributes: Record<string, any> }} TableRecord
+ * @typedef {NodeRecord & import('./tables.js').TableKind & { level: string, attributes: Record<string, any>, fresh?: import('./fresh.js').Freshness | null }} TableRecord
  * @typedef {NodeRecord & { plate: string, rows: string[], columns: string[], wells: string[] }} PlateRecord
  * @typedef {NodeRecord & { row: string, column: string, images: string[] }} WellRecord
  * @typedef {NodeRecord & { labels: string[], axes: string[] }} ImageRecord
@@ -259,5 +260,7 @@ export async function openCatalogue({ source, node = '', fetch, signal, concurre
 
 	const byPath = (a, b) => a.path.localeCompare(b.path, undefined, { numeric: true });
 	for (const list of [found.plates, found.wells, found.images, found.tables]) list.sort(byPath);
+	// A table made from other tables: is it still their join? (fresh.js)
+	for (const table of found.tables) table.fresh = freshness(table, found);
 	return found;
 }

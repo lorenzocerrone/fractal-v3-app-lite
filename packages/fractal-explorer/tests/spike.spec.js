@@ -29,6 +29,7 @@ test('a link of the app opens the dataset: its plate, images and tables', async 
 			region: 'none',
 			task: 'spike-tasks plate_table 0.1.0',
 			count: 'plate.zarr',
+			freshness: 'up to date',
 			tables: ['plate.zarr/tables/big_features']
 		},
 		{
@@ -39,6 +40,7 @@ test('a link of the app opens the dataset: its plate, images and tables', async 
 			region: 'nuclei',
 			task: 'spike-tasks measure 0.1.0',
 			count: '2 tables',
+			freshness: '',
 			tables: images.map((image) => `${image}/tables/nuclei_features`)
 		},
 		{
@@ -49,6 +51,7 @@ test('a link of the app opens the dataset: its plate, images and tables', async 
 			region: 'nuclei',
 			task: 'spike-tasks measure 0.1.0',
 			count: '2 tables',
+			freshness: '',
 			tables: images.map((image) => `${image}/tables/nuclei_ROI_table`)
 		}
 	]);
