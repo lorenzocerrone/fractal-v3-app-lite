@@ -21,6 +21,7 @@
 		viewTarget,
 		viewAddress
 	} from '../viewer/window.js';
+	import NodeDot from './NodeDot.svelte';
 
 	// `node`: a node record, or a node that the next run creates (`ghost`).
 	// `mark`: what the lens says about it. `has`: whether a key is a node of the tree.
@@ -28,6 +29,7 @@
 
 	let cascade = $state(null); // the nodes that a delete removes, before the delete
 	let opened = $state(false); // napari opened this node
+	let body = $state(null); // the part of the record that scrolls
 
 	const where = (ref) => `${ref.path}${ref.id ? ` · ${ref.id}` : ''}`;
 	const inWorkflow = (id) =>
@@ -99,186 +101,422 @@
 		const result = await deleteNodes([{ path: node.path, id: node.id }], true);
 		cascade = result?.nodes ?? null;
 	}
+	// The question of the delete is at the top of the record: in view when it comes.
+	$effect(() => {
+		if (cascade && body) body.scrollTop = 0;
+	});
 
 	async function confirmDelete() {
 		await deleteNodes([{ path: node.path, id: node.id }], false);
 		cascade = null;
 		select({ node: null });
 	}
+
+	// What the head offers for this node, and the parts of the record that have a row.
+	const explore = $derived(!node.ghost && canExplore(node) && Boolean(explorer_));
+	const viewable = $derived(!node.ghost && canView(node, inside));
+	const removable = $derived(!node.ghost && Boolean(node.parent));
+	const values = $derived(Object.entries(node.fractal?.values || {}));
+	const lineage = $derived(
+		Boolean(node.owner || node.job_mark || node.provenance || from.length || takers.length)
+	);
+	const attributes = $derived(Boolean(values.length || node.value || node.hash));
+	// The parameters of the job, one row for each name when they are an object.
+	const given = $derived(node.provenance?.parameters);
+	const parameters = $derived(
+		given && typeof given === 'object' && !Array.isArray(given) ? Object.entries(given) : null
+	);
+	const plain = (value) => value === null || typeof value !== 'object';
 </script>
 
 <section class="detail">
-	<div class="row">
-		<h3>{node.id ?? node.name}</h3>
-		<span class="chip">{node.type}</span>
-		{#if node.ghost}<span class="chip accent">not yet</span>{/if}
-		{#if node.state === 'no_data'}<span class="chip temp">no data</span>{/if}
-		<span class="grow"></span>
-		<button class="quiet" title="close the record of the node" onclick={() => select({ node: null })}>×</button>
-	</div>
-	{#if node.ghost}
-		<div class="small" data-testid="node-coming">
-			This node does not exist yet. The next run creates it{node.ready
-				? ''
-				: ', after the job that its job waits for'}.
+	<header class="head">
+		<div class="title">
+			<NodeDot type={node.type} hollow={node.state === 'no_data'} dashed={node.ghost} />
+			<h3>{node.id ?? node.name}</h3>
+			<span class="chip">{node.type}</span>
+			{#if node.ghost}<span class="chip accent">not yet</span>{/if}
+			{#if node.state === 'no_data'}<span class="chip temp">no data</span>{/if}
+			<span class="grow"></span>
+			<button class="quiet close" title="close the record of the node" onclick={() => select({ node: null })}>×</button>
 		</div>
-	{:else if mark}
-		<div class="small muted" data-testid="node-mark">{mark.title}</div>
-	{/if}
-	<dl>
-		<dt>path</dt>
-		<dd class="mono">{where(node)}</dd>
-		{#if node.owner}
-			<dt>{isScan ? 'scan' : 'step'}</dt>
-			<dd>
-				{#if inWorkflow(node.owner)}
-					<button class="link" data-testid="node-step" onclick={() => select({ step: node.owner }, { link: true })}
-						>{node.owner}</button
-					>
-				{:else}
-					{node.owner}
-				{/if}
-				{#if node.output}<span class="muted"> · output {node.output}</span>{/if}
-			</dd>
-		{/if}
-		{#if node.job_mark}
-			<dt>{isScan ? 'probe' : 'run'}</dt>
-			<dd>
-				{#if run}
-					<button class="link" data-testid="node-run" title="the run, and the log of the job" onclick={showRun}
-						>run {run.number} · the log of its job</button
-					>
-				{:else if isScan}
-					<span class="mono" title="probe {node.job_mark.run}">{node.job_mark.run.slice(0, 8)}…</span>
-				{:else}
-					<span class="mono" title="run {node.job_mark.run}, job {node.job_mark.job}"
-						>{node.job_mark.run.slice(0, 8)}…</span
+		<div class="path mono">{where(node)}</div>
+		{#if explore || viewable || (removable && !cascade)}
+			<div class="actions">
+				{#if explore}
+					<a
+						class="button"
+						href={explorer_}
+						target={EXPLORER_WINDOW}
+						data-testid="open-explorer"
+						title="the feature tables of this node in the explorer, in a window of the browser: filters, plots, the plate"
+						onclick={openExplorer}>Explore tables<span class="out" aria-hidden="true">↗&#xFE0E;</span></a
 					>
 				{/if}
-			</dd>
-		{/if}
-		{#if from.length}
-			<dt>made from</dt>
-			<dd class="links">
-				{#each from.slice(0, 8) as one}
-					<div>
-						<span class="muted">{one.name}</span>
-						{#if has(nodeKey(one))}
-							<button class="link mono" onclick={() => select({ node: nodeKey(one) }, { link: true })}>{where(one)}</button>
-						{:else}
-							<span class="mono">{where(one)}</span>
-						{/if}
+				{#if viewable}
+					<div class="open" role="group" aria-label="open in a viewer">
+						<span class="muted small">Open in</span>
+						<div class="pair">
+							<a
+								class="button"
+								href={window_}
+								target={WINDOW}
+								data-testid="open-vizarr"
+								aria-label="Open in vizarr"
+								title={node.type === 'table'
+									? 'the image of the table in a small window of the browser, with the regions of a ROI table over it'
+									: 'a viewer in a small window of the browser: one plane, with pan and zoom'}
+								onclick={openWindow}>vizarr<span class="out" aria-hidden="true">↗&#xFE0E;</span></a
+							>
+							{#if VIEWABLE.includes(node.type)}
+								<button
+									disabled={page.working === 'view'}
+									aria-label="Open in napari"
+									title="napari, as a program on this machine"
+									onclick={openViewer}>napari</button
+								>
+							{/if}
+						</div>
 					</div>
-				{/each}
-				{#if from.length > 8}<div class="muted">… and {from.length - 8} more</div>{/if}
-			</dd>
-		{/if}
-		{#if takers.length}
-			<dt>taken by</dt>
-			<dd class="links">
-				{#each takers as one}
-					<div>
-						<button class="link" onclick={() => select({ step: one.step }, { link: true })}>{one.step}</button>
-						<span class="muted">as {one.argument}</span>
-					</div>
-				{/each}
-			</dd>
-		{/if}
-		{#each Object.entries(node.fractal?.values || {}) as [name, value]}
-			<dt>{name}</dt>
-			<dd class="mono">{JSON.stringify(value)}</dd>
-		{/each}
-		{#if node.value}
-			<dt>value</dt>
-			<dd><pre>{JSON.stringify(node.value, null, 1)}</pre></dd>
-		{/if}
-		{#if node.hash}
-			<dt>hash</dt>
-			<dd class="mono" title={node.hash}>{node.hash.slice(0, 16)}…</dd>
-		{/if}
-		{#if node.provenance}
-			<dt>task</dt>
-			<dd>{node.provenance.task.package} · {node.provenance.task.name} {node.provenance.task.version}</dd>
-			<dt>parameters</dt>
-			<dd><pre>{JSON.stringify(node.provenance.parameters, null, 1)}</pre></dd>
-		{/if}
-	</dl>
-	{#if !node.ghost}
-		{#if canExplore(node) && explorer_}
-			<div class="row">
-				<a
-					class="button"
-					href={explorer_}
-					target={EXPLORER_WINDOW}
-					data-testid="open-explorer"
-					title="the feature tables of this node in the explorer, in a window of the browser: filters, plots, the plate"
-					onclick={openExplorer}>Explore tables</a
-				>
+				{/if}
+				{#if removable && !cascade}
+					<button class="quiet remove" disabled={Boolean(page.busy)} onclick={askDelete}>Delete…</button>
+				{/if}
 			</div>
 		{/if}
-		{#if canView(node, inside)}
-			<div class="row">
-				<a
-					class="button"
-					href={window_}
-					target={WINDOW}
-					data-testid="open-vizarr"
-					title={node.type === 'table'
-						? 'the image of the table in a small window of the browser, with the regions of a ROI table over it'
-						: 'a viewer in a small window of the browser: one plane, with pan and zoom'}
-					onclick={openWindow}>Open in vizarr</a
-				>
-				{#if VIEWABLE.includes(node.type)}
-					<button disabled={page.working === 'view'} title="napari, as a program on this machine" onclick={openViewer}
-						>Open in napari</button
-					>
-				{/if}
-				{#if opened}<span class="muted small" data-testid="viewer-opened"
-						>napari opens on this machine: it can take a few seconds.</span
-					>{/if}
-			</div>
+		{#if opened}
+			<div class="muted small" data-testid="viewer-opened">napari opens on this machine: it can take a few seconds.</div>
 		{/if}
-		{#if node.parent}
-			{#if cascade}
-				<div class="notice small">
-					The delete removes {cascade.length} nodes: this node, each node inside it, each node that
-					a job created from it, and the other nodes of their jobs.
+	</header>
+	{#if node.ghost || mark || (removable && cascade) || lineage || attributes || node.provenance}
+		<div class="body" bind:this={body}>
+			{#if removable && cascade}
+				<div class="confirm">
+					<div>
+						The delete removes {cascade.length} nodes: this node, each node inside it, each node that
+						a job created from it, and the other nodes of their jobs.
+					</div>
 					<div class="list mono">
 						{#each cascade.slice(0, 12) as ref}<div>{where(ref)}</div>{/each}
 						{#if cascade.length > 12}<div>… and {cascade.length - 12} more</div>{/if}
 					</div>
+					<div class="row">
+						<button class="danger solid" disabled={Boolean(page.busy) || Boolean(page.working)} onclick={confirmDelete}
+							>Delete {cascade.length} nodes</button
+						>
+						<button class="quiet" onclick={() => (cascade = null)}>cancel</button>
+					</div>
 				</div>
-				<div class="row">
-					<button class="danger" disabled={Boolean(page.busy) || Boolean(page.working)} onclick={confirmDelete}
-						>Delete {cascade.length} nodes</button
-					>
-					<button class="quiet" onclick={() => (cascade = null)}>cancel</button>
-				</div>
-			{:else}
-				<div><button class="danger" disabled={Boolean(page.busy)} onclick={askDelete}>Delete…</button></div>
 			{/if}
-		{/if}
+			{#if node.ghost}
+				<div class="note accent" data-testid="node-coming">
+					This node does not exist yet. The next run creates it{node.ready
+						? ''
+						: ', after the job that its job waits for'}.
+				</div>
+			{:else if mark}
+				<div class="note {mark.tone}" data-testid="node-mark">{mark.title}</div>
+			{/if}
+			{#if lineage}
+				<div class="part">
+					<div class="cap">lineage</div>
+					<dl>
+						{#if node.owner}
+							<dt>{isScan ? 'scan' : 'step'}</dt>
+							<dd>
+								{#if inWorkflow(node.owner)}
+									<button class="link" data-testid="node-step" onclick={() => select({ step: node.owner }, { link: true })}
+										>{node.owner}</button
+									>
+								{:else}
+									{node.owner}
+								{/if}
+								{#if node.output}<span class="muted"> · output {node.output}</span>{/if}
+							</dd>
+						{/if}
+						{#if node.job_mark}
+							<dt>{isScan ? 'probe' : 'run'}</dt>
+							<dd>
+								{#if run}
+									<button class="link" data-testid="node-run" title="the run, and the log of the job" onclick={showRun}
+										>run {run.number} · the log of its job</button
+									>
+								{:else if isScan}
+									<span class="mono" title="probe {node.job_mark.run}">{node.job_mark.run.slice(0, 8)}…</span>
+								{:else}
+									<span class="mono" title="run {node.job_mark.run}, job {node.job_mark.job}"
+										>{node.job_mark.run.slice(0, 8)}…</span
+									>
+								{/if}
+							</dd>
+						{/if}
+						{#if node.provenance}
+							<dt>task</dt>
+							<dd>{node.provenance.task.package} · {node.provenance.task.name} {node.provenance.task.version}</dd>
+						{/if}
+						{#if from.length}
+							<dt>made from</dt>
+							<dd class="links">
+								{#each from.slice(0, 8) as one}
+									<div>
+										<span class="muted">{one.name}</span>
+										{#if has(nodeKey(one))}
+											<button class="link mono" onclick={() => select({ node: nodeKey(one) }, { link: true })}
+												>{where(one)}</button
+											>
+										{:else}
+											<span class="mono">{where(one)}</span>
+										{/if}
+									</div>
+								{/each}
+								{#if from.length > 8}<div class="muted">… and {from.length - 8} more</div>{/if}
+							</dd>
+						{/if}
+						{#if takers.length}
+							<dt>taken by</dt>
+							<dd class="links">
+								{#each takers as one}
+									<div>
+										<button class="link" onclick={() => select({ step: one.step }, { link: true })}>{one.step}</button>
+										<span class="muted">as {one.argument}</span>
+									</div>
+								{/each}
+							</dd>
+						{/if}
+					</dl>
+				</div>
+			{/if}
+			{#if attributes}
+				<div class="part">
+					<div class="cap">attributes</div>
+					<dl>
+						{#each values as [name, value]}
+							<dt>{name}</dt>
+							<dd class="mono">{JSON.stringify(value)}</dd>
+						{/each}
+						{#if node.value}
+							<dt>value</dt>
+							<dd><pre>{JSON.stringify(node.value, null, 1)}</pre></dd>
+						{/if}
+						{#if node.hash}
+							<dt>hash</dt>
+							<dd class="mono" title={node.hash}>{node.hash.slice(0, 16)}…</dd>
+						{/if}
+					</dl>
+				</div>
+			{/if}
+			{#if node.provenance}
+				<div class="part">
+					<div class="cap">parameters</div>
+					{#if parameters?.length}
+						<dl>
+							{#each parameters as [name, value]}
+								<dt>{name}</dt>
+								<dd>
+									{#if plain(value)}
+										<span class="mono">{JSON.stringify(value)}</span>
+									{:else}
+										<pre>{JSON.stringify(value, null, 1)}</pre>
+									{/if}
+								</dd>
+							{/each}
+						</dl>
+					{:else}
+						<pre>{JSON.stringify(given, null, 1)}</pre>
+					{/if}
+				</div>
+			{/if}
+		</div>
 	{/if}
 </section>
 
 <style>
+	/* The head stays in place: the name of the node and what the user can do with it.
+	   The facts of the record scroll below it. */
 	.detail {
+		flex: 0 1 auto;
+		min-height: 0;
 		display: flex;
 		flex-direction: column;
-		gap: 8px;
+	}
+	.head {
+		flex: none;
+		display: flex;
+		flex-direction: column;
+		gap: 6px;
+		padding: 10px 12px;
+	}
+	.title {
+		display: flex;
+		align-items: center;
+		gap: 6px;
+		min-width: 0;
 	}
 	h3 {
 		font-family: var(--mono);
+		min-width: 0;
 		overflow-wrap: anywhere;
 	}
+	.title .chip {
+		flex: none;
+	}
+	.close {
+		flex: none;
+		margin: -2px -5px -2px 0;
+		font-size: 15px;
+		line-height: 1.2;
+	}
+	.path {
+		margin-top: -4px;
+		color: var(--muted);
+		overflow-wrap: anywhere;
+	}
+	.actions {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 6px 8px;
+		margin-top: 2px;
+		font-size: 12px;
+	}
+	.actions button,
+	.actions a {
+		padding: 2px 8px;
+	}
+	.open {
+		display: flex;
+		align-items: center;
+		gap: 6px;
+	}
+	/* The viewers, as one control of two parts. */
+	.pair {
+		display: flex;
+	}
+	.pair > * {
+		border-radius: 0;
+	}
+	.pair > * + * {
+		margin-left: -1px;
+	}
+	.pair > :first-child {
+		border-top-left-radius: 6px;
+		border-bottom-left-radius: 6px;
+	}
+	.pair > :last-child {
+		border-top-right-radius: 6px;
+		border-bottom-right-radius: 6px;
+	}
+	.pair > :hover {
+		position: relative;
+	}
+	/* A link that opens a window of the browser. */
+	.out {
+		margin-left: 4px;
+		color: var(--muted);
+		font-size: 11px;
+	}
+	/* Its words end where the cross of the head ends. */
+	.actions .remove {
+		margin: 0 -6px 0 auto;
+		padding: 2px 6px;
+		color: var(--refuse);
+	}
+	.remove:hover:not(:disabled) {
+		color: var(--refuse);
+		border-color: var(--refuse);
+		background: var(--refuse-soft);
+	}
+	.body {
+		flex: 0 1 auto;
+		min-height: 48px;
+		overflow: auto;
+		display: flex;
+		flex-direction: column;
+		gap: 10px;
+		padding: 10px 12px 12px;
+		border-top: 1px solid var(--line);
+	}
+	.body > * {
+		flex: none;
+	}
+	.note {
+		border-left: 3px solid var(--line);
+		border-radius: 0 6px 6px 0;
+		background: var(--page);
+		padding: 5px 10px;
+		font-size: 12px;
+	}
+	.note.accent {
+		border-color: var(--accent);
+		background: var(--accent-soft);
+	}
+	.note.ok {
+		border-color: var(--ok);
+		background: var(--ok-soft);
+	}
+	.note.warn {
+		border-color: var(--warn);
+		background: var(--warn-soft);
+	}
+	.note.refuse {
+		border-color: var(--refuse);
+		background: var(--refuse-soft);
+	}
+	.note.temp {
+		border-color: var(--temp);
+	}
+	.confirm {
+		display: flex;
+		flex-direction: column;
+		gap: 8px;
+		border-radius: 8px;
+		background: var(--refuse-soft);
+		color: var(--refuse);
+		padding: 8px 10px;
+		font-size: 12px;
+	}
+	/* The list scrolls by itself: a long one does not push the buttons away. */
+	.list {
+		max-height: 112px;
+		overflow: auto;
+		border-radius: 5px;
+		background: var(--card);
+		color: var(--ink);
+		padding: 4px 8px;
+		overflow-wrap: anywhere;
+	}
+	.solid {
+		background: var(--refuse);
+		border-color: var(--refuse);
+		color: #fff;
+	}
+	.solid:hover:not(:disabled) {
+		border-color: var(--refuse);
+		filter: brightness(0.92);
+	}
+	.part {
+		display: flex;
+		flex-direction: column;
+		gap: 5px;
+	}
+	.part + .part {
+		border-top: 1px solid var(--line);
+		padding-top: 9px;
+	}
+	/* The values of the parts start on one line. A long name of an attribute or of a
+	   parameter, which is of the data, takes the room that it needs. */
 	dl {
 		display: grid;
-		grid-template-columns: max-content 1fr;
+		grid-template-columns: fit-content(45%) minmax(0, 1fr);
+		align-items: baseline;
 		gap: 3px 10px;
 		margin: 0;
 	}
 	dt {
+		min-width: 68px;
 		color: var(--muted);
+		font-size: 12px;
+		overflow-wrap: anywhere;
 	}
 	dd {
 		margin: 0;
@@ -292,6 +530,7 @@
 	}
 	.link {
 		border: none;
+		border-radius: 0;
 		background: none;
 		padding: 0;
 		color: var(--accent);
@@ -300,8 +539,5 @@
 	}
 	.link:hover {
 		text-decoration: underline;
-	}
-	.list {
-		margin-top: 4px;
 	}
 </style>

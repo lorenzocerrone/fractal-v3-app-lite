@@ -17,6 +17,7 @@
 	import { lensOf, ghostOf } from './lens.js';
 	import { treeOf, rowsOf, above, windowOf } from './rows.js';
 	import NodeDetail from './NodeDetail.svelte';
+	import NodeDot from './NodeDot.svelte';
 
 	let { selected = null } = $props(); // the step or the scan in the editor
 
@@ -248,7 +249,7 @@
 						onclick={(event) => (event.stopPropagation(), toggle(row.key))}
 						style:visibility={row.below && !only ? 'visible' : 'hidden'}>{row.closed ? '▸' : '▾'}</button
 					>
-					<span class="dot {one.type}" class:hollow={one.state === 'no_data'}></span>
+					<NodeDot type={one.type} hollow={one.state === 'no_data'} dashed={one.ghost} />
 					<span class="name">{one.id ?? one.name}</span>
 					<span class="muted small">{one.fractal?.role || one.type}</span>
 					{#if one.state === 'no_data'}<span class="chip temp">no data</span>{/if}
@@ -274,9 +275,9 @@
 				<NodeDetail {node} mark={found.marks.get(chosen) ?? null} has={(key) => tree.byKey.has(key)} />
 			{/key}
 		{:else if chosen}
-			<section class="muted small">The dataset has no node {chosen.replace(/\|$/, '').replace('|', ' · ')}.</section>
+			<p class="empty">The dataset has no node {chosen.replace(/\|$/, '').replace('|', ' · ')}.</p>
 		{:else}
-			<section class="muted small">Select a node to read its record. The arrow keys move in the tree.</section>
+			<p class="empty">Select a node to read its record. The arrow keys move in the tree.</p>
 		{/if}
 	</aside>
 </div>
@@ -351,49 +352,12 @@
 	.node.ghost .name {
 		font-style: italic;
 	}
-	.node.ghost .dot {
-		background: none;
-		border-style: dashed;
-	}
 	.caret {
 		border: none;
 		background: none;
 		padding: 0;
 		width: 14px;
 		color: var(--muted);
-	}
-	.dot {
-		width: 9px;
-		height: 9px;
-		border-radius: 50%;
-		background: var(--muted);
-		border: 1.5px solid var(--muted);
-		flex: none;
-	}
-	.dot.plate,
-	.dot.collection {
-		background: var(--ink);
-		border-color: var(--ink);
-	}
-	.dot.image {
-		background: var(--accent);
-		border-color: var(--accent);
-	}
-	.dot.label {
-		background: var(--ok);
-		border-color: var(--ok);
-	}
-	.dot.table {
-		background: var(--temp);
-		border-color: var(--temp);
-	}
-	.dot.auxiliary {
-		border-radius: 2px;
-		background: var(--offer);
-		border-color: var(--offer);
-	}
-	.dot.hollow {
-		background: none;
 	}
 	.name {
 		font-family: var(--mono);
@@ -406,11 +370,21 @@
 	.owner {
 		padding-right: 6px;
 	}
+	/* The record of the node: its head stays, and its facts scroll below it. */
 	.side {
 		flex: none;
-		max-height: 48%;
+		max-height: 50%;
+		display: flex;
+		flex-direction: column;
 		overflow: auto;
 		border-top: 1px solid var(--line);
-		padding: 10px;
+	}
+	.empty {
+		margin: 0;
+		padding: 14px 16px;
+		text-align: center;
+		text-wrap: balance;
+		color: var(--muted);
+		font-size: 12px;
 	}
 </style>
