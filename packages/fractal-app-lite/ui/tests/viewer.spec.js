@@ -1,13 +1,16 @@
 // A node of the tree opens in a viewer. In napari: the page asks the server, and the
 // runner starts napari on the folder of the node. Here napari is a fake that writes
-// its arguments down. In the page: the runner starts a read-only server of the files
-// of the dataset, and the page reads the pixels from it and draws them.
+// its arguments down. In vizarr: a small window of the browser, which reads the
+// pixels from a read-only server of the files of the dataset that the runner starts.
+// vizarr is the React component of `@biongff/vizarr`, which draws with WebGL: a
+// test looks at a picture of the window.
 import { test, expect } from '@playwright/test';
 import { existsSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
-import { demo, finishRun, openProject, pixels, projectPath, showDataset } from './helpers.js';
+import { onScreen } from '../src/lib/viewer/window.js';
+import { colours, demo, drawn, finishRun, openProject, projectPath, showDataset } from './helpers.js';
 
-// A window with room for the tree and the view of a node below it.
+// A window with room for the tree and the record of a node below it.
 test.use({ viewport: { width: 1400, height: 1000 } });
 
 const home = process.env.FRACTAL_LITE_UI_HOME;
@@ -29,109 +32,204 @@ test('the plate opens in napari', async ({ page, request }) => {
 	expect(readFileSync(args, 'utf-8').trim()).toBe(`--plugin napari-ome-zarr ${folder}/plate.zarr`);
 });
 
-test('the page draws an image, the objects of a label and the wells of a plate', async ({ page, request, baseURL }) => {
+/** The address of the window of the viewer on a node. */
+const windowOn = (name, path, more = '') => `/view/${name}?node=${encodeURIComponent(path)}${more}`;
+
+test('a node opens in vizarr, in a small window of its own', async ({ page, request, context }) => {
 	const name = 'viewer-page';
 	const api = await demo(request, name, { rows: 'A', columns: 2, fields: 1 });
 	await finishRun(api, name);
-	const node = (path) => `${projectPath(name)}?node=${encodeURIComponent(`${path}|`)}`;
 	const row = (path) => page.locator(`[data-testid="tree-row"][data-key="${path}|"]`);
-	const canvas = page.getByTestId('viewer-canvas');
-	const objects = page.getByTestId('viewer-labels');
-	// Each answer of the server of the files that is not the file: there is none.
-	const refused = [];
-	page.on('response', (answer) => {
-		if (!answer.url().startsWith(baseURL) && answer.status() >= 400) refused.push(`${answer.status()} ${answer.url()}`);
-	});
+	const open = page.getByTestId('open-vizarr');
 
-	// An image: its plane is on the canvas, with the size of the array, and from the
-	// darkest pixel to the brightest. One channel with no colour is grey.
-	await page.goto(node('plate.zarr/A/1/0'));
-	await expect(page.getByTestId('viewer')).toBeVisible();
-	await expect(canvas).toHaveAttribute('data-drawn', '0/0/0');
-	const image = await pixels(canvas);
-	expect(image).toMatchObject({ width: 128, height: 128, least: 0, most: 255, grey: true });
-	await expect(page.getByTestId('viewer-channel')).toHaveCount(1);
-	await expect(page.getByTestId('viewer-error')).toHaveCount(0);
+	// The button of an image opens a window with a name, on the node.
+	await page.goto(`${projectPath(name)}?node=${encodeURIComponent('plate.zarr/A/1/0|')}`);
+	const [view] = await Promise.all([context.waitForEvent('page'), open.click()]);
+	await expect(view).toHaveURL(/\/view\/viewer-page\?node=plate\.zarr%2FA%2F1%2F0$/);
+	expect(await view.evaluate(() => [window.name, Boolean(window.opener)])).toEqual(['fractal-viewer', true]);
+	await expect(view.getByTestId('view-node')).toHaveText('plate.zarr/A/1/0');
+	await expect(view.getByTestId('project-name')).toHaveCount(0); // no bar of the application
+	// vizarr read the image, and found its label, which is off.
+	const vizarr = view.getByTestId('vizarr');
+	const nuclei = vizarr.getByRole('checkbox', { name: 'Toggle label nuclei' });
+	await expect(vizarr.getByText('channels', { exact: false }).first()).toBeVisible();
+	await expect(nuclei).not.toBeChecked();
+	// The pixels: one channel with no colour is grey, and not black.
+	await expect.poll(async () => (await drawn(view)).bright).toBeGreaterThan(500);
+	expect((await drawn(view)).coloured).toBe(0);
 
-	// The range of the channel is the least and the most of the plane, which the
-	// page shows. With the most as the value that is black, the plane is black.
-	const black = page.getByLabel('the value that is black, for channel 0');
-	const most = Number(await page.getByLabel('the value that is the full colour, for channel 0').getAttribute('placeholder'));
-	expect(most).toBeGreaterThan(Number(await black.getAttribute('placeholder')));
-	await black.fill(String(most));
-	await black.press('Enter');
-	await expect.poll(async () => (await pixels(canvas)).most).toBe(0);
-	await black.fill('');
-	await black.press('Enter');
-	await expect.poll(async () => (await pixels(canvas)).most).toBe(255);
-	// A channel that does not show: black too.
-	await page.getByLabel('show channel 0').uncheck();
-	await expect.poll(async () => (await pixels(canvas)).most).toBe(0);
-	await page.getByLabel('show channel 0').check();
-	await expect.poll(async () => (await pixels(canvas)).most).toBe(255);
-
-	// The smaller level of the pyramid.
-	await page.getByLabel('the level of the pyramid').selectOption({ label: '64 × 64' });
-	await expect(canvas).toHaveAttribute('data-drawn', '1/0/0');
-	expect(await pixels(canvas)).toMatchObject({ width: 64, height: 64 });
-
-	// The objects of its label, over it: each in a colour, and nothing between them.
-	await expect(objects).not.toHaveAttribute('data-drawn');
-	await page.getByTestId('viewer-overlay').selectOption({ label: 'nuclei' });
-	await expect(objects).toHaveAttribute('data-drawn', /^1\//);
-	await expect(page.getByTestId('viewer-objects')).toHaveText(/^[1-9]\d* in this plane$/);
-	const over = await pixels(objects);
-	expect(over).toMatchObject({ width: 64, height: 64, grey: false });
-	expect(over.filled).toBeGreaterThan(0);
-	expect(over.filled).toBeLessThan(64 * 64);
-
-	// The larger view shows the same level, with the same label.
-	await page.getByRole('button', { name: '⤢ larger' }).click();
-	const dialog = page.getByTestId('viewer-dialog');
-	await expect(dialog.getByTestId('viewer-canvas')).toHaveAttribute('data-drawn', '1/0/0');
-	await expect(dialog.getByTestId('viewer-objects')).toHaveText(/in this plane$/);
-	await expect(page.getByTestId('viewer-canvas')).toHaveCount(1);
-	await page.keyboard.press('Escape');
-	await expect(dialog).toHaveCount(0);
-	await expect(canvas).toHaveAttribute('data-drawn', '1/0/0');
-
-	// The label itself: over the image that it is of.
+	// A label opens the image that it is of, in the same window, with its objects
+	// over the image, each in a colour: the window turned the label on.
 	await row('plate.zarr/A/1/0/labels/nuclei').click();
-	await expect(objects).toHaveAttribute('data-drawn', /^0\//);
-	await expect(canvas).toHaveAttribute('data-drawn', '0/0/0');
-	expect((await pixels(canvas)).most).toBe(255);
-	expect((await pixels(objects)).filled).toBeGreaterThan(0);
+	await open.click();
+	await expect(view).toHaveURL(/node=plate\.zarr%2FA%2F1%2F0&labels=nuclei$/);
+	await expect(view.getByTestId('view-label')).toHaveText('label nuclei');
+	await expect(view.getByTestId('view-label')).toHaveAttribute('data-state', 'on');
+	await expect(nuclei).toBeChecked();
+	await expect.poll(async () => (await drawn(view)).coloured).toBeGreaterThan(100);
+	expect(context.pages()).toHaveLength(2);
 
-	// The plate: one picture for each well, and a click goes to its image.
+	// A label that the image does not have: the window says so, and shows the image.
+	await view.goto(windowOn(name, 'plate.zarr/A/1/0', '&labels=nothing'));
+	await expect(view.getByTestId('view-label')).toHaveText('label nothing: not found by the viewer', { timeout: 15_000 });
+	await expect.poll(async () => (await drawn(view)).bright).toBeGreaterThan(500);
+
+	// The plate: its wells in one picture. A click on a well goes into it, in the
+	// same window, and the line of the window says where.
 	await row('plate.zarr').click();
-	const cells = page.getByTestId('viewer-cell');
-	await expect(cells).toHaveCount(2);
-	await expect.poll(() => cells.locator('img').evaluateAll((all) => all.filter((one) => one.naturalWidth > 0).length)).toBe(2);
-	await cells.nth(1).click();
-	await expect(page).toHaveURL(/node=plate\.zarr\/A\/2\/0%7C/);
-	await expect(canvas).toHaveAttribute('data-drawn', '0/0/0');
+	await open.click();
+	await expect(view).toHaveURL(/node=plate\.zarr$/);
+	await expect(view.getByTestId('view-node')).toHaveText('plate.zarr');
+	await expect.poll(async () => (await drawn(view)).bright).toBeGreaterThan(500);
+	const [x, y] = (await drawn(view)).spot;
+	const box = await vizarr.boundingBox();
+	await view.mouse.click(box.x + x + 3, box.y + y + 3);
+	await expect(view.getByTestId('view-node')).toHaveText(/^plate\.zarr\/A\/[12]$/);
+	await expect(vizarr.getByText(/^Well A[12]$/).first()).toBeVisible();
+	await expect.poll(async () => (await drawn(view)).bright).toBeGreaterThan(500);
 
-	// A table has no view, and the view of a node folds.
+	// A table has no viewer.
 	await row('plate.zarr/A/1/tables/well').click();
-	await expect(page.getByTestId('node-detail')).toContainText('well');
-	await expect(page.getByTestId('section-view')).toHaveCount(0);
-	expect(refused).toEqual([]);
+	await expect(page.getByTestId('node-detail').getByRole('heading', { name: 'well' })).toBeVisible();
+	await expect(open).toHaveCount(0);
 
-	// The server of the files ended, as it does after a time with no request: the
-	// next view asks for it again and draws.
+	// The server of the files ended, as it does after a time with no request:
+	// "load again" asks for a new one, and the viewer draws.
 	const files = `/datasets/${name}/files`;
 	const first = (await api.post(files)).url;
 	expect((await (await request.delete(`/api${files}`, { headers: api.headers })).json()).stopped).toBe(true);
-	await row('plate.zarr/A/1/0').click();
-	await expect(canvas).toHaveAttribute('data-drawn', '0/0/0');
-	expect((await pixels(canvas)).most).toBe(255);
-	await expect(page.getByTestId('viewer-error')).toHaveCount(0);
-	const second = (await api.post(files)).url;
-	expect(second).not.toBe(first);
+	await view.getByRole('button', { name: 'load again' }).click();
+	await expect(view.getByTestId('view-node')).toHaveText('plate.zarr');
+	await expect.poll(async () => (await drawn(view)).bright).toBeGreaterThan(500);
+	expect((await api.post(files)).url).not.toBe(first);
 
-	// A page that leaves the project ends the server: nothing reads from it.
-	await page.getByRole('link', { name: 'Projects', exact: true }).click();
-	await expect(page.getByTestId('project-name')).toHaveCount(0);
-	await expect.poll(async () => (await api.post(files)).url).not.toBe(second);
+	// A node that the dataset does not have: the window says so.
+	await view.goto(windowOn(name, 'plate.zarr/Z/9'));
+	await expect(view.getByTestId('view-error')).toContainText('has no node plate.zarr/Z/9');
 	await request.delete(`/api${files}`, { headers: api.headers });
+});
+
+test('the window adds to vizarr: a rectangle over the image, the camera, the pointer', async ({ page, request }) => {
+	// What the viewer of regions will need. A plugin of the window, off unless the
+	// address asks for it, gives vizarr a `PolygonLayer` of deck.gl, sets the camera
+	// and writes down what vizarr tells it (`ui/src/lib/viewer/vizarr/probe.js`).
+	const name = 'viewer-probe';
+	const api = await demo(request, name);
+	await finishRun(api, name);
+	const rectangle = [10, 20, 40, 30]; // x, y, width, height
+	const camera = { target: [30, 30], zoom: 2 };
+	await page.goto(windowOn(name, 'plate.zarr/A/1/0', `&probe=${rectangle}&view=30,30,2`));
+	const probe = page.getByTestId('probe');
+	const told = async (what) => JSON.parse(await probe.getAttribute(`data-${what}`));
+
+	// The camera: the window set it, and vizarr reports it back.
+	await expect.poll(() => told('view')).toEqual(camera);
+	// The coordinates of the view are the ones of the image, in micrometres: the
+	// image is 128 pixels of 0.65 micrometres.
+	const bounds = await told('bounds');
+	expect(bounds.spatialUnit).toBe('micrometer');
+	expect([bounds.xMin, bounds.yMin]).toEqual([0, 0]);
+	expect(bounds.xMax).toBeCloseTo(128 * 0.65, 3);
+
+	// The rectangle, by the pixels: a red edge where the camera puts it, and no red
+	// inside it or outside it.
+	const size = await page.getByTestId('vizarr').boundingBox();
+	const at = (point) => onScreen(point, camera, size);
+	const [x, y, wide, high] = rectangle;
+	const edges = [
+		[x + wide / 2, y],
+		[x + wide / 2, y + high],
+		[x, y + high / 2],
+		[x + wide, y + high / 2]
+	].map(at);
+	const others = [
+		[x + wide / 2, y + high / 2],
+		[x + 5, y + 5],
+		[x - 5, y + high / 2],
+		[x + wide + 5, y + high + 5]
+	].map(at);
+	const red = ([r, g, b]) => r > 200 && g < 60 && b < 60;
+	await expect.poll(async () => (await colours(page, edges)).map(red)).toEqual([true, true, true, true]);
+	expect((await colours(page, others)).map(red)).toEqual([false, false, false, false]);
+	// The image is under it: the picture is not black.
+	expect((await drawn(page)).bright).toBeGreaterThan(500);
+
+	// The pointer and a click, in the coordinates of the view.
+	const [px, py] = at([60, 35]);
+	await page.mouse.move(size.x + px, size.y + py);
+	await expect.poll(async () => (await told('hover'))?.map(Math.round)).toEqual([60, 35]);
+	expect(await told('click')).toBe(null);
+	await page.mouse.click(size.x + px, size.y + py);
+	await expect.poll(async () => (await told('click'))?.map(Math.round)).toEqual([60, 35]);
+
+	// The user moves the camera, and the window hears of it.
+	await page.mouse.wheel(0, -400);
+	await expect.poll(async () => (await told('view')).zoom).toBeGreaterThan(2);
+});
+
+test('a sharded image draws', async ({ page, request }) => {
+	// The chunks of a level are in one file, and the viewer reads the index at its end
+	// and then each chunk with a range of bytes, from the server of the files.
+	const name = 'viewer-shards';
+	const api = await demo(request, name);
+	const workflow = await api.get(`/datasets/${name}/workflow`);
+	workflow.steps.find((step) => step.id === 'convert').parameters = { shards: true };
+	await api.put(`/datasets/${name}/workflow`, workflow);
+	await finishRun(api, name);
+	const { node } = await api.post(`/datasets/${name}/files`, { path: 'plate.zarr/A/1/0' });
+	const array = await (await request.get(`${node}/0/zarr.json`)).json();
+	expect(array.codecs.map((codec) => codec.name)).toEqual(['sharding_indexed']);
+
+	// The requests of the window for the files of the image. The server of the files
+	// has a new address for the window: it started again for the origin of the page.
+	const partial = [];
+	const failed = [];
+	const file = (address) => address.split('/plate.zarr/A/1/0/')[1] ?? null;
+	page.on('response', (answer) => {
+		if (file(answer.url()) === null) return;
+		if (answer.status() === 206) {
+			const asked = /bytes=(\d+)-(\d+)/.exec(answer.request().headers()['range'] ?? '');
+			const got = /bytes (\d+)-(\d+)\/(\d+)/.exec(answer.headers()['content-range'] ?? '');
+			partial.push({ path: file(answer.url()), asked: asked?.slice(1).map(Number), got: got?.slice(1).map(Number) });
+		} else if (answer.status() >= 400 && answer.status() !== 404) failed.push(`${answer.status()} ${answer.url()}`);
+	});
+	page.on('requestfailed', (asked) => file(asked.url()) !== null && failed.push(`${asked.failure()?.errorText} ${asked.url()}`));
+	await page.goto(windowOn(name, 'plate.zarr/A/1/0'));
+	await expect.poll(async () => (await drawn(page)).bright).toBeGreaterThan(500);
+	// The one file of a level was read in parts, and no read failed.
+	const shard = partial.filter((one) => /^[01]\/c\/0\/0$/.test(one.path));
+	expect(shard.length).toBeGreaterThan(1);
+	expect(failed).toEqual([]);
+	// vizarr asks for the index of a shard with a range that goes past the end of
+	// the file. The server of the files answers up to the end, which is what makes
+	// a sharded image work.
+	const past = shard.filter((one) => one.asked && one.got && one.asked[1] >= one.got[2]);
+	expect(past.length).toBeGreaterThan(0);
+	for (const one of past) expect(one.got[1]).toBe(one.got[2] - 1);
+	await request.delete(`/api/datasets/${name}/files`, { headers: api.headers });
+});
+
+test('React and vizarr load in the window of the viewer, and in no other page', async ({ page, request }) => {
+	const name = 'viewer-alone';
+	const api = await demo(request, name);
+	await finishRun(api, name);
+	// Each script that a page loads, and whether it holds a part of the viewer.
+	const scripts = [];
+	page.on('response', async (answer) => {
+		if (!/\.js(\?|$)/.test(answer.url()) || !answer.ok()) return;
+		const text = await answer.text().catch(() => '');
+		scripts.push({ url: answer.url(), viewer: /deck\.gl|luma\.gl|react-dom|@mui/.test(text) });
+	});
+	await openProject(page, name);
+	await page.goto(`${projectPath(name)}?node=${encodeURIComponent('plate.zarr/A/1/0|')}`);
+	await expect(page.getByTestId('open-vizarr')).toBeVisible();
+	await page.goto('/tasks');
+	await page.waitForLoadState('networkidle');
+	expect(scripts.length).toBeGreaterThan(3);
+	expect(scripts.filter((one) => one.viewer).map((one) => one.url)).toEqual([]);
+	// The window loads them.
+	await page.goto(windowOn(name, 'plate.zarr/A/1/0'));
+	await expect.poll(async () => (await drawn(page)).bright).toBeGreaterThan(500);
+	expect(scripts.some((one) => one.viewer)).toBe(true);
+	await request.delete(`/api/datasets/${name}/files`, { headers: api.headers });
 });

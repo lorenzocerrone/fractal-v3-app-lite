@@ -40,12 +40,17 @@ def _multiscales(name: str, levels: int) -> list[dict]:
     return [{"name": name, "axes": AXES, "datasets": datasets}]
 
 
-def _write_pyramid(folder: Path, name: str, data: np.ndarray, extra: dict | None = None):
-    """An OME-Zarr 0.5 image with two levels."""
+def _write_pyramid(
+    folder: Path, name: str, data: np.ndarray, extra: dict | None = None, shards: bool = False
+):
+    """An OME-Zarr 0.5 image with two levels. With ``shards``, the chunks of a level
+    are in one file, a shard, with its index at the end."""
     ome = {"version": "0.5", "multiscales": _multiscales(name, 2)} | (extra or {})
     group = zarr.open_group(str(folder), mode="w", zarr_format=3, attributes={"ome": ome})
-    group.create_array("0", data=data, chunks=(64, 64))
-    group.create_array("1", data=np.ascontiguousarray(data[::2, ::2]), chunks=(64, 64))
+    for level, pixels in enumerate((data, np.ascontiguousarray(data[::2, ::2]))):
+        group.create_array(
+            str(level), data=pixels, chunks=(64, 64), shards=(128, 128) if shards else None
+        )
 
 
 def _read(folder: Path | str, array: str = "0") -> np.ndarray:
@@ -147,12 +152,13 @@ def convert_init(dataset: Node, raw_path: str, plate_name: str):
         }
     },
 )
-def convert_compute(unit: Node, well: Node):
-    """Convert the raw file of one field of view to an image of its well."""
+def convert_compute(unit: Node, well: Node, shards: bool = False):
+    """Convert the raw file of one field of view to an image of its well. With
+    ``shards``, the arrays of the image are sharded."""
     image = add_image(well, unit.name, output="image")
     if unit.value is None:
         raise ValueError(f"the unit {unit.name} has no value")
-    _write_pyramid(image.folder, unit.name, np.load(unit.value["file"]))
+    _write_pyramid(image.folder, unit.name, np.load(unit.value["file"]), shards=shards)
     return [image]
 
 

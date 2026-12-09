@@ -1,12 +1,106 @@
 # The ROI viewer: the regions of a ROI table, on the image, in vizarr
 
-> On this branch for context only. The ROI viewer is built on the branch
-> `claude/roi-viewer`, which also holds its spike code (`prototypes/roi-viewer-spike/`).
-
-A design for a prototype, not built. It is one of two projects that came out of one
+A design for a prototype, built in part: see "Where it stands" just below. It is one of two projects that came out of one
 proposal; the other is the explorer of feature tables (`docs/explorer.md`). This one is
 small: open an image in vizarr, on a page of its own, with the regions of one of its ROI
 tables drawn over it.
+
+## Where it stands (2026-12-09, second session)
+
+Built in `packages/fractal-roi-viewer/` (README there): phase 1 for this page (the reader,
+on a fixture written by ngio), and phase 2 (the page with `@biongff/vizarr` 1.5.0 from npm,
+the regions drawn, the camera on `roi=`, checked by the pixels in Chrome), and phase 3
+(the clicks both ways, the view in the address). Not built: phase 5 (in the app).
+
+**Main has `@biongff/vizarr` now** (`3f28e8c`, rebased on): the viewer window of the app
+loads the same `Vizarr` component, 1.5.0 from npm, and has one place where a page adds to
+it, `ui/src/lib/viewer/vizarr/plugins.js` ("A place for what draws over an image" in
+`docs/viewer.md`). Phase 5 is a plugin there; see "Phases".
+
+**Found while building, and changing the design below:**
+
+- **The coordinates: micrometres.** vizarr's view is in physical units: it reports the
+  bounds of an image of 1024 pixels at 0.65 µm as 0 to 665.6, `"micrometer"`. A region
+  goes in as ngio writes it. A test shows that drawn in pixels of level 0, as the Viv
+  spike drew, the regions miss their objects.
+- **`additionalLayers` cannot take a layer of the page.** The npm package bundles its
+  own deck.gl 9.0.41 and luma.gl 9.0.28 in `dist/` and imports neither by name. A layer
+  built with the page's deck.gl is a second copy; its shaders do not link in vizarr's
+  renderer ("Error during linking: Vertex shader is not compiled"), and nothing is drawn.
+  npm cannot dedupe a copy inside a bundle. So the page draws the regions as **SVG over
+  the canvas**, placed from the camera that `onViewStateChange` reports and the size of
+  the canvas from `onViewerStateChange`, with `pointer-events: none`. Only existing props,
+  and no deck.gl in the page. A report for BioNGFF after the proof of concept: build the
+  library with deck.gl external (a peer), so `additionalLayers` works from a host.
+  **Main found a way round** (A27 of `docs/bugs.md`): its window takes layers from
+  `ui/src/lib/viewer/vizarr/deck.js`, which registers the shader hooks for the second
+  copy and lets a luma.gl buffer of either copy count as one. With it a `PolygonLayer`
+  draws on vizarr. So in the window the regions can be a layer or this SVG: phase 5
+  chooses. The workaround is tied to deck.gl 9.0 and luma.gl 9.0; the SVG is tied to
+  nothing but the camera.
+- **A controlled `viewState` loops.** vizarr adds the size of the canvas to the view state
+  it is given, and reports it back without it: passed back as the prop, it renders
+  forever and reloads the source. The page passes no `viewState`; it moves the camera
+  with the `setViewState` of `onViewerStateChange`. Likewise `sources` must be the same
+  array from one render to the next.
+- **The `@vivjs/loaders` patch is not needed**: the npm package is already bundled.
+- **ngio writes the integer index `label` as a `nullable-string-array`** too, with
+  `index_type: "int"` in the table's attributes, and `X` as float64. `region` is
+  `{"path": "../labels/nuclei"}`.
+- In zarrita 0.7 the error of a missing node is `NotFoundError`.
+- **The clicks need no deck.gl either.** `onPluginClick` gives the point in the view
+  (micrometres); the page finds the smallest region that holds it, selects it, and
+  returns `true` so that vizarr does nothing more. A click on no region clears the
+  selection and returns `false`. `onPluginHover` and `pluginCursor` give the pointer over
+  a region. A click in the list moves the camera; a click on the image does not.
+- **The view in the address** is `view=x,y,zoom`, written 300 ms after the camera rests.
+  On load it wins over `roi=`, and it is placed only once vizarr has drawn the image:
+  vizarr fits the image first, and a camera set before that is lost.
+- Vite 8 refuses a second dev server for the same folder, so the tests run on the build
+  (`vite preview`), which a dev server for a demo does not block.
+
+## Start here: for the session that builds the ROI viewer
+
+This branch, `claude/roi-viewer`, was cut from main at `1324b76` on 2026-12-09 with
+everything the prototyping session found. The explorer of feature tables is a separate
+project on the branch `claude/explorer-dashboard`, built in its own session.
+
+**First, settle one question with the user.** The design below is a page of its own with
+`@biongff/vizarr`. Since it was written, main got a viewer panel inside the app (Svelte,
+one plane at a time). Drawing the regions on that panel is now the smaller job. See
+"What changed on main the same day" and ask which to build first. Everything else on
+this page holds for both; only "The parts" and phases 2, 3 and 5 differ.
+
+**Read first:** this page; `docs/viewer.md` on main (the panel, and "Who serves the
+pixels": the data service); `prototypes/roi-viewer-spike/README.md` (a working Viv page
+with the regions drawn and checked by pixels, the fixture, and how the vizarr app was
+built); the ngio ROI table spec (`docs/table_specs/` in the ngio repository, v1.1.6).
+
+**Settled, do not reopen without the user:** read only; Fractal data in OME-Zarr 0.5;
+tables per the ngio spec; the page reads the ROI table itself with zarrita ≥ 0.7.7 (not
+`@biongff/roi-selector`); no contact with BioNGFF during the proof of concept: work only
+through vizarr's existing props.
+
+**Facts that cost time to find** (details below):
+
+- A region is in micrometres from the image origin (`x_micrometer`, `y_micrometer`,
+  `len_x_micrometer`, `len_y_micrometer`, plus `z`). Pixels of a level are micrometres
+  over that level's `scale`. Whether vizarr's `additionalLayers` want pixels or physical
+  units is not known: check it first.
+- ngio's ROI table: `X` is a float32 2D array, column names in `var/_index`, region
+  names in the `obs` index; both indexes are groups (`values` + `mask`), not arrays. The
+  index is `label` for a masking ROI table and `FieldIndex` for a ROI table; `type` and
+  `region` are in the table's attributes.
+- `@biongff/roi-selector` and `@biongff/anndata-zarr` pin zarrita 0.5.0, which fails on
+  Zarr v3 `string` and on those groups: unusable on ngio tables.
+- `@biongff/vizarr` 1.5.0 depends on deck.gl ~9.0 (not a peer): a layer must come from
+  that same copy. Its `@vivjs/loaders` 0.17.2 is patched in the monorepo and not on npm;
+  a bundler may stop on two unused imports.
+- The data service puts the token in the path, names only the origins it was given, and
+  clamps ranges: sharded images work. Serve the page from the app's origin.
+- Viv: build the selection from the axes (index 0 on non-y/x axes).
+- On main, `cellvoyager-converter` writes ROI tables through ngio; no task writes a
+  masking ROI table yet; the example tasks write tables in their own format.
 
 Decided on 2026-12-09:
 
@@ -154,29 +248,30 @@ the monorepo takes from GitHub, came from a clone, and the type check was skippe
 
 ## The parts
 
+As built (see "Where it stands" for why it differs from the first design):
+
 ```
 packages/fractal-roi-viewer/
-  package.json        react, @biongff/vizarr 1.5.0, its peers (MUI 7, emotion),
-                      deck.gl ~9.0 (the version of vizarr), zarrita 0.7.7
+  package.json        react 18, @biongff/vizarr 1.5.0, its peers (MUI 7, emotion),
+                      zarrita 0.7.7; no deck.gl
   src/rois.ts         the ROI tables of an image, and the regions of one: ngio AnnData,
                       with the nullable encoding
-  src/layer.ts        the regions as a PolygonLayer, and the region under a point
-  src/App.tsx         the page: Vizarr, the list, the state in the URL
-  tests/              Playwright, on the fixture of the explorer
+  src/geometry.ts     a region in the view (micrometres), the view on the canvas, the
+                      camera on a region
+  src/Regions.tsx     the regions as SVG over vizarr's canvas
+  src/App.tsx         the page: Vizarr, the list, the state in the fragment
+  tests/              the reader (node --test) and the page (Playwright), on the fixture
+                      of tests/make_fixture.py
 ```
 
-- **deck.gl ~9.0.** `@biongff/vizarr` has deck.gl as a dependency and not as a peer. A
-  layer of the page must come from the same copy of deck.gl as the viewer, so the page
-  pins the same version, and the lock file must hold one copy.
-- **The patch of vizarr.** The monorepo patches `@vivjs/loaders` 0.17.2 to remove two
-  imports that it does not use (`zarr`, `lzw-tiff-decoder`). The npm package does not
-  carry the patch. A bundler may stop on those imports; if so, the page carries the same
-  patch.
+- **deck.gl.** The npm package of vizarr bundles its own; the page uses none (above).
+- **The patch of vizarr** (`@vivjs/loaders`) is not needed with the npm package.
 - **The reader** is about 50 lines: `X`, the names of its columns, the names of the
   regions. It is the same code as the table reader of the explorer, for ROI tables
   only. The two stay separate until the explorer has its reader; then the viewer takes
   it.
-- The app serves the build under `/viewer/`, as it would serve the explorer.
+- In the app, the regions are a plugin of the viewer window (phase 5), not a page of
+  their own: `rois.ts` and `geometry.ts` go there as they are.
 
 ## With the app
 
@@ -216,17 +311,27 @@ The proof of concept has two ways back, both checked on 2026-12-09:
    selected, and a reload keeps the view.
 4. **The data service.** Done on main. Left: the origin of the page, and a test that
    vizarr draws a sharded image through the real server.
-5. **In the app.** The button in the dataset pane, the build served under `/viewer/`.
-   Done when: a Playwright test of the app opens the viewer from the demo, in a new tab,
-   on a region of the demo.
+5. **In the app: a plugin of the viewer window.** A hook in
+   `ui/src/lib/viewer/vizarr/plugins.js`, after `probe.js`, which is the one to copy. It
+   reads `table=` and `roi=` from `query` and the table at `${source}/tables/<name>` with
+   `rois.ts`; draws the regions as `layers` (from `./deck.js`) or as
+   the SVG of `Regions.tsx` in its `panel`; answers `onClick`, `onHover` and `cursor`
+   with `regionAt`; moves the camera with `setView` and `cameraOn`. The list of regions
+   is its `panel`. `probe.js` reads `view=x,y,zoom` in the same form as this page;
+   the plugin writes it too. Then the button "regions" on a ROI table in the dataset pane. Done when: a
+   Playwright test of the app opens the window on a ROI table of the demo, finds the
+   regions on their objects by the pixels, and clicks one both ways. The page of
+   `packages/fractal-roi-viewer` then stays as the bench of the reader, or goes.
 
 Phases 2 and 3 need no change on main: the fixture of the spike and a static server
 are enough.
 
 ## Open questions
 
-- **The coordinates of `additionalLayers`**: pixels of level 0, or physical units
-  (phase 2).
+- ~~The coordinates of `additionalLayers`~~: micrometres, answered in phase 2.
+- **The camera and vizarr's menu.** The camera on a region centres it on the canvas,
+  part of which is under vizarr's menu. vizarr's own fit leaves room for the menu
+  (`insetLeft`); the page could do the same.
 - **A 3D image.** A region has `z_micrometer` and `len_z_micrometer`; vizarr shows one
   plane. The page draws the regions that cross the plane in view, or all of them. One
   plane first, with all regions.

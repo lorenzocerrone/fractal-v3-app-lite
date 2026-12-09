@@ -801,7 +801,6 @@ def test_a_viewer_in_the_page_reads_the_files_of_a_dataset(client, tmp_path):
         found = answer.json()
         base = found["url"]
         assert base.startswith("http://127.0.0.1:") and found["type"] == "image"
-        assert found["ome_zarr_version"] == "0.5"
         assert found["node"] == f"{base}/{image}" and found["path"] == image
 
         def get(address: str, **headers) -> tuple[int, dict, bytes]:
@@ -826,7 +825,7 @@ def test_a_viewer_in_the_page_reads_the_files_of_a_dataset(client, tmp_path):
 
         # One server for the dataset: the next question finds it.
         again = client.post(files, headers={"Origin": here}).json()
-        assert again == {"url": base, "ome_zarr_version": "0.5"}
+        assert again == {"url": base}
         # A node that a viewer does not read, and one that the dataset does not have.
         for path, reason in ((table, "the viewer opens"), ("plate.zarr/Z/9", "has no node")):
             refused = client.post(files, json={"path": path})
@@ -885,7 +884,9 @@ def test_an_unknown_request_of_the_api_is_not_the_page(tmp_path, monkeypatch):
     with TestClient(app, base_url="http://127.0.0.1:8765") as client:
         # An address of the page that is no file answers the page: the page reads
         # the address.
-        for path in ("/", "/projects", "/projects/a%20name?step=convert", "/tasks/example-tasks"):
+        # The window of the viewer is one of them.
+        pages = ("/", "/projects", "/projects/a%20name?step=convert", "/tasks/example-tasks")
+        for path in (*pages, "/view/demo?node=plate.zarr"):
             answer = client.get(path)
             assert answer.status_code == 200 and "the page" in answer.text, path
         # A request of the API that no route answers is an error with a text, and

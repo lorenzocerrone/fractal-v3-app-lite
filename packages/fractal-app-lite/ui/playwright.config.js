@@ -67,7 +67,14 @@ export default defineConfig({
 	workers: 1,
 	reporter: process.env.CI ? 'line' : 'list',
 	use: { baseURL: `http://127.0.0.1:${PORT}`, trace: 'retain-on-failure' },
-	projects: [{ name: 'chrome', use: { browserName: 'chromium', channel: 'chrome' } }],
+	// vizarr draws with WebGL. A machine with no graphics card, as in CI, draws it in
+	// software, which Chrome does only when it is asked to.
+	projects: [
+		{
+			name: 'chrome',
+			use: { browserName: 'chromium', channel: 'chrome', launchOptions: { args: ['--enable-unsafe-swiftshader'] } }
+		}
+	],
 	webServer: {
 		command: `pixi run -e app uvicorn fractal_app_lite.api:app --host 127.0.0.1 --port ${PORT}`,
 		cwd: root,

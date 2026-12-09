@@ -1,6 +1,6 @@
 # The viewer
 
-## Today: napari through the runner
+## napari, through the runner
 
 In the dataset pane of a project, a plate, a well, an image or a label with data has
 the button "Open in napari". The page sends `POST /api/datasets/{dataset}/view` with the path
@@ -21,26 +21,43 @@ The application opens no file of the dataset: it passes a path. So the rule of t
 two sides holds, and the viewer works only where the runner and the dataset are on
 the machine of the user, which is the case of the local runner.
 
-## In the page
+## In a window of the browser: vizarr
 
-The record of a plate, a well, an image or a label has a part "view", above the
-rest of the record. It shows:
+Beside "Open in napari", the record of a plate, a well, an image or a label with data
+has the button "Open in vizarr". It opens a small window of the browser, with
+[vizarr](https://github.com/BioNGFF/vizarr) on that node:
 
-- **An image**: one plane, with each channel in its colour, one added to the other.
-  The user picks the plane in z and in time, which channels show, the range of
-  values of each channel (empty means the least and the most of the plane, which
-  the fields show), the level of the pyramid, and a zoom. The names, the colours
-  and the ranges come from the `omero` block of the image when it has one. With no
-  block one channel is grey, and three are red, green and blue.
-- **A label**: each object in a colour of its own, over the image that the label is
-  of. From an image, "objects of" puts one of its labels over it.
-- **A plate**: one small picture for each well, by row and column: the first image of
-  the well, at its middle plane. **A well**: each of its images. A click goes to the
-  image.
+- **An image**: its channels in their colours, with a range for each, a slider for z
+  and for time, and pan and zoom that read the pyramid tile by tile. The names of its
+  labels are in the menu, and each one goes over the image with its own opacity.
+- **A label** opens the image that it is of, with that label on from the start: each
+  object in a colour, over the pixels.
+- **A plate**: its wells in one picture, by row and column. A click on a well goes
+  into it, in the same window. **A well**: its images.
 
-"⤢ larger" shows the same view in a window of the page, on the same plane. The line
-above the record moves, to give the view more height. The part "view" folds, and
-the browser keeps that: a folded view loads nothing and starts nothing.
+The window has a name, so the next node opens in the same window, and a click with
+a key of the browser (a new tab) stays a plain link. Nothing of the viewer is in the
+dataset pane: the pane keeps its room for the tree and the record.
+
+### The window
+
+The address of the window is a page of the application, with no top bar:
+
+```
+/view/<project>?node=<path of the node>[&labels=<name of a label>]
+```
+
+It has one line above the picture, with the path of what vizarr shows and "load
+again", and vizarr below it. The page is Svelte, as the rest of the application
+(`ui/src/routes/view/[name]/+page.svelte`). It asks the application where the files
+are (next part), and then loads a small part in React
+(`ui/src/lib/viewer/vizarr/mount.jsx`), which shows the component `Vizarr` of the npm
+package `@biongff/vizarr` on the address of the node. So vizarr is in a page of the
+application, with the origin of the application, which is the one origin that the
+server of the files answers.
+
+React, Material UI and deck.gl load with that part, and so in the window only: no
+other page of the application asks for them, and a test holds that.
 
 ### Who serves the pixels
 
@@ -61,53 +78,153 @@ cannot read an answer. It ends after 15 minutes with no request, or when the pro
 that started it is gone. Its port and its token go to a file that only the user reads.
 
 The runner starts it (`Runner.serve`), one for a dataset, and finds it again for the
-next question. The page asks the application:
+next question. The window asks the application:
 
 ```
-POST   /api/datasets/{dataset}/files    →  {"url": "http://127.0.0.1:<port>/<token>", "ome_zarr_version": "0.5"}
+POST   /api/datasets/{dataset}/files  {"path": "plate.zarr/A/1/0"}
+       →  {"url": "http://127.0.0.1:<port>/<token>", "path": …, "type": "image",
+           "node": "http://127.0.0.1:<port>/<token>/plate.zarr/A/1/0"}
 DELETE /api/datasets/{dataset}/files       ends it
 ```
 
-The application passes the origin of the request, which its guard checked, and the
-OME-Zarr version of the dataset, so the page asks for the metadata files of that
-version and for no other. The page that leaves a project ends the server, and so
-does the removal of a project. When a read fails, the page asks for the address one
-time more: a new address is a new server, and the view reads again.
+The application passes the origin of the request, which its guard checked. It
+refuses a path that is no node of the dataset, and a node that a viewer does not
+read (a table). While the window is open it sends one small request to the file
+server every four minutes, so the server stays. When that request fails, after a
+sleep of the machine or a new start of the application, the window asks for the
+address again and loads the viewer again; "load again" does the same by hand. No
+page ends the server: it ends by itself, and with the removal of the project.
 
-### What draws them: the check, and the choice
+A range of bytes that goes past the end of a file is answered up to the end. vizarr
+reads the index of a shard that way: its `@zarrita/storage` 0.1.4 asks for
+`bytes=17326-34719` of a file of 17394 bytes, and gets `17326-17393`. So a sharded
+image draws; a test holds it. A server that answers such a range with an error, or
+with a length that it cannot fill, shows no sharded image in vizarr.
 
-Three ways were looked at. Only the first was run, on the demo plate (OME-Zarr 0.5,
-one channel, no `omero` block) and on a CellVoyager plate (0.5, three channels, nine
-planes, labels in three dimensions). The other two were read on npm, not run.
+### How vizarr comes: the npm package of BioNGFF
 
-| | OME-Zarr 0.5 (Zarr v3) | what it gives | how it comes |
-| --- | --- | --- | --- |
-| `ome-zarr.js` 0.0.23 with `zarrita` 0.7 | read both datasets; its page says 0.1 to 0.5 | one plane of one image, as pixels; no plate, no viewer | npm, two small packages |
-| vizarr | the 0.3.0 of npm reads with zarr.js, which is Zarr v2 | a whole viewer, with pan and zoom on the GPU | npm has only 0.3.0, with React 17, deck.gl 8 and Material UI 4; a current one only from its source |
-| viv 0.23 | not tried; its loaders use `zarrita` 0.5 | layers for deck.gl that read tiles; the viewer around them is ours to write | npm, with deck.gl |
+`@biongff/vizarr` 1.5.0, from npm, with the packages that it asks of its page: React
+18, Material UI 7 and emotion. `ui/package.json` names the version exactly. There is
+no build of vizarr here, and nothing of it in this repository.
 
-The choice is `zarrita` to read and `ome-zarr.js` to turn planes into pixels, with a
-panel of our own around them (`ui/src/lib/viewer/`). The two read both datasets at
-the first try. The page knows the plate from the node records of the application,
-so it needs no reader of the plate metadata: a plate is a grid of pictures of
-images. A label is one read of a plane and one colour for each number. The cost is
-what the panel does not do, below. vizarr from its source, or viv, is the way to pan
-and zoom a large image tile by tile, and stays open for later.
+**Why not the vizarr of hms-dbmi.** It is where vizarr started, and npm has only
+its 0.3.0 of 2021, which reads Zarr v2. The first form of this window built its
+source at one commit, with a patch of four parts. The development of vizarr goes on
+at [BioNGFF](https://github.com/BioNGFF/vizarr), which publishes each version on npm
+and gives a page that uses it the points to add to it (below). So the build, its
+task `build-vizarr` and the patch are gone.
 
-The parts load with the first view, not with the page: the panel, the two libraries,
-and the codec that an array needs (zstd, blosc), each a file of its own.
+**What the patch did, on the package of BioNGFF.** Each part was checked again, on
+the demo plate and on a CellVoyager plate, in Chrome:
+
+| part of the patch | with `@biongff/vizarr` 1.5.0 |
+| --- | --- |
+| The labels of an OME-Zarr 0.5 image are found. | Works: the menu lists them. |
+| A label draws in Chrome (issue 292 of hms-dbmi: two kinds of sampler). | Works: the package holds the same change. |
+| A label is drawn with its opacity. | Works: the package uses deck.gl 9.0, where the fault is not. |
+| `show_labels` in the address turns a label on. | Not there: a label starts off, and `Vizarr` has no word to start with one on. |
+
+What is left of the patch is the last row, and the window does it itself. The box
+of the menu that turns a label on has a text that names the label ("Toggle label
+nuclei"). The window waits for that box and clicks it, one time. When vizarr lists
+no such label in 8 seconds, the line of the window says so. A later vizarr that
+names the box in another way breaks this, and `ui/tests/viewer.spec.js` then fails.
+Nothing of this was sent to BioNGFF.
+
+**What the install brings.** vizarr is one file of 2 MB that holds deck.gl, viv,
+zarrita and the rest. Its only imports are React, Material UI and emotion. npm still
+installs each package that vizarr names as a dependency, also the whole of deck.gl
+with its parts for maps: `node_modules` is 850 MB in 537 packages, where it was 64 MB
+in 79. No page loads them. One of those dependencies, `zod-ome-ngff`, is named as a branch on
+GitHub; `ui/package.json` takes the same version from npm (`overrides`), so an
+install asks nothing of GitHub.
+
+**The size.** The page of a project loads 0.26 MB of scripts. The window loads
+2.9 MB more: one file of 2.2 MB (vizarr, React, Material UI), and the codec that the
+arrays need (zstd 0.73 MB, or blosc 0.6 MB). The application does not compress what
+it serves; with gzip the 2.9 MB would be 0.83 MB.
+
+### Where the window adds to vizarr
+
+For the viewer of regions (`docs/roi-viewer.md` on the branch `claude/roi-viewer`),
+and for each later thing that draws over an image. The window has one place for
+them, and the setup around it stays as it is.
+
+**The place** is the list in `ui/src/lib/viewer/vizarr/plugins.js`. A plugin is a
+React hook: the window calls it on each render with what it knows, and gives what
+it answers to `Vizarr`.
+
+| the plugin gets | |
+| --- | --- |
+| `dataset`, `node` | the project, and the path of the node that the window opened |
+| `source`, `files` | the address of the node, and of the dataset, on the server of the files: a table beside the image is `${files}/<path of the table>` |
+| `query` | the query of the address of the window, for a word of its own (`table=`, `roi=`) |
+| `info` | what vizarr says of itself: the source on the screen, the bounds of the image, z and t, the size of the viewer, whether it loads |
+| `view`, `setView(view)` | the camera `{ target: [x, y], zoom }` as vizarr last reported it, and the way to move it |
+
+| the plugin answers | prop of `Vizarr` | |
+| --- | --- | --- |
+| `layers` | `additionalLayers` | deck.gl layers, drawn over the image |
+| `onClick(point)` | `onPluginClick` | a click, in the coordinates of the view; `true` takes the click from vizarr |
+| `onHover(point)` | `onPluginHover` | the point under the pointer, or `null` |
+| `cursor` | `pluginCursor` | the pointer over the image |
+| `panel` | `children` | a React node over the viewer: a list of regions |
+
+`probe.js`, beside it, is a plugin that does each of these, and the one to copy. It
+does nothing unless the address has `probe`:
+`…&probe=<x>,<y>,<width>,<height>&view=<x>,<y>,<zoom>` draws a red rectangle, sets the
+camera, and writes down the camera, the pointer and the last click that vizarr tells
+it. The tests use it.
+
+Three things that the check found:
+
+- **The coordinates of the view are the ones of the image, in its unit**, and not
+  pixels: micrometres for the data of Fractal. The demo image is 128 pixels of
+  0.65 micrometres, and its bounds are 0 to 83.2. A region of a ROI table is in
+  micrometres from the origin of the image, so it goes to a layer as it is. One
+  unit is `2^zoom` pixels of the screen, and `target` is the point at the middle
+  of the viewer (`onScreen` in `ui/src/lib/viewer/window.js`).
+- **A layer must come from `./deck.js`**, and not from `@deck.gl/layers`. vizarr holds
+  its own copy of deck.gl 9.0.41 and of luma.gl 9.0.28 inside its file, and gives no
+  class of them out. A layer of the window is so from a second copy, the one of
+  `ui/package.json`, which names the same versions exactly (`npm ls @deck.gl/core`
+  shows one). Two copies do not work together as they come: the layer does not
+  compile ("Vertex shader is not compiled"), because only a `Deck` tells the shaders
+  of its copy about the hooks of deck.gl; and then it draws its shape at one point,
+  because `value instanceof Buffer` is false for a buffer of the other copy.
+  `deck.js` mends both for the copy of the window, in a few lines, with the reason
+  for each. It is for these versions: read it again with a new vizarr. A plain overlay
+  in SVG, placed with `onScreen`, needs none of this, and is the way back if a later
+  vizarr breaks it.
+- **The camera can be set when the image is there** (`info.imageBounds` is set and
+  `info.isLoading` is false). Before that vizarr fits the image itself.
+
+### What was tried before
+
+- **A panel of our own in the dataset pane** (`zarrita` to read, `ome-zarr.js` to
+  turn a plane into pixels), under the record of the node. It worked, and it was
+  the wrong place: the pane is narrow, so the picture was hard to see, and a label
+  was drawn with an offset from its image (A25 in `docs/bugs.md`). It is removed.
+- **The vizarr of hms-dbmi, built from its source** at one commit with a patch, as a
+  page of its own in a frame of the window. It worked. It is replaced by the npm
+  package of BioNGFF, see above.
+- **viv**: layers for deck.gl, with the viewer around them ours to write; not tried
+  in the application.
 
 ### What it does not do
 
-- It reads a whole plane at one level of the pyramid, and starts at the first level
-  with at most 1024 pixels on a side. A zoom makes those pixels larger; it reads no
-  finer tile. The user can pick a finer level, and the page then reads all of it.
 - No view in three dimensions, no table, no points, no shapes: napari does these.
-- A plate reads one picture for each well, four at a time, about ten small
-  requests each. A plate of 384 wells takes a while.
-- The server sends `Cache-Control: no-store`, and the page keeps no chunk: a step
-  in z reads its planes again. On the CellVoyager plate a step takes about a tenth
-  of a second.
+- A label whose image has no data, or that is not inside an image, opens alone, and
+  vizarr shows it as an image of numbers.
+- An object with a number above 16 777 216 can get the colour of its neighbour
+  number: vizarr holds the numbers of a label as floats.
+- After a click into a well of a plate, the address of the window still names the
+  plate: "load again" shows the plate.
+- An image with no `omero` block gets a message of vizarr at each start: "Using
+  default channel names".
+- vizarr asks first for the metadata files of Zarr v2, which a 0.5 dataset does not
+  have: the file server answers 404, and the console of the browser shows it.
+- The server sends `Cache-Control: no-store`: a step back in z reads its tiles again.
 - **A remote runner.** With Slurm the dataset is on a cluster. The file server runs
   there, and the page needs a tunnel or a proxy to it, with a name for the origin
   that the browser accepts. This is not answered; it goes with phase 4, item 3.
@@ -121,10 +238,24 @@ and the codec that an array needs (zstd, blosc), each a file of its own.
 - The runner and the application (`packages/fractal-runner-local/tests/test_serve.py`,
   `packages/fractal-app-lite/tests/test_projects.py`, `tests/test_api.py` with the
   real process).
-- What the panel works out (`ui/src/lib/viewer/planes.test.js`): the level, the
-  channels and their ranges, the colours of a label, the grid of a plate.
-- The page (`ui/tests/viewer.spec.js`): the demo plate in Chrome. It reads the
-  pixels of the canvas for an image, a range, a level, a label and the larger view;
-  the pictures of a plate; that no request to the file server is refused; and that
-  a view draws after the file server ended. `ui/tests/real-plate.spec.js` ends with
-  the viewer on a CellVoyager plate, on this machine only.
+- What the page works out (`ui/src/lib/viewer/window.test.js`): the node that a label
+  opens, the address of the window, the numbers of an address, and where a point of
+  the view is on the screen.
+- The window (`ui/tests/viewer.spec.js`), on the demo plate in Chrome. vizarr draws
+  with WebGL, so each test looks at a picture of the window.
+  - An image opens in a window with a name, and the picture is grey and not black. A
+    label opens its image in the same window with the label on, and the picture has
+    colours. A label that the image does not have is said. The plate draws, and a
+    click on a well goes into it. A table has no button. The viewer draws again after
+    the file server ended. A node that the dataset does not have is an error text.
+  - What the window adds: a `PolygonLayer` through `additionalLayers` has a red edge
+    at the pixels where the camera puts it, and no red inside or outside; the camera
+    that the window set comes back; the pointer and a click arrive in the coordinates
+    of the view; a turn of the wheel is reported.
+  - A sharded image draws: the example convert task has the parameter `shards` for
+    it. The one file of a level is read with ranges of bytes, through the real file
+    server, one of them past the end of the file, and no read fails.
+  - The page of a project and the page of the tasks load no script with React,
+    Material UI or deck.gl; the window does.
+- `ui/tests/real-plate.spec.js` ends with the window on a CellVoyager plate, on this
+  machine only.

@@ -308,10 +308,7 @@ def test_a_viewer_in_the_page_reads_the_files_through_the_runner(app, tmp_path):
     of a server of them, and checks the node that the page names."""
     app.register_dataset("screen", str(tmp_path / "screen"))
     here = "http://127.0.0.1:8765"
-    assert app.files("screen", [here]) == {
-        "url": "http://127.0.0.1:4321/token",
-        "ome_zarr_version": "0.5",
-    }
+    assert app.files("screen", [here]) == {"url": "http://127.0.0.1:4321/token"}
     assert app.runner.served == [("screen", str(tmp_path / "screen"), (here,))]
     # The node of the page is a record of the dataset, of a type that a viewer reads.
     with pytest.raises(Refused, match=r"the dataset screen has no node plate\.zarr"):

@@ -9,7 +9,7 @@ import { test, expect } from '@playwright/test';
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { drawerTab, newProject, openProject, outlineRow, pixels, projectPath, runButton, showDataset, showRuns, showTasks } from './helpers.js';
+import { drawerTab, drawn, newProject, openProject, outlineRow, projectPath, runButton, showDataset, showRuns, showTasks } from './helpers.js';
 
 const RAW = process.env.FRACTAL_REAL_DATA;
 const CONVERTER = { package: 'cellvoyager-converter', version: '0.1.0' };
@@ -107,24 +107,20 @@ test('a real plate from raw files to a table of measurements, in the page', asyn
 	expect(after.filter((node) => node.type === 'label')).toHaveLength(wells);
 	expect(after.filter((node) => node.path.endsWith('/tables/features')).length).toBe(wells);
 
-	// The viewer in the page: a plane of an image with its channels in their colours,
-	// and the objects of the segmentation over it.
+	// The viewer: vizarr in a window of its own, on an image with its channels, and
+	// then on its label, which opens the image with the objects over it.
 	const image = after.find((node) => node.type === 'image');
+	const label = after.find((node) => node.type === 'label' && node.parent?.path === image.path);
 	await page.goto(`${projectPath(name)}?node=${encodeURIComponent(`${image.path}|`)}`);
-	const canvas = page.getByTestId('viewer-canvas');
-	await expect(canvas).toHaveAttribute('data-drawn', /^\d+\/\d+\/\d+$/);
-	expect(await page.getByTestId('viewer-channel').count()).toBeGreaterThan(0);
-	const drawn = await pixels(canvas);
-	expect(drawn.most).toBeGreaterThan(0);
-	expect(drawn.filled).toBe(drawn.width * drawn.height);
-	await page.getByTestId('viewer-overlay').selectOption({ index: 1 });
-	await expect(page.getByTestId('viewer-objects')).toHaveText(/in this plane$/);
-	expect((await pixels(page.getByTestId('viewer-labels'))).width).toBeGreaterThan(1);
-	// The plate: a picture for each well.
-	const plate = after.find((node) => node.type === 'plate');
-	await page.goto(`${projectPath(name)}?node=${encodeURIComponent(`${plate.path}|`)}`);
-	const cells = page.getByTestId('viewer-cell');
-	await expect(cells).toHaveCount(wells);
-	await expect.poll(() => cells.locator('img').evaluateAll((all) => all.filter((one) => one.naturalWidth > 0).length)).toBe(wells);
-	await expect(page.getByTestId('viewer-error')).toHaveCount(0);
+	const [view] = await Promise.all([page.context().waitForEvent('page'), page.getByTestId('open-vizarr').click()]);
+	const vizarr = view.getByTestId('vizarr');
+	await expect(vizarr.getByRole('checkbox', { name: `Toggle label ${label.name}` })).not.toBeChecked();
+	await expect.poll(async () => (await drawn(view)).bright).toBeGreaterThan(500);
+	await page.goto(`${projectPath(name)}?node=${encodeURIComponent(`${label.path}|`)}`);
+	await page.getByTestId('open-vizarr').click();
+	await expect(view.getByTestId('view-label')).toHaveText(`label ${label.name}`);
+	await expect(view.getByTestId('view-label')).toHaveAttribute('data-state', 'on');
+	await expect(view.getByTestId('view-node')).toHaveText(image.path);
+	await expect(vizarr.getByRole('checkbox', { name: `Toggle label ${label.name}` })).toBeChecked();
+	await expect(view.getByTestId('view-error')).toHaveCount(0);
 });

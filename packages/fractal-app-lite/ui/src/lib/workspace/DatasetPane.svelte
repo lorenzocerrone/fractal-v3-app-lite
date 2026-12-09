@@ -7,7 +7,7 @@
 	import { untrack } from 'svelte';
 	import { sync } from '../stores/actions.js';
 	import { data } from '../stores/data.svelte.js';
-	import { fold, layout, set } from '../stores/layout.svelte.js';
+	import { fold } from '../stores/layout.svelte.js';
 	import { lens } from '../stores/lens.svelte.js';
 	import { page } from '../stores/page.svelte.js';
 	import { nodeKey } from '../stores/query.js';
@@ -16,7 +16,6 @@
 	import { flow } from '../stores/workflow.svelte.js';
 	import { lensOf, ghostOf } from './lens.js';
 	import { treeOf, rowsOf, above, windowOf } from './rows.js';
-	import Handle from '../shell/Handle.svelte';
 	import NodeDetail from './NodeDetail.svelte';
 
 	let { selected = null } = $props(); // the step or the scan in the editor
@@ -28,15 +27,6 @@
 	let box = $state(null); // the element that scrolls the tree
 	let top = $state(0);
 	let height = $state(0);
-	let whole = $state(0); // the height of the pane
-	let side = $state(0); // the height of the record of the node
-
-	// The record of a node is as high as what it holds, up to half of the pane. A
-	// drag of the line above it gives it a height: the view of an image needs room.
-	function sizeDetail(by) {
-		const most = Math.max(120, whole - 170);
-		set('detail', Math.min(Math.max((layout.detail ?? side) - by, 120), most));
-	}
 
 	const isScan = $derived(Boolean(flow.draft?.scans.some((one) => one.id === selected)));
 	const names = $derived(Object.keys(flow.preview?.selected?.[selected] || {}));
@@ -147,7 +137,7 @@
 	}
 </script>
 
-<div class="layout" data-testid="dataset" bind:clientHeight={whole}>
+<div class="layout" data-testid="dataset">
 	<section class="top-part">
 		<div class="row top">
 			<span class="cap">dataset</span>
@@ -278,18 +268,7 @@
 		{/if}
 	</div>
 
-	{#if node}
-		<!-- The record of a node holds its view: the user gives it the height that the view needs. -->
-		<Handle vertical={false} label="the height of the record of the node" onmove={sizeDetail} />
-	{/if}
-	<aside
-		class="side"
-		class:below={Boolean(node)}
-		class:sized={Boolean(node) && layout.detail !== null}
-		data-testid="node-detail"
-		bind:offsetHeight={side}
-		style:height={node && layout.detail !== null ? `${layout.detail}px` : null}
-	>
+	<aside class="side" data-testid="node-detail">
 		{#if node}
 			{#key chosen}
 				<NodeDetail {node} mark={found.marks.get(chosen) ?? null} has={(key) => tree.byKey.has(key)} />
@@ -433,13 +412,5 @@
 		overflow: auto;
 		border-top: 1px solid var(--line);
 		padding: 10px;
-	}
-	/* Below the handle, which is the line. */
-	.side.below {
-		border-top: none;
-	}
-	/* The height that the user gave it: the tree keeps a few rows. */
-	.side.sized {
-		max-height: calc(100% - 170px);
 	}
 </style>

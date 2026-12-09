@@ -1,0 +1,57 @@
+// Run with `node --test` (pixi run -e app ui-unit).
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { viewTarget, viewAddress, labelSwitch, numbers, corners, onScreen } from './window.js';
+
+test('what the viewer opens for a node', () => {
+	const image = { type: 'image', path: 'plate.zarr/A/1/0', name: '0' };
+	const label = { type: 'label', path: 'plate.zarr/A/1/0/labels/nuclei', name: 'nuclei' };
+	assert.deepEqual(viewTarget(image), { path: 'plate.zarr/A/1/0', labels: null });
+	assert.deepEqual(viewTarget({ type: 'plate', path: 'plate.zarr' }), { path: 'plate.zarr', labels: null });
+	// A label opens its image, with the label on.
+	assert.deepEqual(viewTarget(label, image), { path: 'plate.zarr/A/1/0', labels: 'nuclei' });
+	// Not when the image has no data, is not known, or is not an image.
+	assert.deepEqual(viewTarget(label, { ...image, state: 'no_data' }), { path: label.path, labels: null });
+	assert.deepEqual(viewTarget(label), { path: label.path, labels: null });
+	assert.deepEqual(viewTarget(label, { type: 'well', path: 'plate.zarr/A/1' }), { path: label.path, labels: null });
+	// The name is the one of the folder, which is what vizarr knows. A label that
+	// is not in the folder `labels` of the image opens alone.
+	assert.deepEqual(viewTarget({ ...label, name: 'Nuclei of the well' }, image), { path: image.path, labels: 'nuclei' });
+	for (const path of ['plate.zarr/A/1/0/masks/nuclei', 'plate.zarr/A/1/0/labels/a/b', 'plate.zarr/A/1/0/labels/', 'other.zarr/nuclei']) {
+		assert.deepEqual(viewTarget({ ...label, path }, image), { path, labels: null }, path);
+	}
+	// An image is opened as itself, whatever it is inside.
+	assert.deepEqual(viewTarget(image, { type: 'well', path: 'plate.zarr/A/1' }), { path: image.path, labels: null });
+});
+
+test('the address of the page of the viewer', () => {
+	assert.equal(viewAddress('demo', { path: 'plate.zarr/A/1/0' }), '/view/demo?node=plate.zarr%2FA%2F1%2F0');
+	assert.equal(
+		viewAddress('my screen', { path: 'plate.zarr/A/1/0', labels: 'nuclei' }),
+		'/view/my%20screen?node=plate.zarr%2FA%2F1%2F0&labels=nuclei'
+	);
+	// What the page reads back is what was given.
+	const back = new URL(viewAddress('d', { path: 'a b#1.zarr/x?/50%', labels: 'my label&1' }), 'http://h');
+	assert.equal(back.searchParams.get('node'), 'a b#1.zarr/x?/50%');
+	assert.equal(back.searchParams.get('labels'), 'my label&1');
+});
+
+test('what the window reads from its address, and where a point is on the screen', () => {
+	assert.equal(labelSwitch('nuclei'), 'Toggle label nuclei');
+	assert.deepEqual(numbers('10,20.5,-3,4e1', 4), [10, 20.5, -3, 40]);
+	assert.deepEqual(numbers(' 1 , 2 , 3 ', 3), [1, 2, 3]);
+	for (const text of [null, '', '1,2,3', '1,2,3,4,5', '1,2,,4', '1,2,x,4', '1,2,3,Infinity']) {
+		assert.equal(numbers(text, 4), null, String(text));
+	}
+	assert.deepEqual(corners([10, 20, 30, 40]), [
+		[10, 20],
+		[40, 20],
+		[40, 60],
+		[10, 60]
+	]);
+	// The target of the camera is at the middle of the viewer, and y goes down.
+	const size = { width: 1000, height: 600 };
+	assert.deepEqual(onScreen([50, 50], { target: [50, 50], zoom: 0 }, size), [500, 300]);
+	assert.deepEqual(onScreen([60, 45], { target: [50, 50], zoom: 2 }, size), [540, 280]);
+	assert.deepEqual(onScreen([0, 0], { target: [50, 50], zoom: -1 }, size), [475, 275]);
+});
