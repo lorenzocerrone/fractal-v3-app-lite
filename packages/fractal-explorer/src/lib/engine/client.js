@@ -13,8 +13,22 @@ export function createEngine() {
 		if (data.type === 'done') waiting.resolve(data.result);
 		else waiting.reject(new Error(data.message));
 	};
+	// A worker that cannot start (its file is gone: the explorer was built again since
+	// this page loaded) answers nothing: each request then fails, with what to do.
+	let broken = null;
+	const fail = (event) => {
+		event?.preventDefault?.();
+		broken = new Error(
+			'The engine of the explorer did not start: the explorer was probably updated since this page was loaded. Reload the page.'
+		);
+		for (const waiting of pending.values()) waiting.reject(broken);
+		pending.clear();
+	};
+	worker.onerror = fail;
+	worker.onmessageerror = fail;
 	const ask = (message, progress) =>
 		new Promise((resolve, reject) => {
+			if (broken) return reject(broken);
 			const id = ++next;
 			pending.set(id, { resolve, reject, progress });
 			worker.postMessage({ ...message, id });

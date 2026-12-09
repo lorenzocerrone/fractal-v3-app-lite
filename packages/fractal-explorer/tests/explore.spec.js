@@ -283,3 +283,10 @@ test('the conditions of the images: the table by condition equals polars, the co
 	]);
 	expect(SPIKE_DRUGS.A02).toBe('drug A, drug B');
 });
+
+test('a worker that cannot start (a page older than its build): an error that says to reload, not a wait', async ({ page }) => {
+	await page.route(/\/assets\/worker-[^/]+\.js$/, (route) => route.fulfill({ status: 404, body: 'gone' }));
+	await page.goto(exploreUrl(`${DATA}/spike`, 'plate.zarr/tables/big_features'));
+	await expect(page.getByTestId('error')).toContainText('Reload the page', { timeout: 20_000 });
+	await expect(page.getByTestId('opening')).toHaveCount(0);
+});
