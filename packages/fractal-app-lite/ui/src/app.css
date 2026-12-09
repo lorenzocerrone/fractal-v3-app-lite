@@ -66,6 +66,14 @@ button:disabled {
 	opacity: 0.5;
 	cursor: default;
 }
+/* The keyboard is on this control: one ring in the colour of the page, in place of
+   the ring of each browser. A click with the mouse draws none. `:where` keeps the
+   rule as weak as one class: a control that has its own way to show the keyboard,
+   as the controls of vizarr in the window of the viewer, keeps it. */
+:where(button, a):focus-visible {
+	outline: 2px solid var(--accent);
+	outline-offset: 1px;
+}
 button.primary {
 	background: var(--accent);
 	border-color: var(--accent);

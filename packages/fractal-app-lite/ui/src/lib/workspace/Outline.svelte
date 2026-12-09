@@ -184,6 +184,10 @@
 		color: var(--accent);
 		font-weight: 600;
 	}
+	/* The box of the switch cuts what is outside it: the ring is inside the button. */
+	.switch button:focus-visible {
+		outline-offset: -2px;
+	}
 	.item {
 		display: flex;
 		align-items: flex-start;
