@@ -8,11 +8,17 @@ import { api, events } from '../api.js';
 import { page, path, fail } from './page.svelte.js';
 import { catalog } from './catalog.svelte.js';
 import { data } from './data.svelte.js';
-import { flow, load, clear, readPreview } from './workflow.svelte.js';
+import { load, clear, flush, readPreview } from './workflow.svelte.js';
 import { history, putRun, putJob, putRuns, runsQuery } from './runs.svelte.js';
 
 let stopEvents = null;
 let refreshTimer = null;
+// The page enters one dataset at a time. An answer that comes after the page went
+// on to another dataset belongs to an earlier entry, and is dropped: without this,
+// the workflow of one dataset can land in the page of another, and be saved there.
+let entry = 0;
+// The save of the draft of the dataset that the page left.
+let left = Promise.resolve();
 
 export async function start() {
 	try {
@@ -22,31 +28,67 @@ export async function start() {
 		]);
 		const wanted = localStorage.getItem('dataset');
 		const first = catalog.datasets.find((one) => one.name === wanted) || catalog.datasets[0];
-		if (first) await select(first.name);
+		if (first) await enter(first.name);
 	} catch (error) {
 		fail(error);
 	}
 	page.ready = true;
 }
 
-export async function select(name) {
+/** Leave the dataset on the page: its draft goes to the server, and the page is empty. */
+export function leave() {
+	entry++;
 	stopEvents?.();
-	page.name = name;
+	stopEvents = null;
+	clearTimeout(refreshTimer);
+	const saved = flush();
+	left = left.then(() => saved);
 	clear();
 	history.run = null;
 	history.runs = [];
 	history.more = false;
 	data.nodes = [];
 	data.probes = [];
-	if (!name) return;
-	localStorage.setItem('dataset', name);
-	load(await api.get(path('/workflow')));
-	await refresh();
-	stopEvents = events(name, receive);
+	page.name = null;
+	page.busy = null;
 }
+
+/**
+ * Put a dataset on the page. True when the page holds it; false when the server has
+ * no such dataset, or when the page went on to another one in the meantime.
+ */
+export async function enter(name) {
+	leave();
+	page.missing = null;
+	if (!name) return false;
+	const mine = entry;
+	// The draft of the dataset before is on the server first: it can be this dataset.
+	await left;
+	if (mine !== entry) return false;
+	let workflow;
+	try {
+		workflow = await api.get(`/datasets/${encodeURIComponent(name)}/workflow`);
+	} catch (error) {
+		if (mine !== entry) return false;
+		if (error.status === 404) page.missing = name;
+		else fail(error);
+		return false;
+	}
+	if (mine !== entry) return false;
+	page.name = name;
+	localStorage.setItem('dataset', name);
+	load(workflow);
+	await refresh();
+	if (mine !== entry) return false;
+	stopEvents = events(name, receive);
+	return true;
+}
+
+export const select = enter;
 
 /** One message of the server: put each record in place, or read again. */
 export function receive(message) {
+	if (!page.name) return;
 	page.busy = message.busy ?? null;
 	for (const summary of message.runs || []) putRun(summary);
 	for (const job of message.jobs || []) putJob(job);
@@ -60,6 +102,8 @@ export function receive(message) {
 export async function refresh() {
 	if (!page.name) return;
 	const name = page.name;
+	const mine = entry;
+	const gone = () => mine !== entry || name !== page.name;
 	try {
 		const [datasets, nodes, runs, probes] = await Promise.all([
 			api.get('/datasets'),
@@ -67,16 +111,19 @@ export async function refresh() {
 			api.get(path(`/runs${runsQuery()}`)),
 			api.get(path('/probes'))
 		]);
-		if (name !== page.name) return;
+		if (gone()) return;
 		catalog.datasets = datasets;
 		page.busy = datasets.find((one) => one.name === name)?.busy ?? null;
 		data.nodes = nodes;
 		putRuns(runs);
 		data.probes = probes;
-		if (history.run) history.run = await api.get(`/runs/${history.run.run}`);
+		if (history.run) {
+			const run = await api.get(`/runs/${history.run.run}`);
+			if (gone()) return;
+			history.run = run;
+		}
 		await readPreview();
 	} catch (error) {
-		fail(error);
+		if (!gone()) fail(error);
 	}
 }
-

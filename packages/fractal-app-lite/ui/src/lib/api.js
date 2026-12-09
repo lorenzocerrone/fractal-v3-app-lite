@@ -35,7 +35,9 @@ async function request(method, path, body) {
 		} catch {
 			// The answer is not JSON: keep the status text.
 		}
-		throw new Error(detail);
+		const error = new Error(detail);
+		error.status = response.status;
+		throw error;
 	}
 	const type = response.headers.get('content-type') || '';
 	return type.includes('json') ? response.json() : response.text();

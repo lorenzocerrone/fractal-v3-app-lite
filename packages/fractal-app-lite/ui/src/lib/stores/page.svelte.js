@@ -3,6 +3,7 @@
 export const page = $state({
 	ready: false,
 	name: null, // the dataset on the page
+	missing: null, // the name that the page asked for, when the server has no such dataset
 	tab: 'workflow',
 	busy: null, // what holds the dataset on the server
 	error: null,

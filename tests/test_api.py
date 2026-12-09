@@ -391,3 +391,25 @@ def test_the_runs_come_in_pages(client):
     page = client.get(f"/api/datasets/{name}/runs?limit=100&before=71").json()
     assert [one["number"] for one in page] == list(range(70, 0, -1))
     assert client.get(f"/api/datasets/{name}/runs?limit=0").status_code == 422
+
+
+def test_an_unknown_request_of_the_api_is_not_the_page(tmp_path, monkeypatch):
+    ui = tmp_path / "ui"
+    (ui / "_app").mkdir(parents=True)
+    (ui / "index.html").write_text("<!doctype html><title>the page</title>")
+    monkeypatch.setenv("FRACTAL_LITE_UI", str(ui))
+    home = tmp_path / "home"
+    runner = LocalRunner(home / "work", Path(sys.executable).parent)
+    app = create_app(Application(home, runner))
+    with TestClient(app, base_url="http://127.0.0.1:8765") as client:
+        # An address of the page that is no file answers the page: the page reads
+        # the address.
+        for path in ("/", "/projects", "/projects/a%20name?step=convert", "/tasks/example-tasks"):
+            answer = client.get(path)
+            assert answer.status_code == 200 and "the page" in answer.text, path
+        # A request of the API that no route answers is an error with a text, and
+        # never the page.
+        for path in ("/api", "/api/nothing", "/api/datasets/demo/nothing"):
+            answer = client.get(path)
+            assert answer.status_code == 404, path
+            assert path in answer.json()["detail"]

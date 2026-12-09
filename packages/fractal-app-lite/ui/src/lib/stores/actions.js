@@ -51,6 +51,8 @@ export const sync = () =>
 
 export const forget = () =>
 	act('forget', async () => {
+		// The draft is on the server before the dataset goes: no save comes after.
+		await saveNow();
 		await api.delete(path());
 		catalog.datasets = await api.get('/datasets');
 		await select(catalog.datasets[0]?.name ?? null);

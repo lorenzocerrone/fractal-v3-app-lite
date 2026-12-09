@@ -343,6 +343,10 @@ def create_app(application: Application | None = None) -> FastAPI:
 
         @api.get("/{path:path}", include_in_schema=False)
         def ui(path: str):
+            # A request of the API that no route answers is an error for a program,
+            # and not the page: the page would read HTML as an answer.
+            if path == "api" or path.startswith("api/"):
+                raise HTTPException(404, f"the API has no request GET /{path}")
             file = folder / path
             if path and file.is_file() and folder in file.resolve().parents:
                 return FileResponse(file)
