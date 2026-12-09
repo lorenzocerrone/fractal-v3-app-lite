@@ -96,7 +96,7 @@ button.link:disabled { color: #9aa1ab; cursor: default; }
 }
 .viewer {
 	position: relative;
-	height: 460px;
+	height: 400px;
 	border-radius: 6px;
 	overflow: hidden;
 	background: #000;
@@ -144,3 +144,10 @@ button.link:disabled { color: #9aa1ab; cursor: default; }
 .record dd { margin: 0; overflow-wrap: anywhere; }
 .json { background: #f4f5f7; border-radius: 6px; padding: 10px; font-size: 12px; max-height: 320px; overflow: auto; margin: 8px 0 0; }
 @media (max-width: 900px) { .tree-shell { grid-template-columns: 1fr; } }
+
+/* The scatter and the object side by side: the explore page takes the width of the
+   window, so that each has room; one under the other in a narrow window. */
+main:has(.explore-shell) { max-width: 1760px; }
+.pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; align-items: stretch; }
+.pair > .card { min-width: 0; }
+@media (max-width: 1300px) { .pair { grid-template-columns: minmax(0, 1fr); } }

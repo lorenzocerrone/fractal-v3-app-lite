@@ -110,33 +110,30 @@ export default function Viewer({ source, image, label, value, box: guessed, mask
 	// The label on: the box with its name in vizarr's menu, clicked one time.
 	useEffect(() => {
 		if (!label || !element.current) return;
-		const where = element.current;
-		let done = false;
-		const finish = (state) => {
-			done = true;
-			watch.disconnect();
-			clearTimeout(late);
-			setLabelState(state);
-		};
-		const find = () => {
-			if (done) return;
-			const found = [...where.querySelectorAll('input[type="checkbox"]')].find(
-				(one) => one.getAttribute('aria-label') === labelSwitch(label)
-			);
-			if (!found) return;
-			finish('on');
-			if (!found.checked) found.click();
-		};
-		const watch = new MutationObserver(find);
-		watch.observe(where, { childList: true, subtree: true });
-		const late = setTimeout(() => !done && finish('missing'), LABEL_WAIT);
-		find();
-		return () => {
-			done = true;
-			watch.disconnect();
-			clearTimeout(late);
-		};
+		return whenThere(
+			element.current,
+			(where) => [...where.querySelectorAll('input[type="checkbox"]')].find((one) => one.getAttribute('aria-label') === labelSwitch(label)),
+			(found) => {
+				if (found && !found.checked) found.click();
+				setLabelState(found ? 'on' : 'missing');
+			}
+		);
 	}, [label, sources]);
+
+	// Then vizarr's panel closes, so that the image has the whole viewer, which is half
+	// the width of the page beside the scatter: its button `>` opens it again.
+	const [panel, setPanel] = useState('open');
+	useEffect(() => {
+		if (labelState === 'waiting' || !element.current) return;
+		return whenThere(
+			element.current,
+			(where) => where.querySelector('button[aria-label="Collapse spatial controls"]'),
+			(found) => {
+				found?.click();
+				setPanel(found ? 'closed' : 'open');
+			}
+		);
+	}, [labelState]);
 
 	return (
 		<div className="viewer-wrap">
@@ -146,6 +143,7 @@ export default function Viewer({ source, image, label, value, box: guessed, mask
 				data-testid="viewer"
 				data-image={image}
 				data-label={labelState}
+				data-panel={panel}
 				data-from={from}
 				data-box={boxText}
 				data-view={view ? JSON.stringify(view) : ''}
@@ -170,4 +168,32 @@ export default function Viewer({ source, image, label, value, box: guessed, mask
 			</p>
 		</div>
 	);
+}
+
+/**
+ * Wait for an element of vizarr to be in `where`, then call `then` with it, one time; or
+ * with null when it is not there after LABEL_WAIT. Answers the function that stops.
+ */
+function whenThere(where, find, then) {
+	let done = false;
+	const finish = (found) => {
+		done = true;
+		watch.disconnect();
+		clearTimeout(late);
+		then(found);
+	};
+	const look = () => {
+		if (done) return;
+		const found = find(where);
+		if (found) finish(found);
+	};
+	const watch = new MutationObserver(look);
+	watch.observe(where, { childList: true, subtree: true });
+	const late = setTimeout(() => !done && finish(null), LABEL_WAIT);
+	look();
+	return () => {
+		done = true;
+		watch.disconnect();
+		clearTimeout(late);
+	};
 }

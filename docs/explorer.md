@@ -732,8 +732,10 @@ of the spike folder (its ngio reproduction moved to
   the app: the camera through `viewState` once vizarr has fitted the image, the box as
   a deck.gl `PolygonLayer` through `additionalLayers` (with the app's fix for the two
   copies of deck.gl, copied to `src/lib/viewer/deck.js`: keep the two in step), the
-  label on by a click on its switch in vizarr's menu. The camera centres on the whole
-  canvas, under vizarr's panel, as in the app's window.
+  label on by a click on its switch in vizarr's menu. The object card is beside the
+  scatter (the explore page then takes up to 1760 px; one under the other below 1300
+  px), so the viewer then closes vizarr's panel ("Collapse spatial controls"; its `>`
+  opens it again): the image has the whole canvas, and the object is in its middle.
 - **The tree** (`src/lib/tree.js`, `src/components/DatasetTree.jsx`) is a tab beside
   the list of tables, after the mock "0 · Dataset tree": a search (a node that matches
   and the nodes above it), filters by kind (a hidden kind moves its children up), and

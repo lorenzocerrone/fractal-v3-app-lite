@@ -32,7 +32,7 @@ test('a click on a point opens its object: the image, the label on, the box of t
 	const table = 'plate.zarr/A/02/0/tables/nuclei_features';
 	await page.goto(exploreUrl(`${DATA}/spike`, table, { x: 'area', y: 'DAPI_intensity_mean' }));
 	await ready(page, false);
-	await expect(page.getByTestId('object-hint')).toHaveText('Click a point of the scatter to see its object in the image.');
+	await expect(page.getByTestId('object-hint')).toHaveText('Click a point to see its object in the image.');
 
 	// Label 3 has the largest area: 120 × 120 pixels.
 	await clickPoint(page, 'kept', 120 * 120 * PIX * PIX);
@@ -45,6 +45,12 @@ test('a click on a point opens its object: the image, the label on, the box of t
 	await expect(viewer).toHaveAttribute('data-from', 'masking');
 	await expect(viewer).toHaveAttribute('data-label', 'on');
 	await expect.poll(async () => near(JSON.parse((await viewer.getAttribute('data-box')) || '{}'), boxOf(3))).toBe(true);
+	// Beside the scatter, at the same height; vizarr's panel closed, so the image has
+	// the whole viewer.
+	await expect(viewer).toHaveAttribute('data-panel', 'closed');
+	const [plot, beside] = await Promise.all([page.locator('[data-testid="scatter-row"] > section').first().boundingBox(), page.getByTestId('object').boundingBox()]);
+	expect(beside.x).toBeGreaterThan(plot.x + plot.width);
+	expect(Math.abs(beside.y - plot.y)).toBeLessThan(2);
 	// The camera: on the middle of the box, the view 3 times its side.
 	await expect
 		.poll(async () => {

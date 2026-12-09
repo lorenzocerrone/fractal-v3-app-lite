@@ -205,40 +205,59 @@ export default function Explore({ catalogue, tableKey, view: wanted, onView, onT
 					<Export engine={engine} view={view} columns={table.columns} name={record?.name ?? 'table'} />
 				</aside>
 				<div className="plots">
-					<section className="card">
-						<header className="plot-head">
-							<h3>Scatter</h3>
-							<Select label="x" value={view.x} options={names} onChange={(x) => change({ x })} />
-							<Select label="y" value={view.y} options={names} onChange={(y) => change({ y })} />
-							{table.conditions?.length > 0 && (
-								<Select
-									label="colour"
-									value={view.color ?? ''}
-									options={['', ...table.conditions]}
-									labels={{ '': 'none' }}
-									onChange={(color) => change({ color: color || null })}
-								/>
-							)}
-							<span className="small muted" data-testid="scatter-note">
-								{result?.scatter ? scatterNote(result.scatter) : ''}
-							</span>
-						</header>
-						<Plot
-							testId="scatter"
-							stamp={stamp}
-							draw={drawScatter}
-							data={result?.scatter}
-							options={{
-								x: view.x,
-								y: view.y,
-								colours,
-								marked: object?.values ? { x: object.values[view.x], y: object.values[view.y] } : null,
-								onPoint: (row) => change({ object: row }),
-								onLasso: (points) =>
-									addFilter({ kind: 'polygon', x: view.x, y: view.y, points: points.map(([px, py]) => [short(px), short(py)]) })
-							}}
-						/>
-					</section>
+					{/* The scatter, and the object of a clicked point beside it. */}
+					<div className={object ? 'pair' : undefined} data-testid="scatter-row">
+						<section className="card">
+							<header className="plot-head">
+								<h3>Scatter</h3>
+								<Select label="x" value={view.x} options={names} onChange={(x) => change({ x })} />
+								<Select label="y" value={view.y} options={names} onChange={(y) => change({ y })} />
+								{table.conditions?.length > 0 && (
+									<Select
+										label="colour"
+										value={view.color ?? ''}
+										options={['', ...table.conditions]}
+										labels={{ '': 'none' }}
+										onChange={(color) => change({ color: color || null })}
+									/>
+								)}
+								<span className="small muted" data-testid="scatter-note">
+									{result?.scatter ? scatterNote(result.scatter) : ''}
+								</span>
+								{!object && (
+									<span className="small muted" data-testid="object-hint">
+										{result?.scatter?.mode === 'density'
+											? 'A density: filter the rows down to points, then click one to see its object in the image.'
+											: 'Click a point to see its object in the image.'}
+									</span>
+								)}
+							</header>
+							<Plot
+								testId="scatter"
+								stamp={stamp}
+								draw={drawScatter}
+								data={result?.scatter}
+								options={{
+									x: view.x,
+									y: view.y,
+									colours,
+									marked: object?.values ? { x: object.values[view.x], y: object.values[view.y] } : null,
+									onPoint: (row) => change({ object: row }),
+									onLasso: (points) =>
+										addFilter({ kind: 'polygon', x: view.x, y: view.y, points: points.map(([px, py]) => [short(px), short(py)]) })
+								}}
+							/>
+						</section>
+						{object && (
+							<ObjectCard
+								object={object}
+								source={catalogue.source}
+								view={view}
+								indexKey={indexKey}
+								onClose={() => change({ object: undefined })}
+							/>
+						)}
+					</div>
 					<section className="card">
 						<header className="plot-head">
 							<h3>Histogram</h3>
@@ -290,14 +309,6 @@ export default function Explore({ catalogue, tableKey, view: wanted, onView, onT
 							<p className="muted">{result ? 'This table has no columns row and column: no plate.' : '…'}</p>
 						)}
 					</section>
-					<ObjectCard
-						object={object}
-						source={catalogue.source}
-						view={view}
-						indexKey={indexKey}
-						scatter={result?.scatter}
-						onClose={() => change({ object: undefined })}
-					/>
 					{table.conditions?.length > 0 && (
 						<Conditions view={view} result={result} table={table} statLabel={statLabel} onChange={change} addFilter={addFilter} />
 					)}
@@ -572,22 +583,7 @@ function Export({ engine, view, columns, name }) {
 }
 
 /** The object of a clicked point: its values, and its image in the viewer. */
-function ObjectCard({ object, source, view, indexKey, scatter, onClose }) {
-	if (!object) {
-		const dense = scatter?.mode === 'density';
-		return (
-			<section className="card" data-testid="object">
-				<header className="plot-head">
-					<h3>Object</h3>
-				</header>
-				<p className="small muted" data-testid="object-hint">
-					{dense
-						? 'The scatter shows a density: filter the rows down to points, then click one to see its object in the image.'
-						: 'Click a point of the scatter to see its object in the image.'}
-				</p>
-			</section>
-		);
-	}
+function ObjectCard({ object, source, view, indexKey, onClose }) {
 	const values = object.values ?? {};
 	const shown = [indexKey, 'row', 'column', 'path_in_well', view.x, view.y].filter(
 		(name, at, all) => name in values && all.indexOf(name) === at
