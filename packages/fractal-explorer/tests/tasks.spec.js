@@ -97,7 +97,7 @@ test('phase 5: a second run writes nothing, and a new segmentation makes the pla
 	rmSync(home, { recursive: true, force: true });
 	// `done` counts the jobs that ran.
 	const steps = (run) => Object.fromEntries(run.counts.map((step) => [step.step, { done: step.done, failed: step.failed }]));
-	await withApp(request, { home, port: 8770 }, async (app) => {
+	await withApp(request, { home }, async (app) => {
 		await app.analysisDataset('rerun', { rows: 'A', columns: 2, fields: 1 });
 		const first = steps(await app.run('rerun'));
 		expect(first.plate_table).toEqual({ done: 1, failed: 0 });

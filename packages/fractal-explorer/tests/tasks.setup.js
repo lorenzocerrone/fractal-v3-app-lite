@@ -30,7 +30,7 @@ test('a plate written by the real tasks, with its plate table, and what polars c
 async function write(request) {
 	rmSync(TASKS_EXPECTED, { force: true });
 	rmSync(HOME, { recursive: true, force: true });
-	await withApp(request, { home: HOME, port: 8769 }, async (app) => {
+	await withApp(request, { home: HOME }, async (app) => {
 		await app.analysisDataset(TASKS_NAME, { rows: 'ABC', columns: 4, fields: 2 });
 		const run = await app.run(TASKS_NAME);
 		writeFileSync(READY, `${run.run}\n`);

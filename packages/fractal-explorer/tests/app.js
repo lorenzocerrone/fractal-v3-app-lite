@@ -3,6 +3,7 @@
 // environments app, tasks and basic-analysis-tasks.
 import { expect } from '@playwright/test';
 import { spawn } from 'node:child_process';
+import { createServer } from 'node:net';
 import { resolve } from 'node:path';
 
 const root = resolve(import.meta.dirname, '../../..');
@@ -51,21 +52,44 @@ export function analysisWorkflow(demo, { minSize = 16 } = {}) {
 	};
 }
 
+/** A port that no process listens on now. */
+function freePort() {
+	return new Promise((done, failed) => {
+		const probe = createServer();
+		probe.once('error', failed);
+		probe.listen(0, '127.0.0.1', () => {
+			const { port } = /** @type {import('node:net').AddressInfo} */ (probe.address());
+			probe.close(() => done(port));
+		});
+	});
+}
+
 /**
- * Start an app on `home` and `port`; `use(app)` gets the requests to its API. The app
- * stops at the end, and its data stays.
+ * Start an app on `home`, on a free port; `use(app)` gets the requests to its API. The
+ * app stops at the end, and its data stays. Only the app this starts answers: if it
+ * stops before it is ready, the test fails, and no request goes to another app that
+ * happens to listen on the port.
  */
-export async function withApp(request, { home, port }, use) {
+export async function withApp(request, { home }, use) {
+	const port = await freePort();
 	const server = spawn('pixi', ['run', '-e', 'app', 'uvicorn', 'fractal_app_lite.api:app', '--host', '127.0.0.1', '--port', String(port)], {
 		cwd: root,
 		env: { ...process.env, FRACTAL_LITE_HOME: home },
 		stdio: ['ignore', 'ignore', 'inherit'],
 		detached: true
 	});
+	let exited = null;
+	server.once('exit', (code) => (exited = code ?? 'a signal'));
 	const base = `http://127.0.0.1:${port}/api`;
 	try {
 		await expect
-			.poll(async () => (await request.get(`${base}/health`).catch(() => null))?.ok() ?? false, { timeout: 120_000 })
+			.poll(
+				async () => {
+					if (exited !== null) throw new Error(`the app stopped before it was ready (exit ${exited})`);
+					return (await request.get(`${base}/health`).catch(() => null))?.ok() ?? false;
+				},
+				{ timeout: 120_000 }
+			)
 			.toBe(true);
 		const { token } = await (await request.get(`${base}/session`)).json();
 		const headers = { 'x-fractal-token': token };
@@ -94,6 +118,6 @@ export async function withApp(request, { home, port }, use) {
 		};
 		return await use(app);
 	} finally {
-		process.kill(-server.pid, 'SIGTERM');
+		if (exited === null) process.kill(-server.pid, 'SIGTERM');
 	}
 }
