@@ -12,10 +12,10 @@ on a fixture written by ngio), and phase 2 (the page with `@biongff/vizarr` 1.5.
 the regions drawn, the camera on `roi=`, checked by the pixels in Chrome), and phase 3
 (the clicks both ways, the view in the address). Not built: phase 5 (in the app).
 
-**Decided:** the user will move main's viewer window from the hms-dbmi vizarr (built from
-source with a patch, commit `64ed1e2` on main, after this branch was cut; it removed the
-Svelte panel) to `@biongff/vizarr`. This page uses `@biongff/vizarr` now, and joins the
-app once main has it. No rebase on main is needed before then.
+**Main has `@biongff/vizarr` now** (`3f28e8c`, rebased on): the viewer window of the app
+loads the same `Vizarr` component, 1.5.0 from npm, and has one place where a page adds to
+it, `ui/src/lib/viewer/vizarr/plugins.js` ("A place for what draws over an image" in
+`docs/viewer.md`). Phase 5 is a plugin there; see "Phases".
 
 **Found while building, and changing the design below:**
 
@@ -32,6 +32,12 @@ app once main has it. No rebase on main is needed before then.
   the canvas from `onViewerStateChange`, with `pointer-events: none`. Only existing props,
   and no deck.gl in the page. A report for BioNGFF after the proof of concept: build the
   library with deck.gl external (a peer), so `additionalLayers` works from a host.
+  **Main found a way round** (A27 of `docs/bugs.md`): its window takes layers from
+  `ui/src/lib/viewer/vizarr/deck.js`, which registers the shader hooks for the second
+  copy and lets a luma.gl buffer of either copy count as one. With it a `PolygonLayer`
+  draws on vizarr. So in the window the regions can be a layer or this SVG: phase 5
+  chooses. The workaround is tied to deck.gl 9.0 and luma.gl 9.0; the SVG is tied to
+  nothing but the camera.
 - **A controlled `viewState` loops.** vizarr adds the size of the canvas to the view state
   it is given, and reports it back without it: passed back as the prop, it renders
   forever and reloads the source. The page passes no `viewState`; it moves the camera
@@ -264,7 +270,8 @@ packages/fractal-roi-viewer/
   regions. It is the same code as the table reader of the explorer, for ROI tables
   only. The two stay separate until the explorer has its reader; then the viewer takes
   it.
-- The app serves the build under `/viewer/`, as it would serve the explorer.
+- In the app, the regions are a plugin of the viewer window (phase 5), not a page of
+  their own: `rois.ts` and `geometry.ts` go there as they are.
 
 ## With the app
 
@@ -304,9 +311,17 @@ The proof of concept has two ways back, both checked on 2026-12-09:
    selected, and a reload keeps the view.
 4. **The data service.** Done on main. Left: the origin of the page, and a test that
    vizarr draws a sharded image through the real server.
-5. **In the app.** The button in the dataset pane, the build served under `/viewer/`.
-   Done when: a Playwright test of the app opens the viewer from the demo, in a new tab,
-   on a region of the demo.
+5. **In the app: a plugin of the viewer window.** A hook in
+   `ui/src/lib/viewer/vizarr/plugins.js`, after `probe.js`, which is the one to copy. It
+   reads `table=` and `roi=` from `query` and the table at `${source}/tables/<name>` with
+   `rois.ts`; draws the regions as `layers` (from `./deck.js`) or as
+   the SVG of `Regions.tsx` in its `panel`; answers `onClick`, `onHover` and `cursor`
+   with `regionAt`; moves the camera with `setView` and `cameraOn`. The list of regions
+   is its `panel`. `probe.js` reads `view=x,y,zoom` in the same form as this page;
+   the plugin writes it too. Then the button "regions" on a ROI table in the dataset pane. Done when: a
+   Playwright test of the app opens the window on a ROI table of the demo, finds the
+   regions on their objects by the pixels, and clicks one both ways. The page of
+   `packages/fractal-roi-viewer` then stays as the bench of the reader, or goes.
 
 Phases 2 and 3 need no change on main: the fixture of the spike and a static server
 are enough.
