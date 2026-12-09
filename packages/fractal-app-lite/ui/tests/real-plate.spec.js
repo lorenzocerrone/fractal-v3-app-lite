@@ -9,6 +9,7 @@ import { test, expect } from '@playwright/test';
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { showTasks, showWorkflow, showRuns, showDataset, runButton } from './helpers.js';
 
 const RAW = process.env.FRACTAL_REAL_DATA;
 const CONVERTER = { package: 'cellvoyager-converter', version: '0.1.0' };
@@ -50,8 +51,6 @@ const workflow = () => ({
 	]
 });
 
-const tab = (page, name) => page.locator('nav').getByRole('button', { name, exact: true });
-
 test.skip(!RAW, 'FRACTAL_REAL_DATA names no acquisition');
 test.setTimeout(30 * 60_000);
 
@@ -68,7 +67,7 @@ test('a real plate from raw files to a table of measurements, in the page', asyn
 	await expect(page.getByLabel('dataset')).toHaveValue(name);
 
 	// The two task packages, by their command.
-	await tab(page, 'Tasks').click();
+	await showTasks(page);
 	const register = page.locator('section', { has: page.getByRole('heading', { name: 'Register a task package' }) });
 	for (const command of [CONVERTER.package, ANALYSIS.package]) {
 		await register.locator('input').fill(command);
@@ -77,7 +76,7 @@ test('a real plate from raw files to a table of measurements, in the page', asyn
 	}
 
 	// The workflow from a file.
-	await tab(page, 'Workflow').click();
+	await showWorkflow(page);
 	const file = info.outputPath('real-plate.json');
 	writeFileSync(file, JSON.stringify(workflow(), null, 1));
 	await page.getByTestId('import-file').setInputFiles(file);
@@ -86,14 +85,13 @@ test('a real plate from raw files to a table of measurements, in the page', asyn
 	await expect.poll(async () => (await (await request.get(`/api/datasets/${name}/workflow`)).json()).steps?.length).toBe(3);
 
 	// The scan finds the wells, and the run converts, segments and measures each image.
-	await tab(page, 'Runs').click();
+	await showRuns(page);
 	await page.getByRole('button', { name: 'scan now' }).click();
-	const runButton = page.getByRole('button', { name: 'Run', exact: true });
-	await expect(runButton).toBeEnabled({ timeout: 5 * 60_000 });
+	await expect(runButton(page)).toBeEnabled({ timeout: 5 * 60_000 });
 	const nodes = await (await request.get(`/api/datasets/${name}/nodes`)).json();
 	const wells = nodes.filter((node) => node.type === 'well').length;
 	expect(wells).toBeGreaterThan(0);
-	await runButton.click();
+	await runButton(page).click();
 	const runs = page.getByTestId('runs');
 	const last = runs.locator('tbody tr').first();
 	await expect(last).toContainText('complete', { timeout: 25 * 60_000 });
@@ -102,7 +100,7 @@ test('a real plate from raw files to a table of measurements, in the page', asyn
 	await expect(page.getByText('a run changes nothing')).toBeVisible();
 
 	// The table of measurements is a node of the dataset.
-	await tab(page, 'Dataset').click();
+	await showDataset(page);
 	await expect(page.locator('.node', { hasText: 'features' }).first()).toBeVisible();
 	const after = await (await request.get(`/api/datasets/${name}/nodes`)).json();
 	expect(after.filter((node) => node.type === 'label')).toHaveLength(wells);

@@ -100,16 +100,17 @@
 
 <div class="layout">
 	<div class="column">
-		<section class="card gate">
+		<section class="card gate" data-testid="plan">
 			<div class="row">
 				<h2>The next run</h2>
 				<span class="grow"></span>
 				{#if active}
 					<span class="chip accent">run {active.number} is active</span>
-					<button class="danger" onclick={() => stop(active.run)}>Stop</button>
+					<button class="danger" data-testid="run-button" onclick={() => stop(active.run)}>Stop</button>
 				{:else}
 					<button
 						class="primary"
+						data-testid="run-button"
 						disabled={Boolean(page.busy) || Boolean(page.working) || check.length > 0 || !preview}
 						onclick={run}>{page.working === 'run' ? 'Starting…' : 'Run'}</button
 					>
@@ -246,10 +247,10 @@
 
 	<div class="column">
 		{#if history.run}
-			<section class="card">
+			<section class="card" data-testid="run-detail">
 				<div class="row">
 					<h2>Run {history.run.number}</h2>
-					<span class="chip {tone[history.run.state]}">{history.run.state}</span>
+					<span class="chip {tone[history.run.state]}" data-testid="run-state">{history.run.state}</span>
 					{#if failure(history.run)}<span class="chip refuse">{failure(history.run)}</span>{/if}
 					<span class="muted small">{time(history.run.started)} {seconds(history.run.started, history.run.ended)}</span>
 					<span class="grow"></span>
@@ -291,7 +292,7 @@
 					<div class="muted small">A second run of the same workflow can change the dataset: it creates the failed jobs again.</div>
 				{/if}
 			</section>
-			<section class="card">
+			<section class="card" data-testid="jobs">
 				<div class="row">
 					<h2>Jobs</h2>
 					<span class="muted small">{(history.run.jobs || []).length}</span>

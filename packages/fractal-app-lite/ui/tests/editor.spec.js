@@ -4,25 +4,17 @@
 import { test, expect } from '@playwright/test';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { demo, openProject, openStep, openScan } from './helpers.js';
 
 const NAME = 'editor';
-
-async function setup(request) {
-	const { token } = await (await request.get('/api/session')).json();
-	const body = { name: NAME, rows: 'A', columns: 1, fields: 1 };
-	const answer = await request.post('/api/demo', { headers: { 'x-fractal-token': token }, data: body });
-	expect(answer.ok()).toBe(true);
-}
 
 const stored = async (request) => (await request.get(`/api/datasets/${NAME}/workflow`)).json();
 const settle = (page) => page.waitForTimeout(700); // one change of the undo, and saved
 
 test('rename, conditions, undo, filters and a file', async ({ page, request }, info) => {
-	await setup(request);
-	await page.goto('/');
-	await page.getByLabel('dataset').selectOption(NAME);
-	const card = page.locator('section.step', { has: page.getByRole('heading', { name: 'Segment nuclei' }) });
-	await card.getByRole('heading', { name: 'Segment nuclei' }).click();
+	await demo(request, NAME, {}, false);
+	await openProject(page, NAME);
+	const card = await openStep(page, 'Segment nuclei');
 
 	// A rename of the id: the page lists each reference that changes.
 	await card.getByRole('button', { name: 'rename' }).click();
@@ -94,7 +86,7 @@ test('rename, conditions, undo, filters and a file', async ({ page, request }, i
 	await expect(up).toHaveAttribute('title', 'nuclei selects from convert, so it comes after it');
 
 	// The rename of a scan changes the entry of convert.
-	const scanCard = page.locator('section.scan');
+	const scanCard = await openScan(page);
 	await scanCard.getByRole('button', { name: 'rename' }).click();
 	await scanCard.getByLabel('new id').fill('plate_scan');
 	await expect(scanCard.getByTestId('rename')).toContainText('step convert · primary · from');
