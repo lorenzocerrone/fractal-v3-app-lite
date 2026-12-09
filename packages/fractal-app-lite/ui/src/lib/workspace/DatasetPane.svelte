@@ -152,7 +152,7 @@
 			<button class="quiet" title="fold the dataset pane" onclick={() => fold('dataset', true)}>⟩</button>
 		</div>
 		<div class="kinds muted small">
-			{#each kinds as [type, count]}<span>{count} {type}</span>{/each}
+			{#each kinds as [type, count]}<span><NodeDot {type} />{count} {type}</span>{/each}
 		</div>
 		<div class="row lens">
 			<label class="row small"
@@ -250,13 +250,13 @@
 						style:visibility={row.below && !only ? 'visible' : 'hidden'}>{row.closed ? '▸' : '▾'}</button
 					>
 					<NodeDot type={one.type} hollow={one.state === 'no_data'} dashed={one.ghost} />
-					<span class="name">{one.id ?? one.name}</span>
-					<span class="muted small">{one.fractal?.role || one.type}</span>
+					<span class="name" title={one.id ?? one.name}>{one.id ?? one.name}</span>
+					<span class="muted small kind">{one.fractal?.role || one.type}</span>
 					{#if one.state === 'no_data'}<span class="chip temp">no data</span>{/if}
 					{#if row.mark}<span class="chip {row.mark.tone}" title={row.mark.title}>{row.mark.text}</span>{/if}
 					<span class="grow"></span>
 					{#if row.closed}
-						<span class="muted small"
+						<span class="muted small count"
 							>{row.below} inside{#if row.marked}<b class="inside"> · {row.marked} marked</b>{/if}</span
 						>
 					{/if}
@@ -296,10 +296,16 @@
 		gap: 5px;
 		padding: 8px 10px 6px;
 	}
+	/* The count of each type, with its dot: what the colours of the tree mean. */
 	.kinds {
 		display: flex;
 		flex-wrap: wrap;
 		gap: 2px 10px;
+	}
+	.kinds span {
+		display: inline-flex;
+		align-items: center;
+		gap: 4px;
 	}
 	.lens {
 		flex-wrap: wrap;
@@ -353,21 +359,54 @@
 		font-style: italic;
 	}
 	.caret {
+		flex: none;
 		border: none;
 		background: none;
 		padding: 0;
 		width: 14px;
 		color: var(--muted);
 	}
+	/* A row keeps to the width of the pane. The word of the type gives its room
+	   first, then the name and the step get shorter: the marks stay whole. */
 	.name {
+		flex: 0 1 auto;
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
 		font-family: var(--mono);
 		font-size: 12px;
+	}
+	/* The word of the type is whole or not there: with no room for it, it goes to a
+	   second line, which the box does not show. The dot says the type too. Its box
+	   gives all its room before the name gives any: a name that lost a part of a
+	   pixel would end in three dots. */
+	.kind {
+		flex: 0 1000000 auto;
+		min-width: 0;
+		display: flex;
+		flex-wrap: wrap;
+		height: 1.45em;
+		overflow: hidden;
+	}
+	/* What keeps the first line as high as the box, so that the second is below it. */
+	.kind::before {
+		content: '';
+		width: 0;
+		height: 1.45em;
+	}
+	.node .chip,
+	.count {
+		flex: none;
 	}
 	.inside {
 		color: var(--accent);
 		font-weight: 500;
 	}
 	.owner {
+		flex: 0 1 auto;
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
 		padding-right: 6px;
 	}
 	/* The record of the node: its head stays, and its facts scroll below it. */

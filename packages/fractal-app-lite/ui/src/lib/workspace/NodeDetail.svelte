@@ -406,8 +406,11 @@
 		border-top-right-radius: 6px;
 		border-bottom-right-radius: 6px;
 	}
-	.pair > :hover {
+	/* The border and the ring of one part are whole, over the part beside it. */
+	.pair > :hover,
+	.pair > :focus-visible {
 		position: relative;
+		z-index: 1;
 	}
 	/* A link that opens a window of the browser. */
 	.out {
