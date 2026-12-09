@@ -1,0 +1,39 @@
+// The state of a view is in the fragment of the URL: `#source=<base URL>&node=<path>`.
+// The base URL holds the token of the data service, and the browser never sends a
+// fragment to the server of the page. The keys that this version does not know are
+// kept, so a link of a later version loses nothing here.
+
+/**
+ * @typedef {{ source: string, node: string, rest: [string, string][] }} View
+ */
+
+/** The view of a fragment, with or without its `#`. */
+export function parseFragment(hash) {
+	const params = new URLSearchParams(String(hash ?? '').replace(/^#/, ''));
+	/** @type {View} */
+	const view = { source: '', node: '', rest: [] };
+	for (const [key, value] of params) {
+		if (key === 'source') view.source = value.trim();
+		else if (key === 'node') view.node = normalPath(value);
+		else view.rest.push([key, value]);
+	}
+	return view;
+}
+
+/** The fragment of a view, with its `#`. */
+export function formatFragment({ source, node = '', rest = [] }) {
+	const params = new URLSearchParams();
+	if (source) params.set('source', source);
+	if (node) params.set('node', normalPath(node));
+	for (const [key, value] of rest) params.append(key, value);
+	const text = params.toString();
+	return text ? `#${text}` : '';
+}
+
+/** A path of a node in its normal form: no leading, trailing or double `/`, no `.`. */
+export function normalPath(path) {
+	return String(path ?? '')
+		.split('/')
+		.filter((part) => part !== '' && part !== '.')
+		.join('/');
+}

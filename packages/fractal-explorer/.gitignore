@@ -1,0 +1,3 @@
+dist/
+# The fixtures that the tests write: the spike plate is about 190 MB.
+tests/data/
