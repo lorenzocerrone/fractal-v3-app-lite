@@ -195,6 +195,8 @@ fractal-hash = { path = "packages/fractal-hash", editable = true }
 ngio = "==1.1.6"
 pandas = "*"
 pyarrow = "*"
+# The numbers that the explorer must show, computed apart from it (phase 6).
+polars = "*"
 
 [environments]
 app = { features = ["app"], no-default-feature = true }

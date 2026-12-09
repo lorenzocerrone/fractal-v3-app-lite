@@ -8,5 +8,18 @@ import { defineConfig } from 'vite';
 export default defineConfig({
 	base: process.env.EXPLORER_BASE ?? './',
 	plugins: [react()],
-	build: { outDir: 'dist' }
+	// Some dependencies of Plotly's source read Node's `global`.
+	define: { global: 'globalThis' },
+	build: {
+		outDir: 'dist',
+		// Plotly is about 2 MB before gzip, in its own chunk that the first table loads.
+		chunkSizeWarningLimit: 2500,
+		rolldownOptions: {
+			// A directive of a dependency of Plotly that bundling drops, harmlessly.
+			onwarn(warning, warn) {
+				if (warning.code !== 'MODULE_LEVEL_DIRECTIVE') warn(warning);
+			}
+		}
+	},
+	worker: { format: 'es' }
 });

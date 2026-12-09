@@ -7,18 +7,27 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, renameSync, rmSync } from 'node:fs';
 import { resolve } from 'node:path';
 
-import { DATA_FOLDER, SPIKE as NAME } from './fixtures/paths.js';
+import { DATA_FOLDER, SPIKE_EXPECTED as EXPECTED, SPIKE as NAME } from './fixtures/paths.js';
 
 const here = import.meta.dirname;
 const SPIKE = resolve(DATA_FOLDER, NAME);
 
-test('the spike fixture is on disk', () => {
-	if (existsSync(resolve(SPIKE, 'fractal_dataset.json'))) return;
+test('the spike fixture is on disk, with what polars computes from its plate table', () => {
+	if (!existsSync(resolve(SPIKE, 'fractal_dataset.json'))) write();
+	if (!existsSync(EXPECTED)) {
+		execFileSync('pixi', ['run', '-e', 'explorer-fixtures', 'python', resolve(here, 'fixtures/expected.py'), SPIKE, EXPECTED], {
+			stdio: 'inherit'
+		});
+	}
+});
+
+function write() {
 	const partial = `${SPIKE}.partial`;
 	rmSync(partial, { recursive: true, force: true });
 	execFileSync('pixi', ['run', '-e', 'explorer-fixtures', 'python', resolve(here, 'fixtures/make_spike_fixture.py'), partial], {
 		stdio: 'inherit',
 		env: { ...process.env, PYTHONWARNINGS: 'ignore::FutureWarning' }
 	});
+	rmSync(EXPECTED, { force: true });
 	renameSync(partial, SPIKE);
-});
+}

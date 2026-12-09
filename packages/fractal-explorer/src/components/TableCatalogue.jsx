@@ -1,6 +1,8 @@
 // The tables of the opened node, after the mock "1 · Open a plate": one row for the
 // tables of the same name, kind and task, and the nodes that hold them on demand.
 import { groupTables } from '../lib/catalogue/tables.js';
+import { formatFragment } from '../lib/fragment.js';
+import { exploreKey } from '../lib/view.js';
 
 const ROI_VIEWER = import.meta.env.VITE_ROI_VIEWER_URL ?? '';
 
@@ -27,7 +29,7 @@ function Parameters({ task }) {
 	);
 }
 
-function Open({ group, source }) {
+function Open({ group, source, node }) {
 	const first = group.tables[0];
 	if (first.roi) {
 		if (!ROI_VIEWER) return <span className="muted">ROI viewer (not configured)</span>;
@@ -35,8 +37,9 @@ function Open({ group, source }) {
 		return <span className="muted">ROI viewer: one link per image, below</span>;
 	}
 	if (first.explorable) {
-		const slow = group.level !== 'plate' && group.tables.length > 1 ? ` (${group.tables.length} reads)` : '';
-		return <span className="muted" title="Exploring feature tables comes in phase 6">Explore: not yet{slow}</span>;
+		const slow = group.level !== 'plate' && group.tables.length > 1 ? ` (slow: ${group.tables.length} reads)` : '';
+		const href = formatFragment({ source, node: node ?? '', table: exploreKey(group) });
+		return <a href={href}>Explore{slow}</a>;
 	}
 	return <span className="muted">{first.note || '—'}</span>;
 }
@@ -80,7 +83,7 @@ export default function TableCatalogue({ catalogue }) {
 									{group.tables[0].task.version && <span className="muted small"> {group.tables[0].task.version}</span>}
 								</td>
 								<td data-testid="open">
-									<Open group={group} source={catalogue.source} />
+									<Open group={group} source={catalogue.source} node={catalogue.node} />
 								</td>
 							</tr>
 							<tr className="nodes">

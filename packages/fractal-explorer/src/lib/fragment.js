@@ -1,30 +1,50 @@
-// The state of a view is in the fragment of the URL: `#source=<base URL>&node=<path>`.
+// The state of a view is in the fragment of the URL:
+//
+//   #source=<base URL>&node=<path>&table=<table>&view=<JSON>
+//
 // The base URL holds the token of the data service, and the browser never sends a
-// fragment to the server of the page. The keys that this version does not know are
-// kept, so a link of a later version loses nothing here.
+// fragment to the server of the page. `table` is the path of a table, or
+// `images:<name>` for the tables of one name in the images of the node. `view` is the
+// document of the explorer: the filters and the plots (see src/lib/view.js). The keys
+// that this version does not know are kept, so a link of a later version loses
+// nothing here.
 
 /**
- * @typedef {{ source: string, node: string, rest: [string, string][] }} View
+ * @typedef {{ source: string, node: string, table: string, view: Record<string, any> | null,
+ *   rest: [string, string][] }} View
  */
 
 /** The view of a fragment, with or without its `#`. */
 export function parseFragment(hash) {
 	const params = new URLSearchParams(String(hash ?? '').replace(/^#/, ''));
 	/** @type {View} */
-	const view = { source: '', node: '', rest: [] };
+	const view = { source: '', node: '', table: '', view: null, rest: [] };
 	for (const [key, value] of params) {
 		if (key === 'source') view.source = value.trim();
 		else if (key === 'node') view.node = normalPath(value);
+		else if (key === 'table') view.table = value.trim();
+		else if (key === 'view') view.view = parseView(value);
 		else view.rest.push([key, value]);
 	}
 	return view;
 }
 
+function parseView(text) {
+	try {
+		const value = JSON.parse(text);
+		return value && typeof value === 'object' && !Array.isArray(value) ? value : null;
+	} catch {
+		return null;
+	}
+}
+
 /** The fragment of a view, with its `#`. */
-export function formatFragment({ source, node = '', rest = [] }) {
+export function formatFragment({ source, node = '', table = '', view = null, rest = [] }) {
 	const params = new URLSearchParams();
 	if (source) params.set('source', source);
 	if (node) params.set('node', normalPath(node));
+	if (table) params.set('table', table);
+	if (table && view) params.set('view', JSON.stringify(view));
 	for (const [key, value] of rest) params.append(key, value);
 	const text = params.toString();
 	return text ? `#${text}` : '';

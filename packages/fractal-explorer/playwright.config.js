@@ -2,8 +2,9 @@
 // Run with `pixi run -e explorer explorer-test` (the spike fixture) or
 // `explorer-test-demo` (the demo dataset, which a real app writes); both build first.
 //
-// The page is served by `vite preview`; the data by tests/serve.mjs, from tests/data,
-// on another port: another origin, as the data service of the app is.
+// tests/serve.mjs serves the built page (dist) and, on another port, the data
+// (tests/data): another origin, as the data service of the app is. Not `vite preview`,
+// which allows one preview of a project at a time.
 import { defineConfig } from '@playwright/test';
 
 // Ports of their own, not the spike's 8997, which other test runs of this machine use.
@@ -17,14 +18,14 @@ export default defineConfig({
 	expect: { timeout: 20_000 },
 	workers: 1,
 	reporter: process.env.CI ? 'line' : 'list',
-	use: { baseURL: `http://127.0.0.1:${PAGE_PORT}`, trace: 'retain-on-failure' },
+	use: { baseURL: `http://127.0.0.1:${PAGE_PORT}`, trace: 'retain-on-failure', viewport: { width: 1400, height: 1000 } },
 	projects: [
 		// The fixtures: each is written once, in tests/data, and kept.
 		{ name: 'spike-fixture', testMatch: /spike\.setup\.js/, timeout: 600_000 },
 		{ name: 'demo-fixture', testMatch: /demo\.setup\.js/, timeout: 600_000 },
 		{
 			name: 'spike',
-			testMatch: /spike\.spec\.js/,
+			testMatch: /(spike|explore)\.spec\.js/,
 			dependencies: ['spike-fixture'],
 			use: { browserName: 'chromium', channel: 'chrome' }
 		},
@@ -37,8 +38,8 @@ export default defineConfig({
 	],
 	webServer: [
 		{
-			command: `npx vite preview --port ${PAGE_PORT} --strictPort --host 127.0.0.1`,
-			url: `http://127.0.0.1:${PAGE_PORT}`,
+			command: `node tests/serve.mjs dist ${PAGE_PORT}`,
+			url: `http://127.0.0.1:${PAGE_PORT}/__requests`,
 			reuseExistingServer: false
 		},
 		{

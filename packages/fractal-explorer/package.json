@@ -10,8 +10,12 @@
 		"preview": "vite preview"
 	},
 	"dependencies": {
+		"hyparquet": "^1.35.0",
+		"hyparquet-writer": "^0.18.8",
+		"plotly.js": "^4.3.1",
 		"react": "^19.3.1",
-		"react-dom": "^19.3.1"
+		"react-dom": "^19.3.1",
+		"zarrita": "^0.7.7"
 	},
 	"devDependencies": {
 		"@playwright/test": "^1.65.2",

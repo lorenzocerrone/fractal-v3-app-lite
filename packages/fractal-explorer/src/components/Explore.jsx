@@ -1,0 +1,402 @@
+// Explore one feature table, after the mock "2 · Explore a feature table": the
+// filters in order with the count after each, a scatter plot with a lasso, a
+// histogram with a range, the heatmap of the plate, the export and the share link.
+// The engine works in a worker (src/lib/engine); the view is in the URL.
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createEngine } from '../lib/engine/client.js';
+import { drawHeatmap, drawHistogram, drawScatter } from '../lib/plots/index.js';
+import { completeView, edgeWells, explorable, features, filterText, tableSpec } from '../lib/view.js';
+import Plot from './Plot.jsx';
+
+const number = (value) => (value === null || value === undefined ? '—' : Number(value).toLocaleString('en-US'));
+const short = (value) => Number(Number(value).toPrecision(6));
+
+export default function Explore({ catalogue, tableKey, view: wanted, onView, onTable, onBack }) {
+	const engine = useRef(null);
+	const [table, setTable] = useState({ status: 'opening', columns: [], rows: 0, parts: 0, done: 0, total: 0, error: '' });
+	const [result, setResult] = useState(null);
+	// The view that `result` answers: the tests wait for the one they asked for.
+	const [answered, setAnswered] = useState('');
+	const [stamp, setStamp] = useState(0);
+	const [error, setError] = useState('');
+	const choices = useMemo(() => explorable(catalogue), [catalogue]);
+	const record = useMemo(
+		() => catalogue.tables.find((one) => one.path === tableKey || `images:${one.name}` === tableKey),
+		[catalogue, tableKey]
+	);
+	const indexKey = record?.indexKey ?? 'label';
+
+	// The worker lives as long as the view.
+	useEffect(() => {
+		engine.current = createEngine();
+		return () => engine.current.close();
+	}, []);
+
+	// Open the table.
+	useEffect(() => {
+		let gone = false;
+		setResult(null);
+		setError('');
+		let spec;
+		try {
+			spec = tableSpec(catalogue, tableKey);
+		} catch (problem) {
+			setTable({ status: 'error', columns: [], rows: 0, parts: 0, done: 0, total: 0, error: problem.message });
+			return;
+		}
+		const total = spec.tables.length;
+		setTable({ status: 'opening', columns: [], rows: 0, parts: total, done: 0, total, error: '' });
+		engine.current
+			.open(spec, (done, of) => !gone && setTable((now) => ({ ...now, done, total: of })))
+			.then(
+				(opened) => !gone && setTable({ status: 'open', columns: opened.columns, rows: opened.rows, parts: opened.parts, done: total, total, error: '' }),
+				(problem) => !gone && setTable({ status: 'error', columns: [], rows: 0, parts: 0, done: 0, total, error: problem.message })
+			);
+		return () => {
+			gone = true;
+		};
+	}, [catalogue, tableKey]);
+
+	const view = useMemo(
+		() => (table.status === 'open' ? completeView(wanted, table.columns, indexKey) : null),
+		[wanted, table, indexKey]
+	);
+	const viewText = view ? JSON.stringify(view) : '';
+
+	// Keep the URL complete: the defaults go in, so the link shows the same view.
+	useEffect(() => {
+		if (view && JSON.stringify(wanted) !== viewText) onView(view, { replace: true });
+		// eslint-disable-next-line react-hooks/exhaustive-deps
+	}, [viewText]);
+
+	// Each view: the worker loads what it needs and computes the plots.
+	useEffect(() => {
+		if (!view) return;
+		let gone = false;
+		engine.current.view(view).then(
+			(answer) => {
+				if (gone) return;
+				setResult(answer);
+				setAnswered(viewText);
+				setStamp((now) => now + 1);
+				setError('');
+			},
+			(problem) => !gone && setError(problem.message)
+		);
+		return () => {
+			gone = true;
+		};
+		// eslint-disable-next-line react-hooks/exhaustive-deps
+	}, [viewText]);
+
+	const change = useCallback((part) => onView({ ...view, ...part }), [view, onView]);
+	const addFilter = useCallback((filter) => change({ filters: [...view.filters, filter] }), [view, change]);
+
+	if (table.status === 'error') {
+		return (
+			<Shell catalogue={catalogue} choices={choices} tableKey={tableKey} onTable={onTable} onBack={onBack}>
+				<p className="error" role="alert" data-testid="error">
+					{table.error}
+				</p>
+			</Shell>
+		);
+	}
+	if (table.status === 'opening' || !view) {
+		return (
+			<Shell catalogue={catalogue} choices={choices} tableKey={tableKey} onTable={onTable} onBack={onBack}>
+				<p className="status" role="status" data-testid="opening">
+					Opening the table{table.total > 1 ? `s: ${table.done} of ${table.total} read` : '…'}
+				</p>
+			</Shell>
+		);
+	}
+
+	const names = features(table.columns, indexKey);
+	const plate = result?.plate;
+	const statLabel = view.stat === 'count' ? 'rows kept' : `${view.stat} of ${view.heat}`;
+
+	return (
+		<Shell catalogue={catalogue} choices={choices} tableKey={tableKey} onTable={onTable} onBack={onBack}>
+			{table.parts > 1 && (
+				<p className="warning" data-testid="parts-warning">
+					{table.parts} image tables, one read each. A plate table opens in one read of each column: a task that
+					writes one for the plate makes this faster.
+				</p>
+			)}
+			{error && (
+				<p className="error" role="alert" data-testid="error">
+					{error}
+				</p>
+			)}
+			<div className="explore" data-testid="explore" data-ready={String(answered === viewText)} data-stamp={stamp}>
+				<aside className="side">
+					<section className="card" data-testid="columns">
+						<h3>Columns loaded</h3>
+						<p className="small muted">
+							{result ? `${result.loaded.length} of ${table.columns.length}` : '…'}: a new feature reads just that
+							column.
+						</p>
+						<p className="small" data-testid="loaded">
+							{(result?.loaded ?? []).join(', ')}
+						</p>
+					</section>
+					<Filters view={view} result={result} table={table} onChange={change} addFilter={addFilter} />
+					<Export engine={engine} view={view} columns={table.columns} name={record?.name ?? 'table'} />
+				</aside>
+				<div className="plots">
+					<section className="card">
+						<header className="plot-head">
+							<h3>Scatter</h3>
+							<Select label="x" value={view.x} options={names} onChange={(x) => change({ x })} />
+							<Select label="y" value={view.y} options={names} onChange={(y) => change({ y })} />
+							<span className="small muted" data-testid="scatter-note">
+								{result?.scatter ? scatterNote(result.scatter) : ''}
+							</span>
+						</header>
+						<Plot
+							testId="scatter"
+							stamp={stamp}
+							draw={drawScatter}
+							data={result?.scatter}
+							options={{
+								x: view.x,
+								y: view.y,
+								onLasso: (points) =>
+									addFilter({ kind: 'polygon', x: view.x, y: view.y, points: points.map(([px, py]) => [short(px), short(py)]) })
+							}}
+						/>
+					</section>
+					<section className="card">
+						<header className="plot-head">
+							<h3>Histogram</h3>
+							<Select label="feature" value={view.hist} options={names} onChange={(hist) => change({ hist })} />
+							<span className="small muted">Drag along the axis for a range filter.</span>
+						</header>
+						<Plot
+							testId="histogram"
+							stamp={stamp}
+							height={240}
+							draw={drawHistogram}
+							data={result?.histogram}
+							options={{
+								column: view.hist,
+								onRange: (min, max) => addFilter({ kind: 'range', column: view.hist, min: short(min), max: short(max) })
+							}}
+						/>
+					</section>
+					<section className="card">
+						<header className="plot-head">
+							<h3>Plate</h3>
+							<Select label="feature" value={view.heat} options={names} onChange={(heat) => change({ heat })} />
+							<Select label="statistic" value={view.stat} options={['mean', 'median', 'count']} onChange={(stat) => change({ stat })} />
+							{view.well ? (
+								<span className="small" data-testid="selected-well">
+									Well <strong>{view.well}</strong>: {wellCount(plate, view.well)} rows kept, in orange in the scatter ·{' '}
+									<button type="button" className="link" onClick={() => change({ well: null })}>
+										clear
+									</button>
+								</span>
+							) : (
+								<span className="small muted">Click a well to mark its rows in the scatter.</span>
+							)}
+						</header>
+						{plate ? (
+							<Plot
+								testId="heatmap"
+							stamp={stamp}
+								height={Math.max(220, plate.rows.length * 26 + 60)}
+								draw={drawHeatmap}
+								data={plate}
+								options={{
+									label: statLabel,
+									selected: view.well,
+									onWell: (well) => change({ well: well === view.well ? null : well })
+								}}
+							/>
+						) : (
+							<p className="muted">{result ? 'This table has no columns row and column: no plate.' : '…'}</p>
+						)}
+					</section>
+					{result && (
+						<p className="small muted" data-testid="times">
+							In the worker: load {Math.round(result.times.load)} ms, filters {Math.round(result.times.filter)} ms,
+							scatter {Math.round(result.times.scatter)} ms, plate {Math.round(result.times.plate)} ms.
+						</p>
+					)}
+				</div>
+			</div>
+		</Shell>
+	);
+}
+
+const wellCount = (plate, well) => {
+	if (!plate) return '—';
+	const r = plate.rows.indexOf(well.slice(0, -2));
+	const c = plate.columns.indexOf(Number(well.slice(-2)));
+	return r >= 0 && c >= 0 ? number(plate.counts[r][c]) : '0';
+};
+
+function scatterNote(data) {
+	if (data.mode === 'density') return `Density of ${number(data.kept)} kept rows: more than 300,000 to draw as points.`;
+	if (!data.out) return `${number(data.kept.x.length)} kept points; the ${number(data.total - data.kept.x.length)} filtered out are not drawn.`;
+	return `${number(data.kept.x.length)} kept, ${number(data.out.x.length)} filtered out.`;
+}
+
+function Shell({ catalogue, choices, tableKey, onTable, onBack, children }) {
+	const [copied, setCopied] = useState(false);
+	const share = async () => {
+		await navigator.clipboard?.writeText(window.location.href).catch(() => {});
+		setCopied(true);
+		setTimeout(() => setCopied(false), 1500);
+	};
+	return (
+		<section className="explore-shell">
+			<header className="card explore-head">
+				<button type="button" className="link" onClick={onBack} data-testid="back">
+					← Tables of {catalogue.dataset ? `dataset ${catalogue.dataset.name}` : catalogue.node}
+				</button>
+				<label>
+					<span>Feature table</span>
+					<select value={tableKey} onChange={(event) => onTable(event.target.value)} data-testid="table-picker">
+						{choices.map((choice) => (
+							<option key={choice.key} value={choice.key}>
+								{choice.name} · {choice.level === 'image' ? `${choice.count} image tables` : choice.level} · {choice.format}
+							</option>
+						))}
+					</select>
+				</label>
+				<button type="button" onClick={share} data-testid="share">
+					{copied ? 'Link copied' : 'Share link'}
+				</button>
+			</header>
+			{children}
+		</section>
+	);
+}
+
+function Select({ label, value, options, onChange }) {
+	return (
+		<label className="select">
+			<span>{label}</span>
+			<select value={value ?? ''} onChange={(event) => onChange(event.target.value)} aria-label={label}>
+				{options.map((option) => (
+					<option key={option} value={option}>
+						{option}
+					</option>
+				))}
+			</select>
+		</label>
+	);
+}
+
+function Filters({ view, result, table, onChange, addFilter }) {
+	const [min, setMin] = useState('');
+	const [max, setMax] = useState('');
+	const remove = (index) => onChange({ filters: view.filters.filter((_, i) => i !== index) });
+	const addRange = (event) => {
+		event.preventDefault();
+		const low = min === '' ? null : Number(min);
+		const high = max === '' ? null : Number(max);
+		if (low === null && high === null) return;
+		addFilter({ kind: 'range', column: view.hist, min: low, max: high });
+		setMin('');
+		setMax('');
+	};
+	const plate = result?.plate;
+	return (
+		<section className="card" data-testid="filters">
+			<h3>Filters</h3>
+			<p className="small muted">Applied in order, in the worker.</p>
+			<ol className="filters">
+				<li>
+					<span>All rows</span>
+					<strong data-testid="all-rows">{number(table.rows)}</strong>
+				</li>
+				{view.filters.map((filter, i) => (
+					<li key={i} data-testid="filter">
+						<span>
+							<span className="muted small">{filter.kind}</span> {filterText(filter)}
+						</span>
+						<strong data-testid="after">{number(result?.steps?.[i])}</strong>
+						<button type="button" className="link" aria-label={`remove filter ${i + 1}`} onClick={() => remove(i)}>
+							×
+						</button>
+					</li>
+				))}
+				<li className="kept">
+					<span>Rows kept</span>
+					<strong data-testid="kept">{number(result?.kept)}</strong>
+				</li>
+			</ol>
+			<form className="add-range" onSubmit={addRange}>
+				<span className="small">+ Range on {view.hist}</span>
+				<input aria-label="range minimum" value={min} onChange={(event) => setMin(event.target.value)} placeholder="min" inputMode="decimal" />
+				<input aria-label="range maximum" value={max} onChange={(event) => setMax(event.target.value)} placeholder="max" inputMode="decimal" />
+				<button type="submit">Add</button>
+			</form>
+			<p className="small">
+				<button
+					type="button"
+					className="link"
+					disabled={!plate}
+					onClick={() => addFilter({ kind: 'values', column: 'well', values: edgeWells(plate.rows, plate.columns), exclude: true })}
+				>
+					+ Exclude edge wells
+				</button>
+				<span className="muted"> · + Lasso: draw on the scatter plot.</span>
+			</p>
+		</section>
+	);
+}
+
+function Export({ engine, view, columns, name }) {
+	const all = ['well', ...columns.map((column) => column.name)];
+	const [picked, setPicked] = useState(() => all.filter((one) => ['row', 'column', 'path_in_well', 'label', view.x, view.y].includes(one)));
+	const [format, setFormat] = useState('csv');
+	const [state, setState] = useState('');
+	const download = async () => {
+		setState('Writing…');
+		try {
+			const names = all.filter((one) => picked.includes(one));
+			const out = await engine.current.export(view, names, format);
+			const url = URL.createObjectURL(new Blob([out.data], { type: out.type }));
+			const link = document.createElement('a');
+			link.href = url;
+			link.download = `${name}-filtered.${format}`;
+			link.click();
+			setTimeout(() => URL.revokeObjectURL(url), 10_000);
+			setState('');
+		} catch (problem) {
+			setState(problem.message);
+		}
+	};
+	return (
+		<section className="card" data-testid="export">
+			<h3>Export</h3>
+			<p className="small muted">The kept rows of the columns picked here.</p>
+			<select
+				multiple
+				size={6}
+				value={picked}
+				onChange={(event) => setPicked([...event.target.selectedOptions].map((option) => option.value))}
+				aria-label="columns to export"
+			>
+				{all.map((one) => (
+					<option key={one} value={one}>
+						{one}
+					</option>
+				))}
+			</select>
+			<div className="export-row">
+				<select value={format} onChange={(event) => setFormat(event.target.value)} aria-label="format">
+					<option value="csv">CSV</option>
+					<option value="parquet">Parquet</option>
+				</select>
+				<button type="button" onClick={download} disabled={!picked.length}>
+					Download
+				</button>
+			</div>
+			{state && <p className="small">{state}</p>}
+		</section>
+	);
+}
