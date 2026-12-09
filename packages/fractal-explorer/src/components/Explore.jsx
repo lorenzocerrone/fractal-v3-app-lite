@@ -10,6 +10,7 @@ import { MOST_COLOURS } from '../lib/engine/core.js';
 import { CATEGORIES, drawHeatmap, drawHistogram, drawScatter } from '../lib/plots/index.js';
 import { freshnessText } from '../lib/catalogue/fresh.js';
 import { completeView, edgeWells, explorable, features, filterText, tableSpec } from '../lib/view.js';
+import Floating from './Floating.jsx';
 import Plot from './Plot.jsx';
 
 const Viewer = lazy(() => import('./Viewer.jsx'));
@@ -205,59 +206,47 @@ export default function Explore({ catalogue, tableKey, view: wanted, onView, onT
 					<Export engine={engine} view={view} columns={table.columns} name={record?.name ?? 'table'} />
 				</aside>
 				<div className="plots">
-					{/* The scatter, and the object of a clicked point beside it. */}
-					<div className={object ? 'pair' : undefined} data-testid="scatter-row">
-						<section className="card">
-							<header className="plot-head">
-								<h3>Scatter</h3>
-								<Select label="x" value={view.x} options={names} onChange={(x) => change({ x })} />
-								<Select label="y" value={view.y} options={names} onChange={(y) => change({ y })} />
-								{table.conditions?.length > 0 && (
-									<Select
-										label="colour"
-										value={view.color ?? ''}
-										options={['', ...table.conditions]}
-										labels={{ '': 'none' }}
-										onChange={(color) => change({ color: color || null })}
-									/>
-								)}
-								<span className="small muted" data-testid="scatter-note">
-									{result?.scatter ? scatterNote(result.scatter) : ''}
+					<section className="card">
+						<header className="plot-head">
+							<h3>Scatter</h3>
+							<Select label="x" value={view.x} options={names} onChange={(x) => change({ x })} />
+							<Select label="y" value={view.y} options={names} onChange={(y) => change({ y })} />
+							{table.conditions?.length > 0 && (
+								<Select
+									label="colour"
+									value={view.color ?? ''}
+									options={['', ...table.conditions]}
+									labels={{ '': 'none' }}
+									onChange={(color) => change({ color: color || null })}
+								/>
+							)}
+							<span className="small muted" data-testid="scatter-note">
+								{result?.scatter ? scatterNote(result.scatter) : ''}
+							</span>
+							{!object && (
+								<span className="small muted" data-testid="object-hint">
+									{result?.scatter?.mode === 'density'
+										? 'A density: filter the rows down to points, then click one to see its object in the image.'
+										: 'Click a point to see its object in the image.'}
 								</span>
-								{!object && (
-									<span className="small muted" data-testid="object-hint">
-										{result?.scatter?.mode === 'density'
-											? 'A density: filter the rows down to points, then click one to see its object in the image.'
-											: 'Click a point to see its object in the image.'}
-									</span>
-								)}
-							</header>
-							<Plot
-								testId="scatter"
-								stamp={stamp}
-								draw={drawScatter}
-								data={result?.scatter}
-								options={{
-									x: view.x,
-									y: view.y,
-									colours,
-									marked: object?.values ? { x: object.values[view.x], y: object.values[view.y] } : null,
-									onPoint: (row) => change({ object: row }),
-									onLasso: (points) =>
-										addFilter({ kind: 'polygon', x: view.x, y: view.y, points: points.map(([px, py]) => [short(px), short(py)]) })
-								}}
-							/>
-						</section>
-						{object && (
-							<ObjectCard
-								object={object}
-								source={catalogue.source}
-								view={view}
-								indexKey={indexKey}
-								onClose={() => change({ object: undefined })}
-							/>
-						)}
-					</div>
+							)}
+						</header>
+						<Plot
+							testId="scatter"
+							stamp={stamp}
+							draw={drawScatter}
+							data={result?.scatter}
+							options={{
+								x: view.x,
+								y: view.y,
+								colours,
+								marked: object?.values ? { x: object.values[view.x], y: object.values[view.y] } : null,
+								onPoint: (row) => change({ object: row }),
+								onLasso: (points) =>
+									addFilter({ kind: 'polygon', x: view.x, y: view.y, points: points.map(([px, py]) => [short(px), short(py)]) })
+							}}
+						/>
+					</section>
 					<section className="card">
 						<header className="plot-head">
 							<h3>Histogram</h3>
@@ -309,6 +298,15 @@ export default function Explore({ catalogue, tableKey, view: wanted, onView, onT
 							<p className="muted">{result ? 'This table has no columns row and column: no plate.' : '…'}</p>
 						)}
 					</section>
+					{object && (
+						<ObjectCard
+							object={object}
+							source={catalogue.source}
+							view={view}
+							indexKey={indexKey}
+							onClose={() => change({ object: undefined })}
+						/>
+					)}
 					{table.conditions?.length > 0 && (
 						<Conditions view={view} result={result} table={table} statLabel={statLabel} onChange={change} addFilter={addFilter} />
 					)}
@@ -582,62 +580,63 @@ function Export({ engine, view, columns, name }) {
 	);
 }
 
-/** The object of a clicked point: its values, and its image in the viewer. */
+/**
+ * The object of a clicked point, in a panel that floats over the page: its values, and
+ * its image in the viewer. It stays in sight while the page scrolls to the other plots.
+ */
 function ObjectCard({ object, source, view, indexKey, onClose }) {
 	const values = object.values ?? {};
 	const shown = [indexKey, 'row', 'column', 'path_in_well', view.x, view.y].filter(
 		(name, at, all) => name in values && all.indexOf(name) === at
 	);
-	return (
-		<section className="card" data-testid="object" data-state={object.state}>
-			<header className="plot-head">
-				<h3>Object</h3>
-				<span className="small" data-testid="object-name">
-					{object.state === 'reading' && `Row ${object.index}…`}
-					{object.image && (
-						<>
-							{object.label ? `${object.label} ${object.value ?? ''}` : `row ${object.index}`} in{' '}
-							<strong>{object.image}</strong>
-						</>
-					)}
-				</span>
-				<button type="button" className="link" onClick={onClose} data-testid="object-close">
-					close
-				</button>
-			</header>
-			{object.state === 'error' && (
-				<p className="error" role="alert">
-					{object.error}
-				</p>
-			)}
-			{object.state === 'no image' && (
-				<p className="warning" data-testid="object-no-image">
-					Row {object.index} names no image of this node: the table has no place for it, or its image is not here.
-				</p>
-			)}
-			{shown.length > 0 && (
-				<dl className="values small" data-testid="object-values">
-					{shown.map((name) => (
-						<div key={name}>
-							<dt>{name}</dt>
-							<dd>{typeof values[name] === 'number' ? Number(values[name].toPrecision(6)) : String(values[name] ?? '—')}</dd>
-						</div>
-					))}
-				</dl>
-			)}
+	const title = (
+		<span data-testid="object-name">
+			{object.state === 'reading' && `Row ${object.index}…`}
 			{object.image && (
-				<Suspense fallback={<p className="status">Loading the viewer…</p>}>
-					<Viewer
-						key={object.image}
-						source={source}
-						image={object.image}
-						label={object.label}
-						value={object.value}
-						box={object.box}
-						masking={object.masking}
-					/>
-				</Suspense>
+				<>
+					{object.label ? `${object.label} ${object.value ?? ''}` : `row ${object.index}`} in <strong>{object.image}</strong>
+				</>
 			)}
-		</section>
+			{object.state !== 'reading' && !object.image && `Row ${object.index}`}
+		</span>
+	);
+	return (
+		<Floating title={title} onClose={onClose} testId="object" storageKey="fractal-explorer.object">
+			<div className="object-body" data-state={object.state} data-testid="object-body">
+				{object.state === 'error' && (
+					<p className="error" role="alert">
+						{object.error}
+					</p>
+				)}
+				{object.state === 'no image' && (
+					<p className="warning" data-testid="object-no-image">
+						Row {object.index} names no image of this node: the table has no place for it, or its image is not here.
+					</p>
+				)}
+				{shown.length > 0 && (
+					<dl className="values small" data-testid="object-values">
+						{shown.map((name) => (
+							<div key={name}>
+								<dt>{name}</dt>
+								<dd>{typeof values[name] === 'number' ? Number(values[name].toPrecision(6)) : String(values[name] ?? '—')}</dd>
+							</div>
+						))}
+					</dl>
+				)}
+				{object.image && (
+					<Suspense fallback={<p className="status">Loading the viewer…</p>}>
+						<Viewer
+							key={object.image}
+							source={source}
+							image={object.image}
+							label={object.label}
+							value={object.value}
+							box={object.box}
+							masking={object.masking}
+						/>
+					</Suspense>
+				)}
+			</div>
+		</Floating>
 	);
 }

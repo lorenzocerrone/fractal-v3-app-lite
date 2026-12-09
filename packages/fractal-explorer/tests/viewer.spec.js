@@ -37,7 +37,7 @@ test('a click on a point opens its object: the image, the label on, the box of t
 	// Label 3 has the largest area: 120 × 120 pixels.
 	await clickPoint(page, 'kept', 120 * 120 * PIX * PIX);
 	await expect.poll(() => urlView(page).object).toBe(2);
-	const card = page.getByTestId('object');
+	const card = page.getByTestId('object-body');
 	await expect(card).toHaveAttribute('data-state', 'found');
 	await expect(page.getByTestId('object-name')).toHaveText('nuclei 3 in plate.zarr/A/02/0');
 	const viewer = page.getByTestId('viewer');
@@ -45,12 +45,8 @@ test('a click on a point opens its object: the image, the label on, the box of t
 	await expect(viewer).toHaveAttribute('data-from', 'masking');
 	await expect(viewer).toHaveAttribute('data-label', 'on');
 	await expect.poll(async () => near(JSON.parse((await viewer.getAttribute('data-box')) || '{}'), boxOf(3))).toBe(true);
-	// Beside the scatter, at the same height; vizarr's panel closed, so the image has
-	// the whole viewer.
+	// vizarr's panel closed, so the image has the whole viewer.
 	await expect(viewer).toHaveAttribute('data-panel', 'closed');
-	const [plot, beside] = await Promise.all([page.locator('[data-testid="scatter-row"] > section').first().boundingBox(), page.getByTestId('object').boundingBox()]);
-	expect(beside.x).toBeGreaterThan(plot.x + plot.width);
-	expect(Math.abs(beside.y - plot.y)).toBeLessThan(2);
 	// The camera: on the middle of the box, the view 3 times its side.
 	await expect
 		.poll(async () => {
@@ -69,14 +65,41 @@ test('a click on a point opens its object: the image, the label on, the box of t
 	await expect(page.getByTestId('object-name')).toHaveText('nuclei 4 in plate.zarr/A/02/0');
 	await expect.poll(async () => near(JSON.parse((await viewer.getAttribute('data-box')) || '{}'), boxOf(4))).toBe(true);
 
+	// The panel floats: in sight when the page scrolls down, moved by its
+	// title bar, folded to it and unfolded; where it is stays after a reload.
+	const panel = page.getByTestId('object');
+	await page.getByTestId('export').scrollIntoViewIfNeeded();
+	await page.mouse.wheel(0, 2000);
+	const inWindow = (box) => box.y >= 0 && box.y + box.height <= 1000 && box.x >= 0 && box.x + box.width <= 1400;
+	expect(inWindow(await panel.boundingBox())).toBe(true);
+	const before = await panel.boundingBox();
+	const handle = await page.getByTestId('floating-handle').boundingBox();
+	await page.mouse.move(handle.x + 60, handle.y + handle.height / 2);
+	await page.mouse.down();
+	await page.mouse.move(handle.x - 340, handle.y + handle.height / 2 - 200, { steps: 8 });
+	await page.mouse.up();
+	const after = await panel.boundingBox();
+	expect(Math.abs(after.x - (before.x - 400))).toBeLessThan(2);
+	expect(Math.abs(after.y - (before.y - 200))).toBeLessThan(2);
+	await page.getByTestId('floating-fold').click();
+	await expect(panel).toHaveAttribute('data-folded', 'true');
+	await expect(viewer).toBeHidden();
+	expect((await panel.boundingBox()).height).toBeLessThan(60);
+	await page.getByTestId('floating-fold').click();
+	await expect(viewer).toBeVisible();
+
 	// The object is in the link: a reload opens it again.
 	await page.reload();
 	await ready(page, false);
 	await expect(page.getByTestId('object-name')).toHaveText('nuclei 4 in plate.zarr/A/02/0');
 	await expect(page.getByTestId('viewer')).toHaveAttribute('data-loaded', 'true', { timeout: 60_000 });
+	const kept = await page.getByTestId('object').boundingBox();
+	expect(Math.abs(kept.x - after.x)).toBeLessThan(2);
+	expect(Math.abs(kept.y - after.y)).toBeLessThan(2);
 
 	// Close: the view has no object.
 	await page.getByTestId('object-close').click();
+	await expect(page.getByTestId('object')).toHaveCount(0);
 	await expect(page.getByTestId('object-hint')).toBeVisible();
 	expect(urlView(page).object).toBeUndefined();
 });

@@ -120,8 +120,8 @@ export default function Viewer({ source, image, label, value, box: guessed, mask
 		);
 	}, [label, sources]);
 
-	// Then vizarr's panel closes, so that the image has the whole viewer, which is half
-	// the width of the page beside the scatter: its button `>` opens it again.
+	// Then vizarr's panel closes, so that the image has the whole viewer, which is a
+	// small panel over the page: its button `>` opens it again.
 	const [panel, setPanel] = useState('open');
 	useEffect(() => {
 		if (labelState === 'waiting' || !element.current) return;
