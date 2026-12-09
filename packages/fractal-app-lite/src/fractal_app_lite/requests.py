@@ -48,6 +48,19 @@ class PackageRequest(Body):
         return self
 
 
+class ProjectChange(Body):
+    """A new title or a new description of a project."""
+
+    title: str | None = None
+    description: str | None = None
+
+    @model_validator(mode="after")
+    def one_of_the_two(self):
+        if self.title is None and self.description is None:
+            raise ValueError("give a title or a description")
+        return self
+
+
 class ViewRequest(Body):
     """The node that the viewer opens, by its path."""
 

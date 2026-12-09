@@ -115,6 +115,49 @@ def test_the_story_through_http(client):
     assert client.get("/api/datasets").json() == []
 
 
+def test_a_dataset_is_a_project_and_the_list_says_how_big_it_is(client):
+    name = client.post("/api/demo", json={"rows": "A", "columns": 2, "fields": 1}).json()["name"]
+    listed = client.get("/api/datasets").json()[0]
+    project = listed["project"]
+    assert project["title"] == "demo" and project["description"] == ""
+    assert project["created"] and project["edited"] and project["opened"] is None
+    package = {"package": "example-tasks", "version": "1.0.0", "registered": True}
+    assert listed["workflow"] == {"steps": 4, "scans": 1, "packages": [package]}
+    assert listed["nodes"] == {"total": 1, "no_data": 0, "by_type": {"collection": 1}}
+    client.post(f"/api/datasets/{name}/scan", json={"scans": ["convert_init"]})
+    by_type = {"collection": 1, "plate": 1, "well": 2, "auxiliary": 2}
+    one = client.get(f"/api/datasets/{name}").json()
+    assert one["nodes"] == {"total": 6, "no_data": 0, "by_type": by_type}
+    assert client.get("/api/datasets").json()[0]["nodes"] == one["nodes"]
+
+    # A title and a description change. The name is the identity, and it stays.
+    body = {"title": "  Plate 12 ", "description": "DAPI and GFP\nsecond line"}
+    changed = client.patch(f"/api/datasets/{name}", json=body).json()
+    assert changed["name"] == name and changed["project"]["title"] == "Plate 12"
+    assert changed["project"]["description"] == body["description"]
+    assert changed["project"]["created"] == project["created"]
+    only = client.patch(f"/api/datasets/{name}", json={"description": ""}).json()["project"]
+    assert only["title"] == "Plate 12" and only["description"] == ""
+    for body in ({}, {"title": ""}, {"title": "a\nb"}, {"title": 5}, {"name": "other"}):
+        answer = client.patch(f"/api/datasets/{name}", json=body)
+        assert answer.status_code == 422, body
+        assert isinstance(answer.json()["detail"], str) and answer.json()["detail"]
+    assert client.patch("/api/datasets/nothing", json={"title": "x"}).status_code == 404
+    no_token = client.patch(
+        f"/api/datasets/{name}", json={"title": "x"}, headers={"X-Fractal-Token": ""}
+    )
+    assert no_token.status_code == 401
+    assert client.get(f"/api/datasets/{name}").json()["project"]["title"] == "Plate 12"
+
+    opened = client.post(f"/api/datasets/{name}/open").json()
+    assert opened["project"]["opened"] and opened["project"]["title"] == "Plate 12"
+    assert client.post("/api/datasets/nothing/open").status_code == 404
+
+    assert client.delete(f"/api/datasets/{name}").json() == {"forgotten": name}
+    again = client.post("/api/demo", json={"rows": "A", "columns": 1, "fields": 1}).json()
+    assert again["name"] == name and again["project"]["title"] == "demo"
+
+
 def test_a2_a_package_command_is_a_name_in_the_bin_of_the_tasks(client, tmp_path):
     """A2 of docs/bugs.md: the request starts no program that is outside the ``bin``."""
     script, marker = tmp_path / "any-program", tmp_path / "it-ran"

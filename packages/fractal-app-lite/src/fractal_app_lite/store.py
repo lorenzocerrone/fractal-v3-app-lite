@@ -10,6 +10,7 @@ import sqlite3
 import threading
 import uuid
 from collections.abc import Callable
+from datetime import datetime
 from pathlib import Path
 
 from fractal_engine.collector import paused
@@ -20,8 +21,11 @@ from fractal_spec.models.run.db import JobRecord, ProbeRecord, RunRecord, Stored
 from fractal_spec.models.sync.common import ScanList, SyncResult
 from fractal_spec.models.task.common import Manifest
 
+from fractal_app_lite.projects import ProjectRecord
+
 SCHEMA = """
 create table if not exists datasets (name text primary key, document text not null);
+create table if not exists projects (dataset text primary key, document text not null);
 create table if not exists workflows (dataset text primary key, document text not null);
 create table if not exists manifests (
     package text, version text, document text not null, primary key (package, version));
@@ -58,6 +62,11 @@ class Store:
         if "error_kind" not in columns:
             # framework, application, or null: why the run stopped with an error
             self.db.execute("alter table runs add column error_kind text")
+        # A dataset of a database that had no projects gets one: its name is its title.
+        self.db.execute(
+            "insert into projects select name, json_object('title', name) from datasets "
+            "where name not in (select dataset from projects)"
+        )
         # Each committed write tells its events: (dataset, event). See events.py.
         self.observer: Callable[[str, tuple], None] | None = None
         self._pending: list[tuple[str, tuple]] = []
@@ -118,11 +127,20 @@ class Store:
 
     # The datasets, the workflows and the manifests ---------------------------------
 
-    def add_dataset(self, record: DatasetRecord) -> None:
+    def add_dataset(
+        self,
+        record: DatasetRecord,
+        project: ProjectRecord | None = None,
+        workflow: dict | None = None,
+    ) -> None:
+        """A new dataset, with its project and its workflow, in one write."""
+        project = project or ProjectRecord(title=record.name)
         with self._write() as db:
             db.execute("insert into datasets values (?, ?)", (record.name, _text(record)))
+            db.execute("insert into projects values (?, ?)", (record.name, _text(project)))
             db.execute(
-                "insert into workflows values (?, ?)", (record.name, json.dumps({"steps": []}))
+                "insert into workflows values (?, ?)",
+                (record.name, json.dumps(workflow if workflow is not None else {"steps": []})),
             )
 
     def datasets(self) -> list[DatasetRecord]:
@@ -140,6 +158,7 @@ class Store:
         with self._write() as db:
             for table, column in [
                 ("datasets", "name"),
+                ("projects", "dataset"),
                 ("workflows", "dataset"),
                 ("nodes", "dataset"),
                 ("job_lines", "dataset"),
@@ -155,11 +174,63 @@ class Store:
         rows = self._rows("select document from workflows where dataset = ?", dataset)
         return json.loads(rows[0][0]) if rows else {"steps": []}
 
-    def write_workflow(self, dataset: str, workflow: dict) -> None:
+    def write_workflow(self, dataset: str, workflow: dict, time: datetime | None = None) -> None:
+        """Store the workflow. With ``time``, a write that changes the workflow is
+        the last edit of the project."""
+        text = json.dumps(workflow)
+        with self._write() as db:
+            before = db.execute(
+                "select document from workflows where dataset = ?", (dataset,)
+            ).fetchone()
+            db.execute("insert or replace into workflows values (?, ?)", (dataset, text))
+            if time is not None and (before is None or json.loads(before[0]) != workflow):
+                self._set_time(db, dataset, "edited", time)
+
+    # The projects ------------------------------------------------------------------
+
+    def project(self, dataset: str) -> ProjectRecord:
+        rows = self._rows("select document from projects where dataset = ?", dataset)
+        if not rows:
+            raise KeyError(f"no dataset {dataset}")
+        return ProjectRecord.model_validate_json(rows[0][0])
+
+    def write_project(self, dataset: str, project: ProjectRecord) -> None:
         with self._write() as db:
             db.execute(
-                "insert or replace into workflows values (?, ?)", (dataset, json.dumps(workflow))
+                "update projects set document = ? where dataset = ?", (_text(project), dataset)
             )
+
+    @staticmethod
+    def _set_time(db, dataset: str, name: str, time: datetime) -> None:
+        db.execute(
+            f"update projects set document = json_set(document, '$.{name}', ?) where dataset = ?",
+            (time.isoformat(), dataset),
+        )
+
+    def project_opened(self, dataset: str, time: datetime) -> None:
+        with self._write() as db:
+            self._set_time(db, dataset, "opened", time)
+
+    def node_counts(self, dataset: str | None = None) -> dict[str, dict]:
+        """How many nodes each dataset has, by their type, and how many of them hold
+        no data: one query, and no node record is read."""
+        sql = (
+            "select dataset, json_extract(document, '$.type'), "
+            "json_extract(document, '$.state'), count(*) from nodes"
+        )
+        sql += " where dataset = ?" if dataset is not None else ""
+        rows = self._rows(sql + " group by 1, 2, 3", *([dataset] if dataset is not None else []))
+        found: dict[str, dict] = {}
+        for name, kind, state, count in rows:
+            counts = found.setdefault(name, {"total": 0, "no_data": 0, "by_type": {}})
+            counts["total"] += count
+            counts["no_data"] += count if state == "no_data" else 0
+            counts["by_type"][kind] = counts["by_type"].get(kind, 0) + count
+        return found
+
+    def packages(self) -> set[tuple[str, str]]:
+        """The name and the version of each registered task package."""
+        return {(row[0], row[1]) for row in self._rows("select package, version from manifests")}
 
     def add_manifest(self, manifest: Manifest) -> None:
         with self._write() as db:

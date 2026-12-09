@@ -45,6 +45,7 @@ from fractal_spec.models.workflow.common import Workflow
 from pydantic import ValidationError
 
 from fractal_app_lite.events import Events
+from fractal_app_lite.projects import ProjectRecord
 from fractal_app_lite.store import Store
 
 ATTEND_EVERY = 0.5  # seconds between two questions to the runner about a job
@@ -268,7 +269,16 @@ class Application:
 
     # The datasets -----------------------------------------------------------------
 
-    def register_dataset(self, name: str, folder: str, ome_zarr_version: str = "0.5"):
+    def register_dataset(
+        self,
+        name: str,
+        folder: str,
+        ome_zarr_version: str = "0.5",
+        title: str | None = None,
+        description: str = "",
+    ):
+        """A new dataset, and so a new project: its title is its name when the
+        request gives none."""
         if ome_zarr_version != "0.5":
             raise Refused("this application works on OME-Zarr 0.5 only")
         check_name(name)
@@ -277,13 +287,79 @@ class Application:
         if not Path(folder).is_absolute():
             raise Refused(f"the folder of a dataset is absolute, not {folder}")
         record = DatasetRecord(name=name, folder=folder, ome_zarr_version=ome_zarr_version)
-        self.store.add_dataset(record)
+        try:
+            project = ProjectRecord(
+                title=title or name, description=description, created=datetime.now(UTC)
+            )
+        except ValidationError as error:
+            raise Refused(f"the project is not valid: {reasons_of(error)}") from error
+        self.store.add_dataset(record, project)
         try:
             self.sync(name)
         except Exception:
             self.store.remove_dataset(name)
             raise
         return record
+
+    # The projects -----------------------------------------------------------------
+
+    def change_project(
+        self, dataset: str, title: str | None = None, description: str | None = None
+    ) -> ProjectRecord:
+        """A new title or a new description. The name of the dataset does not change:
+        it is the name of its work folder, and each record holds it."""
+        project = self.store.project(dataset)
+        change = {"title": title, "description": description}
+        try:
+            changed = ProjectRecord.model_validate(
+                project.model_dump()
+                | {name: value for name, value in change.items() if value is not None}
+            )
+        except ValidationError as error:
+            raise Refused(f"the project is not valid: {reasons_of(error)}") from error
+        self.store.write_project(dataset, changed)
+        self._changed(dataset)
+        return changed
+
+    def open_project(self, dataset: str) -> None:
+        """A user opened the project in the page: the list of the projects shows the
+        last ones first."""
+        self.store.dataset(dataset)
+        self.store.project_opened(dataset, datetime.now(UTC))
+
+    def workflow_summary(self, dataset: str, registered: set | None = None) -> dict:
+        """The size of the workflow as it is stored, and the task packages that it
+        names. The workflow of a user can be a draft that is not valid: this reads
+        what is there, and checks nothing."""
+        flow = self.store.workflow(dataset)
+
+        def items(name: str) -> list[dict]:
+            found = flow.get(name) if isinstance(flow, dict) else None
+            return (
+                [one for one in found if isinstance(one, dict)] if isinstance(found, list) else []
+            )
+
+        steps, scans = items("steps"), items("scans")
+        registered = self.store.packages() if registered is None else registered
+        named = set()
+        for one in [*scans, *steps]:
+            task = one.get("task")
+            if isinstance(task, dict):
+                package, version = task.get("package"), task.get("version")
+                if isinstance(package, str) and isinstance(version, str):
+                    named.add((package, version))
+        return {
+            "steps": len(steps),
+            "scans": len(scans),
+            "packages": [
+                {
+                    "package": package,
+                    "version": version,
+                    "registered": (package, version) in registered,
+                }
+                for package, version in sorted(named)
+            ],
+        }
 
     def sync(self, dataset: str) -> SyncResult:
         record = self.store.dataset(dataset)
@@ -342,7 +418,7 @@ class Application:
     def write_workflow(self, dataset: str, workflow: dict) -> None:
         """Store the workflow as the user sends it. A run request checks it."""
         self.store.dataset(dataset)
-        self.store.write_workflow(dataset, workflow)
+        self.store.write_workflow(dataset, workflow, datetime.now(UTC))
         self._changed(dataset)
 
     def _workflow(self, dataset: str, draft: dict | None = None) -> Workflow:

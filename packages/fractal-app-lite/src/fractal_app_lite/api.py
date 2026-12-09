@@ -30,6 +30,7 @@ from fractal_app_lite.requests import (
     DemoRequest,
     PackageRequest,
     PreviewRequest,
+    ProjectChange,
     ViewRequest,
 )
 
@@ -92,17 +93,27 @@ def create_app(application: Application | None = None) -> FastAPI:
 
     # The datasets -----------------------------------------------------------------
 
-    def summary(record) -> dict:
-        runs = core.store.runs(record.name, limit=1)
+    NO_NODES = {"total": 0, "no_data": 0, "by_type": {}}
+
+    def summary(record, counts: dict | None = None, registered: set | None = None) -> dict:
+        """A dataset as the page lists it: its record, its project, the size of its
+        workflow and of its nodes, and its last run."""
+        name = record.name
+        runs = core.store.runs(name, limit=1)
+        counts = core.store.node_counts(name) if counts is None else counts
         return _json(record) | {
-            "busy": core.busy(record.name),
-            "changes": core.events.last(record.name),
+            "busy": core.busy(name),
+            "changes": core.events.last(name),
             "last_run": _run(runs[0], workflow=False) if runs else None,
+            "project": _json(core.store.project(name)),
+            "workflow": core.workflow_summary(name, registered),
+            "nodes": counts.get(name, NO_NODES),
         }
 
     @api.get("/api/datasets")
     def datasets():
-        return [summary(record) for record in core.store.datasets()]
+        counts, registered = core.store.node_counts(), core.store.packages()
+        return [summary(record, counts, registered) for record in core.store.datasets()]
 
     @api.post("/api/datasets")
     def register_dataset(body: DatasetRecord):
@@ -111,6 +122,19 @@ def create_app(application: Application | None = None) -> FastAPI:
 
     @api.get("/api/datasets/{dataset}")
     def dataset(dataset: str):
+        return summary(core.store.dataset(dataset))
+
+    @api.patch("/api/datasets/{dataset}")
+    def change_project(dataset: str, body: ProjectChange):
+        """A new title or a new description of the project. The name stays."""
+        record = core.store.dataset(dataset)
+        core.change_project(dataset, body.title, body.description)
+        return summary(record)
+
+    @api.post("/api/datasets/{dataset}/open")
+    def open_project(dataset: str):
+        """A user opened the project in the page."""
+        core.open_project(dataset)
         return summary(core.store.dataset(dataset))
 
     @api.delete("/api/datasets/{dataset}")
