@@ -6,8 +6,9 @@
 // on another port: another origin, as the data service of the app is.
 import { defineConfig } from '@playwright/test';
 
-export const PAGE_PORT = 4317;
-export const DATA_PORT = 8997;
+// Ports of their own, not the spike's 8997, which other test runs of this machine use.
+export const PAGE_PORT = Number(process.env.EXPLORER_PAGE_PORT ?? 4317);
+export const DATA_PORT = Number(process.env.EXPLORER_DATA_PORT ?? 8417);
 export const DATA = `http://127.0.0.1:${DATA_PORT}`;
 
 export default defineConfig({

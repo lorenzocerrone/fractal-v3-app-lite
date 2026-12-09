@@ -30,7 +30,7 @@ spec is the source of truth; the dataset tree and an image viewer are not in the
 version.
 
 **Order of work:** phase 4 (the package, its pixi environment, the catalogue on the
-spike fixture and on the demo), then phase 6 on the spike fixture (it has a 10^6-row
+spike fixture and on the demo; built, see "Phase 4, as built"), then phase 6 on the spike fixture (it has a 10^6-row
 plate table), then phase 1 (fixtures written by the real tasks) and phase 5 (the
 plate-table task). Phases 2 and 3 are done. Each phase below has its "done when".
 
@@ -466,6 +466,9 @@ drawn as an overlay, and a plate table of 10^7 rows.
    opens a URL and lists the plates, the images and the tables, with the step of each
    table, and a link to the ROI viewer for each ROI table. Done when: it lists the tables
    of the demo and of the real plate.
+   **Built on 2026-12-09** (see "Phase 4, as built"): it lists the tables of the spike
+   fixture and of the demo, in Chrome. Not yet checked on the real plate:
+   `FRACTAL_REAL_DATA` was not on the machine of that session.
 5. **The plate table.** A task that writes one Parquet feature table for a plate from
    the tables of its images, with the key columns, in `basic-analysis-tasks`. Done
    when: the real plate gets one, a second run writes nothing, and a new run of the
@@ -481,6 +484,40 @@ drawn as an overlay, and a plate table of 10^7 rows.
    of date; 0.6 and 1.x; a table in parts; consolidated metadata for large plates.
 
 Phase 5 can run beside phases 3 and 4.
+
+## Phase 4, as built (2026-12-09)
+
+`packages/fractal-explorer`: React 19 and Vite 8 to static files, 74 kB gzipped. The
+pixi environment `explorer` has Node only; `explorer-fixtures` (ngio 1.1.6, pyarrow,
+fractal-spec, fractal-hash) writes the spike fixture. Tasks: `explorer-build`,
+`explorer-dev`, `explorer-unit`, `explorer-test` (spike), `explorer-test-demo` (demo,
+with the environments `app` and `tasks`). CI runs the three in the job `explorer`.
+
+- **The catalogue** (`src/lib/catalogue/v05.js`) reads JSON only: no zarrita and no
+  hyparquet yet; they come with the table reader in phase 6. 18 documents for the
+  spike, 47 for the demo (8 images), at most 8 requests at once.
+- **"The step" of a table is its task and parameters**, from the provenance of its
+  Fractal block. The specification stores no step id on disk (docs/node.md: "No record
+  and no document stores the step of a node").
+- **The lists**: the labels of an image are in `labels/zarr.json` under
+  `attributes.ome.labels`; the tables of a node in `tables/zarr.json` under
+  `attributes.tables`, not under `ome`. A node with no `tables` group has no table.
+- **The spike fixture as a Fractal dataset**: `tests/fixtures/make_spike_fixture.py` is
+  the spike's script plus `fractal_dataset.json` and a Fractal block on each node, built
+  with the models of the specification and fractal-hash (made-up jobs of a task package
+  `spike-tasks`). ngio wrote no `region` on the plate table here: the wrong region comes
+  only from its path through `concatenate_image_tables_as`.
+- **The demo** has tables of the example tasks (`table: {version: "example-1"}`), on the
+  images (`nuclei`) and on the wells (`well`). They are listed as "not an ngio table",
+  with their task, and do not open. Phase 1 decides whether the example tasks move to
+  ngio.
+- **The ROI viewer link** is `<VITE_ROI_VIEWER_URL>#source=…&image=…&table=…`, as
+  `docs/roi-viewer.md` names it; with no `VITE_ROI_VIEWER_URL` at build time, no link.
+  The tests build with `/roi-viewer/`.
+- **The tests** serve the data with `tests/serve.mjs` (ranges as RFC 9110 says, CORS,
+  and a list of the requests it saw) on port 8417, not the real data service: it names
+  only the origin of the app, and serving the explorer under `/explorer/` of the app is
+  not built yet. The test through the real server is still phase 2's.
 
 ## Open questions
 

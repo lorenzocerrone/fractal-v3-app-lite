@@ -77,7 +77,7 @@ class Jobs:
         return JobMark(run=RUN, job=uuid.UUID(int=1000 + self.count))
 
 
-def scanned(dataset: Path, jobs: Jobs, mark: JobMark, probe, role: str, path: str) -> Node:
+def scanned(dataset: Path, mark: JobMark, probe, role: str, path: str) -> Node:
     """A node of the probe: its hash comes from the node, not from a job."""
     name = path.rsplit("/", 1)[-1]
     found = scan_node_hash(role, role, name, path)
@@ -191,18 +191,16 @@ def write_fractal(dataset: Path) -> None:
         scan="convert_init",
     )
     mark = jobs.mark()
-    plate = scanned(dataset, jobs, mark, probe, "plate", PLATE)
+    plate = scanned(dataset, mark, probe, "plate", PLATE)
     features = []
     for r, c, _ in WELLS:
-        scanned(dataset, jobs, mark, probe, "well", f"{PLATE}/{r}/{c}")
-        image = scanned(dataset, jobs, mark, probe, "image", f"{PLATE}/{r}/{c}/0")
+        scanned(dataset, mark, probe, "well", f"{PLATE}/{r}/{c}")
+        image = scanned(dataset, mark, probe, "image", f"{PLATE}/{r}/{c}/0")
 
         segment = job_provenance(
             task("segment"), {"label_name": "nuclei", "threshold": 0.5}, "image", image, {}
         )
-        label = made(
-            dataset, segment, jobs.mark(), "label", "label", f"{image.path}/labels/nuclei"
-        )
+        label = made(dataset, segment, jobs.mark(), "label", "label", f"{image.path}/labels/nuclei")
 
         measure = job_provenance(
             task("measure"),

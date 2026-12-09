@@ -2,9 +2,10 @@
 // Fractal blocks, served with range requests on another origin.
 import { expect, test } from '@playwright/test';
 import { DATA } from '../playwright.config.js';
+import { SPIKE } from './fixtures/paths.js';
 import { catalogueRows, clearRequests, fact, requests } from './helpers.js';
 
-const source = `${DATA}/spike`;
+const source = `${DATA}/${SPIKE}`;
 const images = ['plate.zarr/A/01/0', 'plate.zarr/A/02/0'];
 
 test.beforeEach(async ({ request }) => clearRequests(request));

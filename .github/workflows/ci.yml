@@ -86,6 +86,36 @@ jobs:
           path: packages/fractal-app-lite/ui/test-results/
           retention-days: 7
 
+  # The explorer of feature tables, on Linux only: its pure modules, then the page in
+  # Google Chrome on the spike fixture (written by the environment explorer-fixtures)
+  # and on the demo (written by a real app with the environment of the tasks).
+  explorer:
+    name: Explorer
+    if: github.event_name == 'push' || github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: prefix-dev/setup-pixi@v0.11.3
+        with:
+          pixi-version: v0.84.0
+          environments: explorer explorer-fixtures app tasks
+          locked: true
+          cache: true
+      - name: The pure modules of the explorer
+        run: pixi run -e explorer explorer-install && pixi run -e explorer explorer-unit
+      - name: The page on the spike fixture
+        run: pixi run -e explorer explorer-test
+      - name: The page on the demo
+        run: pixi run -e explorer explorer-test-demo
+      - name: The trace of a failed test
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: explorer-traces
+          path: packages/fractal-explorer/test-results/
+          retention-days: 7
+
   # On Linux only: the macOS runners of GitHub are not steady enough for a test
   # that depends on the timing of real processes. The test job above covers macOS
   # with one round on each push.

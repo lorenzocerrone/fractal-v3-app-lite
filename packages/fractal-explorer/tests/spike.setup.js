@@ -7,8 +7,10 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, renameSync, rmSync } from 'node:fs';
 import { resolve } from 'node:path';
 
+import { DATA_FOLDER, SPIKE as NAME } from './fixtures/paths.js';
+
 const here = import.meta.dirname;
-export const SPIKE = resolve(here, 'data/spike');
+const SPIKE = resolve(DATA_FOLDER, NAME);
 
 test('the spike fixture is on disk', () => {
 	if (existsSync(resolve(SPIKE, 'fractal_dataset.json'))) return;

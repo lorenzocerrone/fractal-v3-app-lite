@@ -12,7 +12,7 @@ export default function Summary({ catalogue }) {
 		['Labels', labels.length ? labels.join(', ') : 'none'],
 		['Plate tables', level('plate').length],
 		['Well tables', level('well').length],
-		['Image tables', level('image').length ? `${imageTableNames.size} names, ${level('image').length} tables` : 0]
+		['Image tables', level('image').length ? `${level('image').length} tables, ${imageTableNames.size} ${imageTableNames.size === 1 ? 'name' : 'names'}` : 0]
 	];
 	return (
 		<section className="card" data-testid="summary">
