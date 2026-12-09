@@ -99,9 +99,12 @@ export async function withApp(request, { home }, use) {
 			return answer.json();
 		};
 		const app = {
+			/** The address of the app: its page, and the explorer under /explorer/. */
+			url: `http://127.0.0.1:${port}`,
 			get: async (path) => (await request.get(`${base}${path}`)).json(),
 			post: (path, data) => send('POST', path, data),
 			put: (path, data) => send('PUT', path, data),
+			delete: (path) => send('DELETE', path),
 			/** One run of a dataset, to its end: its record. */
 			async run(name) {
 				const { run } = await app.post(`/datasets/${name}/runs`);

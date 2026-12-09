@@ -37,10 +37,11 @@ plate table), then phase 1 (fixtures written by the real tasks; built, see "Phas
 and 5, as built") and phase 5 (the plate-table task; built, same section). Phases 2 and
 3 are done. Each phase below has its "done when".
 
-**Ask the user before deciding:** how the explorer gets a new data-service address after
-the server stops (open questions).
+**Ask the user before deciding:** nothing open now.
 
-**Decided with the user on 2026-12-09:** the plate-table task is in
+**Decided with the user on 2026-12-09:** in the app, the explorer asks the app itself
+for a new address of the data service, as the vizarr window of the app does (see "In
+the Fractal app, as built"). The plate-table task is in
 `basic-analysis-tasks`. The example tasks stay as they are and are not made ready for
 the explorer: its fixtures come from `basic-analysis-tasks`.
 
@@ -665,13 +666,45 @@ Decided with the user: the condition table comes from the compute part of a conv
   ready (`tests/app.js`). With a fixed port, a run once found the app of another session
   on it and sent it its requests: a dataset was created there, then forgotten again.
 
+## In the Fractal app, as built (2026-12-09)
+
+- **Served by the app** under `/explorer/`, from `packages/fractal-explorer/dist` or the
+  folder that `FRACTAL_LITE_EXPLORER` names (`api.py`, `explorer_folder`). The build
+  needs no other base: its base is `./`. Each address under `/explorer/` is the page,
+  but a missing file under `assets/` is a 404, never the page; with no build, a 404
+  that says `pixi run -e explorer explorer-build`. On the origin of the app, the data
+  service answers the explorer.
+- **Opened from the app**: the record of a plate, a well or an image has "Explore
+  tables", a link to `/explorer/#app=<dataset>&node=<path>`, in a window of its own
+  (`fractal-explorer`), as "Open in vizarr" (`ui/src/lib/viewer/window.js`). The
+  records of the app do not say which tables are feature tables, so the link opens the
+  catalogue of the node, where only feature tables have "Explore".
+- **The address of the files is never in the link.** With `#app=`, the page asks the
+  app (`src/lib/app.js`, the only module that knows its API): the token from
+  `/api/session`, then `POST /api/datasets/<name>/files`; a refused token is asked for
+  again once. A request every 4 minutes, and one when the window is seen again, keeps
+  the data service alive; when it does not answer, or the catalogue cannot be read,
+  the page asks the app again (once in a row) and reads at the new address. The view
+  stays: it is in the link. So a Share link in the app opens after the data service, or
+  the app, started again.
+- **A ROI table** links to the vizarr window of the app on its image
+  (`/view/<dataset>?node=<image>&table=<name>`, in the window `fractal-viewer`), which
+  draws its regions since PR #3; outside the app, to the ROI viewer page when the build
+  names one.
+- **Checked** (`tests/tasks.spec.js`, a real app): a plate table of
+  `basic-analysis-tasks`; "Explore tables" on the plate opens the explorer; it reads
+  from the real data service (another origin, with a token) and draws the heatmap; its
+  address holds `app=` and no `source=`. The data service is stopped
+  (`DELETE /api/datasets/<name>/files`): the explorer asks again, reads at a second
+  address, and shows the same view. The vizarr link is checked by a unit test only: the
+  fixture of the test has no ROI table.
+
 ## Open questions
 
 - **The parts of a large table.** One Parquet file is enough for the prototype. A
   table in parts (row groups of a set size, or one file for each well) is the later
   answer for very large plates, and changes only the Parquet reader.
-- **The end of the data service.** It stops after 15 minutes with no request, and its
-  next address is new. How the explorer gets the new one without knowing the app: a
-  message from the window of the app (`postMessage`), or a reload from the app.
+- **The end of the data service.** Answered on 2026-12-09: the explorer asks the app
+  again (see "In the Fractal app, as built").
 - **A plate of 384 image tables with no plate table.** 384 reads, each of a few
   requests. The mock shows a warning; a limit on parallel requests is needed.

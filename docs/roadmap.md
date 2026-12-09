@@ -483,15 +483,13 @@ CellVoyager converter, the table by condition, a colour by condition). The catal
 the plate table, the heatmap and the conditions were checked on a real CellVoyager
 plate (`explorer-test-real`, local).
 
-1. **Served by the app.** The app serves the built page under `/explorer/`, so that the
-   data service, which allows only the origin of the app, answers its reads; and one
-   test reads a Parquet table and a sharded image through the real data service.
-2. **A new address of the data service.** It stops after 15 minutes with no request,
-   and its next address is new. A message from the window of the app or a reload from
-   the app: yours to decide.
-3. **Categorical and nullable-boolean columns of AnnData** on real data: read, but no
+In the app since 2026-12-09: served under `/explorer/`, "Explore tables" on a plate,
+a well or an image, and a new address of the data service asked of the app when the
+old one stops (`docs/explorer.md`, "In the Fractal app, as built").
+
+1. **Categorical and nullable-boolean columns of AnnData** on real data: read, but no
    real table has one yet.
-4. **Later**, as `docs/explorer.md` lists it: the image viewer in the explorer and a
+2. **Later**, as `docs/explorer.md` lists it: the image viewer in the explorer and a
    click from a point to its object, the dataset tree, OME-Zarr 0.6 and 1.x, a table in parts, consolidated metadata for large plates.
 
 ## What I would start with

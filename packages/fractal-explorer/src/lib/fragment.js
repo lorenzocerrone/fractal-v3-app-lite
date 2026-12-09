@@ -1,7 +1,10 @@
 // The state of a view is in the fragment of the URL:
 //
 //   #source=<base URL>&node=<path>&table=<table>&view=<JSON>
+//   #app=<dataset>&node=<path>&table=<table>&view=<JSON>     (in the Fractal app)
 //
+// In the Fractal app, `app` names the dataset, and the page asks the app where its
+// files are (src/lib/app.js): the address, which changes, is not in the link.
 // The base URL holds the token of the data service, and the browser never sends a
 // fragment to the server of the page. `table` is the path of a table, or
 // `images:<name>` for the tables of one name in the images of the node. `view` is the
@@ -10,17 +13,18 @@
 // nothing here.
 
 /**
- * @typedef {{ source: string, node: string, table: string, view: Record<string, any> | null,
- *   rest: [string, string][] }} View
+ * @typedef {{ source: string, app: string, node: string, table: string,
+ *   view: Record<string, any> | null, rest: [string, string][] }} View
  */
 
 /** The view of a fragment, with or without its `#`. */
 export function parseFragment(hash) {
 	const params = new URLSearchParams(String(hash ?? '').replace(/^#/, ''));
 	/** @type {View} */
-	const view = { source: '', node: '', table: '', view: null, rest: [] };
+	const view = { source: '', app: '', node: '', table: '', view: null, rest: [] };
 	for (const [key, value] of params) {
 		if (key === 'source') view.source = value.trim();
+		else if (key === 'app') view.app = value.trim();
 		else if (key === 'node') view.node = normalPath(value);
 		else if (key === 'table') view.table = value.trim();
 		else if (key === 'view') view.view = parseView(value);
@@ -39,9 +43,11 @@ function parseView(text) {
 }
 
 /** The fragment of a view, with its `#`. */
-export function formatFragment({ source, node = '', table = '', view = null, rest = [] }) {
+export function formatFragment({ source = '', app = '', node = '', table = '', view = null, rest = [] }) {
 	const params = new URLSearchParams();
-	if (source) params.set('source', source);
+	// In the app, the dataset and not the address of its files.
+	if (app) params.set('app', app);
+	else if (source) params.set('source', source);
 	if (node) params.set('node', normalPath(node));
 	if (table) params.set('table', table);
 	if (table && view) params.set('view', JSON.stringify(view));

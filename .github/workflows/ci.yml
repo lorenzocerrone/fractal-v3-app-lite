@@ -109,7 +109,10 @@ jobs:
         run: pixi run -e explorer explorer-test
       - name: The page on the demo
         run: pixi run -e explorer explorer-test-demo
-      - name: The page on a plate of the real tasks, and its plate table
+      # The page of the app, for the test that opens the explorer from it.
+      - name: The page of the app
+        run: pixi run -e app build-ui
+      - name: The page on a plate of the real tasks, its plate table, and in the app
         run: pixi run -e explorer explorer-test-tasks
       - name: The trace of a failed test
         if: failure()

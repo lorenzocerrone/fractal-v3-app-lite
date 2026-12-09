@@ -2,7 +2,8 @@
 // view is in the fragment of the URL (src/lib/fragment.js), so a link opens the same
 // view. Opening a node or a table is a new entry of the history; a change of the plots
 // or the filters replaces the current one.
-import { Suspense, lazy, useCallback, useEffect, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
+import { KEEP, alive, askFiles } from './lib/app.js';
 import { openCatalogue } from './lib/catalogue/v05.js';
 import { formatFragment, parseFragment } from './lib/fragment.js';
 import OpenBar from './components/OpenBar.jsx';
@@ -17,6 +18,40 @@ const readView = () => parseFragment(window.location.hash);
 export default function App() {
 	const [view, setView] = useState(readView);
 	const [state, setState] = useState({ status: 'idle', catalogue: null, error: '', reads: 0 });
+	// In the Fractal app (`#app=<dataset>`): the address of the files, asked of the app,
+	// and asked again when the data service is gone (src/lib/app.js).
+	const [address, setAddress] = useState({ app: '', url: '', error: '' });
+	const [renewals, setRenewals] = useState(0);
+	const renew = useCallback(() => setRenewals((count) => count + 1), []);
+	// Whether the last failure was already asked for again: one new address, then the error.
+	const retried = useRef(false);
+	const source = view.app ? (address.app === view.app ? address.url : '') : view.source;
+
+	useEffect(() => {
+		if (!view.app) return;
+		let gone = false;
+		askFiles(view.app).then(
+			(url) => !gone && setAddress({ app: view.app, url, error: '' }),
+			(error) => !gone && setAddress({ app: view.app, url: '', error: error.message })
+		);
+		return () => {
+			gone = true;
+		};
+	}, [view.app, renewals]);
+
+	// While the page is open, a request now and then keeps the data service alive; one
+	// that is gone (a sleep of the machine, a new start of the app) is asked for again.
+	useEffect(() => {
+		if (!view.app || !source) return;
+		const check = () => alive(source).then((up) => !up && renew());
+		const seen = () => document.visibilityState === 'visible' && check();
+		const timer = setInterval(check, KEEP);
+		document.addEventListener('visibilitychange', seen);
+		return () => {
+			clearInterval(timer);
+			document.removeEventListener('visibilitychange', seen);
+		};
+	}, [view.app, source, renew]);
 
 	useEffect(() => {
 		const changed = () => setView(readView());
@@ -29,23 +64,37 @@ export default function App() {
 	}, []);
 
 	useEffect(() => {
-		if (!view.source) {
+		if (!source) {
 			setState({ status: 'idle', catalogue: null, error: '', reads: 0 });
 			return;
 		}
 		const stop = new AbortController();
 		setState({ status: 'loading', catalogue: null, error: '', reads: 0 });
 		openCatalogue({
-			source: view.source,
+			source,
 			node: view.node,
 			signal: stop.signal,
 			onProgress: (reads) => !stop.signal.aborted && setState((now) => ({ ...now, reads }))
 		}).then(
-			(catalogue) => !stop.signal.aborted && setState({ status: 'ready', catalogue, error: '', reads: catalogue.reads }),
-			(error) => !stop.signal.aborted && setState({ status: 'error', catalogue: null, error: error.message, reads: 0 })
+			(catalogue) => {
+				if (stop.signal.aborted) return;
+				retried.current = false;
+				setState({ status: 'ready', catalogue, error: '', reads: catalogue.reads });
+			},
+			(error) => {
+				if (stop.signal.aborted) return;
+				// In the app, an address that no longer answers is asked for again, once.
+				if (view.app && !retried.current) {
+					retried.current = true;
+					renew();
+					return;
+				}
+				setState({ status: 'error', catalogue: null, error: error.message, reads: 0 });
+			}
 		);
 		return () => stop.abort();
-	}, [view.source, view.node]);
+		// eslint-disable-next-line react-hooks/exhaustive-deps
+	}, [source, view.node]);
 
 	/** Go to a view: a new entry of the history, or in place of the current one. */
 	const go = useCallback((next, { replace = false } = {}) => {
@@ -65,7 +114,22 @@ export default function App() {
 				<span className="muted">feature tables of a Fractal v3 dataset</span>
 			</header>
 			<main>
-				{!view.table && <OpenBar source={view.source} node={view.node} onOpen={open} busy={state.status === 'loading'} />}
+				{!view.table && !view.app && <OpenBar source={view.source} node={view.node} onOpen={open} busy={state.status === 'loading'} />}
+				{view.app && !view.table && (
+					<p className="muted small" data-testid="in-app">
+						Dataset <strong>{view.app}</strong> of the Fractal app{view.node ? `, node ${view.node}` : ''}.
+					</p>
+				)}
+				{view.app && !source && !address.error && (
+					<p className="status" role="status" data-testid="asking">
+						Asking the Fractal app where the files of {view.app} are…
+					</p>
+				)}
+				{view.app && address.error && (
+					<p className="error" role="alert" data-testid="error">
+						{address.error}
+					</p>
+				)}
 				{state.status === 'loading' && (
 					<p className="status" role="status" data-testid="loading">
 						Reading the metadata… {state.reads} documents
@@ -79,7 +143,7 @@ export default function App() {
 				{state.status === 'ready' && view.table && (
 					<Suspense fallback={<p className="status">Loading the explorer…</p>}>
 					<Explore
-						key={`${view.source}|${view.node}`}
+						key={`${source}|${view.node}`}
 						catalogue={state.catalogue}
 						tableKey={view.table}
 						view={view.view}
@@ -92,10 +156,10 @@ export default function App() {
 				{state.status === 'ready' && !view.table && (
 					<>
 						<Summary catalogue={state.catalogue} />
-						<TableCatalogue catalogue={state.catalogue} />
+						<TableCatalogue catalogue={state.catalogue} app={view.app} />
 					</>
 				)}
-				{state.status === 'idle' && (
+				{state.status === 'idle' && !view.app && (
 					<p className="muted">
 						Give the URL of a Fractal dataset served over HTTP. The Fractal app opens this page with it
 						filled in.

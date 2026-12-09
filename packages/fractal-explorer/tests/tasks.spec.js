@@ -3,7 +3,7 @@
 // by basic-analysis-tasks. And the done check of phase 5: the plate table follows the
 // tables of the images, and only them.
 import { expect, test } from '@playwright/test';
-import { readFileSync, rmSync } from 'node:fs';
+import { existsSync, readFileSync, rmSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { DATA } from '../playwright.config.js';
 import { withApp } from './app.js';
@@ -116,5 +116,56 @@ test('phase 5: a second run writes nothing, and a new segmentation makes the pla
 		expect(third.segment.done).toBe(2);
 		expect(third.measure.done).toBe(2);
 		expect(third.plate_table).toEqual({ done: 1, failed: 0 });
+	});
+});
+
+test('in the Fractal app: Explore tables on a plate, the real data service, and a new address when it stops', async ({ page, request }) => {
+	test.setTimeout(900_000);
+	const built = resolve(import.meta.dirname, '../../fractal-app-lite/ui/build/index.html');
+	expect(existsSync(built), 'the page of the app is not built: pixi run -e app build-ui').toBe(true);
+	const home = resolve(DATA_FOLDER, 'in-app-home');
+	rmSync(home, { recursive: true, force: true });
+	await withApp(request, { home }, async (app) => {
+		await app.analysisDataset('screen', { rows: 'A', columns: 2, fields: 1 });
+		await app.run('screen');
+
+		// The record of the plate in the page of the app has the link.
+		await page.goto(`${app.url}/projects/screen?node=${encodeURIComponent('plate.zarr|')}`);
+		// The address of the files of each read that is not of the app, from any window:
+		// the origin of the data service and its token, the first part of the path.
+		const reads = [];
+		page.context().on('request', (one) => {
+			const url = new URL(one.url());
+			if (url.origin !== app.url && url.protocol === 'http:') reads.push(`${url.origin}/${url.pathname.split('/')[1]}`);
+		});
+		const addresses = () => new Set(reads).size;
+		const link = page.getByTestId('open-explorer');
+		await expect(link).toHaveAttribute('href', '/explorer/#app=screen&node=plate.zarr');
+		const [explorer] = await Promise.all([page.waitForEvent('popup'), link.click()]);
+
+		// The explorer asks the app where the files are: the data service, on its own
+		// port, with a token. Its reads go there, and its address holds none of it.
+		await expect(explorer.getByTestId('in-app')).toContainText('Dataset screen of the Fractal app, node plate.zarr');
+		const plate = explorer.locator('[data-testid="table-group"][data-name="nuclei_plate"]');
+		await expect(plate.getByTestId('freshness')).toHaveText('up to date');
+		await plate.getByRole('link', { name: 'Explore' }).click();
+		await ready(explorer);
+		expect(Number(await explorer.getByTestId('all-rows').textContent())).toBeGreaterThan(0);
+		expect(Object.keys(await heatmap(explorer)).length).toBeGreaterThan(0);
+		expect(addresses()).toBe(1);
+		expect(explorer.url()).toContain('/explorer/#app=screen&node=plate.zarr&table=plate.zarr%2Ftables%2Fnuclei_plate');
+		expect(explorer.url()).not.toContain('source=');
+
+		// The data service stops (as after 15 minutes with no request): the explorer asks
+		// the app again, reads at the new address, and keeps its view.
+		await explorer.getByRole('combobox', { name: 'statistic' }).selectOption('count');
+		await ready(explorer);
+		const counts = await heatmap(explorer);
+		await app.delete('/datasets/screen/files');
+		await explorer.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+		await expect.poll(addresses, { timeout: 30_000 }).toBe(2);
+		await ready(explorer);
+		expect(await explorer.getByRole('combobox', { name: 'statistic' }).inputValue()).toBe('count');
+		sameNumbers(await heatmap(explorer), counts);
 	});
 });

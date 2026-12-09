@@ -4,11 +4,17 @@ import { freshnessText } from '../lib/catalogue/fresh.js';
 import { groupTables } from '../lib/catalogue/tables.js';
 import { formatFragment } from '../lib/fragment.js';
 import { exploreKey } from '../lib/view.js';
+import { VIEWER_WINDOW, viewerAddress } from '../lib/app.js';
 
 const ROI_VIEWER = import.meta.env.VITE_ROI_VIEWER_URL ?? '';
 
-/** The link to the ROI viewer for a ROI table of an image (docs/roi-viewer.md). */
-export function roiViewerLink(source, table) {
+/**
+ * The link to a viewer of the regions of a ROI table of an image: in the Fractal app,
+ * its vizarr window; else the ROI viewer page, when the build names one
+ * (docs/roi-viewer.md).
+ */
+export function roiViewerLink(source, table, app = '') {
+	if (app) return viewerAddress(app, table.parent, table.name);
 	if (!ROI_VIEWER) return '';
 	const params = new URLSearchParams({ source, image: table.parent, table: table.name });
 	return `${ROI_VIEWER}#${params}`;
@@ -30,16 +36,25 @@ function Parameters({ task }) {
 	);
 }
 
-function Open({ group, source, node }) {
+/** A link to a viewer of regions: in the app, its vizarr window, the same one each time. */
+function RoiLink({ source, table, app }) {
+	return (
+		<a href={roiViewerLink(source, table, app)} target={app ? VIEWER_WINDOW : undefined} data-testid="roi-link">
+			{app ? 'Open in vizarr' : 'ROI viewer'}
+		</a>
+	);
+}
+
+function Open({ group, source, node, app }) {
 	const first = group.tables[0];
 	if (first.roi) {
-		if (!ROI_VIEWER) return <span className="muted">ROI viewer (not configured)</span>;
-		if (group.tables.length === 1) return <a href={roiViewerLink(source, first)}>ROI viewer</a>;
-		return <span className="muted">ROI viewer: one link per image, below</span>;
+		if (!ROI_VIEWER && !app) return <span className="muted">ROI viewer (not configured)</span>;
+		if (group.tables.length === 1) return <RoiLink source={source} table={first} app={app} />;
+		return <span className="muted">{app ? 'vizarr' : 'ROI viewer'}: one link per image, below</span>;
 	}
 	if (first.explorable) {
 		const slow = group.level !== 'plate' && group.tables.length > 1 ? ` (slow: ${group.tables.length} reads)` : '';
-		const href = formatFragment({ source, node: node ?? '', table: exploreKey(group) });
+		const href = formatFragment({ source, app, node: node ?? '', table: exploreKey(group) });
 		return <a href={href}>Explore{slow}</a>;
 	}
 	return <span className="muted">{first.note || '—'}</span>;
@@ -66,7 +81,7 @@ function Freshness({ group }) {
 	);
 }
 
-export default function TableCatalogue({ catalogue }) {
+export default function TableCatalogue({ catalogue, app = '' }) {
 	const groups = groupTables(catalogue.tables);
 	return (
 		<section className="card" data-testid="catalogue">
@@ -106,7 +121,7 @@ export default function TableCatalogue({ catalogue }) {
 									{group.tables[0].task.version && <span className="muted small"> {group.tables[0].task.version}</span>}
 								</td>
 								<td data-testid="open">
-									<Open group={group} source={catalogue.source} node={catalogue.node} />
+									<Open group={group} source={catalogue.source} node={catalogue.node} app={app} />
 								</td>
 							</tr>
 							<tr className="nodes">
@@ -121,10 +136,10 @@ export default function TableCatalogue({ catalogue }) {
 													<code>{table.path}</code> <Parameters task={table.task} />
 													{table.note && <span className="muted small"> · {table.note}</span>}
 													{freshnessText(table.fresh) && <div className="small stale">{freshnessText(table.fresh)}</div>}
-													{table.roi && ROI_VIEWER && (
+													{table.roi && (ROI_VIEWER || app) && (
 														<>
 															{' '}
-															· <a href={roiViewerLink(catalogue.source, table)}>ROI viewer</a>
+															· <RoiLink source={catalogue.source} table={table} app={app} />
 														</>
 													)}
 												</li>
