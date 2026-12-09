@@ -1,0 +1,278 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Fractal explorer — dataset tree</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap">
+<style>
+body{margin:0;background:#f4f5f7}
+a{color:#1757ac}a:hover{color:#0e3d7e}
+.node{display:flex;align-items:center;gap:8px;width:100%;min-height:34px;border:0;border-radius:6px;font-family:inherit;font-size:13px;text-align:left;cursor:pointer;color:#191919}
+.node:hover{background:#f0f3f7}
+.node:focus-visible{outline:2px solid #1757ac;outline-offset:-2px}
+</style>
+</helmet>
+<div style="min-height: 1100px; font-family: Inter, system-ui, sans-serif; color: #191919; background: #f4f5f7">
+<header style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 24px; background: #ffffff; border-bottom: 1px solid #e2e5ea">
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px">
+<svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true"><rect x="1" y="1" width="24" height="24" rx="6" fill="none" stroke="#1757ac" stroke-width="2"></rect><circle cx="9" cy="9" r="2.5" fill="#1757ac"></circle><circle cx="17" cy="9" r="2.5" fill="#1757ac"></circle><circle cx="9" cy="17" r="2.5" fill="#1757ac"></circle><circle cx="17" cy="17" r="2.5" fill="#84b9f3"></circle></svg>
+<span style="font-weight: 700; font-size: 17px">Fractal explorer</span>
+<span style="font-size: 14px; color: #5f6570">/</span>
+<span style="font-family: 'JetBrains Mono', monospace; font-size: 13px">screen-2026-11</span>
+</div>
+<a href="#" style="font-size: 14px; text-decoration: none; padding: 10px 14px; border: 1px solid #cfd4db; border-radius: 8px; color: #191919; background: #ffffff">Back to the Fractal app</a>
+</header>
+
+<div style="display: flex; flex-wrap: wrap; gap: 20px; padding: 20px 24px; align-items: flex-start">
+<nav aria-label="Dataset tree" style="flex: 1 1 400px; min-width: 0; max-width: 100%; background: #ffffff; border: 1px solid #e2e5ea; border-radius: 12px; padding: 16px; display: flex; flex-direction: column; gap: 12px">
+<div style="display: flex; justify-content: space-between; align-items: baseline; gap: 8px">
+<h1 style="margin: 0; font-size: 18px; font-weight: 700">Dataset</h1>
+<span style="font-size: 12px; color: #5f6570">{{countText}}</span>
+</div>
+<label for="tree-q" style="font-size: 13px; font-weight: 600">Find a node</label>
+<input id="tree-q" type="search" value="{{q}}" onInput="{{onQ}}" placeholder="well, image, label or table name" style="font-size: 14px; padding: 10px 12px; border: 1px solid #cfd4db; border-radius: 8px; color: #191919">
+<div style="display: flex; flex-wrap: wrap; gap: 6px">
+<sc-for list="{{kinds}}" as="k" hint-placeholder-count="5">
+<button type="button" onClick="{{k.toggle}}" aria-pressed="{{k.on}}" style="min-height: 32px; padding: 0 10px; border-radius: 16px; font-size: 12px; cursor: pointer; border: 1px solid {{k.border}}; background: {{k.bg}}; color: {{k.fg}}">{{k.label}}</button>
+</sc-for>
+</div>
+<ul style="margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 1px">
+<sc-for list="{{rows}}" as="n" hint-placeholder-count="14">
+<li style="padding-left: {{n.indent}}px">
+<button type="button" class="node" onClick="{{n.click}}" aria-expanded="{{n.expanded}}" aria-current="{{n.current}}" style="padding: 4px 8px; background: {{n.bg}}; font-weight: {{n.weight}}">
+<span aria-hidden="true" style="width: 12px; flex: none; color: #4d535c; font-size: 10px">{{n.caret}}</span>
+<span style="flex: none; min-width: 22px; padding: 1px 5px; border-radius: 4px; font-size: 10px; font-weight: 700; text-align: center; background: {{n.badgeBg}}; color: {{n.badgeFg}}">{{n.badge}}</span>
+<span style="flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: {{n.font}}">{{n.label}}</span>
+<span style="flex: none; font-size: 11px; color: #5f6570">{{n.meta}}</span>
+</button>
+</li>
+</sc-for>
+</ul>
+<sc-if value="{{empty}}" hint-placeholder-val="{{ false }}">
+<p style="margin: 0; font-size: 13px; color: #4d535c">No node matches “{{q}}”.</p>
+</sc-if>
+<p style="margin: 0; font-size: 12px; line-height: 1.5; color: #5f6570">Built from fractal_dataset.json and each node’s zarr.json, read as you expand. Wells load in pages of 24.</p>
+</nav>
+
+<main style="flex: 999 1 640px; min-width: 0; display: flex; flex-direction: column; gap: 20px">
+<section style="background: #ffffff; border: 1px solid #e2e5ea; border-radius: 12px; padding: 24px; display: flex; flex-direction: column; gap: 16px">
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px">
+<span style="padding: 3px 8px; border-radius: 4px; font-size: 12px; font-weight: 700; background: {{sel.badgeBg}}; color: {{sel.badgeFg}}">{{sel.kindName}}</span>
+<h2 style="margin: 0; font-size: 22px; font-weight: 700; font-family: 'JetBrains Mono', monospace; overflow-wrap: anywhere">{{sel.label}}</h2>
+</div>
+<p style="margin: 0; font-size: 13px; color: #4d535c; font-family: 'JetBrains Mono', monospace; overflow-wrap: anywhere">{{sel.path}}</p>
+<div style="display: flex; flex-wrap: wrap; gap: 10px">
+<sc-for list="{{sel.actions}}" as="a" hint-placeholder-count="2">
+<sc-if value="{{a.live}}" hint-placeholder-val="{{ true }}">
+<a href="{{a.href}}" style="display: inline-flex; align-items: center; min-height: 44px; padding: 0 16px; border-radius: 8px; font-size: 14px; font-weight: 600; text-decoration: none; background: {{a.bg}}; color: {{a.fg}}; border: 1px solid {{a.border}}">{{a.label}}</a>
+</sc-if>
+<sc-if value="{{a.later}}" hint-placeholder-val="{{ false }}">
+<span style="display: inline-flex; align-items: center; min-height: 44px; padding: 0 16px; border-radius: 8px; font-size: 14px; background: #f4f5f7; color: #5f6570; border: 1px solid #d9dde3">{{a.label}}</span>
+</sc-if>
+</sc-for>
+</div>
+</section>
+
+<section style="display: flex; flex-wrap: wrap; gap: 20px">
+<div style="flex: 1 1 320px; min-width: 0; background: #ffffff; border: 1px solid #e2e5ea; border-radius: 12px; padding: 20px; display: flex; flex-direction: column; gap: 12px">
+<h3 style="margin: 0; font-size: 15px; font-weight: 600">Fractal record</h3>
+<dl style="margin: 0; display: flex; flex-direction: column; gap: 10px; font-size: 13px">
+<sc-for list="{{sel.record}}" as="r" hint-placeholder-count="5">
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px"><dt style="color: #5f6570">{{r.k}}</dt><dd style="margin: 0; font-weight: 500; overflow-wrap: anywhere">{{r.v}}</dd></div>
+</sc-for>
+</dl>
+</div>
+<div style="flex: 1 1 320px; min-width: 0; background: #ffffff; border: 1px solid #e2e5ea; border-radius: 12px; padding: 20px; display: flex; flex-direction: column; gap: 12px">
+<h3 style="margin: 0; font-size: 15px; font-weight: 600">Holds</h3>
+<ul style="margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 8px; font-size: 13px">
+<sc-for list="{{sel.holds}}" as="h" hint-placeholder-count="4">
+<li style="display: flex; justify-content: space-between; gap: 12px"><span>{{h.k}}</span><span style="font-variant-numeric: tabular-nums; color: #4d535c">{{h.v}}</span></li>
+</sc-for>
+</ul>
+<sc-if value="{{sel.noHolds}}" hint-placeholder-val="{{ false }}">
+<p style="margin: 0; font-size: 13px; color: #4d535c">A leaf: it holds no other node.</p>
+</sc-if>
+</div>
+</section>
+
+<section style="background: #ffffff; border: 1px solid #e2e5ea; border-radius: 12px; padding: 20px; display: flex; flex-direction: column; gap: 10px">
+<h3 style="margin: 0; font-size: 15px; font-weight: 600">Metadata</h3>
+<pre style="margin: 0; padding: 14px; background: #f8f9fb; border-radius: 8px; font-family: 'JetBrains Mono', monospace; font-size: 12px; line-height: 1.55; color: #191919; white-space: pre-wrap; overflow-wrap: anywhere">{{sel.json}}</pre>
+<p style="margin: 0; font-size: 12px; color: #5f6570">The fractal block of this node’s zarr.json, read only. Values are made up for the mock.</p>
+</section>
+</main>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1100}}'>
+class Component extends DCLogic {
+constructor(props) {
+super(props);
+this.state = { open: { ds: true, p1: true, w1: true, i1: true, i1t: true }, sel: 'p1', q: '', hide: {} };
+}
+kindsInfo() {
+return {
+dataset: { badge: 'DS', name: 'Dataset', bg: '#191919', fg: '#ffffff' },
+plate: { badge: 'P', name: 'Plate', bg: '#1757ac', fg: '#ffffff' },
+well: { badge: 'W', name: 'Well', bg: '#cce3fd', fg: '#0e3d7e' },
+image: { badge: 'I', name: 'Image', bg: '#e7ecf3', fg: '#191919' },
+label: { badge: 'L', name: 'Label', bg: '#fde3d4', fg: '#7a2e08' },
+table: { badge: 'T', name: 'Table', bg: '#f1f2f4', fg: '#4d535c' },
+group: { badge: '…', name: 'Group', bg: '#ffffff', fg: '#4d535c' }
+};
+}
+prov(task, ver, when) { return task + ' ' + ver + ', ' + when; }
+tree() {
+if (this._t) return this._t;
+const table = (id, name, kind, fmt, size, region, task) => ({ id: id, label: name, kind: 'table', meta: kind.replace('_table', ''), tkind: kind, fmt: fmt, size: size, region: region, task: task });
+const img = (id, well) => ({ id: id, label: '0', kind: 'image', meta: '1 × 3 × 2160 × 2560', well: well, children: [
+{ id: id + 'l1', label: 'nuclei', kind: 'label', meta: 'label', task: 'Segment nuclei' },
+{ id: id + 'l2', label: 'cells', kind: 'label', meta: 'label', task: 'Segment cells' },
+{ id: id + 't', label: 'tables', kind: 'group', meta: '3', children: [
+table(id + 't1', 'FOV_ROI_table', 'roi_table', 'AnnData', '4 rows', '—', 'Convert Cellvoyager'),
+table(id + 't2', 'nuclei_ROI_table', 'masking_roi_table', 'AnnData', '40 rows', 'nuclei', 'Segment nuclei'),
+table(id + 't3', 'nuclei_features', 'feature_table', 'AnnData', '40 × 44', 'nuclei', 'Measure features')
+] }
+] });
+const well = (id, name, imgId) => ({ id: id, label: name, kind: 'well', meta: '1 image', children: [img(imgId, name)] });
+this._t = { id: 'ds', label: 'screen-2026-11', kind: 'dataset', meta: '3 nodes', children: [
+{ id: 'p1', label: 'plate_01.zarr', kind: 'plate', meta: '384 wells', layout: '16 × 24', children: [
+{ id: 'p1t', label: 'tables', kind: 'group', meta: '3', children: [
+table('pt1', 'nuclei_features', 'feature_table', 'Parquet', '14,448 × 44', 'none', 'Consolidate feature tables'),
+table('pt2', 'cells_features', 'feature_table', 'Parquet', '14,206 × 61', 'none', 'Consolidate feature tables'),
+table('pt3', 'condition', 'condition_table', 'Parquet', '384 × 5', 'none', 'Import plate layout')
+] },
+well('w1', 'A/01', 'i1'), well('w2', 'A/02', 'i2'), well('w3', 'A/03', 'i3'),
+{ id: 'wmore', label: '381 more wells', kind: 'group', meta: 'load 24' }
+] },
+{ id: 'p2', label: 'plate_02.zarr', kind: 'plate', meta: '96 wells', layout: '8 × 12', children: [
+{ id: 'p2t', label: 'tables', kind: 'group', meta: '1', children: [
+table('pt4', 'nuclei_features', 'feature_table', 'Parquet', '3,820 × 44', 'none', 'Consolidate feature tables')
+] },
+{ id: 'p2more', label: '96 wells', kind: 'group', meta: 'load 24' }
+] },
+{ id: 'ov', label: 'overview.zarr', kind: 'image', meta: '1 × 1 × 8192 × 8192', children: [] }
+] };
+return this._t;
+}
+find(node, id, trail) {
+const t = (trail || []).concat([node]);
+if (node.id === id) return t;
+for (const c of node.children || []) { const r = this.find(c, id, t); if (r) return r; }
+return null;
+}
+details(trail) {
+const n = trail[trail.length - 1];
+const K = this.kindsInfo()[n.kind];
+const parent = trail.length > 1 ? trail[trail.length - 2] : null;
+const realParent = parent && parent.kind === 'group' ? trail[trail.length - 3] : parent;
+const parentName = !realParent ? null : realParent.kind === 'image' && realParent.well ? realParent.well + '/0' : realParent.label;
+const path = trail.filter((x) => x.kind !== 'group' && x.kind !== 'dataset').map((x) => x.kind === 'table' ? 'tables/' + x.label : x.kind === 'label' ? 'labels/' + x.label : x.label).join('/');
+const base = 'https://data.example.org/projects/screen-2026-11/';
+const record = [
+{ k: 'type', v: n.kind === 'group' ? '—' : n.kind },
+{ k: 'name', v: n.label },
+{ k: 'parent', v: parentName || 'none (root)' }
+];
+let holds = [], actions = [], json = {};
+if (n.kind === 'dataset') {
+record.push({ k: 'trait', v: 'dataset' }, { k: 'provenance', v: 'created in the Fractal app, 2026-11-03' });
+holds = [{ k: 'Plates', v: '2' }, { k: 'Images outside a plate', v: '1' }];
+actions = [{ label: 'Open plate_01.zarr', href: 'Main.dc.html', primary: true }];
+json = { fractal: { type: 'dataset', name: n.label, version: 3 } };
+} else if (n.kind === 'plate') {
+record.push({ k: 'trait', v: 'plate · OME-Zarr 0.5' }, { k: 'provenance', v: this.prov('Convert Cellvoyager', '1.4.0', '2026-11-04') });
+holds = [{ k: 'Wells', v: n.meta.replace(' wells', '') + ' (' + n.layout + ')' }, { k: 'Plate tables', v: n.children[0].meta }];
+actions = [{ label: 'Open plate', href: 'Main.dc.html', primary: true }, { label: 'Explore nuclei_features', href: 'Explore.dc.html' }];
+json = { fractal: { type: 'plate', name: n.label, parent: 'screen-2026-11', provenance: { task: 'Convert Cellvoyager', version: '1.4.0' } } };
+} else if (n.kind === 'well') {
+record.push({ k: 'trait', v: 'well' }, { k: 'provenance', v: this.prov('Convert Cellvoyager', '1.4.0', '2026-11-04') });
+holds = [{ k: 'Images', v: '1' }];
+actions = [{ label: 'Show this well in the plate heatmap', href: 'Explore.dc.html', primary: true }];
+json = { fractal: { type: 'well', name: n.label, parent: parentName } };
+} else if (n.kind === 'image') {
+record.push({ k: 'trait', v: 'image · OME-Zarr 0.5' }, { k: 'shape', v: n.meta }, { k: 'provenance', v: this.prov('Convert Cellvoyager', '1.4.0', '2026-11-04') });
+holds = n.children.length ? [{ k: 'Labels', v: '2' }, { k: 'Tables', v: '3' }] : [];
+actions = [{ label: 'Open in viewer (later)', later: true }];
+json = { fractal: { type: 'image', name: n.label, parent: parentName } };
+} else if (n.kind === 'label') {
+record.push({ k: 'trait', v: 'label image' }, { k: 'provenance', v: this.prov(n.task, '0.9.2', '2026-11-05') });
+actions = [{ label: 'Overlay in viewer (later)', later: true }];
+json = { fractal: { type: 'label', name: n.label, parent: parentName, provenance: { task: n.task, version: '0.9.2' } } };
+} else if (n.kind === 'table') {
+record.push({ k: 'kind', v: n.tkind }, { k: 'format', v: n.fmt }, { k: 'size', v: n.size }, { k: 'region', v: n.region }, { k: 'provenance', v: this.prov(n.task, '0.9.2', '2026-11-05') });
+if (n.tkind === 'feature_table') actions = [{ label: 'Explore', href: 'Explore.dc.html', primary: true }];
+else if (n.tkind === 'condition_table') actions = [{ label: 'Used to group wells in Explore', later: true }];
+else actions = [{ label: 'Open in ROI viewer (later)', later: true }];
+json = { fractal: { type: 'table', name: n.label, parent: parentName, provenance: { task: n.task, version: '0.9.2' } }, ngio: { table_type: n.tkind, backend: n.fmt === 'Parquet' ? 'parquet' : 'anndata', region: n.region === '—' || n.region === 'none' ? null : { path: '../labels/' + n.region } } };
+} else {
+record.push({ k: 'note', v: 'A folder in the tree, not a node' });
+holds = [{ k: 'Entries', v: n.meta }];
+json = { note: 'no record' };
+}
+return {
+label: n.label, kindName: K.name, badgeBg: K.bg, badgeFg: K.fg,
+path: base + path,
+record: record, holds: holds, noHolds: !holds.length,
+actions: actions.map((a) => ({ label: a.label, href: a.href || '#', live: !a.later, later: !!a.later, bg: a.primary ? '#1757ac' : '#ffffff', fg: a.primary ? '#ffffff' : '#191919', border: a.primary ? '#1757ac' : '#cfd4db' })),
+json: JSON.stringify(json, null, 2)
+};
+}
+renderVals() {
+const S = this.state;
+const KI = this.kindsInfo();
+const root = this.tree();
+const q = S.q.trim().toLowerCase();
+const matches = (n) => n.label.toLowerCase().indexOf(q) >= 0 || (n.children || []).some(matches);
+const rows = [];
+let total = 0;
+const walk = (n, depth) => {
+total++;
+if (q && !matches(n)) return;
+const kids = n.children || [];
+const isOpen = q ? true : !!S.open[n.id];
+if (S.hide[n.kind]) { if (isOpen) kids.forEach((c) => walk(c, depth)); return; }
+const K = KI[n.kind];
+const isSel = S.sel === n.id;
+rows.push({
+indent: depth * 18,
+caret: kids.length ? (isOpen ? '▼' : '▶') : '',
+badge: K.badge, badgeBg: K.bg, badgeFg: K.fg,
+label: n.label, meta: n.meta,
+font: n.kind === 'group' ? 'Inter, system-ui, sans-serif' : "'JetBrains Mono', monospace",
+bg: isSel ? '#eef4fc' : 'transparent', weight: isSel ? '600' : '400',
+expanded: kids.length ? (isOpen ? 'true' : 'false') : undefined,
+current: isSel ? 'true' : 'false',
+click: () => {
+const open = Object.assign({}, this.state.open);
+if (kids.length && (this.state.sel === n.id || !open[n.id])) open[n.id] = !open[n.id];
+this.setState({ sel: n.id, open: open });
+}
+});
+if (isOpen) kids.forEach((c) => walk(c, depth + 1));
+};
+walk(root, 0);
+const trail = this.find(root, S.sel) || [root];
+const kinds = ['plate', 'well', 'image', 'label', 'table'].map((k) => {
+const on = !S.hide[k];
+return { label: KI[k].name + 's', on: on ? 'true' : 'false', bg: on ? '#eef4fc' : '#ffffff', fg: on ? '#0e3d7e' : '#4d535c', border: on ? '#b6d5f8' : '#cfd4db', toggle: () => { const h = Object.assign({}, this.state.hide); h[k] = !h[k]; this.setState({ hide: h }); } };
+});
+return {
+q: S.q,
+onQ: (e) => this.setState({ q: e.target.value }),
+rows: rows,
+empty: rows.length === 0,
+kinds: kinds,
+countText: 'showing ' + rows.length + ' rows',
+sel: this.details(trail)
+};
+}
+}
+</script>
+</body>
+</html>

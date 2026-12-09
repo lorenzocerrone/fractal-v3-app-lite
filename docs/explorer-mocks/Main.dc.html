@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Fractal explorer — open a plate</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap">
+<style>
+body{margin:0;background:#f4f5f7}
+a{color:#1757ac}a:hover{color:#0e3d7e}
+.cat{border-collapse:separate;border-spacing:0;overflow:clip;width:100%;min-width:1040px;font-size:14px}
+.cat th{font-weight:600;font-size:12px;color:#4d535c;text-align:left;padding:10px 12px;border-bottom:1px solid #d9dde3;background:#f8f9fb}
+.cat td{padding:12px;border-bottom:1px solid #e6e9ee;vertical-align:top;color:#191919}
+.cat tbody tr:last-child td{border-bottom:none}
+</style>
+</helmet>
+<div style="min-height: 1000px; font-family: Inter, system-ui, sans-serif; color: #191919; background: #f4f5f7">
+<header style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 32px; background: #ffffff; border-bottom: 1px solid #e2e5ea">
+<div style="display: flex; align-items: center; gap: 12px">
+<svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true"><rect x="1" y="1" width="24" height="24" rx="6" fill="none" stroke="#1757ac" stroke-width="2"></rect><circle cx="9" cy="9" r="2.5" fill="#1757ac"></circle><circle cx="17" cy="9" r="2.5" fill="#1757ac"></circle><circle cx="9" cy="17" r="2.5" fill="#1757ac"></circle><circle cx="17" cy="17" r="2.5" fill="#84b9f3"></circle></svg>
+<span style="font-weight: 700; font-size: 17px">Fractal explorer</span>
+<span style="font-size: 13px; color: #5f6570">feature tables · plate view</span>
+</div>
+<a href="#" style="font-size: 14px; text-decoration: none; padding: 10px 14px; border: 1px solid #cfd4db; border-radius: 8px; color: #191919; background: #ffffff">Back to the Fractal app</a>
+</header>
+
+<main style="max-width: 1280px; margin: 0 auto; padding: 32px; display: flex; flex-direction: column; gap: 24px">
+<section style="display: flex; flex-wrap: wrap; gap: 24px">
+<div style="flex: 999 1 640px; min-width: 0; background: #ffffff; border: 1px solid #e2e5ea; border-radius: 12px; padding: 24px; display: flex; flex-direction: column; gap: 14px">
+<h1 style="margin: 0; font-size: 24px; font-weight: 700">Open a plate</h1>
+<p style="margin: 0; font-size: 14px; line-height: 1.5; color: #4d535c">The Fractal app opens this page with the plate URL already filled in. Any OME-Zarr 0.5 plate written by Fractal v3 and served over HTTP works, including public archives.</p>
+<label for="plate-url" style="font-size: 13px; font-weight: 600">Plate URL</label>
+<div style="display: flex; flex-wrap: wrap; gap: 10px">
+<input id="plate-url" type="url" value="https://data.example.org/projects/screen-2026-11/plate_01.zarr" style="flex: 1 1 420px; min-width: 0; font-family: 'JetBrains Mono', monospace; font-size: 13px; padding: 12px; border: 1px solid #cfd4db; border-radius: 8px; color: #191919">
+<a href="Explore.dc.html" style="display: inline-flex; align-items: center; padding: 0 20px; min-height: 44px; border-radius: 8px; background: #1757ac; color: #ffffff; font-weight: 600; font-size: 14px; text-decoration: none">Open</a>
+</div>
+<div style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 13px; color: #4d535c">
+<svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><rect x="2.5" y="6" width="9" height="6.5" rx="1.5" fill="none" stroke="#4d535c" stroke-width="1.4"></rect><path d="M4.5 6V4.5a2.5 2.5 0 0 1 5 0V6" fill="none" stroke="#4d535c" stroke-width="1.4"></path></svg>
+<span>Read token received from the app. It stays in the link's #fragment and is sent only as a request header.</span>
+</div>
+</div>
+
+<div style="flex: 1 1 320px; min-width: 0; background: #ffffff; border: 1px solid #e2e5ea; border-radius: 12px; padding: 24px; display: flex; flex-direction: column; gap: 12px">
+<h2 style="margin: 0; font-size: 16px; font-weight: 600">plate_01.zarr</h2>
+<dl style="margin: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 16px; font-size: 13px">
+<div><dt style="color: #5f6570">Layout</dt><dd style="margin: 0; font-weight: 600">16 × 24 wells</dd></div>
+<div><dt style="color: #5f6570">Images</dt><dd style="margin: 0; font-weight: 600">384 (one per well)</dd></div>
+<div><dt style="color: #5f6570">OME-Zarr</dt><dd style="margin: 0; font-weight: 600">0.5</dd></div>
+<div><dt style="color: #5f6570">Fractal</dt><dd style="margin: 0; font-weight: 600">v3 records</dd></div>
+<div><dt style="color: #5f6570">Plate tables</dt><dd style="margin: 0; font-weight: 600">3</dd></div>
+<div><dt style="color: #5f6570">Image tables</dt><dd style="margin: 0; font-weight: 600">3 names × 384</dd></div>
+</dl>
+<p style="margin: 0; font-size: 12px; line-height: 1.5; color: #5f6570">Read from zarr.json attributes only. No dataset file is opened.</p>
+</div>
+</section>
+
+<section style="background: #ffffff; border: 1px solid #e2e5ea; border-radius: 12px; padding: 24px; display: flex; flex-direction: column; gap: 16px">
+<div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 12px">
+<h2 style="margin: 0; font-size: 18px; font-weight: 600">Tables in this plate</h2>
+<span style="font-size: 13px; color: #5f6570">Kinds and columns follow the ngio table specs</span>
+</div>
+<div style="overflow-x: auto">
+<table class="cat">
+<thead>
+<tr>
+<th scope="col" style="width: 16%">Table</th>
+<th scope="col" style="width: 9%">Level</th>
+<th scope="col" style="width: 13%">Kind</th>
+<th scope="col" style="width: 9%">Format</th>
+<th scope="col" style="width: 13%">Rows × columns</th>
+<th scope="col" style="width: 10%">Region</th>
+<th scope="col" style="width: 16%">Written by</th>
+<th scope="col" style="width: 14%">Open</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<th scope="row" style="text-align: left; padding: 12px; border-bottom: 1px solid #e6e9ee; font-weight: 600; font-family: 'JetBrains Mono', monospace; font-size: 13px">nuclei_features</th>
+<td>Plate</td>
+<td>feature_table</td>
+<td>Parquet</td>
+<td style="font-variant-numeric: tabular-nums">14,448 × 44</td>
+<td>none</td>
+<td style="color: #4d535c">Consolidate feature tables</td>
+<td><a href="Explore.dc.html" style="font-weight: 600">Explore</a></td>
+</tr>
+<tr>
+<th scope="row" style="text-align: left; padding: 12px; border-bottom: 1px solid #e6e9ee; font-weight: 600; font-family: 'JetBrains Mono', monospace; font-size: 13px">cells_features</th>
+<td>Plate</td>
+<td>feature_table</td>
+<td>Parquet</td>
+<td style="font-variant-numeric: tabular-nums">14,206 × 61</td>
+<td>none</td>
+<td style="color: #4d535c">Consolidate feature tables</td>
+<td><a href="Explore.dc.html" style="font-weight: 600">Explore</a></td>
+</tr>
+<tr>
+<th scope="row" style="text-align: left; padding: 12px; border-bottom: 1px solid #e6e9ee; font-weight: 600; font-family: 'JetBrains Mono', monospace; font-size: 13px">condition</th>
+<td>Plate</td>
+<td>condition_table</td>
+<td>Parquet</td>
+<td style="font-variant-numeric: tabular-nums">384 × 5</td>
+<td>none</td>
+<td style="color: #4d535c">Import plate layout</td>
+<td style="color: #4d535c">Used to group wells</td>
+</tr>
+<tr>
+<th scope="row" style="text-align: left; padding: 12px; border-bottom: 1px solid #e6e9ee; font-weight: 600; font-family: 'JetBrains Mono', monospace; font-size: 13px">nuclei_features</th>
+<td>Image</td>
+<td>feature_table</td>
+<td>AnnData</td>
+<td style="font-variant-numeric: tabular-nums">384 tables</td>
+<td>nuclei</td>
+<td style="color: #4d535c">Measure features</td>
+<td><a href="Explore.dc.html">Explore (slow: 384 reads)</a></td>
+</tr>
+<tr>
+<th scope="row" style="text-align: left; padding: 12px; border-bottom: 1px solid #e6e9ee; font-weight: 600; font-family: 'JetBrains Mono', monospace; font-size: 13px">FOV_ROI_table</th>
+<td>Image</td>
+<td>roi_table</td>
+<td>AnnData</td>
+<td style="font-variant-numeric: tabular-nums">384 tables</td>
+<td>—</td>
+<td style="color: #4d535c">Convert Cellvoyager</td>
+<td style="color: #4d535c">ROI viewer (later)</td>
+</tr>
+<tr>
+<th scope="row" style="text-align: left; padding: 12px; font-weight: 600; font-family: 'JetBrains Mono', monospace; font-size: 13px">nuclei_ROI_table</th>
+<td>Image</td>
+<td>masking_roi_table</td>
+<td>AnnData</td>
+<td style="font-variant-numeric: tabular-nums">384 tables</td>
+<td>nuclei</td>
+<td style="color: #4d535c">Segment nuclei</td>
+<td style="color: #4d535c">ROI viewer (later)</td>
+</tr>
+</tbody>
+</table>
+</div>
+<div style="display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-start; padding: 14px 16px; background: #eef4fc; border-radius: 8px; font-size: 13px; line-height: 1.5; color: #191919">
+<svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true" style="flex: none; margin-top: 1px"><circle cx="9" cy="9" r="7.5" fill="none" stroke="#1757ac" stroke-width="1.5"></circle><path d="M9 8v5M9 5.2v.1" stroke="#1757ac" stroke-width="1.6" stroke-linecap="round"></path></svg>
+<span style="flex: 1 1 400px; min-width: 0">Plate tables load in one request per column. Image tables need one read per image, so with no plate table the explorer offers to open them but warns first. ROI tables open in the ROI viewer, a separate page that is not built yet.</span>
+</div>
+</section>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1000}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

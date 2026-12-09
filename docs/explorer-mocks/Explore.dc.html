@@ -1,0 +1,671 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Fractal explorer — explore a feature table</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap">
+<style>
+body{margin:0;background:#f4f5f7}
+a{color:#1757ac}a:hover{color:#0e3d7e}
+.ct{border-collapse:separate;border-spacing:0;overflow:clip;width:100%;min-width:620px;font-size:14px}
+.ct th{font-weight:600;font-size:12px;color:#4d535c;text-align:left;padding:10px 12px;border-bottom:1px solid #d9dde3;background:#f8f9fb}
+.ct td{padding:10px 12px;border-bottom:1px solid #e6e9ee;color:#191919}
+.ct tbody tr:last-child td{border-bottom:none}
+.ct tbody tr:last-child th{border-bottom:none}
+.wellbtn{border:0;padding:0;margin:0;cursor:pointer;border-radius:3px;aspect-ratio:1 / 1;min-width:0}
+.wellbtn:focus-visible{outline:2px solid #191919;outline-offset:1px}
+select,input,button{font-family:inherit}
+</style>
+</helmet>
+<div style="min-height: 1820px; font-family: Inter, system-ui, sans-serif; color: #191919; background: #f4f5f7">
+
+<header style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 24px; background: #ffffff; border-bottom: 1px solid #e2e5ea">
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px; min-width: 0">
+<a href="Main.dc.html" style="display: inline-flex; align-items: center; gap: 10px; text-decoration: none; color: #191919">
+<svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true"><rect x="1" y="1" width="24" height="24" rx="6" fill="none" stroke="#1757ac" stroke-width="2"></rect><circle cx="9" cy="9" r="2.5" fill="#1757ac"></circle><circle cx="17" cy="9" r="2.5" fill="#1757ac"></circle><circle cx="9" cy="17" r="2.5" fill="#1757ac"></circle><circle cx="17" cy="17" r="2.5" fill="#84b9f3"></circle></svg>
+<span style="font-weight: 700; font-size: 17px">Fractal explorer</span>
+</a>
+<span style="font-size: 14px; color: #5f6570">/</span>
+<span style="font-family: 'JetBrains Mono', monospace; font-size: 13px">plate_01.zarr</span>
+<label for="table-pick" style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%)">Feature table</label>
+<select id="table-pick" value="{{table}}" onChange="{{onTable}}" style="font-size: 14px; padding: 9px 10px; min-height: 40px; border: 1px solid #cfd4db; border-radius: 8px; background: #ffffff; color: #191919">
+<option value="plate-nuclei">nuclei_features · plate · Parquet</option>
+<option value="plate-cells">cells_features · plate · Parquet</option>
+<option value="image-nuclei">nuclei_features · 384 image tables · AnnData</option>
+</select>
+</div>
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0">
+<label for="share" style="font-size: 13px; color: #4d535c">Share link</label>
+<input id="share" readonly value="{{shareUrl}}" style="width: 300px; max-width: 60vw; font-family: 'JetBrains Mono', monospace; font-size: 12px; padding: 10px; border: 1px solid #cfd4db; border-radius: 8px; color: #4d535c; background: #f8f9fb">
+<button type="button" onClick="{{copy}}" style="min-height: 40px; padding: 0 14px; border: 1px solid #cfd4db; border-radius: 8px; background: #ffffff; font-size: 14px; cursor: pointer; color: #191919">{{copyLabel}}</button>
+<button type="button" onClick="{{toggleExport}}" style="min-height: 40px; padding: 0 16px; border: 0; border-radius: 8px; background: #1757ac; color: #ffffff; font-size: 14px; font-weight: 600; cursor: pointer">Export</button>
+</div>
+</header>
+
+<sc-if value="{{slowTable}}" hint-placeholder-val="{{ false }}">
+<div style="padding: 10px 24px; background: #fff4e5; border-bottom: 1px solid #f3d9b1; font-size: 13px; color: #191919">Image tables: 384 AnnData tables, one read each (simulated: 384 of 384 read, 41 s). A plate table opens in under a second — run “Consolidate feature tables” in Fractal to write one.</div>
+</sc-if>
+
+<div style="display: flex; flex-wrap: wrap; gap: 20px; padding: 20px 24px; align-items: flex-start">
+
+<aside style="flex: 1 1 300px; max-width: 100%; min-width: 0; display: flex; flex-direction: column; gap: 16px">
+<section style="background: #ffffff; border: 1px solid #e2e5ea; border-radius: 12px; padding: 16px; display: flex; flex-direction: column; gap: 10px">
+<h2 style="margin: 0; font-size: 14px; font-weight: 600">Columns loaded</h2>
+<p style="margin: 0; font-size: 13px; color: #4d535c">{{loadedSummary}}</p>
+<div style="display: flex; flex-wrap: wrap; gap: 6px">
+<sc-for list="{{loaded}}" as="col" hint-placeholder-count="6">
+<span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; padding: 4px 7px; border-radius: 6px; background: #eef1f5; color: #191919">{{col}}</span>
+</sc-for>
+</div>
+<p style="margin: 0; font-size: 12px; line-height: 1.5; color: #5f6570">Picking a new feature fetches just that column from the Parquet file.</p>
+</section>
+
+<section style="background: #ffffff; border: 1px solid #e2e5ea; border-radius: 12px; padding: 16px; display: flex; flex-direction: column; gap: 12px">
+<div style="display: flex; justify-content: space-between; align-items: baseline; gap: 8px">
+<h2 style="margin: 0; font-size: 14px; font-weight: 600">Filters</h2>
+<span style="font-size: 12px; color: #5f6570">applied in order</span>
+</div>
+<div style="display: flex; justify-content: space-between; font-size: 13px; padding: 8px 10px; background: #f8f9fb; border-radius: 8px">
+<span>All cells</span><span style="font-variant-numeric: tabular-nums; font-weight: 600">{{totalCells}}</span>
+</div>
+<ol style="margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 8px">
+<sc-for list="{{filterRows}}" as="f" hint-placeholder-count="2">
+<li style="display: flex; gap: 10px; align-items: flex-start; padding: 10px; border: 1px solid #e2e5ea; border-radius: 8px">
+<span style="flex: none; width: 22px; height: 22px; border-radius: 11px; background: #eef4fc; color: #1757ac; font-size: 12px; font-weight: 700; display: flex; align-items: center; justify-content: center">{{f.n}}</span>
+<div style="flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 3px">
+<span style="font-size: 12px; font-weight: 600; color: #4d535c; text-transform: uppercase; letter-spacing: 0.04em">{{f.kind}}</span>
+<span style="font-size: 13px; line-height: 1.4">{{f.text}}</span>
+<span style="font-size: 12px; color: #4d535c; font-variant-numeric: tabular-nums">{{f.after}}</span>
+</div>
+<button type="button" onClick="{{f.remove}}" aria-label="{{f.removeLabel}}" style="flex: none; width: 44px; height: 44px; margin: -8px -8px 0 0; border: 0; background: transparent; cursor: pointer; display: flex; align-items: center; justify-content: center">
+<svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M3 3l8 8M11 3l-8 8" stroke="#4d535c" stroke-width="1.6" stroke-linecap="round"></path></svg>
+</button>
+</li>
+</sc-for>
+</ol>
+<div style="display: flex; justify-content: space-between; font-size: 13px; padding: 8px 10px; background: #eef4fc; border-radius: 8px">
+<span style="font-weight: 600">Cells kept</span><span style="font-variant-numeric: tabular-nums; font-weight: 700">{{keptCells}}</span>
+</div>
+<div style="display: flex; flex-wrap: wrap; gap: 8px">
+<button type="button" onClick="{{addRange}}" style="min-height: 40px; padding: 0 12px; border: 1px dashed #9aa1ab; border-radius: 8px; background: #ffffff; font-size: 13px; cursor: pointer; color: #191919">+ Range on {{histCol}}</button>
+<button type="button" onClick="{{addLasso}}" style="min-height: 40px; padding: 0 12px; border: 1px dashed #9aa1ab; border-radius: 8px; background: #ffffff; font-size: 13px; cursor: pointer; color: #191919">+ Lasso on scatter</button>
+<sc-if value="{{canAddEdge}}" hint-placeholder-val="{{ false }}">
+<button type="button" onClick="{{addEdge}}" style="min-height: 40px; padding: 0 12px; border: 1px dashed #9aa1ab; border-radius: 8px; background: #ffffff; font-size: 13px; cursor: pointer; color: #191919">+ Exclude edge wells</button>
+</sc-if>
+</div>
+<p style="margin: 0; font-size: 12px; line-height: 1.5; color: #5f6570">Filtering runs in a worker on the loaded columns: about 45 ms for a million rows in the spike.</p>
+</section>
+</aside>
+
+<main style="flex: 999 1 760px; min-width: 0; display: flex; flex-direction: column; gap: 20px">
+
+<sc-if value="{{exportOpen}}" hint-placeholder-val="{{ false }}">
+<section style="background: #ffffff; border: 1px solid #b6d5f8; border-radius: 12px; padding: 18px; display: flex; flex-direction: column; gap: 14px">
+<div style="display: flex; justify-content: space-between; align-items: center; gap: 12px">
+<h2 style="margin: 0; font-size: 16px; font-weight: 600">Export</h2>
+<button type="button" onClick="{{toggleExport}}" aria-label="Close export" style="width: 44px; height: 44px; border: 0; background: transparent; cursor: pointer; display: flex; align-items: center; justify-content: center"><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M3 3l8 8M11 3l-8 8" stroke="#4d535c" stroke-width="1.6" stroke-linecap="round"></path></svg></button>
+</div>
+<div style="display: flex; flex-wrap: wrap; gap: 24px">
+<fieldset style="border: 0; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; flex: 1 1 320px">
+<legend style="font-size: 13px; font-weight: 600; padding: 0; margin-bottom: 8px">What</legend>
+<sc-for list="{{exportScopes}}" as="s" hint-placeholder-count="3">
+<label style="display: flex; gap: 8px; align-items: center; font-size: 14px; min-height: 32px"><input type="radio" name="scope" checked="{{s.checked}}" onChange="{{s.pick}}"><span>{{s.label}}</span></label>
+</sc-for>
+</fieldset>
+<fieldset style="border: 0; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; flex: 1 1 200px">
+<legend style="font-size: 13px; font-weight: 600; padding: 0; margin-bottom: 8px">Format</legend>
+<sc-for list="{{exportFormats}}" as="s" hint-placeholder-count="2">
+<label style="display: flex; gap: 8px; align-items: center; font-size: 14px; min-height: 32px"><input type="radio" name="fmt" checked="{{s.checked}}" onChange="{{s.pick}}"><span>{{s.label}}</span></label>
+</sc-for>
+</fieldset>
+</div>
+<div style="display: flex; flex-wrap: wrap; gap: 12px; align-items: center">
+<button type="button" onClick="{{download}}" style="min-height: 44px; padding: 0 18px; border: 0; border-radius: 8px; background: #1757ac; color: #ffffff; font-size: 14px; font-weight: 600; cursor: pointer">Download {{exportName}}</button>
+<span style="font-size: 13px; color: #4d535c">{{exportNote}}</span>
+</div>
+</section>
+</sc-if>
+
+<section style="display: flex; flex-wrap: wrap; gap: 20px">
+<div style="flex: 1 1 440px; min-width: 0; background: #ffffff; border: 1px solid #e2e5ea; border-radius: 12px; padding: 16px; display: flex; flex-direction: column; gap: 12px">
+<div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px">
+<h2 style="margin: 0; font-size: 15px; font-weight: 600">Scatter</h2>
+<div style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 13px">
+<label for="x-pick" style="color: #4d535c">x</label>
+<select id="x-pick" value="{{x}}" onChange="{{onX}}" style="font-size: 13px; padding: 7px; min-height: 36px; border: 1px solid #cfd4db; border-radius: 6px; background: #ffffff; color: #191919">
+<sc-for list="{{feats}}" as="o" hint-placeholder-count="4"><option value="{{o.id}}">{{o.id}}</option></sc-for>
+</select>
+<label for="y-pick" style="color: #4d535c">y</label>
+<select id="y-pick" value="{{y}}" onChange="{{onY}}" style="font-size: 13px; padding: 7px; min-height: 36px; border: 1px solid #cfd4db; border-radius: 6px; background: #ffffff; color: #191919">
+<sc-for list="{{feats}}" as="o" hint-placeholder-count="4"><option value="{{o.id}}">{{o.id}}</option></sc-for>
+</select>
+</div>
+</div>
+<div style="display: flex; flex-wrap: wrap; gap: 14px; font-size: 12px; color: #4d535c">
+<span style="display: inline-flex; align-items: center; gap: 6px"><span style="width: 8px; height: 8px; border-radius: 4px; background: #257de0"></span>kept</span>
+<span style="display: inline-flex; align-items: center; gap: 6px"><span style="width: 8px; height: 8px; border-radius: 4px; background: #c4c8ce"></span>filtered out</span>
+<span style="display: inline-flex; align-items: center; gap: 6px"><span style="width: 9px; height: 9px; border-radius: 5px; background: #f47230; box-shadow: 0 0 0 1.5px #ffffff, 0 0 0 2.5px #f47230"></span>well {{selWellName}}</span>
+<span style="margin-left: auto">{{sampleNote}}</span>
+</div>
+<div style="display: flex; gap: 8px">
+<div style="writing-mode: vertical-rl; transform: rotate(180deg); font-size: 12px; color: #4d535c; text-align: center; font-family: 'JetBrains Mono', monospace">{{yLabel}}</div>
+<div style="position: relative; flex: 1 1 auto; min-width: 0; height: 300px; margin-left: 36px; border-left: 1px solid #c4c8ce; border-bottom: 1px solid #c4c8ce" onMouseLeave="{{clearTip}}">
+<sc-for list="{{yTicks}}" as="t" hint-placeholder-count="5">
+<div style="position: absolute; left: 0; right: 0; top: {{t.t}}%; border-top: 1px solid #eef0f3"></div>
+<div style="position: absolute; left: -40px; width: 34px; text-align: right; top: {{t.t}}%; transform: translateY(-50%); font-size: 11px; color: #4d535c; font-variant-numeric: tabular-nums">{{t.label}}</div>
+</sc-for>
+<sc-for list="{{xTicks}}" as="t" hint-placeholder-count="5">
+<div style="position: absolute; top: 100%; left: {{t.l}}%; transform: translateX(-50%); padding-top: 4px; font-size: 11px; color: #4d535c; font-variant-numeric: tabular-nums">{{t.label}}</div>
+</sc-for>
+<div style="position: absolute; inset: 0; overflow: hidden">
+<sc-for list="{{ptsOut}}" as="p" hint-placeholder-count="0">
+<div style="position: absolute; left: {{p.l}}%; top: {{p.t}}%; width: 6px; height: 6px; margin: -3px 0 0 -3px; border-radius: 3px; background: #c4c8ce" onMouseEnter="{{p.enter}}"></div>
+</sc-for>
+<sc-for list="{{ptsIn}}" as="p" hint-placeholder-count="0">
+<div style="position: absolute; left: {{p.l}}%; top: {{p.t}}%; width: 6px; height: 6px; margin: -3px 0 0 -3px; border-radius: 3px; background: #257de0; opacity: 0.7" onMouseEnter="{{p.enter}}"></div>
+</sc-for>
+<sc-for list="{{ptsSel}}" as="p" hint-placeholder-count="0">
+<div style="position: absolute; left: {{p.l}}%; top: {{p.t}}%; width: 9px; height: 9px; margin: -4.5px 0 0 -4.5px; border-radius: 5px; background: #f47230; box-shadow: 0 0 0 1.5px #ffffff" onMouseEnter="{{p.enter}}"></div>
+</sc-for>
+<sc-if value="{{showLasso}}" hint-placeholder-val="{{ false }}">
+<svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" style="position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none"><polygon points="{{lassoPts}}" fill="rgba(23,87,172,0.06)" stroke="#1757ac" stroke-width="1.5" stroke-dasharray="5 4" vector-effect="non-scaling-stroke"></polygon></svg>
+</sc-if>
+</div>
+<sc-if value="{{hasPtip}}" hint-placeholder-val="{{ false }}">
+<div style="position: absolute; left: {{ptip.l}}%; top: {{ptip.t}}%; transform: translate(10px, -110%); pointer-events: none; background: #191919; color: #ffffff; font-size: 12px; line-height: 1.45; padding: 7px 9px; border-radius: 6px; white-space: pre; font-variant-numeric: tabular-nums; z-index: 2">{{ptip.text}}</div>
+</sc-if>
+</div>
+</div>
+<div style="text-align: center; padding-top: 18px; font-size: 12px; color: #4d535c; font-family: 'JetBrains Mono', monospace">{{xLabel}}</div>
+<sc-if value="{{lassoElsewhere}}" hint-placeholder-val="{{ false }}">
+<p style="margin: 0; font-size: 12px; color: #4d535c">{{lassoElsewhereText}}</p>
+</sc-if>
+</div>
+
+<div style="flex: 1 1 380px; min-width: 0; background: #ffffff; border: 1px solid #e2e5ea; border-radius: 12px; padding: 16px; display: flex; flex-direction: column; gap: 12px">
+<div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px">
+<h2 style="margin: 0; font-size: 15px; font-weight: 600">Histogram</h2>
+<label for="h-pick" style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%)">Histogram feature</label>
+<select id="h-pick" value="{{hist}}" onChange="{{onHist}}" style="font-size: 13px; padding: 7px; min-height: 36px; border: 1px solid #cfd4db; border-radius: 6px; background: #ffffff; color: #191919">
+<sc-for list="{{feats}}" as="o" hint-placeholder-count="4"><option value="{{o.id}}">{{o.id}}</option></sc-for>
+</select>
+</div>
+<div style="display: flex; flex-wrap: wrap; gap: 14px; font-size: 12px; color: #4d535c">
+<span style="display: inline-flex; align-items: center; gap: 6px"><span style="width: 10px; height: 10px; border-radius: 2px; background: #257de0"></span>kept</span>
+<span style="display: inline-flex; align-items: center; gap: 6px"><span style="width: 10px; height: 10px; border-radius: 2px; background: #dfe2e7"></span>all cells</span>
+<sc-if value="{{histHasRange}}" hint-placeholder-val="{{ false }}">
+<span style="display: inline-flex; align-items: center; gap: 6px"><span style="width: 10px; height: 10px; border: 1px dashed #1757ac"></span>range filter</span>
+</sc-if>
+</div>
+<div style="position: relative; height: 300px; border-bottom: 1px solid #c4c8ce" onMouseLeave="{{clearHtip}}">
+<sc-if value="{{histHasRange}}" hint-placeholder-val="{{ false }}">
+<div style="position: absolute; top: 0; bottom: 0; left: {{histBand.l}}%; width: {{histBand.w}}%; background: rgba(23,87,172,0.05); border-left: 1px dashed #1757ac; border-right: 1px dashed #1757ac"></div>
+</sc-if>
+<div style="position: absolute; inset: 0; display: flex; align-items: flex-end; gap: 2px">
+<sc-for list="{{bins}}" as="b" hint-placeholder-count="30">
+<div style="position: relative; flex: 1 1 0; height: 100%" onMouseEnter="{{b.enter}}">
+<div style="position: absolute; left: 0; right: 0; bottom: 0; height: {{b.all}}%; background: #dfe2e7; border-radius: 3px 3px 0 0"></div>
+<div style="position: absolute; left: 0; right: 0; bottom: 0; height: {{b.kept}}%; background: #257de0; border-radius: 3px 3px 0 0"></div>
+</div>
+</sc-for>
+</div>
+<sc-if value="{{hasHtip}}" hint-placeholder-val="{{ false }}">
+<div style="position: absolute; left: {{htip.l}}%; top: 8px; transform: translateX(-50%); pointer-events: none; background: #191919; color: #ffffff; font-size: 12px; line-height: 1.45; padding: 7px 9px; border-radius: 6px; white-space: pre; font-variant-numeric: tabular-nums; z-index: 2">{{htip.text}}</div>
+</sc-if>
+</div>
+<div style="display: flex; justify-content: space-between; font-size: 11px; color: #4d535c; font-variant-numeric: tabular-nums">
+<span>{{histMin}}</span><span style="font-family: 'JetBrains Mono', monospace; font-size: 12px">{{hist}}</span><span>{{histMax}}</span>
+</div>
+</div>
+</section>
+
+<section style="background: #ffffff; border: 1px solid #e2e5ea; border-radius: 12px; padding: 16px; display: flex; flex-direction: column; gap: 14px">
+<div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px">
+<h2 style="margin: 0; font-size: 15px; font-weight: 600">Plate</h2>
+<div style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center">
+<label for="heat-pick" style="font-size: 13px; color: #4d535c">feature</label>
+<select id="heat-pick" value="{{heat}}" onChange="{{onHeat}}" style="font-size: 13px; padding: 7px; min-height: 36px; border: 1px solid #cfd4db; border-radius: 6px; background: #ffffff; color: #191919">
+<sc-for list="{{feats}}" as="o" hint-placeholder-count="4"><option value="{{o.id}}">{{o.id}}</option></sc-for>
+</select>
+<div role="group" aria-label="Aggregation per well" style="display: flex; border: 1px solid #cfd4db; border-radius: 8px; overflow: hidden">
+<sc-for list="{{aggs}}" as="a" hint-placeholder-count="3">
+<button type="button" onClick="{{a.pick}}" aria-pressed="{{a.on}}" style="min-height: 36px; padding: 0 12px; border: 0; font-size: 13px; cursor: pointer; background: {{a.bg}}; color: {{a.fg}}">{{a.label}}</button>
+</sc-for>
+</div>
+</div>
+</div>
+<p style="margin: 0; font-size: 13px; color: #4d535c; min-height: 20px; font-variant-numeric: tabular-nums">{{heatHoverText}}</p>
+<div style="display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-start">
+<div style="flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column; gap: 3px" onMouseLeave="{{clearWellHover}}">
+<div style="display: grid; grid-template-columns: 18px repeat(24, minmax(0, 1fr)); gap: 3px; font-size: 10px; color: #4d535c; text-align: center; font-variant-numeric: tabular-nums">
+<span></span>
+<sc-for list="{{colLabels}}" as="c" hint-placeholder-count="24"><span>{{c}}</span></sc-for>
+</div>
+<sc-for list="{{heatRows}}" as="row" hint-placeholder-count="16">
+<div style="display: grid; grid-template-columns: 18px repeat(24, minmax(0, 1fr)); gap: 3px; align-items: center">
+<span style="font-size: 11px; color: #4d535c; text-align: center">{{row.label}}</span>
+<sc-for list="{{row.cells}}" as="w" hint-placeholder-count="24">
+<button type="button" class="wellbtn" aria-label="{{w.aria}}" aria-pressed="{{w.sel}}" onClick="{{w.click}}" onMouseEnter="{{w.enter}}" onFocus="{{w.enter}}" style="background: {{w.bg}}; box-shadow: {{w.ring}}"></button>
+</sc-for>
+</div>
+</sc-for>
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding-top: 10px; font-size: 11px; color: #4d535c; font-variant-numeric: tabular-nums">
+<span style="font-size: 12px">{{legendTitle}}</span>
+<div style="display: flex; gap: 2px">
+<sc-for list="{{legend}}" as="l" hint-placeholder-count="7">
+<div style="display: flex; flex-direction: column; gap: 3px; width: 46px"><span style="height: 12px; border-radius: 2px; background: {{l.color}}"></span><span>{{l.label}}</span></div>
+</sc-for>
+</div>
+<span style="display: inline-flex; align-items: center; gap: 6px; margin-left: 8px"><span style="width: 12px; height: 12px; border-radius: 2px; background: repeating-linear-gradient(45deg, #d3d7dd 0 2px, #ffffff 2px 5px)"></span>no cells kept</span>
+<span style="margin-left: auto">Simulated data</span>
+</div>
+</div>
+
+<div style="flex: 1 1 240px; min-width: 0; border: 1px solid #e2e5ea; border-radius: 10px; padding: 14px; display: flex; flex-direction: column; gap: 10px">
+<sc-if value="{{hasSel}}" hint-placeholder-val="{{ true }}">
+<div style="display: flex; justify-content: space-between; align-items: baseline">
+<h3 style="margin: 0; font-size: 20px; font-weight: 700">Well {{sel.id}}</h3>
+<span style="display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: #4d535c"><span style="width: 9px; height: 9px; border-radius: 5px; background: #f47230"></span>in scatter</span>
+</div>
+<p style="margin: 0; font-size: 13px; color: #4d535c">{{sel.cond}}</p>
+<p style="margin: 0; font-size: 13px; font-variant-numeric: tabular-nums">{{sel.cells}}</p>
+<dl style="margin: 0; display: flex; flex-direction: column; gap: 6px; font-size: 13px">
+<sc-for list="{{sel.stats}}" as="s" hint-placeholder-count="4">
+<div style="display: flex; justify-content: space-between; gap: 8px"><dt style="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: #4d535c; overflow: hidden; text-overflow: ellipsis">{{s.k}}</dt><dd style="margin: 0; font-variant-numeric: tabular-nums; font-weight: 600">{{s.v}}</dd></div>
+</sc-for>
+</dl>
+<p style="margin: 0; font-size: 12px; color: #5f6570">Medians of kept cells.</p>
+<button type="button" disabled style="min-height: 40px; border: 1px solid #d9dde3; border-radius: 8px; background: #f4f5f7; color: #5f6570; font-size: 13px">Open image in ROI viewer (later)</button>
+<button type="button" onClick="{{clearSel}}" style="min-height: 40px; border: 1px solid #cfd4db; border-radius: 8px; background: #ffffff; color: #191919; font-size: 13px; cursor: pointer">Clear selection</button>
+</sc-if>
+<sc-if value="{{noSel}}" hint-placeholder-val="{{ false }}">
+<h3 style="margin: 0; font-size: 15px; font-weight: 600">No well selected</h3>
+<p style="margin: 0; font-size: 13px; line-height: 1.5; color: #4d535c">Click a well to see its numbers and highlight its cells in the scatter.</p>
+</sc-if>
+</div>
+</div>
+</section>
+
+<section style="background: #ffffff; border: 1px solid #e2e5ea; border-radius: 12px; padding: 16px; display: flex; flex-direction: column; gap: 12px">
+<div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 8px">
+<h2 style="margin: 0; font-size: 15px; font-weight: 600">By condition</h2>
+<span style="font-size: 13px; color: #4d535c">{{condCaption}}</span>
+</div>
+<div style="overflow-x: auto">
+<table class="ct">
+<thead>
+<tr>
+<th scope="col" style="width: 34%">Condition</th>
+<th scope="col" style="width: 12%; text-align: right">Wells</th>
+<th scope="col" style="width: 18%; text-align: right">Cells kept</th>
+<th scope="col" style="width: 18%; text-align: right">Mean</th>
+<th scope="col" style="width: 18%; text-align: right">Median</th>
+</tr>
+</thead>
+<tbody>
+<sc-for list="{{condRows}}" as="r" hint-placeholder-count="9">
+<tr>
+<th scope="row" style="text-align: left; padding: 10px 12px; border-bottom: 1px solid #e6e9ee; font-weight: 500">{{r.cond}}</th>
+<td style="text-align: right; font-variant-numeric: tabular-nums">{{r.wells}}</td>
+<td style="text-align: right; font-variant-numeric: tabular-nums">{{r.cells}}</td>
+<td style="text-align: right; font-variant-numeric: tabular-nums">{{r.mean}}</td>
+<td style="text-align: right; font-variant-numeric: tabular-nums">{{r.median}}</td>
+</tr>
+</sc-for>
+</tbody>
+</table>
+</div>
+<p style="margin: 0; font-size: 12px; color: #5f6570">Joined on row and column with the plate’s condition table. Simulated data: 40 cells per well, 28 on edge wells.</p>
+</section>
+
+</main>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1820}}'>
+class Component extends DCLogic {
+constructor(props) {
+super(props);
+this.state = {
+table: 'plate-nuclei',
+x: 'area', y: 'GFP_intensity_mean', hist: 'GFP_intensity_mean', heat: 'GFP_intensity_mean', agg: 'median',
+filters: [
+{ id: 1, kind: 'range', col: 'area', min: 60, max: 400 },
+{ id: 2, kind: 'edge' }
+],
+nextId: 3, selWell: 'F09', wellHover: null, ptip: null, htip: null,
+exportOpen: false, exportScope: 'cells', exportFmt: 'parquet', prepared: null, copied: false
+};
+}
+rng(seed) {
+let s = seed;
+return () => { s |= 0; s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+}
+consts() {
+return {
+ROWS: 'ABCDEFGHIJKLMNOP',
+FEATS: ['area', 'DAPI_intensity_mean', 'GFP_intensity_mean', 'eccentricity'],
+UNITS: { area: 'µm²', DAPI_intensity_mean: '', GFP_intensity_mean: '', eccentricity: '' },
+DOSES: ['0.01', '0.03', '0.1', '0.3', '1', '3', '10'],
+RAMP: ['#cce3fd', '#9dc8f7', '#6aabf1', '#338ced', '#2370cd', '#1757ac', '#0e3d7e'],
+HATCH: 'repeating-linear-gradient(45deg, #d3d7dd 0 2px, #ffffff 2px 5px)'
+};
+}
+doseOf(c) { return Math.floor((c - 3) * 7 / 20); }
+pad(c) { return c < 10 ? '0' + c : '' + c; }
+condOf(c) {
+const K = this.consts();
+if (c <= 2) return 'DMSO';
+if (c >= 23) return 'Staurosporine 1 µM';
+return 'CMPD-17 ' + K.DOSES[this.doseOf(c)] + ' µM';
+}
+condOrder() {
+const K = this.consts();
+return ['DMSO'].concat(K.DOSES.map((d) => 'CMPD-17 ' + d + ' µM'), ['Staurosporine 1 µM']);
+}
+data() {
+if (this._d) return this._d;
+const K = this.consts();
+const R = this.rng(17);
+const g = () => { let u = 0; while (!u) u = R(); const v = R(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); };
+const cells = [];
+for (let r = 0; r < 16; r++) {
+for (let c = 1; c <= 24; c++) {
+const edge = r === 0 || r === 15 || c === 1 || c === 24;
+const n = edge ? 28 : 40;
+const cond = this.condOf(c);
+const st = c >= 23;
+const d = cond.indexOf('CMPD') === 0 ? this.doseOf(c) : -1;
+const eff = d < 0 ? 0 : 1 / (1 + Math.exp(-(d - 3) * 1.4));
+const shift = g() * 0.05;
+for (let i = 0; i < n; i++) {
+const area = Math.exp(Math.log(st ? 92 : 148 + Math.max(d, 0) * 4) + 0.28 * g());
+const dapi = 1450 * Math.sqrt(150 / area) * (st ? 1.35 : 1) + 110 * g();
+const gfp = (380 + 950 * eff + (st ? 120 : 0)) * Math.exp(0.22 * g() + shift) * (1 - 0.012 * r);
+const ecc = Math.min(0.97, Math.max(0.08, 0.42 + 0.03 * Math.max(d, 0) + (st ? 0.15 : 0) + 0.13 * g()));
+cells.push({ r: r, c: c, well: K.ROWS[r] + this.pad(c), cond: cond, edge: edge, v: { area: area, DAPI_intensity_mean: dapi, GFP_intensity_mean: gfp, eccentricity: ecc } });
+}
+}
+}
+const dom = {};
+K.FEATS.forEach((f) => {
+const s = cells.map((x) => x.v[f]).sort((a, b) => a - b);
+dom[f] = [s[Math.floor(s.length * 0.003)], s[Math.floor(s.length * 0.997)]];
+});
+this._d = { cells: cells, dom: dom };
+return this._d;
+}
+fmt(v, f) {
+if (v === null || v === undefined || isNaN(v)) return '—';
+if (f === 'eccentricity') return v.toFixed(2);
+return Math.round(v).toLocaleString('en-US');
+}
+median(a) {
+if (!a.length) return NaN;
+const s = a.slice().sort((x, y) => x - y);
+const m = s.length >> 1;
+return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
+}
+mean(a) { return a.length ? a.reduce((x, y) => x + y, 0) / a.length : NaN; }
+ticks(d0, d1, n) {
+const s0 = (d1 - d0) / n;
+const p = Math.pow(10, Math.floor(Math.log10(s0)));
+const m = s0 / p;
+const step = (m < 1.5 ? 1 : m < 3 ? 2 : m < 7 ? 5 : 10) * p;
+const out = [];
+for (let v = Math.ceil(d0 / step) * step; v <= d1 + 1e-9; v += step) out.push(+v.toFixed(10));
+return out;
+}
+tickLabel(v) { return Math.abs(v) < 10 && v % 1 ? v.toFixed(1) : v.toLocaleString('en-US'); }
+pip(x, y, poly) {
+let inside = false;
+for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+const xi = poly[i][0], yi = poly[i][1], xj = poly[j][0], yj = poly[j][1];
+if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) inside = !inside;
+}
+return inside;
+}
+pass(f, cell) {
+if (f.kind === 'range') return cell.v[f.col] >= f.min && cell.v[f.col] <= f.max;
+if (f.kind === 'edge') return !cell.edge;
+if (f.kind === 'lasso') return this.pip(cell.v[f.xc], cell.v[f.yc], f.poly);
+return true;
+}
+describe(f) {
+const K = this.consts();
+if (f.kind === 'range') return { kind: 'Range', text: f.col + ' between ' + this.fmt(f.min, f.col) + ' and ' + this.fmt(f.max, f.col) + (K.UNITS[f.col] ? ' ' + K.UNITS[f.col] : '') };
+if (f.kind === 'edge') return { kind: 'Wells', text: 'Exclude edge wells (rows A, P · columns 01, 24)' };
+return { kind: 'Lasso', text: 'Polygon on ' + f.xc + ' × ' + f.yc + ' (' + f.poly.length + ' points)' };
+}
+setFeat(key, v) {
+const o = {}; o[key] = v; o.ptip = null; o.htip = null;
+this.setState(o);
+}
+addRange() {
+const D = this.data();
+const f = this.state.hist;
+const s = D.cells.map((x) => x.v[f]).sort((a, b) => a - b);
+const lo = s[Math.floor(s.length * 0.05)], hi = s[Math.floor(s.length * 0.95)];
+const nf = { id: this.state.nextId, kind: 'range', col: f, min: f === 'eccentricity' ? +lo.toFixed(2) : Math.round(lo), max: f === 'eccentricity' ? +hi.toFixed(2) : Math.round(hi) };
+this.setState({ filters: this.state.filters.concat([nf]), nextId: this.state.nextId + 1 });
+}
+addLasso() {
+const D = this.data();
+const xc = this.state.x, yc = this.state.y;
+const dx = D.dom[xc], dy = D.dom[yc];
+const shape = [[0.30, 0.62], [0.52, 0.55], [0.74, 0.60], [0.84, 0.78], [0.70, 0.96], [0.42, 0.97], [0.26, 0.82]];
+const poly = shape.map((p) => [dx[0] + p[0] * (dx[1] - dx[0]), dy[0] + p[1] * (dy[1] - dy[0])]);
+const nf = { id: this.state.nextId, kind: 'lasso', xc: xc, yc: yc, poly: poly };
+this.setState({ filters: this.state.filters.concat([nf]), nextId: this.state.nextId + 1 });
+}
+renderVals() {
+const K = this.consts();
+const D = this.data();
+const S = this.state;
+const cells = D.cells;
+const N = cells.length;
+
+const keep = new Uint8Array(N).fill(1);
+let alive = N;
+const filterRows = S.filters.map((f, idx) => {
+for (let i = 0; i < N; i++) if (keep[i] && !this.pass(f, cells[i])) { keep[i] = 0; alive--; }
+const d = this.describe(f);
+return {
+n: idx + 1, kind: d.kind, text: d.text,
+after: '→ ' + alive.toLocaleString('en-US') + ' cells',
+removeLabel: 'Remove filter ' + (idx + 1),
+remove: () => this.setState({ filters: this.state.filters.filter((g) => g.id !== f.id) })
+};
+});
+
+const loadedSet = ['row', 'column', 'label'];
+const want = [S.x, S.y, S.hist, S.heat];
+S.filters.forEach((f) => { if (f.kind === 'range') want.push(f.col); if (f.kind === 'lasso') { want.push(f.xc); want.push(f.yc); } });
+want.forEach((c) => { if (loadedSet.indexOf(c) < 0) loadedSet.push(c); });
+const mb = (loadedSet.length * N * 4 / 1e6).toFixed(2);
+
+const pct = (v, d) => (v - d[0]) / (d[1] - d[0]) * 100;
+const dx = D.dom[S.x], dy = D.dom[S.y];
+const ptsOut = [], ptsIn = [], ptsSel = [];
+for (let i = 0; i < N; i += 5) {
+const cell = cells[i];
+const l = pct(cell.v[S.x], dx), t = 100 - pct(cell.v[S.y], dy);
+if (l < 0 || l > 100 || t < 0 || t > 100) continue;
+const text = cell.well + ' · ' + cell.cond + '\n' + S.x + ' ' + this.fmt(cell.v[S.x], S.x) + '\n' + S.y + ' ' + this.fmt(cell.v[S.y], S.y) + (keep[i] ? '' : '\nfiltered out');
+const p = { l: l.toFixed(2), t: t.toFixed(2), enter: () => this.setState({ ptip: { l: l.toFixed(2), t: t.toFixed(2), text: text } }) };
+if (!keep[i]) ptsOut.push(p); else if (cell.well === S.selWell) ptsSel.push(p); else ptsIn.push(p);
+}
+const shown = ptsOut.length + ptsIn.length + ptsSel.length;
+
+const lasso = S.filters.filter((f) => f.kind === 'lasso').slice(-1)[0];
+const showLasso = !!lasso && lasso.xc === S.x && lasso.yc === S.y;
+const lassoPts = showLasso ? lasso.poly.map((p) => pct(p[0], dx).toFixed(2) + ',' + (100 - pct(p[1], dy)).toFixed(2)).join(' ') : '';
+
+const hd = D.dom[S.hist];
+const NB = 30;
+const allB = new Array(NB).fill(0), keptB = new Array(NB).fill(0);
+for (let i = 0; i < N; i++) {
+const b = Math.floor((cells[i].v[S.hist] - hd[0]) / (hd[1] - hd[0]) * NB);
+if (b < 0 || b >= NB) continue;
+allB[b]++; if (keep[i]) keptB[b]++;
+}
+const bmax = Math.max.apply(null, allB);
+const bw = (hd[1] - hd[0]) / NB;
+const bins = allB.map((a, b) => ({
+all: (a / bmax * 100).toFixed(1), kept: (keptB[b] / bmax * 100).toFixed(1),
+enter: () => this.setState({ htip: { l: ((b + 0.5) / NB * 100).toFixed(1), text: this.fmt(hd[0] + b * bw, S.hist) + ' – ' + this.fmt(hd[0] + (b + 1) * bw, S.hist) + '\n' + keptB[b].toLocaleString('en-US') + ' kept of ' + a.toLocaleString('en-US') } })
+}));
+const rng = S.filters.filter((f) => f.kind === 'range' && f.col === S.hist).slice(-1)[0];
+let histBand = { l: 0, w: 0 };
+if (rng) {
+const l = Math.max(0, pct(rng.min, hd)), r = Math.min(100, pct(rng.max, hd));
+histBand = { l: l.toFixed(1), w: Math.max(0, r - l).toFixed(1) };
+}
+
+const byWell = {};
+for (let i = 0; i < N; i++) {
+const w = cells[i].well;
+if (!byWell[w]) byWell[w] = { all: 0, vals: [], cell: cells[i], kept: [] };
+byWell[w].all++;
+if (keep[i]) { byWell[w].vals.push(cells[i].v[S.heat]); byWell[w].kept.push(cells[i]); }
+}
+const aggOf = (w) => {
+const e = byWell[w];
+if (!e || !e.vals.length) return S.agg === 'count' ? 0 : NaN;
+if (S.agg === 'count') return e.vals.length;
+return S.agg === 'mean' ? this.mean(e.vals) : this.median(e.vals);
+};
+const vals = Object.keys(byWell).map(aggOf).filter((v) => !isNaN(v) && (S.agg !== 'count' || v > 0));
+const vmin = Math.min.apply(null, vals), vmax = Math.max.apply(null, vals);
+const cls = (v) => Math.min(6, Math.max(0, Math.floor((v - vmin) / (vmax - vmin || 1) * 7)));
+const aggName = S.agg === 'count' ? 'cells kept' : S.agg + ' ' + S.heat;
+const heatRows = [];
+for (let r = 0; r < 16; r++) {
+const row = { label: K.ROWS[r], cells: [] };
+for (let c = 1; c <= 24; c++) {
+const id = K.ROWS[r] + this.pad(c);
+const v = aggOf(id);
+const empty = isNaN(v) || (S.agg === 'count' && v === 0);
+const isSel = S.selWell === id;
+row.cells.push({
+aria: id + ', ' + (empty ? 'no cells kept' : aggName + ' ' + this.fmt(v, S.agg === 'count' ? 'n' : S.heat)),
+sel: isSel ? 'true' : 'false',
+bg: empty ? K.HATCH : K.RAMP[cls(v)],
+ring: isSel ? '0 0 0 2px #ffffff, 0 0 0 4px #f47230' : 'none',
+click: () => this.setState({ selWell: this.state.selWell === id ? null : id }),
+enter: () => this.setState({ wellHover: id })
+});
+}
+heatRows.push(row);
+}
+const legend = K.RAMP.map((col, k) => ({ color: col, label: this.fmt(vmin + k * (vmax - vmin) / 7, S.agg === 'count' ? 'n' : S.heat) }));
+let heatHoverText = 'Hover a well for its value. Click to select it.';
+if (S.wellHover) {
+const e = byWell[S.wellHover];
+const v = aggOf(S.wellHover);
+heatHoverText = S.wellHover + ' · ' + this.condOf(e.cell.c) + ' · ' + aggName + ': ' + this.fmt(v, S.agg === 'count' ? 'n' : S.heat) + ' · ' + e.vals.length + ' of ' + e.all + ' cells kept';
+}
+
+let sel = null;
+if (S.selWell && byWell[S.selWell]) {
+const e = byWell[S.selWell];
+sel = {
+id: S.selWell, cond: this.condOf(e.cell.c),
+cells: e.kept.length + ' of ' + e.all + ' cells kept',
+stats: K.FEATS.map((f) => ({ k: f, v: this.fmt(this.median(e.kept.map((x) => x.v[f])), f) }))
+};
+}
+
+const condRows = this.condOrder().map((cond) => {
+const wells = Object.keys(byWell).filter((w) => byWell[w].cell.cond === cond);
+let v = [];
+wells.forEach((w) => { v = v.concat(byWell[w].vals); });
+return { cond: cond, wells: wells.length, cells: v.length.toLocaleString('en-US'), mean: this.fmt(this.mean(v), S.heat), median: this.fmt(this.median(v), S.heat) };
+});
+
+const fcode = S.filters.map((f) => f.kind === 'range' ? 'range(' + f.col + ',' + f.min + ',' + f.max + ')' : f.kind === 'edge' ? 'no-edge' : 'lasso(' + f.xc + ',' + f.yc + ',…)').join(';');
+const shareUrl = 'https://explorer.example.org/#plate=https://data.example.org/projects/screen-2026-11/plate_01.zarr&table=' + S.table + '&x=' + S.x + '&y=' + S.y + '&hist=' + S.hist + '&heat=' + S.heat + ':' + S.agg + (S.selWell ? '&well=' + S.selWell : '') + '&f=' + fcode;
+
+const scopes = [
+{ id: 'cells', label: 'Kept cells: ' + alive.toLocaleString('en-US') + ' rows × ' + loadedSet.length + ' loaded columns' },
+{ id: 'wells', label: 'Per-well ' + (S.agg === 'count' ? 'counts' : S.agg + 's') + ': 384 rows' },
+{ id: 'conds', label: 'Per-condition summary: 9 rows' }
+];
+const fmts = [{ id: 'parquet', label: 'Parquet' }, { id: 'csv', label: 'CSV' }];
+const exportName = 'nuclei_features_' + S.exportScope + '.' + S.exportFmt;
+
+return {
+table: S.table,
+onTable: (e) => this.setState({ table: e.target.value }),
+slowTable: S.table === 'image-nuclei',
+shareUrl: shareUrl,
+copyLabel: S.copied ? 'Copied' : 'Copy',
+copy: () => this.setState({ copied: true }),
+toggleExport: () => this.setState({ exportOpen: !this.state.exportOpen, prepared: null }),
+exportOpen: S.exportOpen,
+exportScopes: scopes.map((s) => ({ label: s.label, checked: S.exportScope === s.id, pick: () => this.setState({ exportScope: s.id, prepared: null }) })),
+exportFormats: fmts.map((s) => ({ label: s.label, checked: S.exportFmt === s.id, pick: () => this.setState({ exportFmt: s.id, prepared: null }) })),
+exportName: exportName,
+download: () => this.setState({ prepared: exportName }),
+exportNote: S.prepared ? 'Mock: ' + S.prepared + ' would be written in the browser, nothing is uploaded.' : 'Built in the browser from the loaded columns.',
+
+loaded: loadedSet,
+loadedSummary: loadedSet.length + ' of 44 columns · ' + mb + ' MB',
+totalCells: N.toLocaleString('en-US'),
+keptCells: alive.toLocaleString('en-US'),
+filterRows: filterRows,
+histCol: S.hist,
+addRange: () => this.addRange(),
+addLasso: () => this.addLasso(),
+canAddEdge: !S.filters.some((f) => f.kind === 'edge'),
+addEdge: () => this.setState({ filters: this.state.filters.concat([{ id: this.state.nextId, kind: 'edge' }]), nextId: this.state.nextId + 1 }),
+
+feats: K.FEATS.map((f) => ({ id: f })),
+x: S.x, y: S.y, hist: S.hist, heat: S.heat,
+onX: (e) => this.setFeat('x', e.target.value),
+onY: (e) => this.setFeat('y', e.target.value),
+onHist: (e) => this.setFeat('hist', e.target.value),
+onHeat: (e) => this.setFeat('heat', e.target.value),
+xLabel: S.x + (K.UNITS[S.x] ? ' (' + K.UNITS[S.x] + ')' : ''),
+yLabel: S.y + (K.UNITS[S.y] ? ' (' + K.UNITS[S.y] + ')' : ''),
+xTicks: this.ticks(dx[0], dx[1], 5).map((v) => ({ l: pct(v, dx).toFixed(2), label: this.tickLabel(v) })),
+yTicks: this.ticks(dy[0], dy[1], 5).map((v) => ({ t: (100 - pct(v, dy)).toFixed(2), label: this.tickLabel(v) })),
+ptsOut: ptsOut, ptsIn: ptsIn, ptsSel: ptsSel,
+sampleNote: shown.toLocaleString('en-US') + ' of ' + N.toLocaleString('en-US') + ' cells drawn · simulated',
+selWellName: S.selWell || 'none',
+showLasso: showLasso, lassoPts: lassoPts,
+lassoElsewhere: !!lasso && !showLasso,
+lassoElsewhereText: lasso ? 'The lasso was drawn on ' + lasso.xc + ' × ' + lasso.yc + '; switch the axes back to see it.' : '',
+hasPtip: !!S.ptip, ptip: S.ptip || { l: 0, t: 0, text: '' },
+clearTip: () => this.setState({ ptip: null }),
+
+bins: bins,
+histHasRange: !!rng, histBand: histBand,
+histMin: this.fmt(hd[0], S.hist), histMax: this.fmt(hd[1], S.hist),
+hasHtip: !!S.htip, htip: S.htip || { l: 0, text: '' },
+clearHtip: () => this.setState({ htip: null }),
+
+aggs: ['mean', 'median', 'count'].map((a) => ({ label: a, on: S.agg === a ? 'true' : 'false', bg: S.agg === a ? '#1757ac' : '#ffffff', fg: S.agg === a ? '#ffffff' : '#191919', pick: () => this.setState({ agg: a }) })),
+colLabels: Array.from({ length: 24 }, (_, i) => this.pad(i + 1)),
+heatRows: heatRows,
+legend: legend,
+legendTitle: S.agg === 'count' ? 'Cells kept per well' : S.agg + ' ' + S.heat + ' per well',
+heatHoverText: heatHoverText,
+clearWellHover: () => this.setState({ wellHover: null }),
+hasSel: !!sel, noSel: !sel,
+sel: sel || { id: '', cond: '', cells: '', stats: [] },
+clearSel: () => this.setState({ selWell: null }),
+
+condRows: condRows,
+condCaption: 'mean and median of ' + S.heat + ', kept cells'
+};
+}
+}
+</script>
+</body>
+</html>
