@@ -226,6 +226,23 @@ def create_app(application: Application | None = None) -> FastAPI:
             return _json(core.register_manifest(request.manifest), exclude_none=True)
         return _json(core.register_command(request.command or ""), exclude_none=True)
 
+    @api.get("/api/packages/status")
+    def packages_status():
+        """The environment of each registered package, the environments that hold a
+        package with no manifest, and the packages that a workflow misses."""
+        return core.packages_status()
+
+    @api.post("/api/packages/reload")
+    def reload_packages():
+        """Read again which environment each task package has."""
+        return core.reload_environments()
+
+    @api.delete("/api/packages/{package}/{version}")
+    def unregister_package(package: str, version: str, force: bool = False):
+        """Remove a task package from the application; its environment stays. With
+        no ``force``, refused while the workflow of a project names it."""
+        return core.unregister_package(package, version, force)
+
     # The workflow, the preview and the selection counts ---------------------------
 
     @api.get("/api/datasets/{dataset}/workflow")

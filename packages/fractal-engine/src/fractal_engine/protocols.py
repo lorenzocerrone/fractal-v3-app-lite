@@ -85,6 +85,14 @@ class Runner(Protocol):
         The runner reads names, and opens no file."""
         ...
 
+    def environment_status(self, packages: Sequence[tuple[str, str]] = ()) -> dict:
+        """Where the tasks of each package run, for a person who manages the task
+        packages: a dict with ``default``, ``packages`` (one entry for each pair of
+        a name and a version, in the order given) and ``found`` (the commands of
+        the place that print the manifest of a task package). The runner starts
+        nothing to find them."""
+        ...
+
     def command(self, arguments: Sequence[str], task: Any = None) -> str:
         """Run a command of the environment of a task package to its end, and return
         what it prints."""

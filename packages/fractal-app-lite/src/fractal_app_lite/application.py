@@ -6,6 +6,7 @@ runner reaches the disk: the application opens no file of a dataset.
 
 import json
 import os
+import shlex
 import threading
 import time
 import uuid
@@ -137,8 +138,11 @@ class Application:
         self.home = Path(home) if home else home_folder()
         self.home.mkdir(parents=True, exist_ok=True)
         self.store = Store(self.home / "db.sqlite")
+        # The default environment of the runner that the application made itself, or
+        # None for a runner that it was given: only the first can read its map again.
+        self._default: Path | None = None
         if runner is None:
-            default = tasks_environment()
+            default = self._default = tasks_environment()
             runner = LocalRunner(
                 self.home / "work", default, max_workers, viewer=viewer_environment()
             )
@@ -537,13 +541,162 @@ class Application:
         except ValidationError as error:
             raise Refused(f"the manifest is not valid: {reasons_of(error)}") from error
         # The command of a task starts a program of the environment of the tasks, and
-        # no other: the harness starts what the manifest names.
-        for task in parsed.tasks:
+        # no other: the harness starts what the manifest names. The same for a scan
+        # task, which the runner starts for a probe.
+        for task in [*parsed.tasks, *parsed.scan_tasks]:
             refused = self.runner.refuses(task.command, parsed)
             if refused is not None:
                 raise Refused(f"the task {task.name}: {refused}")
+        # A manifest with the name and the version of a registered one takes its
+        # place. Not while a run or a probe uses the one that is there. The same
+        # manifest again changes nothing: the demo registers its package each time.
+        for known in self.store.manifests():
+            if (known.package, known.version) == (parsed.package, parsed.version):
+                if known == parsed:
+                    return parsed
+                self._users_not_busy(parsed.package, parsed.version, "replace")
         self.store.add_manifest(parsed)
         return parsed
+
+    def users_of(self, package: str, version: str) -> list[str]:
+        """The datasets whose workflow, as it is stored, names the task package."""
+        return [
+            record.name
+            for record in self.store.datasets()
+            if any(
+                (one["package"], one["version"]) == (package, version)
+                for one in self.workflow_summary(record.name, set())["packages"]
+            )
+        ]
+
+    def _users_not_busy(self, package: str, version: str, what: str) -> list[str]:
+        """The datasets that use a task package. Busy when a request changes one of
+        them now: a run reads the manifest while it plans."""
+        users = self.users_of(package, version)
+        for name in users:
+            busy = self.busy(name)
+            if busy is not None:
+                raise Busy(
+                    f"cannot {what} the task package {package} {version}: the project "
+                    f"{name} uses it, and {busy} changes its dataset now"
+                )
+        return users
+
+    def unregister_package(self, package: str, version: str, force: bool = False) -> dict:
+        """Remove the manifest of a task package from the application. Its
+        environment stays: the application installs nothing and removes nothing.
+        The nodes that its tasks created stay too. A workflow that names the package
+        is refused by the next run request, so the request is refused while a
+        project uses the package, unless ``force`` says to go on."""
+        if (package, version) not in self.store.packages():
+            raise KeyError(f"no registered task package {package} {version}")
+        users = self._users_not_busy(package, version, "remove")
+        if users and not force:
+            reasons = [
+                f"the workflow of the project {name} names the task package {package} {version}"
+                for name in users
+            ]
+            raise Refused(reasons[0], reasons)
+        self.store.remove_manifest(package, version)
+        for name in users:
+            self._changed(name)
+        return {"package": package, "version": version, "used_by": users}
+
+    def packages_status(self) -> dict:
+        """What a person who manages the task packages needs: for each registered
+        package its environment, the problems of that environment and the projects
+        that use it; the environments that hold a package with no manifest
+        (``found``); and the packages that a workflow names and that are not
+        registered (``missing``). Nothing is started to find it."""
+        manifests = self.store.manifests()
+        pairs = [(manifest.package, manifest.version) for manifest in manifests]
+        try:
+            places = self.runner.environment_status(pairs)
+        except Exception as error:
+            raise Refused(f"the runner cannot read its environments: {error}") from error
+        uses: dict[tuple[str, str], list[dict]] = {}
+        for record in self.store.datasets():
+            title = self.store.project(record.name).title
+            for one in self.workflow_summary(record.name, set())["packages"]:
+                uses.setdefault((one["package"], one["version"]), []).append(
+                    {"dataset": record.name, "title": title}
+                )
+        packages = []
+        for manifest, place in zip(manifests, places["packages"], strict=True):
+            problems, commands = [], {}
+            for task in [*manifest.tasks, *manifest.scan_tasks]:
+                try:
+                    first = shlex.split(task.command)[0]
+                except (ValueError, IndexError):
+                    first = task.command
+                commands.setdefault(first, []).append(task)
+            if not place["exists"]:
+                problems.append(f"the environment {place['bin']} does not exist")
+            else:
+                for first, tasks in commands.items():
+                    if self.runner.refuses(tasks[0].command, manifest) is not None:
+                        problems.append(
+                            f"{first} is not a command of the environment {place['bin']}: "
+                            f"{len(tasks)} of its tasks cannot start"
+                        )
+            state = "ok" if not problems else "broken" if place["exists"] else "missing"
+            packages.append(
+                {
+                    "package": manifest.package,
+                    "version": manifest.version,
+                    "tasks": len(manifest.tasks),
+                    "scan_tasks": len(manifest.scan_tasks),
+                    "environment": {
+                        "bin": place["bin"],
+                        "source": place["source"],
+                        "exists": place["exists"],
+                        "state": state,
+                    },
+                    "commands": sorted(commands),
+                    "problems": problems,
+                    "used_by": uses.get((manifest.package, manifest.version), []),
+                }
+            )
+        # A command that prints a manifest, and no registered package has its name
+        # or starts its tasks with it from the same environment.
+        names = {manifest.package for manifest in manifests}
+        started = {
+            (one["environment"]["bin"], command) for one in packages for command in one["commands"]
+        }
+        return {
+            "default": places["default"],
+            "packages": packages,
+            "found": [
+                one
+                for one in places["found"]
+                if one["command"]
+                and one["name"] not in names
+                and (one["bin"], one["command"]) not in started
+            ],
+            "missing": [
+                {"package": package, "version": version, "used_by": users}
+                for (package, version), users in sorted(uses.items())
+                if (package, version) not in set(pairs)
+            ],
+            "reload": self._default is not None,
+        }
+
+    def reload_environments(self) -> dict:
+        """Read again which environment each task package has: a user installed one
+        while the application runs. The application installs none."""
+        if self._default is None:
+            raise Refused(
+                "the application did not choose the environments of this runner, "
+                "and cannot read them again"
+            )
+        found = task_environments(self._default)
+        environments = self.runner.environments
+        # A job can start now: no package that keeps its environment is without it
+        # for a moment.
+        for key in [key for key in environments if key not in found]:
+            del environments[key]
+        environments.update(found)
+        return self.packages_status()
 
     def register_command(self, command: str) -> Manifest:
         """Register the package of an environment of the place whose command prints
@@ -865,11 +1018,17 @@ class Application:
             raise Refused(reasons[0], reasons)
         self._take(dataset, "a run")
         try:
+            # A request can write the workflow between the check and the take. The
+            # run uses the workflow that it reads now, one time, and checks that one.
+            stored = self.store.workflow(dataset)
+            reasons = self.check(dataset, stored)
+            if reasons:
+                raise Refused(reasons[0], reasons)
             record = RunRecord(
                 run=uuid.uuid4(),
                 dataset=dataset,
                 request=RunRequest(dataset=dataset),
-                workflow=self._workflow(dataset),
+                workflow=self._workflow(dataset, stored),
                 state="active",
                 started=datetime.now(UTC),
             )

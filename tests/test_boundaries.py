@@ -114,6 +114,7 @@ def test_e7_the_local_runner_has_each_method_of_the_protocol():
         "log_part",
         "open_viewer",
         "folders",
+        "environment_status",
         "command",
         "refuses",
     ]

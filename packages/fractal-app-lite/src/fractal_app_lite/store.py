@@ -272,6 +272,14 @@ class Store:
                 (manifest.package, manifest.version, _text(manifest)),
             )
 
+    def remove_manifest(self, package: str, version: str) -> bool:
+        """Remove the manifest of a task package. False when the store has none."""
+        with self._write() as db:
+            found = db.execute(
+                "delete from manifests where package = ? and version = ?", (package, version)
+            )
+            return found.rowcount > 0
+
     def manifests(self) -> list[Manifest]:
         rows = self._rows("select document from manifests order by package, version")
         return [Manifest.model_validate_json(row[0]) for row in rows]

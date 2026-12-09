@@ -15,6 +15,7 @@ alone is not enough, because the system gives the id of an ended process to a ne
 import json
 import os
 import queue
+import re
 import shlex
 import signal
 import subprocess
@@ -64,6 +65,40 @@ def one_name(name: object) -> TypeGuard[str]:
         and name not in ("", ".", "..")
         and not any(letter in "/\\" or ord(letter) < 32 for letter in name)
     )
+
+
+TASK_LIBRARY = "fractal-task-lib"  # a distribution that needs it is a task package
+
+
+def task_commands(folder: Path) -> list[str]:
+    """The commands, in the folder ``bin`` of an environment, of each installed
+    distribution that needs the task library: such a command prints the manifest of
+    a task package. This reads what the installer wrote about each distribution
+    (``entry_points.txt`` and ``METADATA``), and starts nothing. A task package that
+    is built with no task library is not found: a user names its command."""
+    found = set()
+    for info in folder.parent.glob("lib/python*/site-packages/*.dist-info"):
+        try:
+            points = (info / "entry_points.txt").read_text(errors="replace")
+        except OSError:
+            continue  # most distributions have no command
+        scripts, inside = [], False
+        for line in points.splitlines():
+            line = line.strip()
+            if line.startswith("["):
+                inside = line == "[console_scripts]"
+            elif inside and "=" in line and not line.startswith(("#", ";")):
+                scripts.append(line.split("=", 1)[0].strip())
+        if not scripts:
+            continue
+        try:
+            metadata = (info / "METADATA").read_text(errors="replace")
+        except OSError:
+            continue
+        needs = re.findall(r"(?m)^Requires-Dist:\s*([A-Za-z0-9._-]+)", metadata)
+        if any(re.sub(r"[-_.]+", "-", name).lower() == TASK_LIBRARY for name in needs):
+            found.update(name for name in scripts if one_name(name) and (folder / name).is_file())
+    return sorted(found)
 
 
 def normal_path(path: object) -> TypeGuard[str]:
@@ -189,6 +224,51 @@ class LocalRunner:
             f"the command {command!r} of a task: {first!r} is not a command of the "
             f"environment {self.bin_of(task)}"
         )
+
+    def environment_status(self, packages: Sequence[tuple[str, str]] = ()) -> dict:
+        """Where the tasks of each package run, and which environments of this
+        machine hold a task package, for a person who manages the packages.
+
+        ``default``: the folder ``bin`` of the default environment. ``packages``:
+        for each pair of a name and a version, its folder ``bin``, whether the
+        folder exists, and where the choice comes from: ``version`` and ``package``
+        for an environment of its own, ``default`` for the default one. ``found``:
+        each command that prints the manifest of a task package. An environment of
+        the map is of the package of its name (``environment`` is ``own``). In the
+        default environment (``default``), the commands are those of each installed
+        distribution that needs the task library, see ``task_commands``. The runner
+        reads names of files and what the installer wrote about each distribution:
+        it starts nothing."""
+
+        def place(folder: Path) -> dict:
+            return {"bin": str(folder), "exists": folder.is_dir()}
+
+        answer: dict = {"default": place(self.default), "packages": [], "found": []}
+        for package, version in packages:
+            if (package, version) in self.environments:
+                folder, source = self.environments[(package, version)], "version"
+            elif package in self.environments:
+                folder, source = self.environments[package], "package"
+            else:
+                folder, source = self.default, "default"
+            answer["packages"].append(
+                {"package": package, "version": version, "source": source} | place(folder)
+            )
+        for key, folder in self.environments.items():
+            name = key if isinstance(key, str) else key[0]
+            answer["found"].append(
+                {
+                    "name": name,
+                    "command": name if one_name(name) and (folder / name).is_file() else None,
+                    "environment": "own",
+                }
+                | place(folder)
+            )
+        for name in task_commands(self.default):
+            answer["found"].append(
+                {"name": name, "command": name, "environment": "default"} | place(self.default)
+            )
+        return answer
 
     NO_LIMIT = -1.0  # for ``command``: no time limit, where None is the default limit
 

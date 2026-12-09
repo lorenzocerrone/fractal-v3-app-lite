@@ -457,8 +457,103 @@ def test_a14_the_command_of_a_task_of_a_manifest_is_a_name_in_the_bin(client):
         assert answer.status_code == 422, command
         assert "is not a command of the environment" in answer.json()["detail"]
     assert [one["package"] for one in client.get("/api/packages").json()] == ["example-tasks"]
+    # The command of a scan task starts a probe: the same rule (A20).
+    changed = manifest | {"package": "other", "scan_tasks": [dict(manifest["scan_tasks"][0])]}
+    changed["scan_tasks"][0]["command"] = "/bin/sh -c 'echo x'"
+    answer = client.post("/api/packages", json={"manifest": changed})
+    assert answer.status_code == 422
+    assert "the task convert_init" in answer.json()["detail"]
     again = manifest | {"package": "other"}
     assert client.post("/api/packages", json={"manifest": again}).status_code == 200
+
+
+def test_the_task_packages_are_managed_through_http(client):
+    """The application says where each package runs and what uses it, and removes
+    the manifest of a package. It installs nothing and removes no environment."""
+    status = client.get("/api/packages/status").json()
+    assert status["packages"] == [] and status["missing"] == []
+    default = str(Path(sys.executable).parent)
+    assert status["default"] == {"bin": default, "exists": True}
+    # The command of the environment that prints a manifest, before a manifest is there.
+    found = {one["name"]: one for one in status["found"]}
+    assert found["example-tasks"] == {
+        "name": "example-tasks",
+        "command": "example-tasks",
+        "environment": "default",
+        "bin": default,
+        "exists": True,
+    }
+    assert client.post("/api/packages", json={"command": "example-tasks"}).status_code == 200
+    name = client.post("/api/demo", json={"rows": "A", "columns": 1, "fields": 1}).json()["name"]
+
+    status = client.get("/api/packages/status").json()
+    assert "example-tasks" not in [one["name"] for one in status["found"]]
+    (package,) = status["packages"]
+    assert (package["package"], package["version"]) == ("example-tasks", "1.0.0")
+    assert package["environment"] == {
+        "bin": default,
+        "source": "default",
+        "exists": True,
+        "state": "ok",
+    }
+    assert package["commands"] == ["example-tasks"] and package["problems"] == []
+    assert package["tasks"] >= 4 and package["scan_tasks"] == 1
+    assert package["used_by"] == [{"dataset": name, "title": "demo"}]
+
+    # A project uses the package: the request says which, and removes nothing.
+    address = "/api/packages/example-tasks/1.0.0"
+    refused = client.delete(address)
+    assert refused.status_code == 422
+    assert refused.json()["reasons"] == [
+        f"the workflow of the project {name} names the task package example-tasks 1.0.0"
+    ]
+    # Not while a request changes the dataset of such a project, with ``force`` too.
+    core = client.app.state.application
+    core._take(name, "a sync")
+    try:
+        busy = client.delete(address, params={"force": True})
+        assert busy.status_code == 409 and "a sync changes its dataset now" in busy.json()["detail"]
+        # The same manifest again changes nothing. Another one for the version does.
+        manifest = client.get("/api/packages").json()[0]
+        assert client.post("/api/packages", json={"manifest": manifest}).status_code == 200
+        assert client.post("/api/demo", json={"name": "second"}).status_code == 200
+        changed = manifest | {"tasks": manifest["tasks"][:-1]}
+        assert client.post("/api/packages", json={"manifest": changed}).status_code == 409
+    finally:
+        core._release(name)
+    assert len(client.get("/api/packages").json()) == 1
+
+    removed = client.delete(address, params={"force": True})
+    assert removed.status_code == 200
+    assert removed.json() == {
+        "package": "example-tasks",
+        "version": "1.0.0",
+        "used_by": [name, "second"],
+    }
+    assert client.get("/api/packages").json() == []
+    assert Path(default, "example-tasks").is_file()  # the environment is as it was
+    status = client.get("/api/packages/status").json()
+    assert status["packages"] == []
+    assert status["missing"] == [
+        {
+            "package": "example-tasks",
+            "version": "1.0.0",
+            "used_by": [
+                {"dataset": name, "title": "demo"},
+                {"dataset": "second", "title": "second"},
+            ],
+        }
+    ]
+    assert "example-tasks" in [one["name"] for one in status["found"]]
+    # The next run request of the project says what it misses.
+    refused = client.post(f"/api/datasets/{name}/runs")
+    assert refused.status_code == 422 and "example-tasks" in refused.json()["detail"]
+    assert client.delete(address).status_code == 404
+    assert client.delete("/api/packages/example-tasks").status_code in (404, 405)
+    # The test gave the runner: the application did not choose its environments.
+    assert status["reload"] is False
+    assert client.post("/api/packages/reload").status_code == 422
+    assert client.delete(address, headers={"X-Fractal-Token": "wrong"}).status_code == 401
 
 
 def test_a3_and_a4_the_name_of_a_dataset_is_checked_before_a_write(client, tmp_path):
