@@ -63,6 +63,9 @@ export default function Explore({ catalogue, tableKey, view: wanted, onView, onT
 		[wanted, table, indexKey]
 	);
 	const viewText = view ? JSON.stringify(view) : '';
+	// What an answer of the engine is for: the table and the view. Two tables with the
+	// same columns (a plate table and its image tables) have the same view.
+	const question = view ? `${tableKey}\u0000${viewText}` : '';
 
 	// Keep the URL complete: the defaults go in, so the link shows the same view.
 	useEffect(() => {
@@ -78,7 +81,7 @@ export default function Explore({ catalogue, tableKey, view: wanted, onView, onT
 			(answer) => {
 				if (gone) return;
 				setResult(answer);
-				setAnswered(viewText);
+				setAnswered(question);
 				setStamp((now) => now + 1);
 				setError('');
 			},
@@ -88,7 +91,7 @@ export default function Explore({ catalogue, tableKey, view: wanted, onView, onT
 			gone = true;
 		};
 		// eslint-disable-next-line react-hooks/exhaustive-deps
-	}, [viewText]);
+	}, [question]);
 
 	const change = useCallback((part) => onView({ ...view, ...part }), [view, onView]);
 	const addFilter = useCallback((filter) => change({ filters: [...view.filters, filter] }), [view, change]);
@@ -130,7 +133,7 @@ export default function Explore({ catalogue, tableKey, view: wanted, onView, onT
 					{error}
 				</p>
 			)}
-			<div className="explore" data-testid="explore" data-ready={String(answered === viewText)} data-stamp={stamp}>
+			<div className="explore" data-testid="explore" data-ready={String(answered === question)} data-stamp={stamp}>
 				<aside className="side">
 					<section className="card" data-testid="columns">
 						<h3>Columns loaded</h3>

@@ -25,7 +25,9 @@ test('the demo: its plate, wells and images, and the tables of the example tasks
 	const rows = await catalogueRows(page);
 	expect(rows.map(({ tables, ...row }) => row)).toEqual([
 		{ name: 'well', level: 'Well', kind: 'not an ngio table', format: 'example-1', region: 'none', task: 'example-tasks well_table 1.0.0', count: '4 tables', freshness: 'up to date' },
-		{ name: 'nuclei', level: 'Image', kind: 'not an ngio table', format: 'example-1', region: 'none', task: 'example-tasks measure 1.0.0', count: '8 tables', freshness: '' }
+		{ name: 'nuclei', level: 'Image', kind: 'not an ngio table', format: 'example-1', region: 'none', task: 'example-tasks measure 1.0.0', count: '8 tables', freshness: '' },
+		// segment writes a masking ROI table of its label in each image (ngio layout).
+		{ name: 'nuclei_ROI_table', level: 'Image', kind: 'masking ROI', format: 'AnnData', region: 'nuclei', task: 'example-tasks segment 1.0.0', count: '8 tables', freshness: '' }
 	]);
 	expect(rows[0].tables).toEqual(wells.map((well) => `${well}/tables/well`));
 	expect(rows[1].tables).toEqual(wells.flatMap((well) => [`${well}/0/tables/nuclei`, `${well}/1/tables/nuclei`]));
@@ -47,6 +49,7 @@ test('one well of the demo', async ({ page }) => {
 	await expect(fact(page, 'images')).toHaveText('2');
 	expect((await catalogueRows(page)).map((row) => [row.name, row.count])).toEqual([
 		['well', 'plate.zarr/B/2'],
-		['nuclei', '2 tables']
+		['nuclei', '2 tables'],
+		['nuclei_ROI_table', '2 tables']
 	]);
 });
