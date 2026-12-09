@@ -1,6 +1,7 @@
 # The explorer: the feature tables of a Fractal dataset, in the browser
 
-A design for a prototype, not built. It is the successor of
+A design for a prototype, built in phases (see "Phases"); what is left is in
+`docs/roadmap.md`, "The explorer of feature tables". It is the successor of
 [fractal-feature-explorer](https://github.com/fractal-analytics-platform/fractal-feature-explorer).
 
 The first proposal had two parts: feature tables, and the regions of ROI tables drawn on
