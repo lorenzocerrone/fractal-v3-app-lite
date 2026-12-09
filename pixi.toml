@@ -180,6 +180,10 @@ explorer-unit = { cmd = "node --test src/lib/", cwd = "packages/fractal-explorer
 # The page in Chrome on the spike fixture, which the environment explorer-fixtures
 # writes the first time (about 190 MB, in tests/data, not in git).
 explorer-test = { cmd = "npm run build && npx playwright test --project spike", cwd = "packages/fractal-explorer", depends-on = ["explorer-install"], env = { VITE_ROI_VIEWER_URL = "/roi-viewer/" } }
+# The page in Chrome on a plate that the real tasks write (phase 1), and the plate
+# table that follows its image tables (phase 5): needs the environments app, tasks and
+# basic-analysis-tasks.
+explorer-test-tasks = { cmd = "npm run build && npx playwright test --project tasks", cwd = "packages/fractal-explorer", depends-on = ["explorer-install"], env = { VITE_ROI_VIEWER_URL = "/roi-viewer/" } }
 # The page in Chrome on the demo dataset, which a real app writes: needs the
 # environments app and tasks.
 explorer-test-demo = { cmd = "npm run build && npx playwright test --project demo", cwd = "packages/fractal-explorer", depends-on = ["explorer-install"], env = { VITE_ROI_VIEWER_URL = "/roi-viewer/" } }

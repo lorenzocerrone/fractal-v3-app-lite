@@ -88,7 +88,8 @@ jobs:
 
   # The explorer of feature tables, on Linux only: its pure modules, then the page in
   # Google Chrome on the spike fixture (written by the environment explorer-fixtures)
-  # and on the demo (written by a real app with the environment of the tasks).
+  # on the demo (written by a real app with the environment of the tasks), and on a
+  # plate that basic-analysis-tasks segments, measures and joins in a plate table.
   explorer:
     name: Explorer
     if: github.event_name == 'push' || github.event_name == 'pull_request'
@@ -99,7 +100,7 @@ jobs:
       - uses: prefix-dev/setup-pixi@v0.11.3
         with:
           pixi-version: v0.84.0
-          environments: explorer explorer-fixtures app tasks
+          environments: explorer explorer-fixtures app tasks basic-analysis-tasks
           locked: true
           cache: true
       - name: The pure modules of the explorer
@@ -108,6 +109,8 @@ jobs:
         run: pixi run -e explorer explorer-test
       - name: The page on the demo
         run: pixi run -e explorer explorer-test-demo
+      - name: The page on a plate of the real tasks, and its plate table
+        run: pixi run -e explorer explorer-test-tasks
       - name: The trace of a failed test
         if: failure()
         uses: actions/upload-artifact@v4

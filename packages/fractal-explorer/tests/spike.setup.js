@@ -15,7 +15,9 @@ const SPIKE = resolve(DATA_FOLDER, NAME);
 test('the spike fixture is on disk, with what polars computes from its plate table', () => {
 	if (!existsSync(resolve(SPIKE, 'fractal_dataset.json'))) write();
 	if (!existsSync(EXPECTED)) {
-		execFileSync('pixi', ['run', '-e', 'explorer-fixtures', 'python', resolve(here, 'fixtures/expected.py'), SPIKE, EXPECTED], {
+		const parquet = resolve(SPIKE, 'plate.zarr/tables/big_features/table.parquet');
+		const script = resolve(here, 'fixtures/expected.py');
+		execFileSync('pixi', ['run', '-e', 'explorer-fixtures', 'python', script, parquet, EXPECTED, 'feat_0', 'feat_1', '0.5', '1'], {
 			stdio: 'inherit'
 		});
 	}

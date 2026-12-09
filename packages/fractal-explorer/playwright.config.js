@@ -23,10 +23,18 @@ export default defineConfig({
 		// The fixtures: each is written once, in tests/data, and kept.
 		{ name: 'spike-fixture', testMatch: /spike\.setup\.js/, timeout: 600_000 },
 		{ name: 'demo-fixture', testMatch: /demo\.setup\.js/, timeout: 600_000 },
+		{ name: 'tasks-fixture', testMatch: /tasks\.setup\.js/, timeout: 900_000 },
 		{
 			name: 'spike',
 			testMatch: /(spike|explore)\.spec\.js/,
 			dependencies: ['spike-fixture'],
+			use: { browserName: 'chromium', channel: 'chrome' }
+		},
+		{
+			name: 'tasks',
+			testMatch: /tasks\.spec\.js/,
+			dependencies: ['tasks-fixture'],
+			timeout: 900_000,
 			use: { browserName: 'chromium', channel: 'chrome' }
 		},
 		{

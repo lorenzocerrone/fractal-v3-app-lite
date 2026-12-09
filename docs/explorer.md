@@ -32,12 +32,16 @@ version.
 **Order of work:** phase 4 (the package, its pixi environment, the catalogue on the
 spike fixture and on the demo; built, see "Phase 4, as built"), then phase 6 (built
 on the spike fixture, see "Phase 6, as built") on the spike fixture (it has a 10^6-row
-plate table), then phase 1 (fixtures written by the real tasks) and phase 5 (the
-plate-table task). Phases 2 and 3 are done. Each phase below has its "done when".
+plate table), then phase 1 (fixtures written by the real tasks; built, see "Phases 1
+and 5, as built") and phase 5 (the plate-table task; built, same section). Phases 2 and
+3 are done. Each phase below has its "done when".
 
 **Ask the user before deciding:** how the explorer gets a new data-service address after
-the server stops (open questions); which package gets the plate-table task; whether the
-example tasks move to ngio tables or the tests use `basic-analysis-tasks`.
+the server stops (open questions).
+
+**Decided with the user on 2026-12-09:** the plate-table task is in
+`basic-analysis-tasks`. The example tasks stay as they are and are not made ready for
+the explorer: its fixtures come from `basic-analysis-tasks`.
 
 **Facts that cost time to find** (details in the sections below):
 
@@ -455,6 +459,9 @@ drawn as an overlay, and a plate table of 10^7 rows.
    the demo story has nothing to show. Either the example tasks move to ngio, or the
    fixtures come from `threshold_segmentation` + `measure_features` on the demo plate.
    Done when: the fixture of the explorer is written by the real tasks.
+   **Built on 2026-12-09** (see "Phases 1 and 5, as built"): the example tasks stay as
+   they are; the fixture is the demo plate segmented and measured by
+   `basic-analysis-tasks`, through a real app.
 2. **The data service.** Done on main (above). What is left for the explorer: its
    origin (served by the app, or passed with `--origin`), and one test that reads a
    Parquet table and a sharded image through the real server.
@@ -474,6 +481,9 @@ drawn as an overlay, and a plate table of 10^7 rows.
    the tables of its images, with the key columns, in `basic-analysis-tasks`. Done
    when: the real plate gets one, a second run writes nothing, and a new run of the
    measurement makes it run again.
+   **Built on 2026-12-09** (see "Phases 1 and 5, as built"): `plate_table` in
+   `basic-analysis-tasks`. Checked on the demo plate through a real app; not yet on the
+   real plate (`FRACTAL_REAL_DATA` was not on the machine).
 6. **Feature tables, at the level of the old explorer.** The engine, the three filters,
    scatter (points up to about 3 × 10^5, density above), histogram, heatmap of the plate,
    export, the view in the URL. On a plate
@@ -482,8 +492,9 @@ drawn as an overlay, and a plate table of 10^7 rows.
    in a test.
    **Built on 2026-12-09 on the spike fixture** (see "Phase 6, as built"): the heatmap
    of `feat_0` by well equals what polars computes, for the mean, the median and the
-   count, with and with no filter. Not yet on the real plate, which needs phases 1 and
-   5 first (no real plate table exists).
+   count, with and with no filter. And on the plate of the real tasks (phase 1): the
+   heatmap of `area` by well equals polars, from the plate table and from the 24 image
+   tables. Not yet on the real plate (`FRACTAL_REAL_DATA` is needed).
 7. **Later**: the viewer in the explorer, and a click from a point to its object; the
    dataset tree (mocked, not needed for the first version); a plate table that is out
    of date; 0.6 and 1.x; a table in parts; consolidated metadata for large plates.
@@ -514,8 +525,7 @@ with the environments `app` and `tasks`). CI runs the three in the job `explorer
   only from its path through `concatenate_image_tables_as`.
 - **The demo** has tables of the example tasks (`table: {version: "example-1"}`), on the
   images (`nuclei`) and on the wells (`well`). They are listed as "not an ngio table",
-  with their task, and do not open. Phase 1 decides whether the example tasks move to
-  ngio.
+  with their task, and do not open. The example tasks stay so (decided in phase 1).
 - **The ROI viewer link** is `<VITE_ROI_VIEWER_URL>#source=…&image=…&table=…`, as
   `docs/roi-viewer.md` names it; with no `VITE_ROI_VIEWER_URL` at build time, no link.
   The tests build with `/roi-viewer/`.
@@ -561,6 +571,35 @@ On the spike fixture, in Chrome: `tests/explore.spec.js`, run by `explorer-test`
 - **The tests** serve the built page with `tests/serve.mjs` too, not `vite preview`,
   which refuses a second preview of the same project. `EXPLORER_PAGE_PORT` and
   `EXPLORER_DATA_PORT` move the two ports.
+
+## Phases 1 and 5, as built (2026-12-09)
+
+- **`plate_table`** (`basic-analysis-tasks`): primary the plate (writable), secondary
+  `tables`, many, the feature tables of its images; output `tables/{table_name}` in
+  the plate. It reads each table with ngio, adds `row`, `column` (an integer) and
+  `path_in_well` from the path of the table, joins them, and writes a `FeatureTable` in
+  Parquet with no `region`. ngio writes the index, `label`, as the first column, then
+  the key columns and the features. It refuses a table that is not a feature table or
+  not of an image of the plate, and warns when the columns differ. Its provenance
+  names each table it read. Tests in `tests/test_tasks.py`.
+- **In a workflow** the secondary is
+  `{"tables": {"related": [{"type": "descendant_of", "from": [{"step": "measure", "output": "table"}]}]}}`
+  and the primary the plate of the scan, as in `tests/app.js` (`analysisWorkflow`).
+- **The fixture of the real tasks** (`tests/tasks.setup.js`): a real app on
+  `tests/data/tasks-home` makes the demo plate (3 rows × 4 columns, 2 fields: 24
+  images), registers `basic-analysis-tasks`, and runs convert (example tasks), then
+  `threshold_segmentation`, `measure_features` and `plate_table`: about 50 s, written
+  once and kept. 122 objects. polars computes `area` by well from it, as for the spike.
+- **The tests** (`tests/tasks.spec.js`, `explorer-test-tasks`, in CI): the catalogue
+  lists the plate table and the image tables with their tasks; the heatmap of `area` by
+  well equals polars for the mean, the median and the count, with and with no filter,
+  from the plate table and from the image tables; and the done check of phase 5 on a
+  second app (`rerun-home`, 2 images): the first run makes the plate table, a second
+  run runs no job, and a new `min_size` of the segmentation runs the segmentation, the
+  measurement and the plate table again. The run record counts the jobs of each step
+  (`counts[].done`).
+- **The demo plate fills 12 wells of a 96-well plate**: the heatmap draws a count of 0
+  in the other wells, which polars does not list.
 
 ## Open questions
 

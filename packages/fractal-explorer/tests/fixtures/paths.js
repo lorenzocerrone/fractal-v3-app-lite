@@ -11,3 +11,10 @@ export const DEMO_HOME = 'demo-home';
 export const DEMO_NAME = 'explorer';
 /** The folder of the demo dataset. */
 export const DEMO = `${DEMO_HOME}/demo/${DEMO_NAME}/data`;
+/** The home folder of the app that writes the fixture of the real tasks, and its name. */
+export const TASKS_HOME = 'tasks-home';
+export const TASKS_NAME = 'analysis';
+/** The folder of the dataset that the real tasks write. */
+export const TASKS = `${TASKS_HOME}/demo/${TASKS_NAME}/data`;
+/** What polars computes from the plate table of the real tasks. */
+export const TASKS_EXPECTED = resolve(DATA_FOLDER, 'tasks-expected.json');
