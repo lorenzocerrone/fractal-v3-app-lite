@@ -5,18 +5,24 @@ The runner is of the test: it starts no process. The home folder is below ``tmp_
 import json
 import sqlite3
 from datetime import datetime
+from pathlib import Path
 
 import pytest
 from fractal_app_lite.application import Application, Refused
 from fractal_app_lite.projects import ProjectRecord, name_of, unique
 from fractal_app_lite.store import Store
 from fractal_hash import DATASET_HASH
+from fractal_runner_local import DATASET_DOCUMENT, LocalRunner
 from fractal_spec.models.node.db import DatasetRecord
 from fractal_spec.models.sync.common import SyncResult
 
 
 class Runner:
     """A sync finds a dataset with no node."""
+
+    def folders(self, path=None, hidden=False) -> dict:
+        """Every folder is there, and empty."""
+        return {"exists": True, "folder": True, "dataset": False, "entries": 0, "error": None}
 
     def system_task(self, dataset, name, document) -> str:
         root = {"path": ".", "type": "collection", "name": dataset.name, "hash": DATASET_HASH}
@@ -160,3 +166,125 @@ def test_a_database_with_no_projects_gets_one_for_each_dataset(tmp_path):
     again.remove_dataset("old")
     with pytest.raises(KeyError):
         again.project("old")
+
+
+# The folder of a new dataset -------------------------------------------------------
+
+
+class OnDisk(Runner):
+    """The folders are the ones of the disk, as the local runner reads them. The
+    sync creates the folder of a new dataset, as the system task does."""
+
+    def __init__(self, tmp_path):
+        self.local = LocalRunner(tmp_path / "work", tmp_path)
+
+    def folders(self, path=None, hidden=False) -> dict:
+        return self.local.folders(path, hidden)
+
+    def system_task(self, dataset, name, document) -> str:
+        Path(dataset.folder).mkdir(exist_ok=True)
+        (Path(dataset.folder) / DATASET_DOCUMENT).write_text("{}")
+        return super().system_task(dataset, name, document)
+
+
+@pytest.fixture
+def disk(tmp_path):
+    return Application(tmp_path / "home", OnDisk(tmp_path))
+
+
+def test_a_dataset_with_no_name_takes_one_from_its_title(disk, tmp_path):
+    plan = disk.plan_dataset(None, str(tmp_path / "a"), title="Plate 12, DAPI")
+    assert plan["name"] == "Plate-12-DAPI" and plan["title"] == "Plate 12, DAPI"
+    assert plan["state"] == "new" and plan["reasons"] == []
+    assert disk.store.datasets() == [] and not (tmp_path / "a").exists()
+
+    first = disk.register_dataset(None, str(tmp_path / "a"), title="Plate 12, DAPI")
+    assert first.name == "Plate-12-DAPI" and (tmp_path / "a").is_dir()
+    assert disk.store.project(first.name).title == "Plate 12, DAPI"
+    second = disk.register_dataset(None, str(tmp_path / "b"), title="Plate 12, DAPI")
+    assert second.name == "Plate-12-DAPI-2"
+    # A name that the request gives is taken as it is, or refused.
+    with pytest.raises(Refused, match="a dataset with the name Plate-12-DAPI exists"):
+        disk.register_dataset("Plate-12-DAPI", str(tmp_path / "c"))
+    with pytest.raises(Refused, match="is not a name for a dataset"):
+        disk.register_dataset("a/b", str(tmp_path / "c"))
+    assert not (tmp_path / "c").exists()
+
+
+def test_what_a_new_dataset_finds_in_its_folder(disk, tmp_path):
+    def plan(folder, **more):
+        return disk.plan_dataset("screen", str(folder), **more)
+
+    # A folder that is not there is created, and the folders above it are not.
+    assert plan(tmp_path / "new")["state"] == "new" and plan(tmp_path / "new")["reasons"] == []
+    deep = plan(tmp_path / "typo" / "new")
+    assert deep["state"] == "new" and len(deep["reasons"]) == 1
+    assert f"the folder {tmp_path / 'typo'} does not exist" in deep["reasons"][0]
+    with pytest.raises(Refused, match="does not exist"):
+        disk.register_dataset("screen", str(tmp_path / "typo" / "new"))
+    assert not (tmp_path / "typo").exists() and disk.store.datasets() == []
+
+    (tmp_path / "empty").mkdir()
+    (tmp_path / "empty" / ".DS_Store").write_text("")
+    assert plan(tmp_path / "empty") | {"folder": 0} == {
+        "name": "screen",
+        "title": "screen",
+        "folder": 0,
+        "state": "empty",
+        "entries": 0,
+        "reasons": [],
+    }
+
+    # A folder with something in it and no dataset: only when the user asks.
+    (tmp_path / "used").mkdir()
+    (tmp_path / "used" / "notes.txt").write_text("x")
+    (tmp_path / "used" / "raw").mkdir()
+    used = plan(tmp_path / "used")
+    assert used["state"] == "content" and used["entries"] == 2
+    assert "holds 2 entries and no dataset" in used["reasons"][0]
+    assert plan(tmp_path / "used", adopt=True)["reasons"] == []
+    with pytest.raises(Refused, match="no dataset"):
+        disk.register_dataset("screen", str(tmp_path / "used"))
+    assert not (tmp_path / "used" / DATASET_DOCUMENT).exists()
+
+    # A folder that holds a dataset: the project opens it.
+    (tmp_path / "there").mkdir()
+    (tmp_path / "there" / DATASET_DOCUMENT).write_text("{}")
+    (tmp_path / "there" / "plate.zarr").mkdir()
+    there = plan(tmp_path / "there")
+    assert there["state"] == "dataset" and there["reasons"] == []
+
+    (tmp_path / "file").write_text("x")
+    assert "is a file, and not a folder" in plan(tmp_path / "file")["reasons"][0]
+    for folder in ("relative", "./here", f"{tmp_path}/a/../b"):
+        refused = plan(folder)
+        assert "is absolute and has no .." in refused["reasons"][0], folder
+    assert "OME-Zarr 0.5 only" in plan(tmp_path / "new", ome_zarr_version="0.4")["reasons"][0]
+    assert plan(f"{tmp_path}/new/")["folder"] == str(tmp_path / "new")
+
+
+def test_two_datasets_never_share_a_folder(disk, tmp_path):
+    (tmp_path / "data").mkdir()
+    disk.register_dataset("first", str(tmp_path / "data" / "first"))
+
+    def reason(folder):
+        return disk.plan_dataset("second", str(folder))["reasons"]
+
+    assert reason(tmp_path / "data" / "first") == ["the folder is the folder of the project first"]
+    assert reason(tmp_path / "data" / "first" / "inside") == [
+        "the folder is inside the folder of the project first"
+    ]
+    # The folder above holds the dataset, and other entries: two reasons.
+    above = reason(tmp_path / "data")
+    assert above[0] == "the folder holds the folder of the project first" and len(above) == 2
+    assert reason(tmp_path / "data" / "first-2") == []
+    with pytest.raises(Refused) as refused:
+        disk.register_dataset("second", str(tmp_path / "data"))
+    assert refused.value.reasons == above
+    assert [one.name for one in disk.store.datasets()] == ["first"]
+
+    # A dataset that the application forgot leaves its folder free.
+    disk.forget_dataset("first")
+    assert reason(tmp_path / "data" / "first") == []
+    again = disk.plan_dataset("second", str(tmp_path / "data" / "first"))
+    assert again["state"] == "dataset"

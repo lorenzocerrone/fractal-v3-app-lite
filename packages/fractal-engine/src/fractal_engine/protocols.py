@@ -78,6 +78,13 @@ class Runner(Protocol):
         """Start a viewer on the node at ``path`` of a dataset, and return at once."""
         ...
 
+    def folders(self, path: str | None = None, hidden: bool = False) -> dict:
+        """The folders inside a folder of the place, for a user who chooses the
+        folder of a dataset: a dict with ``path``, ``parent``, ``home``, ``exists``,
+        ``folder``, ``dataset``, ``entries``, ``folders``, ``more`` and ``error``.
+        The runner reads names, and opens no file."""
+        ...
+
     def command(self, arguments: Sequence[str], task: Any = None) -> str:
         """Run a command of the environment of a task package to its end, and return
         what it prints."""

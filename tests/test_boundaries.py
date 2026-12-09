@@ -83,6 +83,15 @@ def test_imports(package):
     assert dists <= declared(package), f"{package} imports what it does not declare"
 
 
+def test_the_runner_and_the_disk_side_name_the_same_dataset_document():
+    """The runner imports nothing of the disk side, and it knows a dataset in a
+    folder by the name of its document."""
+    from fractal_disk import v05
+    from fractal_runner_local import DATASET_DOCUMENT
+
+    assert DATASET_DOCUMENT == v05.DATASET_DOCUMENT
+
+
 def test_e7_the_local_runner_has_each_method_of_the_protocol():
     """E7 of docs/bugs.md: the protocol names what the engine and the server call on
     a runner, and the local runner takes the same arguments."""
@@ -104,6 +113,7 @@ def test_e7_the_local_runner_has_each_method_of_the_protocol():
         "log",
         "log_part",
         "open_viewer",
+        "folders",
         "command",
         "refuses",
     ]

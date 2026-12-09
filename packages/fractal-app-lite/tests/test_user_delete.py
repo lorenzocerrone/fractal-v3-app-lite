@@ -20,6 +20,10 @@ class Runner:
 
     code = 2
 
+    def folders(self, path=None, hidden=False) -> dict:
+        """Every folder is there, and empty."""
+        return {"exists": True, "folder": True, "dataset": False, "entries": 0, "error": None}
+
     def system_task(self, dataset, name, document) -> str:
         if name == "delete":
             raise Failed("the delete failed: Fractal is not the path of a node", self.code)

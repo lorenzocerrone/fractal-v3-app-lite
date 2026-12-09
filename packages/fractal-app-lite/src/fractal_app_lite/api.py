@@ -18,7 +18,6 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 from fractal_predictor import readable_names
-from fractal_spec.models.node.db import DatasetRecord
 from fractal_spec.models.run.common import ScanRequest
 from pydantic import ValidationError
 
@@ -31,6 +30,7 @@ from fractal_app_lite.requests import (
     PackageRequest,
     PreviewRequest,
     ProjectChange,
+    ProjectRequest,
     ViewRequest,
 )
 
@@ -116,9 +116,28 @@ def create_app(application: Application | None = None) -> FastAPI:
         return [summary(record, counts, registered) for record in core.store.datasets()]
 
     @api.post("/api/datasets")
-    def register_dataset(body: DatasetRecord):
-        record = core.register_dataset(body.name, body.folder, body.ome_zarr_version)
+    def register_dataset(body: ProjectRequest):
+        """A new dataset in a folder, and so a new project. With ``dry``, what the
+        request does and why it is refused."""
+        if body.dry:
+            return core.plan_dataset(
+                body.name, body.folder, body.ome_zarr_version, body.title, body.adopt
+            )
+        record = core.register_dataset(
+            body.name,
+            body.folder,
+            body.ome_zarr_version,
+            title=body.title,
+            description=body.description,
+            adopt=body.adopt,
+        )
         return summary(record)
+
+    @api.get("/api/fs")
+    def folders(path: str | None = None, hidden: bool = False):
+        """The folders inside a folder of the machine of the runner, for a user who
+        chooses the folder of a dataset. With no ``path``: the home folder."""
+        return core.folders(path, hidden)
 
     @api.get("/api/datasets/{dataset}")
     def dataset(dataset: str):

@@ -11,7 +11,7 @@ import time
 import uuid
 from collections.abc import Sequence
 from datetime import UTC, datetime
-from pathlib import Path
+from pathlib import Path, PurePath
 
 import jsonschema
 from fractal_engine import (
@@ -45,7 +45,7 @@ from fractal_spec.models.workflow.common import Workflow
 from pydantic import ValidationError
 
 from fractal_app_lite.events import Events
-from fractal_app_lite.projects import ProjectRecord
+from fractal_app_lite.projects import ProjectRecord, name_of, unique
 from fractal_app_lite.store import Store
 
 ATTEND_EVERY = 0.5  # seconds between two questions to the runner about a job
@@ -269,24 +269,103 @@ class Application:
 
     # The datasets -----------------------------------------------------------------
 
+    def folders(self, path: str | None = None, hidden: bool = False) -> dict:
+        """The folders inside a folder of the place, through the runner: for a user
+        who chooses the folder of a dataset."""
+        try:
+            return self.runner.folders(path or None, hidden)
+        except Exception as error:
+            raise Refused(str(error)) from error
+
+    def plan_dataset(
+        self,
+        name: str | None,
+        folder: str,
+        ome_zarr_version: str = "0.5",
+        title: str | None = None,
+        adopt: bool = False,
+    ) -> dict:
+        """What a request for a new dataset does, and each reason why it is refused.
+        Nothing is written.
+
+        A new dataset with no name takes one from its title. The folder is the
+        folder of no other dataset, holds none and is inside none: two datasets
+        never share files. A folder that does not exist is created, and its parent
+        is there: a path with a mistake creates no tree of folders. A folder that
+        holds something and no dataset becomes a dataset only with ``adopt``."""
+        reasons: list[str] = []
+        names = {one.name for one in self.store.datasets()}
+        if name is None:
+            name = unique(name_of(title or ""), names)
+        else:
+            try:
+                check_name(name)
+            except Refused as reason:
+                reasons.append(str(reason))
+            if name in names:
+                reasons.append(f"a dataset with the name {name} exists")
+        answer = {"name": name, "title": title or name, "folder": folder, "state": None}
+        answer |= {"entries": 0, "reasons": reasons}
+        if ome_zarr_version != "0.5":
+            reasons.append("this application works on OME-Zarr 0.5 only")
+        place = PurePath(folder)
+        if not place.is_absolute() or ".." in place.parts:
+            reasons.append(f"the folder of a dataset is absolute and has no .., not {folder}")
+            return answer
+        answer["folder"] = folder = str(place)
+        for other in self.store.datasets():
+            theirs = PurePath(other.folder)
+            if place == theirs:
+                reasons.append(f"the folder is the folder of the project {other.name}")
+            elif theirs in place.parents:
+                reasons.append(f"the folder is inside the folder of the project {other.name}")
+            elif place in theirs.parents:
+                reasons.append(f"the folder holds the folder of the project {other.name}")
+        found = self.folders(folder, hidden=True)
+        answer["entries"] = found["entries"]
+        if found["error"]:
+            reasons.append(f"the folder {folder} cannot be read: {found['error']}")
+        elif not found["exists"]:
+            answer["state"] = "new"
+            parent = self.folders(str(place.parent))
+            if not parent["folder"]:
+                reasons.append(
+                    f"the folder {place.parent} does not exist: the application creates "
+                    f"the folder of a dataset, and not the folders above it"
+                )
+        elif not found["folder"]:
+            reasons.append(f"{folder} is a file, and not a folder")
+        elif found["dataset"]:
+            answer["state"] = "dataset"
+        elif found["entries"] == 0:
+            answer["state"] = "empty"
+        else:
+            answer["state"] = "content"
+            if not adopt:
+                reasons.append(
+                    f"the folder {folder} holds {found['entries']} entries and no dataset: "
+                    "choose an empty folder or a new one, or ask to adopt it"
+                )
+        return answer
+
     def register_dataset(
         self,
-        name: str,
+        name: str | None,
         folder: str,
         ome_zarr_version: str = "0.5",
         title: str | None = None,
         description: str = "",
+        adopt: bool = False,
     ):
         """A new dataset, and so a new project: its title is its name when the
-        request gives none."""
-        if ome_zarr_version != "0.5":
-            raise Refused("this application works on OME-Zarr 0.5 only")
-        check_name(name)
-        if any(one.name == name for one in self.store.datasets()):
-            raise Refused(f"a dataset with the name {name} exists")
-        if not Path(folder).is_absolute():
-            raise Refused(f"the folder of a dataset is absolute, not {folder}")
-        record = DatasetRecord(name=name, folder=folder, ome_zarr_version=ome_zarr_version)
+        request gives none, and its name comes from its title when it gives none.
+        See ``plan_dataset`` for what is refused."""
+        plan = self.plan_dataset(name, folder, ome_zarr_version, title, adopt)
+        if plan["reasons"]:
+            raise Refused(plan["reasons"][0], plan["reasons"])
+        name, folder = str(plan["name"]), str(plan["folder"])
+        # The plan refused every other version.
+        record = DatasetRecord(name=name, folder=folder, ome_zarr_version="0.5")
         try:
             project = ProjectRecord(
                 title=title or name, description=description, created=datetime.now(UTC)

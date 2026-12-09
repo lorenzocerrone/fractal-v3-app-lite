@@ -33,6 +33,11 @@ from fractal_spec.models.run.db import JobState, JobUpdate
 from fractal_spec.models.task.common import Job, ProbeJob
 
 ERROR_LINES = 8
+# The name of the document of a dataset in its folder, for OME-Zarr 0.5: see the
+# layout on disk of the specification. The runner looks for the name, and opens no
+# file with it.
+DATASET_DOCUMENT = "fractal_dataset.json"
+MAX_FOLDERS = 2000  # the most folders in one answer of ``folders``
 
 
 class CommandFailed(Exception):
@@ -463,6 +468,71 @@ class LocalRunner:
                 start_new_session=True,  # it outlives a stop of the server
             )
         return process.pid
+
+    def folders(self, path: str | None = None, hidden: bool = False) -> dict:
+        """The folders inside a folder of this machine, for a user who chooses the
+        folder of a dataset. With no ``path``: the home folder of the user. The
+        runner reads the names and the kinds of the entries, and opens no file.
+
+        The answer holds ``path`` (the folder, absolute), ``parent`` (or None for a
+        root), ``home``, ``exists``, ``folder`` (it is a folder), ``dataset`` (it
+        holds the document of a dataset), ``entries`` (how many entries it has, the
+        hidden ones not counted), ``folders`` (``name``, ``dataset`` and ``zarr`` for
+        each folder inside, by name; a hidden one only with ``hidden``), ``more``
+        (the folders that the answer leaves out) and ``error`` (why the runner
+        cannot read the folder, or None)."""
+        if path is not None and not isinstance(path, str):
+            raise CommandFailed(f"{path!r} is not the path of a folder")
+        start = Path(path) if path else Path.home()
+        if not start.is_absolute() or "\0" in str(start) or ".." in start.parts:
+            raise CommandFailed(f"{path!r} is not the absolute path of a folder, with no ..")
+        answer: dict = {
+            "path": str(start),
+            "parent": str(start.parent) if start.parent != start else None,
+            "home": str(Path.home()),
+            "exists": False,
+            "folder": False,
+            "dataset": False,
+            "entries": 0,
+            "folders": [],
+            "more": 0,
+            "error": None,
+        }
+        found = []
+        try:
+            with os.scandir(start) as entries:
+                answer["exists"] = answer["folder"] = True
+                for entry in entries:
+                    if entry.name == DATASET_DOCUMENT:
+                        answer["dataset"] = True
+                    if entry.name.startswith("."):
+                        if not hidden:
+                            continue
+                    else:
+                        answer["entries"] += 1
+                    try:
+                        inside = entry.is_dir()
+                    except OSError:
+                        inside = False
+                    if inside:
+                        found.append(entry.name)
+        except FileNotFoundError:
+            return answer
+        except NotADirectoryError:
+            return answer | {"exists": True}
+        except OSError as error:
+            return answer | {"exists": True, "folder": True, "error": error.strerror or str(error)}
+        found.sort(key=lambda name: (name.casefold(), name))
+        answer["more"] = max(0, len(found) - MAX_FOLDERS)
+        answer["folders"] = [
+            {
+                "name": name,
+                "dataset": os.path.lexists(start / name / DATASET_DOCUMENT),
+                "zarr": name.endswith(".zarr"),
+            }
+            for name in found[:MAX_FOLDERS]
+        ]
+        return answer
 
     LOG_PART = 64 * 1024  # bytes
 

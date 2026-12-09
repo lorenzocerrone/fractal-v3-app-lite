@@ -158,6 +158,71 @@ def test_a_dataset_is_a_project_and_the_list_says_how_big_it_is(client):
     assert again["name"] == name and again["project"]["title"] == "demo"
 
 
+def test_a_new_project_in_a_folder_that_the_user_chooses(client, tmp_path):
+    place = tmp_path / "place"
+    (place / "screens").mkdir(parents=True)
+    (place / "raw").mkdir()
+    (place / "raw" / "image.tif").write_text("x")
+    (place / "notes.txt").write_text("x")
+
+    # The folders of the machine, to choose one.
+    listed = client.get("/api/fs", params={"path": str(place)}).json()
+    assert listed["path"] == str(place) and listed["parent"] == str(tmp_path)
+    assert [one["name"] for one in listed["folders"]] == ["raw", "screens"]
+    assert listed["entries"] == 3 and not listed["dataset"]
+    assert client.get("/api/fs").json()["path"] == client.get("/api/fs").json()["home"]
+    for path in ("relative", f"{place}/../x"):
+        assert client.get("/api/fs", params={"path": path}).status_code == 422
+    assert client.get("/api/fs", params={"path": str(place / "none")}).json()["exists"] is False
+
+    # What the request does, with nothing written: the name comes from the title.
+    body = {"title": "Plate 12", "folder": str(place / "screens" / "plate-12")}
+    body |= {"ome_zarr_version": "0.5"}
+    plan = client.post("/api/datasets", json=body | {"dry": True}).json()
+    assert plan == {
+        "name": "Plate-12",
+        "title": "Plate 12",
+        "folder": body["folder"],
+        "state": "new",
+        "entries": 0,
+        "reasons": [],
+    }
+    assert client.get("/api/datasets").json() == [] and not Path(body["folder"]).exists()
+
+    created = client.post("/api/datasets", json=body | {"description": "DAPI"}).json()
+    assert created["name"] == "Plate-12" and created["folder"] == body["folder"]
+    assert created["project"]["title"] == "Plate 12" and created["project"]["description"] == "DAPI"
+    assert (Path(body["folder"]) / "fractal_dataset.json").is_file()
+    marks = client.get("/api/fs", params={"path": str(place / "screens")}).json()["folders"]
+    assert marks == [{"name": "plate-12", "dataset": True, "zarr": False}]
+
+    # A path with a mistake creates no tree of folders, and two projects share no file.
+    refusals = [
+        (str(place / "scrents" / "plate-13"), "does not exist"),
+        (body["folder"], "is the folder of the project Plate-12"),
+        (str(place / "screens"), "holds the folder of the project Plate-12"),
+        (str(place / "raw"), "holds 1 entries and no dataset"),
+        (str(place / "notes.txt"), "is a file"),
+    ]
+    for folder, reason in refusals:
+        answer = client.post("/api/datasets", json=body | {"folder": folder})
+        assert answer.status_code == 422 and reason in answer.json()["detail"], folder
+        dry = client.post("/api/datasets", json=body | {"folder": folder, "dry": True}).json()
+        assert any(reason in one for one in dry["reasons"]) and dry["name"] == "Plate-12-2"
+    assert not (place / "scrents").exists()
+    assert not (place / "raw" / "fractal_dataset.json").exists()
+    assert [one["name"] for one in client.get("/api/datasets").json()] == ["Plate-12"]
+
+    # A folder with other content becomes a dataset when the user asks for it.
+    adopted = client.post(
+        "/api/datasets", json=body | {"folder": str(place / "raw"), "adopt": True}
+    )
+    assert adopted.status_code == 200 and adopted.json()["name"] == "Plate-12-2"
+    assert (place / "raw" / "image.tif").read_text() == "x"
+    for bad in ({"folder": str(place / "x"), "ome_zarr_version": "0.5"}, body | {"title": " "}):
+        assert client.post("/api/datasets", json=bad).status_code == 422
+
+
 def test_a2_a_package_command_is_a_name_in_the_bin_of_the_tasks(client, tmp_path):
     """A2 of docs/bugs.md: the request starts no program that is outside the ``bin``."""
     script, marker = tmp_path / "any-program", tmp_path / "it-ran"
