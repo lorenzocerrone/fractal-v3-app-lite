@@ -65,7 +65,7 @@ function regionOf(attrs: Attrs): string | null {
 export async function listTables(image: Loc): Promise<TableEntry[]> {
   let group;
   try {
-    group = await zarr.open(image.resolve("tables"), { kind: "group" });
+    group = await zarr.open.v3(image.resolve("tables"), { kind: "group" });
   } catch (e) {
     if (e instanceof zarr.NotFoundError) return [];
     throw e;
@@ -74,7 +74,7 @@ export async function listTables(image: Loc): Promise<TableEntry[]> {
   return Promise.all(
     names.map(async (name) => {
       try {
-        const table = await zarr.open(group.resolve(name), { kind: "group" });
+        const table = await zarr.open.v3(group.resolve(name), { kind: "group" });
         return { name, type: (table.attrs.type as string) ?? null, region: regionOf(table.attrs) };
       } catch {
         return { name, type: null, region: null };
@@ -85,15 +85,15 @@ export async function listTables(image: Loc): Promise<TableEntry[]> {
 
 /** The values of a 1D node, as plain JS values; a masked entry is null. */
 async function readColumn(loc: Loc): Promise<Array<string | number | null>> {
-  const node = await zarr.open(loc);
+  const node = await zarr.open.v3(loc);
   if (node instanceof zarr.Array) return plain(await zarr.get(node));
   const kind = node.attrs["encoding-type"];
   if (typeof kind !== "string" || !kind.startsWith("nullable-"))
     throw new Error(`${loc.path}: a group of encoding ${JSON.stringify(kind)}, not a column`);
-  const values = plain(await zarr.get(await zarr.open(node.resolve("values"), { kind: "array" })));
+  const values = plain(await zarr.get(await zarr.open.v3(node.resolve("values"), { kind: "array" })));
   let mask: Array<unknown> = [];
   try {
-    mask = plain(await zarr.get(await zarr.open(node.resolve("mask"), { kind: "array" })));
+    mask = plain(await zarr.get(await zarr.open.v3(node.resolve("mask"), { kind: "array" })));
   } catch (e) {
     if (!(e instanceof zarr.NotFoundError)) throw e;
   }
@@ -108,17 +108,17 @@ function plain(chunk: { data: unknown }): Array<string | number | null> {
 
 /** The regions of the table `name` of an image. Refuses a table that is no ROI table. */
 export async function readRoiTable(image: Loc, name: string): Promise<RoiTable> {
-  const table = await zarr.open(image.resolve(`tables/${name}`), { kind: "group" });
+  const table = await zarr.open.v3(image.resolve(`tables/${name}`), { kind: "group" });
   const type = table.attrs.type as string | undefined;
   if (!ROI_TABLE_TYPES.includes(type as RoiTable["type"]))
     throw new Error(`${name} is a ${type ?? "table with no type"}, not a ROI table`);
 
-  const obs = await zarr.open(table.resolve("obs"), { kind: "group" });
+  const obs = await zarr.open.v3(table.resolve("obs"), { kind: "group" });
   const indexName = (obs.attrs._index as string) ?? (table.attrs.index_key as string) ?? "_index";
   const [rowNames, colNames, X] = await Promise.all([
     readColumn(obs.resolve(indexName)),
     readColumn(table.resolve("var/_index")),
-    zarr.open(table.resolve("X"), { kind: "array" }).then((a) => zarr.get(a)),
+    zarr.open.v3(table.resolve("X"), { kind: "array" }).then((a) => zarr.get(a)),
   ]);
   if (X.shape.length !== 2) throw new Error(`${name}: X has ${X.shape.length} dimensions, not 2`);
   const [nRows, nCols] = X.shape;
