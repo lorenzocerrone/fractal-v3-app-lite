@@ -1,0 +1,16 @@
+diff --git a/package.json b/package.json
+index eef7bfd..dd218cb 100644
+--- a/package.json
++++ b/package.json
+@@ -50,7 +50,8 @@
+     },
+     "overrides": {
+       "react-is": "^18.3.1",
+-      "wgsl_reflect": "1.2.0"
++      "wgsl_reflect": "1.2.0",
++      "zod-ome-ngff": "link:../zod-ome-ngff"
+     }
+   }
+-}
++}
+\ No newline at end of file

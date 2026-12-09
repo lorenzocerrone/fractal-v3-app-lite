@@ -1,0 +1,274 @@
+# The ROI viewer: the regions of a ROI table, on the image, in vizarr
+
+A design for a prototype, not built. It is one of two projects that came out of one
+proposal; the other is the explorer of feature tables (`docs/explorer.md`). This one is
+small: open an image in vizarr, on a page of its own, with the regions of one of its ROI
+tables drawn over it.
+
+## Start here: for the session that builds the ROI viewer
+
+This branch, `claude/roi-viewer`, was cut from main at `1324b76` on 2026-12-09 with
+everything the prototyping session found. The explorer of feature tables is a separate
+project on the branch `claude/explorer-dashboard`, built in its own session.
+
+**First, settle one question with the user.** The design below is a page of its own with
+`@biongff/vizarr`. Since it was written, main got a viewer panel inside the app (Svelte,
+one plane at a time). Drawing the regions on that panel is now the smaller job. See
+"What changed on main the same day" and ask which to build first. Everything else on
+this page holds for both; only "The parts" and phases 2, 3 and 5 differ.
+
+**Read first:** this page; `docs/viewer.md` on main (the panel, and "Who serves the
+pixels": the data service); `prototypes/roi-viewer-spike/README.md` (a working Viv page
+with the regions drawn and checked by pixels, the fixture, and how the vizarr app was
+built); the ngio ROI table spec (`docs/table_specs/` in the ngio repository, v1.1.6).
+
+**Settled, do not reopen without the user:** read only; Fractal data in OME-Zarr 0.5;
+tables per the ngio spec; the page reads the ROI table itself with zarrita ≥ 0.7.7 (not
+`@biongff/roi-selector`); no contact with BioNGFF during the proof of concept: work only
+through vizarr's existing props.
+
+**Facts that cost time to find** (details below):
+
+- A region is in micrometres from the image origin (`x_micrometer`, `y_micrometer`,
+  `len_x_micrometer`, `len_y_micrometer`, plus `z`). Pixels of a level are micrometres
+  over that level's `scale`. Whether vizarr's `additionalLayers` want pixels or physical
+  units is not known: check it first.
+- ngio's ROI table: `X` is a float32 2D array, column names in `var/_index`, region
+  names in the `obs` index; both indexes are groups (`values` + `mask`), not arrays. The
+  index is `label` for a masking ROI table and `FieldIndex` for a ROI table; `type` and
+  `region` are in the table's attributes.
+- `@biongff/roi-selector` and `@biongff/anndata-zarr` pin zarrita 0.5.0, which fails on
+  Zarr v3 `string` and on those groups: unusable on ngio tables.
+- `@biongff/vizarr` 1.5.0 depends on deck.gl ~9.0 (not a peer): a layer must come from
+  that same copy. Its `@vivjs/loaders` 0.17.2 is patched in the monorepo and not on npm;
+  a bundler may stop on two unused imports.
+- The data service puts the token in the path, names only the origins it was given, and
+  clamps ranges: sharded images work. Serve the page from the app's origin.
+- Viv: build the selection from the axes (index 0 on non-y/x axes).
+- On main, `cellvoyager-converter` writes ROI tables through ngio; no task writes a
+  masking ROI table yet; the example tasks write tables in their own format.
+
+Decided on 2026-12-09:
+
+- **A page of its own**, opened from the app in a new tab. Not a panel of the tab
+  Dataset.
+- **vizarr of BioNGFF** (https://github.com/BioNGFF/vizarr), where the development of
+  vizarr goes on, as a library: the React component `Vizarr` of the npm package
+  `@biongff/vizarr`. React for the page, as for the explorer.
+- **No change upstream for the proof of concept.** What vizarr lacks for this page, the
+  page does itself, through the extension points that vizarr already has. Nothing is
+  reported or proposed to BioNGFF during the proof of concept.
+- **Read only.** The page shows regions; it does not draw, edit or save them.
+- Data that Fractal processed, in OME-Zarr 0.5; tables in the ngio table specification.
+
+## What changed on main the same day, and the first question to settle
+
+The refactor of the app landed on main on 2026-12-09, after this design was written.
+Two things in it bear on this project (`docs/viewer.md`):
+
+- **The data service exists.** `fractal-system-task serve`, started by the runner, asked
+  for by `POST /api/datasets/{dataset}/files`. See "What the data must give" below.
+- **The app has a viewer of its own, in the page.** The record of a plate, a well, an
+  image or a label shows a view: one plane, the channels, the contrast, a level of the
+  pyramid, a label over its image. Svelte, `zarrita` 0.7.7 and `ome-zarr.js` 0.0.23, in
+  `packages/fractal-app-lite/ui/src/lib/viewer/`. It reads a whole plane at one level,
+  with no tiles, and its page says: "no table, no points, no shapes".
+
+So there are now two places for the regions of a ROI table:
+
+| | a page with vizarr (this design) | the viewer panel of the app |
+| --- | --- | --- |
+| what draws | `@biongff/vizarr` (React, deck.gl 9.0, MUI) | the Svelte panel of main |
+| pan and zoom on a large image | yes, tile by tile | no: one plane at one level, a zoom of its pixels |
+| new dependencies | React, vizarr, deck.gl, MUI | none: an SVG or canvas overlay on the plane |
+| the regions | a `PolygonLayer` in `additionalLayers` | rectangles in pixels of the level shown: micrometres over the pixel size of that level |
+| where the user is | a new tab | the record of the image, where the table is listed |
+
+The user chose "a page of its own" before the panel existed. **Confirm with the user
+first** whether that still holds. A reasonable order is the panel first (small, no new
+stack, uses the same table reader), then the vizarr page when pan and zoom on large
+images is needed. The table reader of ngio ROI tables (below) is needed either way.
+
+Also, `docs/viewer.md` on main says that npm has vizarr 0.3.0 only. That is the
+package `vizarr` of hms-dbmi. BioNGFF publishes `@biongff/vizarr` 1.5.0 on npm, the
+one this design uses.
+
+## What it does
+
+1. The dataset pane of a project has a button on an image, and on a ROI table of an
+   image: "Open in viewer". It opens
+   `<viewer>/#source=<base URL of the data service>&image=<path>&table=<name>&roi=<name of a region>`.
+   The base URL holds the token, so it is in the fragment.
+2. The page shows the image in vizarr, with its channels, its labels and vizarr's own
+   controls.
+3. Beside it, the ROI tables of the image (from the list of its tables and the `type`
+   of each) and the regions of the chosen table.
+4. The regions of the chosen table are drawn over the image.
+5. A click on a region in the list moves the camera to it. A click on a region in the
+   image selects it in the list. Both go to the URL, so a view can be shared.
+
+## How: the extension points of vizarr
+
+The component `Vizarr` of `@biongff/vizarr` 1.5.0 has, in its published types:
+
+| prop | use here |
+| --- | --- |
+| `sources` | the URL of the image |
+| `additionalLayers?: Layer[]` | a deck.gl `PolygonLayer` of the regions |
+| `viewState`, `onViewStateChange` | the camera: move it to a region, keep it in the URL |
+| `onPluginClick?: (coordinate) => boolean` | a click on the image, in the coordinates of the view; the page finds the region under it |
+| `onPluginHover` | the region under the pointer |
+
+The page reads the ROI table itself, with zarrita 0.7.7, and gives vizarr the layer.
+
+**Coordinates.** A region is in micrometres from the origin of the image
+(`x_micrometer`, `y_micrometer`, `len_x_micrometer`, `len_y_micrometer`). The spike on
+Viv drew them in pixels of level 0: micrometres over the pixel size. vizarr places an
+image with a model matrix built from its coordinate transformations, so its coordinates
+of view may already be physical. Which one the layer needs is the first thing to check
+when the page is built (phase 2).
+
+## Why not the ROI selector of vizarr
+
+The monorepo of BioNGFF has a package `roi-selector`, which finds the ROI tables of an
+image and imports them. It does not fit, for three reasons found on 2026-12-09:
+
+- **It cannot read a table of ngio.** It pins zarrita 0.5.0, which does not decode the
+  data type `string` of Zarr v3 ("Unknown or unsupported data_type: string"). Every
+  text column that ngio writes through zarr-python 3 is of that type: the names of the
+  columns of `X` and the names of the regions. zarrita 0.7.7 decodes it.
+- **It does not read the nullable encoding of ngio.** ngio writes `var/_index` and the
+  index of `obs` as a group of encoding `nullable-string-array` (or a nullable integer),
+  with `values` and `mask`. `roi-selector` opens them as arrays. `anndata-zarr`, the
+  sibling package, fails on the same point ("Expected node of kind array, found
+  group").
+- **It is a tool for drawing.** The regions of a table come in through the select tool,
+  a dialog and a checkbox, and become regions that the user can edit. Here a link opens
+  one table, read only, on one region.
+
+So the page reads the table itself. These are reports for BioNGFF after the proof of
+concept.
+
+## What the data must give
+
+HTTP, CORS for the origin of the page, and range requests, ended at the end of the file
+when the range goes past it. `@biongff/vizarr` 1.5.0 pins `@zarrita/storage` 0.1.4,
+which reads the index of a shard past the end of the file. On a server that answers
+with the bytes up to the end, as nginx, S3 and RFC 9110 do, it works. On one that sends
+a `Content-Length` it cannot fill, a sharded image fails with
+`ERR_CONTENT_LENGTH_MISMATCH`.
+
+The data service of main does what is needed (read in
+`packages/fractal-system-tasks/src/fractal_system_tasks/serve.py`, not yet run against
+vizarr):
+
+- Files are `<base URL>/<path>`, with the base URL `http://127.0.0.1:<port>/<token>`:
+  the token is in the path. No header is needed.
+- A range is ended at the end of the file, a suffix range is answered, and only a range
+  that starts past the end is 416.
+- CORS names only the origins that the server was given and allows the header `Range`.
+  So the page is served by the app (under `/viewer/`), or the app passes its origin.
+- It stops after 15 minutes with no request; a new server has a new address.
+
+## The check of 2026-12-09
+
+The app of the BioNGFF monorepo (`sites/app`, version 1.5.0, commit `af36d42`), built
+from source, in headless Chromium, on the plate of the spike of `docs/explorer.md`: two
+wells of OME-Zarr 0.5 written by ngio 1.1.6, one with sharded arrays, a label, a masking
+ROI table and a feature table in each image.
+
+| what | result |
+| --- | --- |
+| an image, no shards | drawn, no error |
+| an image, sharded, a server that ends the range at the end of the file | drawn, no error |
+| the same, a server that does not | fails: `ERR_CONTENT_LENGTH_MISMATCH` |
+| the plate | drawn as a grid of the two wells, no error |
+| the label of the image | listed in the panel; not turned on in the check |
+| the ROI table, through the select tool and "Import ROIs" | listed (4 regions, `masking_roi_table`); the import draws nothing: "Could not read var index", "No ROIs were imported" |
+| the same table, copied with plain string arrays as indexes | the same failure: zarrita 0.5.0 does not decode `string` |
+| the feature table, `?anndata=` | "Could not read feature names": a group where an array was expected |
+
+The build needed one change, local to the check: the dependency `zod-ome-ngff`, which
+the monorepo takes from GitHub, came from a clone, and the type check was skipped
+(two copies of `zod`). Nothing of it is part of the design.
+
+## The parts
+
+```
+packages/fractal-roi-viewer/
+  package.json        react, @biongff/vizarr 1.5.0, its peers (MUI 7, emotion),
+                      deck.gl ~9.0 (the version of vizarr), zarrita 0.7.7
+  src/rois.ts         the ROI tables of an image, and the regions of one: ngio AnnData,
+                      with the nullable encoding
+  src/layer.ts        the regions as a PolygonLayer, and the region under a point
+  src/App.tsx         the page: Vizarr, the list, the state in the URL
+  tests/              Playwright, on the fixture of the explorer
+```
+
+- **deck.gl ~9.0.** `@biongff/vizarr` has deck.gl as a dependency and not as a peer. A
+  layer of the page must come from the same copy of deck.gl as the viewer, so the page
+  pins the same version, and the lock file must hold one copy.
+- **The patch of vizarr.** The monorepo patches `@vivjs/loaders` 0.17.2 to remove two
+  imports that it does not use (`zarr`, `lzw-tiff-decoder`). The npm package does not
+  carry the patch. A bundler may stop on those imports; if so, the page carries the same
+  patch.
+- **The reader** is about 50 lines: `X`, the names of its columns, the names of the
+  regions. It is the same code as the table reader of the explorer, for ROI tables
+  only. The two stay separate until the explorer has its reader; then the viewer takes
+  it.
+- The app serves the build under `/viewer/`, as it would serve the explorer.
+
+## With the app
+
+- The data service of a dataset: `POST /api/datasets/{dataset}/files`, on main.
+- The dataset pane knows from the node records which nodes are tables, and their image.
+  It does not know the kind of a table (that is in the attributes of the table, which
+  the app does not read), so the button is on each image and on each table, and the page
+  says when a table is not a ROI table.
+- The page opens in a new tab. Nothing of vizarr or React goes into the page of the
+  app.
+
+## If vizarr does not work as a library
+
+The proof of concept has two ways back, both checked on 2026-12-09:
+
+- **Viv directly**, as in the spike of `docs/explorer.md`: Viv 0.23 and a
+  `PolygonLayer` drew the regions in the right place, on both wells. vizarr's controls
+  of channels and of contrast, and the plate, are then to build.
+- **The app of vizarr with no regions.** The app reads `?viewState=` from its URL, so
+  a link can open an image on one region, with no box drawn. The list of regions is then
+  in the page of the app.
+
+## Phases
+
+0. **The check.** Done on 2026-12-09: see above.
+1. **Tables that a tool reads**, shared with the explorer. On main, `cellvoyager-converter`
+   writes the ROI tables of each image through ngio's writer; the example tasks still
+   write a format of their own. No task writes a masking ROI table yet. The fixture of
+   the spike (`prototypes/roi-viewer-spike/`) has one, written by ngio.
+2. **The page, alone.** Vite, React, `@biongff/vizarr` on the plate of the spike: the
+   build passes, one image is drawn. Then the reader and the layer: the regions on the
+   image, checked by the pixels of the canvas as in the spike, which also answers the
+   question of the coordinates. Done when: a Playwright test opens an image with
+   `table=` and `roi=`, finds the camera on the region and its rectangle drawn.
+3. **The clicks.** A click in the list and on the image, both ways; the state in the
+   URL. Done when: a Playwright test clicks a region in the image and finds its row
+   selected, and a reload keeps the view.
+4. **The data service.** Done on main. Left: the origin of the page, and a test that
+   vizarr draws a sharded image through the real server.
+5. **In the app.** The button in the dataset pane, the build served under `/viewer/`.
+   Done when: a Playwright test of the app opens the viewer from the demo, in a new tab,
+   on a region of the demo.
+
+Phases 2 and 3 need no change on main: the fixture of the spike and a static server
+are enough.
+
+## Open questions
+
+- **The coordinates of `additionalLayers`**: pixels of level 0, or physical units
+  (phase 2).
+- **A 3D image.** A region has `z_micrometer` and `len_z_micrometer`; vizarr shows one
+  plane. The page draws the regions that cross the plane in view, or all of them. One
+  plane first, with all regions.
+- **A plate.** vizarr draws a plate as a grid. Regions over a plate need the place of
+  each image in the grid. Later.

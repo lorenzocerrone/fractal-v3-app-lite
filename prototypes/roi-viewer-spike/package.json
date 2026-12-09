@@ -1,0 +1,20 @@
+{
+  "name": "roi-viewer-spike",
+  "private": true,
+  "type": "commonjs",
+  "description": "Throwaway spike of 2026-12-09 for docs/roi-viewer.md: the regions of an ngio ROI table drawn over an OME-Zarr 0.5 image with Viv and deck.gl, and checks of the BioNGFF vizarr app.",
+  "dependencies": {
+    "@deck.gl/core": "~9.4.0",
+    "@deck.gl/geo-layers": "~9.4.0",
+    "@deck.gl/layers": "~9.4.0",
+    "@hms-dbmi/viv": "^0.23.0",
+    "@luma.gl/constants": "~9.4.0",
+    "@luma.gl/core": "~9.4.0",
+    "@luma.gl/engine": "~9.4.0",
+    "@luma.gl/shadertools": "~9.4.0",
+    "@luma.gl/webgl": "~9.4.0",
+    "pngjs": "^7.0.0",
+    "vite": "^8.4.2",
+    "zarrita": "^0.7.7"
+  }
+}
