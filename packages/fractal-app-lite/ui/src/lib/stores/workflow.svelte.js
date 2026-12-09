@@ -9,7 +9,6 @@ export const flow = $state({
 	saving: false,
 	preview: null,
 	stale: false, // the draft changed, and the preview is of the draft before
-	open: null, // the id of the open step card
 	highlight: null, // { step, argument }: the nodes to mark in the tree
 	undo: 0, // how many changes the user can undo, and redo
 	redo: 0
@@ -36,7 +35,6 @@ export function load(workflow) {
 	workflow.steps ??= [];
 	flow.saved = JSON.stringify(workflow);
 	flow.draft = workflow;
-	flow.open = workflow.steps[0]?.id ?? null;
 	past = [];
 	future = [];
 	current = flow.saved;
@@ -183,21 +181,4 @@ export const dirty = () => flow.draft !== null && JSON.stringify(flow.draft) !==
 export const stepState = (id) => flow.preview?.preview?.steps.find((one) => one.step === id);
 export const stepCounts = (id) => flow.preview?.counts?.find((one) => one.step === id);
 
-/** A value for each required parameter of a schema, so that a new step is valid soon. */
-export function defaults(schema) {
-	const values = {};
-	for (const [name, property] of Object.entries(schema?.properties || {})) {
-		if (property.default !== undefined) values[name] = property.default;
-		else if ((schema.required || []).includes(name)) {
-			values[name] = property.type === 'string' ? name.replace(/_name$/, '') : 0;
-		}
-	}
-	return values;
-}
 
-export function uniqueId(base, taken) {
-	let id = base;
-	let number = 1;
-	while (taken.includes(id)) id = `${base}_${++number}`;
-	return id;
-}

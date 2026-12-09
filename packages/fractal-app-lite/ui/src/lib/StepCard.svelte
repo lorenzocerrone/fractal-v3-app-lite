@@ -2,7 +2,7 @@
 	// One step of the workflow: its task, where each node argument takes its node, and
 	// its parameters. The counts beside each part come from the engine, on the draft.
 	import { taskOf } from './stores/catalog.svelte.js';
-	import { page } from './stores/page.svelte.js';
+	import { select } from './stores/selection.svelte.js';
 	import { flow, stepState, stepCounts, edited } from './stores/workflow.svelte.js';
 	import { refusesMove } from './workflow/refs.js';
 	import RenameId from './RenameId.svelte';
@@ -16,7 +16,6 @@
 	const task = $derived(taskOf(step.task));
 	const state = $derived(stepState(step.id));
 	const counts = $derived(stepCounts(step.id));
-	const open = $derived(flow.open === step.id);
 	const notMade = $derived(
 		['blocked', 'refused'].flatMap((kind) =>
 			(flow.preview?.preview?.[kind] || [])
@@ -67,24 +66,19 @@
 	function remove() {
 		flow.draft.steps.splice(index, 1);
 		edited();
+		select({ step: null }, { replace: true });
 	}
 
+	// The nodes that a node argument selects, marked in the tree of the dataset.
 	function highlight(argument) {
 		flow.highlight = { step: step.id, argument };
-		page.tab = 'dataset';
 	}
 	const selected = (argument) => flow.preview?.selected?.[step.id]?.[argument]?.length ?? 0;
 </script>
 
-<section class="card step" class:open class:temporary={step.temporary}>
-	<header
-		class="row"
-		role="button"
-		tabindex="0"
-		onclick={() => (flow.open = open ? null : step.id)}
-		onkeydown={(event) => event.key === 'Enter' && (flow.open = open ? null : step.id)}
-	>
-		<span class="caret">{open ? '▾' : '▸'}</span>
+<section class="step" class:temporary={step.temporary} data-testid="step-editor">
+	<header class="row">
+		<span class="number">{index + 1}</span>
 		<h3>{step.name || step.id}</h3>
 		<span class="chip mono">{step.task.name}</span>
 		{#if step.temporary}<span class="chip temp">temporary</span>{/if}
@@ -101,11 +95,10 @@
 		{/if}
 	</header>
 
-	{#if open}
-		<div class="body">
+	<div class="body">
 			<div class="row meta">
 				<label class="row">name <input bind:value={step.name} oninput={edited} /></label>
-				<RenameId kind="step" id={step.id} onrenamed={(id) => (flow.open = id)} />
+				<RenameId kind="step" id={step.id} onrenamed={(id) => select({ step: id }, { replace: true })} />
 				<span class="muted small">{step.task.package} {step.task.version}</span>
 				<label class="row" title="The run removes the data of the nodes of a temporary step when no later job needs it"
 					><input
@@ -266,32 +259,32 @@
 					<span class="mono">({reason.primary.path}{reason.primary.id ? ` ${reason.primary.id}` : ''}{reason.count > 1 ? ', …' : ''})</span>
 				</div>
 			{/each}
-		</div>
-	{/if}
+	</div>
 </section>
 
 <style>
 	.step {
-		padding: 0;
+		display: flex;
+		flex-direction: column;
+		gap: 8px;
 	}
-	.step.temporary {
+	.step.temporary header {
 		border-left: 3px solid var(--temp);
+		padding-left: 8px;
 	}
-	.step.open {
-		border-color: var(--accent);
-	}
-	header {
-		padding: 8px 12px;
-		cursor: pointer;
-		user-select: none;
-	}
-	.caret {
-		color: var(--muted);
-		width: 10px;
+	.number {
+		flex: none;
+		width: 20px;
+		height: 20px;
+		border-radius: 50%;
+		background: var(--accent);
+		color: #fff;
+		font-size: 11px;
+		display: flex;
+		align-items: center;
+		justify-content: center;
 	}
 	.body {
-		border-top: 1px solid var(--line);
-		padding: 10px 12px 12px;
 		display: flex;
 		flex-direction: column;
 		gap: 8px;

@@ -1,0 +1,155 @@
+<script>
+	// The workspace of a project, in one page: the outline of the workflow, the
+	// editor of one step, the dataset, and the runs in a drawer at the bottom. What
+	// the user selects in one pane, the others show.
+	import { untrack } from 'svelte';
+	import { afterNavigate } from '$app/navigation';
+	import { layout, resize, set } from '../stores/layout.svelte.js';
+	import { fail } from '../stores/page.svelte.js';
+	import { history, showRun, noRun } from '../stores/runs.svelte.js';
+	import { selection, adopt } from '../stores/selection.svelte.js';
+	import { flow, undo, redo } from '../stores/workflow.svelte.js';
+	import Handle from '../shell/Handle.svelte';
+	import Dataset from '../Dataset.svelte';
+	import RunDrawer from '../run/RunDrawer.svelte';
+	import Outline from './Outline.svelte';
+	import EditorPane from './EditorPane.svelte';
+
+	// Back, forward and a link change the address: the selection follows.
+	afterNavigate((navigation) => navigation.to && adopt(navigation.to.url));
+
+	// The scan or the step in the editor: the one of the selection, or the first step.
+	const selected = $derived.by(() => {
+		const scans = flow.draft.scans.map((one) => one.id);
+		const steps = flow.draft.steps.map((one) => one.id);
+		if (selection.step && (steps.includes(selection.step) || scans.includes(selection.step))) return selection.step;
+		return steps[0] ?? scans[0] ?? null;
+	});
+
+	// The run on the page: the one of the selection, or the run that is active, or
+	// the last one.
+	const active = $derived(history.runs.find((one) => one.state === 'active'));
+	const wanted = $derived(selection.run ?? active?.run ?? history.runs[0]?.run ?? null);
+	$effect(() => {
+		const id = wanted;
+		untrack(() => {
+			if (!id) noRun();
+			else if (history.run?.run !== id) showRun(id).catch(fail);
+		});
+	});
+
+	// Undo and redo of the workflow. A text field keeps its own undo.
+	function keys(event) {
+		if (!(event.metaKey || event.ctrlKey)) return;
+		const field = event.target.closest?.('input, textarea, select, dialog, [contenteditable]');
+		if (field) return;
+		const key = event.key.toLowerCase();
+		if (key === 'z' && !event.shiftKey) undo();
+		else if ((key === 'z' && event.shiftKey) || key === 'y') redo();
+		else return;
+		event.preventDefault();
+	}
+
+	// The sizes that the user chose, inside what the window has room for.
+	let width = $state(0);
+	let height = $state(0);
+	const CENTRE = 360; // the least width of the editor
+	const outline = $derived(Math.min(layout.outline, Math.max(180, width - CENTRE - 260)));
+	const dataset = $derived(Math.min(layout.dataset, Math.max(260, width - outline - CENTRE)));
+	const drawer = $derived(Math.min(layout.drawer, Math.max(120, height - 160)));
+	const full = $derived(layout.drawerOpen && layout.drawerMax);
+</script>
+
+<svelte:window onkeydown={keys} />
+
+<div class="workspace" bind:clientWidth={width} bind:clientHeight={height} data-testid="workspace">
+	{#if !full}
+		<div class="panes">
+			<aside class="pane" style:width="{outline}px">
+				<Outline {selected} />
+			</aside>
+			<Handle label="the width of the outline" onmove={(by) => resize('outline', by, 180, width - CENTRE - 260)} />
+			<section class="pane centre">
+				<EditorPane {selected} />
+			</section>
+			{#if layout.datasetFolded}
+				<button class="rail" title="show the dataset" onclick={() => set('datasetFolded', false)}>
+					<span>dataset</span>
+				</button>
+			{:else}
+				<Handle
+					label="the width of the dataset pane"
+					onmove={(by) => resize('dataset', -by, 260, width - outline - CENTRE)}
+				/>
+				<aside class="pane" style:width="{dataset}px">
+					<Dataset />
+				</aside>
+			{/if}
+		</div>
+		{#if layout.drawerOpen}
+			<Handle
+				vertical={false}
+				label="the height of the runs"
+				onmove={(by) => resize('drawer', -by, 120, height - 160)}
+			/>
+		{:else}
+			<div class="edge"></div>
+		{/if}
+	{/if}
+	<div class="bottom" class:full style:height={layout.drawerOpen && !full ? `${drawer}px` : null}>
+		<RunDrawer />
+	</div>
+</div>
+
+<style>
+	.workspace {
+		flex: 1;
+		min-height: 0;
+		display: flex;
+		flex-direction: column;
+		overflow: hidden;
+	}
+	.panes {
+		flex: 1;
+		min-height: 0;
+		display: flex;
+	}
+	.pane {
+		flex: none;
+		min-width: 0;
+		overflow: auto;
+		background: var(--card);
+	}
+	.pane.centre {
+		flex: 1;
+		background: var(--page);
+	}
+	.rail {
+		flex: none;
+		width: 26px;
+		border: none;
+		border-left: 1px solid var(--line);
+		border-radius: 0;
+		background: var(--card);
+		color: var(--muted);
+		padding: 0;
+	}
+	.rail span {
+		writing-mode: vertical-rl;
+		font-size: 11px;
+		text-transform: uppercase;
+		letter-spacing: 0.04em;
+	}
+	.edge {
+		flex: none;
+		height: 1px;
+		background: var(--line);
+	}
+	.bottom {
+		flex: none;
+		min-height: 0;
+	}
+	.bottom.full {
+		flex: 1;
+	}
+</style>

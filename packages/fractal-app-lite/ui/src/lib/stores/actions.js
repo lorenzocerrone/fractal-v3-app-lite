@@ -6,6 +6,8 @@ import { catalog } from './catalog.svelte.js';
 import { flow, saveNow } from './workflow.svelte.js';
 import { history } from './runs.svelte.js';
 import { refresh } from './live.js';
+import { set } from './layout.svelte.js';
+import { select } from './selection.svelte.js';
 
 // The two requests that create a project give its record: the page goes to it.
 export const createDemo = () =>
@@ -44,6 +46,9 @@ export const run = () =>
 	act('run', async () => {
 		await saveNow();
 		const started = await api.post(path('/runs'));
+		// The page follows the new run, and shows its jobs.
+		select({ run: null, job: null });
+		set('drawerOpen', true);
 		history.run = await api.get(`/runs/${started.run}`);
 		await refresh();
 	});

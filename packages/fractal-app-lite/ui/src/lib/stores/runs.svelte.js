@@ -31,9 +31,20 @@ export async function moreRuns(dataset) {
 	history.more = page.length === PAGE;
 }
 
+// The page asks for one run at a time: an answer for an earlier one is dropped.
+let asked = 0;
+
 export const showRun = async (id) => {
-	history.run = await api.get(`/runs/${id}`);
+	const mine = ++asked;
+	const run = await api.get(`/runs/${id}`);
+	if (mine === asked) history.run = run;
 };
+
+/** No run on the page, and no answer for one on its way. */
+export function noRun() {
+	asked++;
+	history.run = null;
+}
 
 /** A run summary from the server: in the list, and in the run on the page. */
 export function putRun(summary) {

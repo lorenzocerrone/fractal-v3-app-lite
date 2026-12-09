@@ -1,0 +1,52 @@
+// How the user arranged the workspace: the sizes of the panes, and what is folded.
+// The browser keeps it, for every project.
+const KEY = 'fractal.layout.v1';
+
+const first = {
+	outline: 250, // the width of the outline, in pixels
+	outlineView: 'list', // 'list' or 'graph'
+	dataset: 400, // the width of the dataset pane
+	datasetFolded: false,
+	drawer: 300, // the height of the run drawer when it is open
+	drawerOpen: false,
+	drawerMax: false, // the drawer fills the page
+	panel: null // 'filters' or 'sources': the panel above the editor
+};
+
+function read() {
+	try {
+		const kept = JSON.parse(globalThis.localStorage?.getItem(KEY) || '{}');
+		return { ...first, ...(kept && typeof kept === 'object' ? kept : {}) };
+	} catch {
+		return { ...first };
+	}
+}
+
+export const layout = $state(read());
+
+let timer = null;
+
+/** Keep the layout in the browser, soon: a drag changes a size many times. */
+export function keep() {
+	clearTimeout(timer);
+	timer = setTimeout(() => {
+		try {
+			globalThis.localStorage?.setItem(KEY, JSON.stringify($state.snapshot(layout)));
+		} catch {
+			// The browser keeps nothing: the layout lasts as long as the page.
+		}
+	}, 200);
+}
+
+const clamp = (value, low, high) => Math.min(Math.max(value, low), Math.max(low, high));
+
+/** Change a size by a number of pixels, inside its limits. */
+export function resize(key, by, low, high) {
+	layout[key] = clamp(layout[key] + by, low, high);
+	keep();
+}
+
+export function set(key, value) {
+	layout[key] = value;
+	keep();
+}

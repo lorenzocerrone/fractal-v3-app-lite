@@ -4,7 +4,8 @@
 	import { run, stop, scan } from './stores/actions.js';
 	import { data } from './stores/data.svelte.js';
 	import { page, fail } from './stores/page.svelte.js';
-	import { history, showRun, jobLog, logPart, ended, failure, moreRuns } from './stores/runs.svelte.js';
+	import { history, jobLog, logPart, ended, failure, moreRuns } from './stores/runs.svelte.js';
+	import { select } from './stores/selection.svelte.js';
 	import { flow } from './stores/workflow.svelte.js';
 
 	let shown = $state({}); // the groups of the gate that are open
@@ -197,7 +198,7 @@
 					>
 					<tbody>
 						{#each history.runs as one}
-							<tr class="pick" class:chosen={history.run?.run === one.run} onclick={() => showRun(one.run)}>
+							<tr class="pick" class:chosen={history.run?.run === one.run} onclick={() => select({ run: one.run, job: null })}>
 								<td>{one.number}</td>
 								<td
 									><span class="chip {tone[one.state]}" title={one.error || ''}

@@ -2,6 +2,9 @@
 	// The scans and the steps as a graph: an edge for each entry of `from`.
 	import { flow, stepState } from './stores/workflow.svelte.js';
 
+	// `selected`: the id of the scan or of the step in the editor.
+	let { selected = null, onselect = () => {} } = $props();
+
 	const COLUMN = 130;
 	const ROW = 46;
 	const WIDTH = 118;
@@ -86,12 +89,12 @@
 		<g
 			transform="translate({node.x},{node.y})"
 			class="node {tone(node)}"
-			class:open={flow.open === node.id}
+			class:open={selected === node.id}
 			class:temporary={node.temporary}
 			role="button"
 			tabindex="0"
-			onclick={() => !node.scan && (flow.open = node.id)}
-			onkeydown={(event) => event.key === 'Enter' && !node.scan && (flow.open = node.id)}
+			onclick={() => onselect(node.id)}
+			onkeydown={(event) => event.key === 'Enter' && onselect(node.id)}
 		>
 			<rect width={WIDTH} height={HEIGHT} rx={node.scan ? 15 : 6} />
 			<text x={WIDTH / 2} y={HEIGHT / 2 + 4} text-anchor="middle"
@@ -146,5 +149,6 @@
 	}
 	.node.open rect {
 		stroke: var(--accent);
+		stroke-width: 2;
 	}
 </style>

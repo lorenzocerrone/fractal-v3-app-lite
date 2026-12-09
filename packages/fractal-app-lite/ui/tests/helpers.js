@@ -41,27 +41,40 @@ export async function openProject(page, name) {
 	await expect(page.getByTestId('project-name')).toHaveText(name);
 }
 
-const tab = (page, name) => page.getByTestId('project-tabs').getByRole('button', { name, exact: true });
+// The workspace of a project holds the workflow, the dataset and the runs in one
+// page. The runs are in a drawer that folds.
+async function drawer(page, open) {
+	const now = (await page.getByTestId('drawer').getAttribute('data-open')) === 'true';
+	if (now !== open) await page.getByTestId('drawer-toggle').click();
+	await expect(page.getByTestId('drawer')).toHaveAttribute('data-open', String(open));
+}
 
-export const showWorkflow = (page) => tab(page, 'Workflow').click();
-export const showDataset = (page) => tab(page, 'Dataset').click();
-export const showRuns = (page) => tab(page, 'Runs').click();
+export const showWorkflow = (page) => drawer(page, false);
+export const showDataset = (page) => expect(page.getByTestId('dataset')).toBeVisible();
+export const showRuns = (page) => drawer(page, true);
 export const showTasks = (page) => page.goto('/tasks');
 
 /** The button that starts a run, and that stops the run that is active. */
 export const runButton = (page) => page.getByTestId('run-button');
 
-/** The editor of a step, open: by the name of the step. */
+/** The row of a step or of a scan in the outline of the workflow, by its name. */
+export const outlineRow = (page, name) => page.getByTestId('outline-row').filter({ hasText: name });
+
+/** The editor of a step: by the name of the step in the outline. */
 export async function openStep(page, name) {
-	const card = page.locator('section.step', { has: page.getByRole('heading', { name }) });
-	if (!(await card.getByRole('button', { name: 'rename' }).isVisible())) {
-		await card.getByRole('heading', { name }).click();
-	}
-	return card;
+	await outlineRow(page, name).click();
+	const editor = page.getByTestId('step-editor');
+	await expect(editor.getByRole('heading', { name })).toBeVisible();
+	return editor;
 }
 
 /** The editor of the first scan. */
-export const openScan = async (page) => page.locator('section.scan').first();
+export async function openScan(page) {
+	await page.getByTestId('outline-row').first().click();
+	const editor = page.getByTestId('scan-editor');
+	await expect(editor).toBeVisible();
+	return editor;
+}
 
 /** The row of a step in the table of the next run. */
 export const planRow = (page, step) =>

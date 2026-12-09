@@ -100,6 +100,7 @@ test('rename, conditions, undo, filters and a file', async ({ page, request }, i
 	await settle(page);
 
 	// Export, a change, and the import of the file brings the workflow back.
+	await openStep(page, 'Segment nuclei');
 	const download = page.waitForEvent('download');
 	await page.getByRole('button', { name: 'export' }).click();
 	const file = join(info.outputPath(), 'workflow.json');

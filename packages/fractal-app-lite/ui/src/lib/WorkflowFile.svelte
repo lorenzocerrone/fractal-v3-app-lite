@@ -5,6 +5,9 @@
 	import { page, path, fail } from './stores/page.svelte.js';
 	import { flow, undo, redo, replace } from './stores/workflow.svelte.js';
 
+	// What comes first in the bar: the caller puts its own buttons there.
+	let { children = null } = $props();
+
 	let picker;
 	let importing = $state(null); // { name, workflow, check, error }
 
@@ -43,9 +46,11 @@
 </script>
 
 <div class="row bar">
+	{@render children?.()}
+	<span class="grow"></span>
 	<button class="quiet" disabled={!flow.undo} onclick={undo} title="undo (Ctrl or ⌘ Z)">↶ undo</button>
 	<button class="quiet" disabled={!flow.redo} onclick={redo} title="redo (Ctrl or ⌘ Shift Z)">↷ redo</button>
-	<span class="grow"></span>
+	<span class="gap"></span>
 	<button class="quiet" onclick={exportFile}>export</button>
 	<button class="quiet" onclick={() => picker.click()}>import…</button>
 	<input
@@ -86,5 +91,8 @@
 <style>
 	.bar {
 		gap: 4px;
+	}
+	.gap {
+		width: 8px;
 	}
 </style>

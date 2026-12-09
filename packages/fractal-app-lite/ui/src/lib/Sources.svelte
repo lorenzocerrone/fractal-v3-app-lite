@@ -3,7 +3,8 @@
 	// `from` names. A rename changes each entry that names it.
 	import Entries from './Entries.svelte';
 	import { fail } from './stores/page.svelte.js';
-	import { flow, edited, replace, uniqueId } from './stores/workflow.svelte.js';
+	import { flow, edited, replace } from './stores/workflow.svelte.js';
+	import { uniqueId } from './workflow/newStep.js';
 	import { renameSource, uses } from './workflow/refs.js';
 
 	const names = $derived(Object.keys(flow.draft.sources || {}));

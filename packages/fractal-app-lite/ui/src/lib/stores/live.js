@@ -9,7 +9,7 @@ import { page, path, fail } from './page.svelte.js';
 import { catalog } from './catalog.svelte.js';
 import { data } from './data.svelte.js';
 import { load, clear, flush, readPreview } from './workflow.svelte.js';
-import { history, putRun, putJob, putRuns, runsQuery } from './runs.svelte.js';
+import { history, putRun, putJob, putRuns, runsQuery, noRun } from './runs.svelte.js';
 
 let stopEvents = null;
 let refreshTimer = null;
@@ -42,7 +42,7 @@ export function leave() {
 	const saved = flush();
 	left = left.then(() => saved);
 	clear();
-	history.run = null;
+	noRun();
 	history.runs = [];
 	history.more = false;
 	data.nodes = [];

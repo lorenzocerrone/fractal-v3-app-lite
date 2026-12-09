@@ -3,7 +3,8 @@
 	// names no filter. A rename changes each condition that names it.
 	import Where from './Where.svelte';
 	import { fail } from './stores/page.svelte.js';
-	import { flow, edited, replace, uniqueId } from './stores/workflow.svelte.js';
+	import { flow, edited, replace } from './stores/workflow.svelte.js';
+	import { uniqueId } from './workflow/newStep.js';
 	import { renameFilter, uses } from './workflow/refs.js';
 
 	const names = $derived(Object.keys(flow.draft.filters || {}));

@@ -1,17 +1,19 @@
 <script>
 	// What the user must see on any page: a run of the project on the page that
 	// stopped with an error, and the last error of a request.
+	import { set } from '$lib/stores/layout.svelte.js';
 	import { page } from '$lib/stores/page.svelte.js';
-	import { history, showRun, failure } from '$lib/stores/runs.svelte.js';
+	import { history, failure } from '$lib/stores/runs.svelte.js';
+	import { select } from '$lib/stores/selection.svelte.js';
 
 	const lastRun = $derived(history.runs[0]);
 	// The notice of a failed run stays until the user closes it or a new run starts.
 	let closed = $state(null);
 	const failed = $derived(lastRun?.error && closed !== lastRun.run ? lastRun : null);
 
-	async function openFailed() {
-		page.tab = 'runs';
-		await showRun(failed.run).catch(() => {});
+	function openFailed() {
+		set('drawerOpen', true);
+		select({ run: failed.run, job: null }, { link: true });
 	}
 </script>
 

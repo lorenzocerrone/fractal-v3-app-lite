@@ -3,10 +3,13 @@
 	// with its data, a hollow dot is a node whose data a clear removed.
 	import { sync, deleteNodes, view } from './stores/actions.js';
 	import { data } from './stores/data.svelte.js';
+	import { set } from './stores/layout.svelte.js';
 	import { page } from './stores/page.svelte.js';
+	import { nodeKey } from './stores/query.js';
+	import { selection, select } from './stores/selection.svelte.js';
 	import { flow } from './stores/workflow.svelte.js';
 
-	let chosen = $state(null); // the key of the node in the detail panel
+	const chosen = $derived(selection.node); // the key of the node in the detail panel
 	let collapsed = $state(new Set());
 	let cascade = $state(null); // the nodes that a delete removes, before the delete
 	let synced = $state(null);
@@ -18,7 +21,7 @@
 		if (await view(path)) opened = path;
 	}
 
-	const keyOf = (ref) => `${ref.path}|${ref.id ?? ''}`;
+	const keyOf = nodeKey;
 
 	const tree = $derived.by(() => {
 		const children = new Map();
@@ -101,14 +104,51 @@
 	async function confirmDelete() {
 		await deleteNodes([{ path: node.path, id: node.id }], false);
 		cascade = null;
-		chosen = null;
+		select({ node: null });
 	}
 </script>
 
-<div class="layout">
-	<section class="card">
+{#snippet row(one, depth)}
+	{@const key = keyOf(one)}
+	{@const below = tree.children.get(key) || []}
+	{@const closed = collapsed.has(key)}
+	<div
+		class="node"
+		class:chosen={chosen === key}
+		class:marked={marked.has(key)}
+		style="padding-left: {depth * 14 + 4}px"
+		role="button"
+		tabindex="0"
+		onclick={() => (select({ node: key }), (cascade = null))}
+		onkeydown={(event) => event.key === 'Enter' && select({ node: key })}
+	>
+		<button
+			class="caret"
+			onclick={(event) => (event.stopPropagation(), toggle(key))}
+			style:visibility={below.length ? 'visible' : 'hidden'}>{closed ? '▸' : '▾'}</button
+		>
+		<span class="dot {one.type}" class:hollow={one.state === 'no_data'}></span>
+		<span class="name">{one.id ?? one.name}</span>
+		<span class="muted small">{one.fractal?.role || one.type}</span>
+		{#if one.state === 'no_data'}<span class="chip temp">no data</span>{/if}
+		{#if fate.has(key)}
+			<span class="chip {fate.get(key).group === 'overwrite' ? 'warn' : 'refuse'}" title={fate.get(key).label}
+				>{fate.get(key).group.replace('_', ' ')}</span
+			>
+		{/if}
+		<span class="grow"></span>
+		{#if closed}<span class="muted small">{below.length} inside</span>{/if}
+		{#if one.owner}<span class="muted small owner">{one.owner}</span>{/if}
+	</div>
+	{#if !closed}
+		{#each below as child}{@render row(child, depth + 1)}{/each}
+	{/if}
+{/snippet}
+
+<div class="layout" data-testid="dataset">
+	<section class="top-part">
 		<div class="row top">
-			{#each kinds as [type, count]}<span class="chip">{count} {type}</span>{/each}
+			<span class="cap">dataset</span>
 			<span class="grow"></span>
 			<label class="row small muted"
 				>mark
@@ -130,6 +170,10 @@
 				title="Read the dataset on disk again: the disk is authoritative"
 				onclick={async () => (synced = await sync())}>{page.working === 'sync' ? 'Syncing…' : 'Sync'}</button
 			>
+			<button class="quiet" title="fold the dataset pane" onclick={() => set('datasetFolded', true)}>⟩</button>
+		</div>
+		<div class="row kinds">
+			{#each kinds as [type, count]}<span class="muted small">{count} {type}</span>{/each}
 		</div>
 		{#if synced}
 			<div class="notice {synced.missing.length || synced.unlisted.length ? 'warn' : 'ok'} small">
@@ -146,55 +190,19 @@
 			</div>
 		{/if}
 
-		{#snippet row(one, depth)}
-			{@const key = keyOf(one)}
-			{@const below = tree.children.get(key) || []}
-			{@const closed = collapsed.has(key)}
-			<div
-				class="node"
-				class:chosen={chosen === key}
-				class:marked={marked.has(key)}
-				style="padding-left: {depth * 14 + 4}px"
-				role="button"
-				tabindex="0"
-				onclick={() => ((chosen = key), (cascade = null))}
-				onkeydown={(event) => event.key === 'Enter' && (chosen = key)}
-			>
-				<button
-					class="caret"
-					onclick={(event) => (event.stopPropagation(), toggle(key))}
-					style:visibility={below.length ? 'visible' : 'hidden'}>{closed ? '▸' : '▾'}</button
-				>
-				<span class="dot {one.type}" class:hollow={one.state === 'no_data'}></span>
-				<span class="name">{one.id ?? one.name}</span>
-				<span class="muted small">{one.fractal?.role || one.type}</span>
-				{#if one.state === 'no_data'}<span class="chip temp">no data</span>{/if}
-				{#if fate.has(key)}
-					<span class="chip {fate.get(key).group === 'overwrite' ? 'warn' : 'refuse'}" title={fate.get(key).label}
-						>{fate.get(key).group.replace('_', ' ')}</span
-					>
-				{/if}
-				<span class="grow"></span>
-				{#if closed}<span class="muted small">{below.length} inside</span>{/if}
-				{#if one.owner}<span class="muted small owner">{one.owner}</span>{/if}
-			</div>
-			{#if !closed}
-				{#each below as child}{@render row(child, depth + 1)}{/each}
-			{/if}
-		{/snippet}
 
-		<div class="tree">
-			{#if tree.root}
-				{@render row(tree.root, 0)}
-			{:else}
-				<div class="muted">The dataset has no node record.</div>
-			{/if}
-		</div>
 	</section>
+	<div class="tree" data-testid="tree">
+		{#if tree.root}
+			{@render row(tree.root, 0)}
+		{:else}
+			<div class="muted">The dataset has no node record.</div>
+		{/if}
+	</div>
 
-	<aside class="side">
+	<aside class="side" data-testid="node-detail">
 		{#if node}
-			<section class="card detail">
+			<section class="detail">
 				<div class="row">
 					<h3>{node.name}</h3>
 					<span class="chip">{node.type}</span>
@@ -258,25 +266,33 @@
 				{/if}
 			</section>
 		{:else}
-			<section class="card muted">Select a node to read its record.</section>
+			<section class="muted small">Select a node to read its record.</section>
 		{/if}
 	</aside>
 </div>
 
 <style>
 	.layout {
-		display: grid;
-		grid-template-columns: minmax(0, 1fr) 360px;
-		gap: 16px;
-		align-items: start;
+		display: flex;
+		flex-direction: column;
+		height: 100%;
+		min-height: 0;
 	}
-	.top {
-		margin-bottom: 6px;
+	.top-part {
+		flex: none;
+		display: flex;
+		flex-direction: column;
+		gap: 4px;
+		padding: 8px 10px 6px;
+	}
+	.kinds {
+		gap: 10px;
 	}
 	.tree {
-		margin-top: 6px;
-		max-height: calc(100vh - 210px);
+		flex: 1;
+		min-height: 60px;
 		overflow: auto;
+		padding: 0 6px 8px;
 	}
 	.node {
 		display: flex;
@@ -345,11 +361,11 @@
 		padding-right: 6px;
 	}
 	.side {
-		display: flex;
-		flex-direction: column;
-		gap: 10px;
-		position: sticky;
-		top: 12px;
+		flex: none;
+		max-height: 48%;
+		overflow: auto;
+		border-top: 1px solid var(--line);
+		padding: 10px;
 	}
 	.detail {
 		display: flex;
