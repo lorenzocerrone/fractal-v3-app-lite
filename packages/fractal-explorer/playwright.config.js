@@ -26,7 +26,7 @@ export default defineConfig({
 		{ name: 'tasks-fixture', testMatch: /tasks\.setup\.js/, timeout: 900_000 },
 		{
 			name: 'spike',
-			testMatch: /(spike|explore)\.spec\.js/,
+			testMatch: /(spike|explore|viewer|tree)\.spec\.js/,
 			dependencies: ['spike-fixture'],
 			use: { browserName: 'chromium', channel: 'chrome' }
 		},

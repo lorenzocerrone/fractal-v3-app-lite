@@ -487,10 +487,13 @@ In the app since 2026-12-09: served under `/explorer/`, "Explore tables" on a pl
 a well or an image, and a new address of the data service asked of the app when the
 old one stops (`docs/explorer.md`, "In the Fractal app, as built").
 
+Since 2026-12-09 too: a click on a point opens its object in vizarr, and the tree of
+the dataset (`docs/explorer.md`, "The viewer and the tree, as built").
+
 1. **Categorical and nullable-boolean columns of AnnData** on real data: read, but no
    real table has one yet.
-2. **Later**, as `docs/explorer.md` lists it: the image viewer in the explorer and a
-   click from a point to its object, the dataset tree, OME-Zarr 0.6 and 1.x, a table in parts, consolidated metadata for large plates.
+2. **Later**, as `docs/explorer.md` lists it: OME-Zarr 0.6 and 1.x, a table in parts,
+   consolidated metadata for large plates, the tree in pages for very large plates.
 
 ## What I would start with
 

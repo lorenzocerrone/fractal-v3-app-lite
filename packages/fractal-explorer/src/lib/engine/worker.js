@@ -3,10 +3,10 @@
 // each view with what the plots draw. The work itself is in core.js.
 //
 // Messages in:  { id, type: 'open', spec } | { id, type: 'view', view } |
-//               { id, type: 'export', view, names, format }
+//               { id, type: 'export', view, names, format } | { id, type: 'row', index, names }
 // Messages out: { id, type: 'progress', done, total } | { id, type: 'done', result }
 //               | { id, type: 'error', message }
-import { isText } from '../tables/columns.js';
+import { isText, valueAt } from '../tables/columns.js';
 import { openTable } from '../tables/index.js';
 import { applyFilters, byCategory, byWell, filterColumns, histogram, scatter, splitPoints, wellName, wellsOf } from './core.js';
 import { exportRows } from './export.js';
@@ -111,13 +111,28 @@ async function view(request) {
 	times.groups = performance.now() - t;
 	const transfer = [];
 	if (plot) {
-		for (const part of [plot.kept, plot.out, plot.selected, ...(plot.parts ?? [])]) if (part?.x) transfer.push(part.x.buffer, part.y.buffer);
+		for (const part of [plot.kept, plot.out, plot.selected, ...(plot.parts ?? [])]) if (part?.x) transfer.push(part.x.buffer, part.y.buffer, part.index.buffer);
 		if (plot.density) transfer.push(plot.density.z.buffer);
 	}
 	return {
 		result: { rows: table.rows, kept, steps, scatter: plot, histogram: hist, plate, groups, loaded: [...held.keys()], fetched: loaded, times },
 		transfer
 	};
+}
+
+/** The values of one row in some columns: the ones that find its object, and the features. */
+async function rowOf({ index, names }) {
+	if (!Number.isInteger(index) || index < 0 || index >= table.rows) throw new Error(`This table has no row ${index}.`);
+	const wanted = names.filter((name) => table.columns.some((one) => one.name === name));
+	const missing = wanted.filter((name) => !held.has(name));
+	// Read here, and not held: the next view keeps only the columns that it uses.
+	const read = missing.length ? await table.read(missing) : {};
+	const values = {};
+	for (const name of wanted) {
+		const value = valueAt(held.get(name) ?? read[name], index);
+		values[name] = typeof value === 'number' && Number.isNaN(value) ? null : value;
+	}
+	return { result: { index, values }, transfer: [] };
 }
 
 async function exportView(request) {
@@ -151,6 +166,7 @@ self.onmessage = ({ data: request }) => {
 			} else if (!table) throw new Error('No table is open.');
 			else if (request.type === 'view') answer = await view(request.view);
 			else if (request.type === 'export') answer = await exportView(request);
+			else if (request.type === 'row') answer = await rowOf(request);
 			else throw new Error(`Unknown request ${request.type}`);
 			self.postMessage({ id, type: 'done', result: answer.result }, answer.transfer);
 		} catch (error) {

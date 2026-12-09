@@ -39,9 +39,11 @@ function handle(element, event, callback) {
 /**
  * The scatter plot of two features: the kept points, the filtered-out points, and the
  * points of the selected well; or the density of the kept rows when they are too many.
- * The lasso calls `onLasso(points)` with the polygon in the units of the axes.
+ * The lasso calls `onLasso(points)` with the polygon in the units of the axes; a click
+ * on a point calls `onPoint(row)` with the row of the table. `marked`, `{ x, y }`, is the
+ * point of the object that the viewer shows: a ring.
  */
-export async function drawScatter(element, data, { x, y, onLasso, colours = null }) {
+export async function drawScatter(element, data, { x, y, onLasso, onPoint = null, marked = null, colours = null }) {
 	const traces = [];
 	if (data.mode === 'density') {
 		const { z, bins, x0, y0, wx, wy } = data.density;
@@ -76,6 +78,22 @@ export async function drawScatter(element, data, { x, y, onLasso, colours = null
 		const ring = data.parts ? { marker: { color: 'rgba(0,0,0,0)', size: 7, line: { color: RING, width: 1.5 } } } : {};
 		traces.push({ ...points(data.selected, SELECTED, 'selected well', x, y, 5), ...ring });
 	}
+	if (marked && Number.isFinite(marked.x) && Number.isFinite(marked.y)) {
+		traces.push({
+			type: 'scatter',
+			mode: 'markers',
+			name: 'in the viewer',
+			x: [marked.x],
+			y: [marked.y],
+			marker: { color: 'rgba(0,0,0,0)', size: 14, line: { color: RING, width: 2 } },
+			hoverinfo: 'skip',
+			showlegend: false
+		});
+	}
+	// The row of each point of each trace, for a click.
+	// Kept beside the traces: Plotly would compare a key that it does not know on each draw.
+	element.__rows = traces.map((trace) => trace.index ?? null);
+	for (const trace of traces) delete trace.index;
 	await Plotly.react(
 		element,
 		traces,
@@ -89,6 +107,11 @@ export async function drawScatter(element, data, { x, y, onLasso, colours = null
 		}),
 		CONFIG
 	);
+	handle(element, 'plotly_click', (event) => {
+		const point = event?.points?.[0];
+		const row = point ? element.__rows?.[point.curveNumber]?.[point.pointNumber ?? point.pointIndex] : undefined;
+		if (row !== undefined && row !== null) onPoint?.(row);
+	});
 	handle(element, 'plotly_selected', (event) => {
 		const lasso = event?.lassoPoints;
 		if (lasso?.x?.length > 2) onLasso(lasso.x.map((px, i) => [px, lasso.y[i]]));
@@ -116,6 +139,7 @@ function points(part, color, name, x, y, size = 3) {
 		name,
 		x: part.x,
 		y: part.y,
+		index: part.index,
 		marker: { color, size },
 		hovertemplate: `${x} %{x:.4g}<br>${y} %{y:.4g}<extra>${name}</extra>`
 	};

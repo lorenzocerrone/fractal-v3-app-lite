@@ -12,6 +12,7 @@ import TableCatalogue from './components/TableCatalogue.jsx';
 
 // The explorer of a table, with Plotly and the worker, loads with the first table.
 const Explore = lazy(() => import('./components/Explore.jsx'));
+const DatasetTree = lazy(() => import('./components/DatasetTree.jsx'));
 
 const readView = () => parseFragment(window.location.hash);
 
@@ -156,7 +157,31 @@ export default function App() {
 				{state.status === 'ready' && !view.table && (
 					<>
 						<Summary catalogue={state.catalogue} />
-						<TableCatalogue catalogue={state.catalogue} app={view.app} />
+						<nav className="tabs" aria-label="what to show of the dataset" data-testid="tabs">
+							<button type="button" aria-pressed={view.tree === null} onClick={() => go({ ...view, tree: null })} data-testid="tab-tables">
+								Tables
+							</button>
+							<button
+								type="button"
+								aria-pressed={view.tree !== null}
+								onClick={() => go({ ...view, tree: view.tree ?? view.node })}
+								data-testid="tab-tree"
+							>
+								Tree
+							</button>
+						</nav>
+						{view.tree === null ? (
+							<TableCatalogue catalogue={state.catalogue} app={view.app} />
+						) : (
+							<Suspense fallback={<p className="status">Loading the tree…</p>}>
+								<DatasetTree
+									catalogue={state.catalogue}
+									app={view.app}
+									selected={view.tree}
+									onSelect={(tree) => go({ ...view, tree }, { replace: true })}
+								/>
+							</Suspense>
+						)}
 					</>
 				)}
 				{state.status === 'idle' && !view.app && (

@@ -6,7 +6,7 @@ import { formatFragment } from '../lib/fragment.js';
 import { exploreKey } from '../lib/view.js';
 import { VIEWER_WINDOW, viewerAddress } from '../lib/app.js';
 
-const ROI_VIEWER = import.meta.env.VITE_ROI_VIEWER_URL ?? '';
+export const ROI_VIEWER = import.meta.env.VITE_ROI_VIEWER_URL ?? '';
 
 /**
  * The link to a viewer of the regions of a ROI table of an image: in the Fractal app,
@@ -37,7 +37,7 @@ function Parameters({ task }) {
 }
 
 /** A link to a viewer of regions: in the app, its vizarr window, the same one each time. */
-function RoiLink({ source, table, app }) {
+export function RoiLink({ source, table, app }) {
 	return (
 		<a href={roiViewerLink(source, table, app)} target={app ? VIEWER_WINDOW : undefined} data-testid="roi-link">
 			{app ? 'Open in vizarr' : 'ROI viewer'}

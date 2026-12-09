@@ -68,3 +68,20 @@ export function sameNumbers(actual, wanted) {
 	}
 }
 
+/**
+ * Click a point of the scatter, in the trace of that name: the one with this `x` value,
+ * or the first one with none.
+ */
+export async function clickPoint(page, name, x = null) {
+	const where = await page.getByTestId('scatter').evaluate(
+		(element, [name, x]) => {
+			const trace = element._fullData.find((one) => one.name === name);
+			const i = x === null ? 0 : Array.from(trace.x).findIndex((value) => Math.abs(value - x) < 1e-3 * Math.abs(x));
+			const { xaxis, yaxis } = element._fullLayout;
+			const box = element.getBoundingClientRect();
+			return { x: box.left + xaxis._offset + xaxis.l2p(trace.x[i]), y: box.top + yaxis._offset + yaxis.l2p(trace.y[i]) };
+		},
+		[name, x]
+	);
+	await page.mouse.click(where.x, where.y);
+}

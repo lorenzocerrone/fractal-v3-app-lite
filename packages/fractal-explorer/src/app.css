@@ -9,7 +9,7 @@
 body { margin: 0; }
 a { color: #1757ac; }
 a:hover { color: #0e3d7e; }
-code { font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12px; }
+code { font-family: 'JetBrains Mono', 'SF Mono', Menlo, Consolas, monospace; font-size: 12px; }
 h2 { font-size: 16px; margin: 0 0 10px; }
 
 .top { display: flex; gap: 12px; align-items: baseline; padding: 14px 24px; background: #fff; border-bottom: 1px solid #d9dde3; }
@@ -75,3 +75,72 @@ button.link:disabled { color: #9aa1ab; cursor: default; }
 .by-condition th { font-weight: 600; color: #5b6472; }
 .by-condition .number { text-align: right; font-variant-numeric: tabular-nums; }
 .swatch { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 7px; vertical-align: -1px; }
+
+/* The object of a clicked point: its values, and vizarr. */
+.values {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 4px 16px;
+	margin: 0 0 8px;
+}
+.values div {
+	display: flex;
+	gap: 4px;
+}
+.values dt {
+	color: var(--muted, #4d535c);
+}
+.values dd {
+	margin: 0;
+	font-variant-numeric: tabular-nums;
+}
+.viewer {
+	position: relative;
+	height: 460px;
+	border-radius: 6px;
+	overflow: hidden;
+	background: #000;
+}
+
+/* The tabs of a dataset: its tables, its tree. */
+.tabs { display: flex; gap: 4px; border-bottom: 1px solid #d9dde3; }
+.tabs button { font: inherit; padding: 7px 14px; border: none; border-bottom: 2px solid transparent; background: none; color: #4d535c; cursor: pointer; }
+.tabs button[aria-pressed='true'] { color: #191919; font-weight: 600; border-bottom-color: #1757ac; }
+
+/* The tree of the dataset, after the mock "0 · Dataset tree". */
+.mono { font-family: 'JetBrains Mono', 'SF Mono', Menlo, Consolas, monospace; font-size: 12.5px; }
+.tree-shell { display: grid; grid-template-columns: minmax(320px, 2fr) 3fr; gap: 16px; align-items: start; }
+.tree-pane { display: grid; gap: 10px; }
+.tree-search { font: inherit; padding: 7px 9px; border: 1px solid #cfd4db; border-radius: 6px; }
+.tree-kinds { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { font: inherit; font-size: 12px; padding: 3px 10px; border-radius: 999px; border: 1px solid #cfd4db; background: #fff; color: #4d535c; cursor: pointer; }
+.chip[aria-pressed='true'] { background: #eef4fc; border-color: #b6d5f8; color: #0e3d7e; }
+.tree-rows { list-style: none; margin: 0; padding: 0; max-height: 560px; overflow: auto; }
+.tree-row { display: flex; align-items: center; gap: 6px; width: 100%; padding: 3px 6px; border: none; border-radius: 4px; background: none; font: inherit; text-align: left; cursor: pointer; color: inherit; }
+.tree-row:hover { background: #f4f5f7; }
+[aria-selected='true'] > .tree-row { background: #eef4fc; font-weight: 600; }
+.caret { width: 12px; color: #5f6570; flex: none; }
+.badge { display: inline-grid; place-items: center; min-width: 20px; height: 18px; padding: 0 3px; border-radius: 4px; font-size: 10px; font-weight: 700; flex: none; }
+.kind-dataset { background: #191919; color: #fff; }
+.kind-plate { background: #1757ac; color: #fff; }
+.kind-well { background: #cce3fd; color: #0e3d7e; }
+.kind-image { background: #e7ecf3; color: #191919; }
+.kind-label { background: #fde3d4; color: #7a2e08; }
+.kind-table { background: #f1f2f4; color: #4d535c; }
+.kind-group { background: #fff; color: #4d535c; border: 1px solid #d9dde3; }
+.tree-label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tree-meta { margin-left: auto; color: #5f6570; font-size: 12px; white-space: nowrap; font-weight: 400; }
+.tree-details { display: grid; gap: 10px; }
+.tree-details h3 { font-size: 13px; margin: 6px 0 0; }
+.tree-head { display: flex; gap: 10px; align-items: start; }
+.tree-head .badge { min-width: 28px; height: 24px; font-size: 12px; margin-top: 2px; }
+.tree-head h2 { margin: 0; }
+.tree-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.tree-actions .button, .tree-actions button { font: inherit; padding: 6px 14px; border-radius: 6px; border: 1px solid #cfd4db; background: #fff; color: #191919; cursor: pointer; text-decoration: none; }
+.tree-actions .button.primary { background: #1757ac; border-color: #1757ac; color: #fff; }
+.record { display: grid; grid-template-columns: max-content 1fr; gap: 3px 16px; margin: 0; }
+.record div { display: contents; }
+.record dt { color: #5f6570; }
+.record dd { margin: 0; overflow-wrap: anywhere; }
+.json { background: #f4f5f7; border-radius: 6px; padding: 10px; font-size: 12px; max-height: 320px; overflow: auto; margin: 8px 0 0; }
+@media (max-width: 900px) { .tree-shell { grid-template-columns: 1fr; } }

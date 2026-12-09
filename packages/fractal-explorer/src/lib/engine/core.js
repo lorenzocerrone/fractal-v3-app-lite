@@ -274,13 +274,15 @@ export function splitPoints(xs, ys, mask, groups) {
 	const parts = Array.from({ length: size }, (_, g) => ({
 		label: g === size - 1 ? NONE : groups.labels[g],
 		x: new Float32Array(count[g]),
-		y: new Float32Array(count[g])
+		y: new Float32Array(count[g]),
+		index: new Uint32Array(count[g])
 	}));
 	const fill = new Int32Array(size);
 	for (let i = 0; i < n; i++) {
 		if (!ok(i)) continue;
 		const g = at(groups.codes[i]);
 		parts[g].x[fill[g]] = xs[i];
+		parts[g].index[fill[g]] = i;
 		parts[g].y[fill[g]++] = ys[i];
 	}
 	const named = parts.slice(0, -1).filter((part) => part.x.length);
@@ -341,13 +343,16 @@ export function scatter(xs, ys, mask, { limit = LIMIT, bins = 200, wellId = null
 		for (let i = 0; i < n; i++) if (want(i) && !Number.isNaN(xs[i]) && !Number.isNaN(ys[i])) count++;
 		const x = new Float32Array(count);
 		const y = new Float32Array(count);
+		// The row of each point: a click on a point names its row.
+		const index = new Uint32Array(count);
 		for (let i = 0, j = 0; i < n; i++) {
 			if (want(i) && !Number.isNaN(xs[i]) && !Number.isNaN(ys[i])) {
 				x[j] = xs[i];
+				index[j] = i;
 				y[j++] = ys[i];
 			}
 		}
-		return { x, y };
+		return { x, y, index };
 	};
 	const selected = well >= 0 ? take((i) => mask[i] && inWell(i)) : null;
 	if (kept <= limit) {

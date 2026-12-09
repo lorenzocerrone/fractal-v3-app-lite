@@ -1,14 +1,18 @@
 // Explore one feature table, after the mock "2 · Explore a feature table": the
 // filters in order with the count after each, a scatter plot with a lasso, a
 // histogram with a range, the heatmap of the plate, the export and the share link.
-// The engine works in a worker (src/lib/engine); the view is in the URL.
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+// The engine works in a worker (src/lib/engine); the view is in the URL. A click on a
+// point opens its object in the image (Viewer.jsx, loaded on the first click).
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { centroidBox, imageOf, labelOf, locatingColumns, maskingTable } from '../lib/locate.js';
 import { createEngine } from '../lib/engine/client.js';
 import { MOST_COLOURS } from '../lib/engine/core.js';
 import { CATEGORIES, drawHeatmap, drawHistogram, drawScatter } from '../lib/plots/index.js';
 import { freshnessText } from '../lib/catalogue/fresh.js';
 import { completeView, edgeWells, explorable, features, filterText, tableSpec } from '../lib/view.js';
 import Plot from './Plot.jsx';
+
+const Viewer = lazy(() => import('./Viewer.jsx'));
 
 const number = (value) => (value === null || value === undefined ? '—' : Number(value).toLocaleString('en-US'));
 const short = (value) => Number(Number(value).toPrecision(6));
@@ -80,8 +84,44 @@ export default function Explore({ catalogue, tableKey, view: wanted, onView, onT
 	);
 	const viewText = view ? JSON.stringify(view) : '';
 	// What an answer of the engine is for: the table and the view. Two tables with the
-	// same columns (a plate table and its image tables) have the same view.
-	const question = view ? `${tableKey}\u0000${viewText}` : '';
+	// same columns (a plate table and its image tables) have the same view. The object
+	// in the viewer changes no plot.
+	const question = view ? `${tableKey}\u0000${JSON.stringify({ ...view, object: undefined })}` : '';
+
+	// The object of the view: its row, then its image, its label and its place.
+	const [object, setObject] = useState(null);
+	const objectIndex = view?.object ?? null;
+	useEffect(() => {
+		if (objectIndex === null || table.status !== 'open') {
+			setObject(null);
+			return;
+		}
+		let gone = false;
+		const names = [...new Set([...locatingColumns(table.columns, indexKey), view.x, view.y])];
+		setObject({ index: objectIndex, state: 'reading' });
+		engine.current.row(objectIndex, names).then(
+			({ values }) => {
+				if (gone) return;
+				const image = imageOf(catalogue, tableKey, values);
+				const label = image ? labelOf(catalogue, tableKey, image) : null;
+				setObject({
+					index: objectIndex,
+					state: image ? 'found' : 'no image',
+					values,
+					image,
+					label,
+					value: values[indexKey] ?? null,
+					box: centroidBox(values),
+					masking: image && label ? maskingTable(catalogue, image, label) : null
+				});
+			},
+			(problem) => !gone && setObject({ index: objectIndex, state: 'error', error: problem.message })
+		);
+		return () => {
+			gone = true;
+		};
+		// eslint-disable-next-line react-hooks/exhaustive-deps
+	}, [objectIndex, table.status, tableKey, catalogue]);
 
 	// Keep the URL complete: the defaults go in, so the link shows the same view.
 	useEffect(() => {
@@ -192,6 +232,8 @@ export default function Explore({ catalogue, tableKey, view: wanted, onView, onT
 								x: view.x,
 								y: view.y,
 								colours,
+								marked: object?.values ? { x: object.values[view.x], y: object.values[view.y] } : null,
+								onPoint: (row) => change({ object: row }),
 								onLasso: (points) =>
 									addFilter({ kind: 'polygon', x: view.x, y: view.y, points: points.map(([px, py]) => [short(px), short(py)]) })
 							}}
@@ -248,6 +290,14 @@ export default function Explore({ catalogue, tableKey, view: wanted, onView, onT
 							<p className="muted">{result ? 'This table has no columns row and column: no plate.' : '…'}</p>
 						)}
 					</section>
+					<ObjectCard
+						object={object}
+						source={catalogue.source}
+						view={view}
+						indexKey={indexKey}
+						scatter={result?.scatter}
+						onClose={() => change({ object: undefined })}
+					/>
 					{table.conditions?.length > 0 && (
 						<Conditions view={view} result={result} table={table} statLabel={statLabel} onChange={change} addFilter={addFilter} />
 					)}
@@ -517,6 +567,81 @@ function Export({ engine, view, columns, name }) {
 				</button>
 			</div>
 			{state && <p className="small">{state}</p>}
+		</section>
+	);
+}
+
+/** The object of a clicked point: its values, and its image in the viewer. */
+function ObjectCard({ object, source, view, indexKey, scatter, onClose }) {
+	if (!object) {
+		const dense = scatter?.mode === 'density';
+		return (
+			<section className="card" data-testid="object">
+				<header className="plot-head">
+					<h3>Object</h3>
+				</header>
+				<p className="small muted" data-testid="object-hint">
+					{dense
+						? 'The scatter shows a density: filter the rows down to points, then click one to see its object in the image.'
+						: 'Click a point of the scatter to see its object in the image.'}
+				</p>
+			</section>
+		);
+	}
+	const values = object.values ?? {};
+	const shown = [indexKey, 'row', 'column', 'path_in_well', view.x, view.y].filter(
+		(name, at, all) => name in values && all.indexOf(name) === at
+	);
+	return (
+		<section className="card" data-testid="object" data-state={object.state}>
+			<header className="plot-head">
+				<h3>Object</h3>
+				<span className="small" data-testid="object-name">
+					{object.state === 'reading' && `Row ${object.index}…`}
+					{object.image && (
+						<>
+							{object.label ? `${object.label} ${object.value ?? ''}` : `row ${object.index}`} in{' '}
+							<strong>{object.image}</strong>
+						</>
+					)}
+				</span>
+				<button type="button" className="link" onClick={onClose} data-testid="object-close">
+					close
+				</button>
+			</header>
+			{object.state === 'error' && (
+				<p className="error" role="alert">
+					{object.error}
+				</p>
+			)}
+			{object.state === 'no image' && (
+				<p className="warning" data-testid="object-no-image">
+					Row {object.index} names no image of this node: the table has no place for it, or its image is not here.
+				</p>
+			)}
+			{shown.length > 0 && (
+				<dl className="values small" data-testid="object-values">
+					{shown.map((name) => (
+						<div key={name}>
+							<dt>{name}</dt>
+							<dd>{typeof values[name] === 'number' ? Number(values[name].toPrecision(6)) : String(values[name] ?? '—')}</dd>
+						</div>
+					))}
+				</dl>
+			)}
+			{object.image && (
+				<Suspense fallback={<p className="status">Loading the viewer…</p>}>
+					<Viewer
+						key={object.image}
+						source={source}
+						image={object.image}
+						label={object.label}
+						value={object.value}
+						box={object.box}
+						masking={object.masking}
+					/>
+				</Suspense>
+			)}
 		</section>
 	);
 }

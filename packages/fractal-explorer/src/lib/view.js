@@ -102,7 +102,9 @@ export function completeView(view, columns, indexKey) {
 			? { by: conditions.includes(view?.by) ? view.by : conditions[0], color: conditions.includes(view?.color) ? view.color : null }
 			: {}),
 		filters,
-		well: typeof view?.well === 'string' ? view.well : null
+		well: typeof view?.well === 'string' ? view.well : null,
+		// The object in the viewer: a row of the table, from a click on its point.
+		...(Number.isInteger(view?.object) && view.object >= 0 ? { object: view.object } : {})
 	};
 }
 

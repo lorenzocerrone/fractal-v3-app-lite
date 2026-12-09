@@ -17,8 +17,7 @@ explorer has its table reader (see `docs/roi-viewer.md`, "The parts").
 
 **Read first:** this page; `docs/viewer.md` ("Who serves the pixels": the data service
 the explorer reads from); `docs/explorer-mocks/README.md` (the screens);
-`prototypes/explorer-spike/README.md` (working code for the reader, the worker and the
-plots, and the fixture); the ngio table specs (`docs/table_specs/` in the ngio
+`packages/fractal-explorer/README.md` (how to run and test the package); the ngio table specs (`docs/table_specs/` in the ngio
 repository, v1.1.6).
 
 **Settled, do not reopen without the user:** React + Vite, built to static files, in
@@ -27,8 +26,9 @@ hyparquet for Parquet and our own AnnData reader on zarrita ≥ 0.7.7; the engin
 Worker; Plotly.js (custom bundle) behind `src/lib/plots`, points up to about 3 × 10^5
 and a density above; the view in the URL fragment; served by the app under
 `/explorer/`; large tables are one Parquet plate table with `region: None`; the ngio
-spec is the source of truth; the dataset tree and an image viewer are not in the first
-version.
+spec is the source of truth; the dataset tree and an image viewer were not in the first
+version (asked for by the user on 2026-12-09, and built: "The viewer and the tree, as
+built").
 
 **Order of work:** phase 4 (the package, its pixi environment, the catalogue on the
 spike fixture and on the demo; built, see "Phase 4, as built"), then phase 6 (built
@@ -56,12 +56,13 @@ the explorer: its fixtures come from `basic-analysis-tasks`.
 - In the Parquet plate table, `row` is a string (`"A"`), `column` an integer; ngio's
   plate paths zero-pad columns (`"01"`). `create_empty_plate` writes 0.4 unless given
   `ngff_version="0.5"`.
-- ngio's own plate-table path writes the wrong `region` (issue posted upstream); the
+- ngio's own plate-table path writes the wrong `region` (issue posted upstream; the
+  text and its reproduction: `packages/fractal-explorer/tests/fixtures/ngio-plate-table-region/`); the
   plate-table task sets `region: None` itself, and the explorer ignores `region` on a
   plate table.
 - Plotly: split kept and filtered-out points into two `scattergl` traces; one trace with
   a per-point colour array does not draw 10^6 points.
-- Python's `http.server` ignores `Range`; use `prototypes/explorer-spike/serve.mjs` or
+- Python's `http.server` ignores `Range`; use `packages/fractal-explorer/tests/serve.mjs` or
   the real data service in tests.
 
 Decided on 2026-12-09:
@@ -298,7 +299,7 @@ user picks, in CSV or Parquet.
 
 ## The viewer, later
 
-Not in the first version. When it comes, it is the component `Vizarr` of
+Built on 2026-12-09: see "The viewer and the tree, as built". The plan was: it is the component `Vizarr` of
 `@biongff/vizarr`, as in `docs/roi-viewer.md`: a click on a point of the scatter plot
 opens its image, and the label of the row marks its object, through the
 `additionalLayers` and the camera of the component. The old explorer drew a PNG of the
@@ -500,10 +501,11 @@ drawn as an overlay, and a plate table of 10^7 rows.
    tables. **And on the real plate on 2026-12-09**: the heatmap of `area` by well equals
    polars for the mean, the median and the count, from the plate table and from the
    image tables (`tests/real.spec.js`).
-7. **Later**: the viewer in the explorer, and a click from a point to its object; the
-   dataset tree (mocked, not needed for the first version); a plate table that is out
-   of date (**built on 2026-12-09**, see "A plate table that is out of date"); 0.6 and
-   1.x; a table in parts; consolidated metadata for large plates.
+7. **Later**: the viewer in the explorer, and a click from a point to its object, and
+   the dataset tree (**built on 2026-12-09**, see "The viewer and the tree, as built");
+   a plate table that is out of date (**built on 2026-12-09**, see "A plate table that
+   is out of date"); 0.6 and 1.x; a table in parts; consolidated metadata for large
+   plates.
 
 Phase 5 can run beside phases 3 and 4.
 
@@ -698,6 +700,57 @@ Decided with the user: the condition table comes from the compute part of a conv
   (`DELETE /api/datasets/<name>/files`): the explorer asks again, reads at a second
   address, and shows the same view. The vizarr link is checked by a unit test only: the
   fixture of the test has no ROI table.
+
+## The viewer and the tree, as built (2026-12-09)
+
+Asked for by the user after the app integration, with the package README and the end
+of the spike folder (its ngio reproduction moved to
+`packages/fractal-explorer/tests/fixtures/ngio-plate-table-region/`).
+
+- **React 18.3, not 19**: `@biongff/vizarr` 1.5.0 asks for React ^18.2; the app and the
+  ROI viewer are on 18.3 too. The explorer used nothing of 19.
+- **A click on a point** (points mode: up to about 3 × 10^5 kept rows) sets `object`,
+  the row in the table, in the view: a Share link opens the object again. Each part of
+  the scatter carries the row of each point (`index`), kept beside the Plotly traces so
+  that Plotly does not compare it on each draw. The object is not part of the question
+  to the engine: a click draws no plot again. In density mode the card says to filter
+  first. A new table empties the view, and so the object.
+- **From a row to its object** (`src/lib/locate.js`, unit tests): the image is the
+  image of the table, or the well of `row` and `column` and the `path_in_well` of the
+  row (the column of a plate table is a number, the folder `"03"`). The label is the
+  `region` of the image table; a plate table has none, so it is the region of the image
+  tables that its provenance names. The box is the row of the label in a masking ROI
+  table of that label in the image (the spike); else `centroid_x`, `centroid_y` (in
+  micrometres, as `measure_features` writes them with a spacing) and a circle of
+  `area`, or a ball of that volume with `centroid_z` (the real plate); else the whole
+  image. The camera shows 3 times the box, at least 40 µm. In an image with z, the
+  viewer goes to the plane of the object: `round(centroid_z / size)` for a centroid
+  (skimage puts plane k at k × size), the plane of the middle for a ROI box (edge to
+  edge).
+- **The viewer** (`src/components/Viewer.jsx`) is loaded on the first click: vizarr,
+  Material UI and deck.gl are 2 MB, in their own chunk. It follows the vizarr window of
+  the app: the camera through `viewState` once vizarr has fitted the image, the box as
+  a deck.gl `PolygonLayer` through `additionalLayers` (with the app's fix for the two
+  copies of deck.gl, copied to `src/lib/viewer/deck.js`: keep the two in step), the
+  label on by a click on its switch in vizarr's menu. The camera centres on the whole
+  canvas, under vizarr's panel, as in the app's window.
+- **The tree** (`src/lib/tree.js`, `src/components/DatasetTree.jsx`) is a tab beside
+  the list of tables, after the mock "0 · Dataset tree": a search (a node that matches
+  and the nodes above it), filters by kind (a hidden kind moves its children up), and
+  the record of the chosen node (its task, parameters, run and hash from its Fractal
+  block, what it holds, the block itself). Actions: "Its tables" on a plate, a well or
+  an image (opens that node); "Show the image" on an image and "Show over its image" on
+  a label (the same viewer, no object); "Explore" on a feature table; the ROI link on
+  a ROI table of an image. `tree=<path>` in the address is the chosen node. It is built
+  from the catalogue that the page has already read; the block of a label, which the
+  catalogue does not read, is read when the label is chosen. Not done from the mock:
+  wells in pages of 24 for very large plates.
+- **Checked**: unit tests of `locate.js` and `tree.js`; `tests/viewer.spec.js` and
+  `tests/tree.spec.js` on the spike (a click on a point, the box of the masking ROI
+  table, the camera on it, the link reopens it; the joined image tables; the tree, its
+  search, its filters, a label over its image, Explore from a table); in the app
+  (`tests/tasks.spec.js`), a point opens its object through the real data service, its
+  box from the centroid. On the real plate by hand: a 3D image, the plane of the object.
 
 ## Open questions
 

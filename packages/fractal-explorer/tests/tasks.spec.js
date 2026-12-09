@@ -8,7 +8,7 @@ import { resolve } from 'node:path';
 import { DATA } from '../playwright.config.js';
 import { withApp } from './app.js';
 import { DATA_FOLDER, TASKS, TASKS_EXPECTED } from './fixtures/paths.js';
-import { catalogueRows, exploreUrl, fact, heatmap, ready, sameNumbers } from './helpers.js';
+import { catalogueRows, clickPoint, exploreUrl, fact, heatmap, ready, sameNumbers } from './helpers.js';
 
 const source = `${DATA}/${TASKS}`;
 const PLATE = 'plate.zarr/tables/nuclei_plate';
@@ -155,6 +155,16 @@ test('in the Fractal app: Explore tables on a plate, the real data service, and 
 		expect(addresses()).toBe(1);
 		expect(explorer.url()).toContain('/explorer/#app=screen&node=plate.zarr&table=plate.zarr%2Ftables%2Fnuclei_plate');
 		expect(explorer.url()).not.toContain('source=');
+
+		// A point: its object in vizarr, which reads the image through the data service
+		// too. The table of measure_features has centroids, and the image no masking
+		// ROI table: the box comes from the centroid.
+		await clickPoint(explorer, 'kept');
+		const viewer = explorer.getByTestId('viewer');
+		await expect(viewer).toHaveAttribute('data-loaded', 'true', { timeout: 60_000 });
+		await expect(viewer).toHaveAttribute('data-from', 'centroid');
+		await expect(viewer).toHaveAttribute('data-label', 'on');
+		await expect(explorer.getByTestId('object-name')).toContainText('in plate.zarr/A/');
 
 		// The data service stops (as after 15 minutes with no request): the explorer asks
 		// the app again, reads at the new address, and keeps its view.

@@ -26,6 +26,8 @@ export function createEngine() {
 		view: (view) => ask({ type: 'view', view }),
 		/** The kept rows of some columns: `{ data, type }`. */
 		export: (view, names, format) => ask({ type: 'export', view, names, format }),
+		/** The values of row `index` in the columns `names`: `{ index, values }`. */
+		row: (index, names) => ask({ type: 'row', index, names }),
 		close: () => worker.terminate()
 	};
 }
