@@ -2,8 +2,11 @@
 	// What a task package says about one task: what it does, what each node argument
 	// takes, and what each output is. The texts come from the manifest as they are.
 	import Markdown from './Markdown.svelte';
+	import { address } from './packages.js';
 
-	let { task, reference = null } = $props();
+	// `reference`: the package and the version, for a line below the texts.
+	// `link`: that line leads to the task in the Tasks page.
+	let { task, reference = null, link = false } = $props();
 
 	const accepts = (argument) =>
 		[
@@ -49,7 +52,14 @@
 	{#if task.docs_link}<a href={task.docs_link} target="_blank" rel="noreferrer noopener">{task.docs_link}</a>{/if}
 	{#if reference}
 		<div class="muted small">
-			{reference.package} {reference.version} · <span class="mono">{task.command}</span>
+			{#if link}
+				<a href={address(reference.package, reference.version, task.name)} data-testid="task-link"
+					>{reference.package} {reference.version}</a
+				>
+			{:else}
+				{reference.package} {reference.version}
+			{/if}
+			· <span class="mono">{task.command}</span>
 		</div>
 	{/if}
 </div>

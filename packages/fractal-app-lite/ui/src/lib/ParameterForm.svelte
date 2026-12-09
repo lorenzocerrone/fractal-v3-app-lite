@@ -2,7 +2,10 @@
 	// The parameters of a step or of a scan, from the JSON Schema of the task.
 	import { edited } from './stores/workflow.svelte.js';
 
-	let { schema, values, readable = [] } = $props();
+	// `readonly`: the form shows what the task takes, and changes nothing: each field
+	// holds its default, and the description of each parameter is in view.
+	// `idPrefix`: for a page with more than one form.
+	let { schema, values, readable = [], readonly = false, idPrefix = '' } = $props();
 
 	const properties = $derived(Object.entries(schema?.properties || {}));
 	const required = $derived(new Set(schema?.required || []));
@@ -12,7 +15,22 @@
 	const kind = (property) =>
 		property.enum ? 'enum' : ['string', 'number', 'integer', 'boolean'].includes(property.type) ? property.type : 'json';
 
+	// The limits of a number or of a text, as the schema gives them.
+	const LIMITS = [
+		['minimum', '≥'],
+		['exclusiveMinimum', '>'],
+		['maximum', '≤'],
+		['exclusiveMaximum', '<'],
+		['minLength', 'length ≥'],
+		['maxLength', 'length ≤']
+	];
+	const limits = (property) =>
+		LIMITS.filter(([key]) => typeof property[key] === 'number')
+			.map(([key, sign]) => `${sign} ${property[key]}`)
+			.join(' · ');
+
 	function set(name, value) {
+		if (readonly) return;
 		if (value === undefined || value === '') {
 			if (required.has(name) && value === '') values[name] = '';
 			else delete values[name];
@@ -35,13 +53,14 @@
 {/if}
 <div class="form">
 	{#each properties as [name, property]}
-		<label for="p-{name}" title={property.description || ''}
+		<label for="{idPrefix}p-{name}" title={property.description || ''}
 			>{name}{#if required.has(name)}<span class="star">*</span>{/if}</label
 		>
 		<div class="row">
 			{#if kind(property) === 'boolean'}
 				<input
-					id="p-{name}"
+					id="{idPrefix}p-{name}"
+					disabled={readonly}
 					type="checkbox"
 					checked={values[name] ?? property.default ?? false}
 					onchange={(event) => set(name, event.target.checked)}
@@ -50,7 +69,8 @@
 				<!-- A select gives a text: the value is the option of the schema with that
 				     text, so that an option that is a number stays a number. -->
 				<select
-					id="p-{name}"
+					id="{idPrefix}p-{name}"
+					disabled={readonly}
 					value={String(values[name] ?? '')}
 					onchange={(event) =>
 						set(
@@ -63,14 +83,16 @@
 				</select>
 			{:else if kind(property) === 'string'}
 				<input
-					id="p-{name}"
+					id="{idPrefix}p-{name}"
+					disabled={readonly}
 					value={values[name] ?? ''}
 					placeholder={property.default ?? ''}
 					onchange={(event) => set(name, event.target.value)}
 				/>
 			{:else if kind(property) === 'json'}
 				<input
-					id="p-{name}"
+					id="{idPrefix}p-{name}"
+					disabled={readonly}
 					class="mono"
 					value={values[name] === undefined ? '' : JSON.stringify(values[name])}
 					placeholder="JSON"
@@ -78,7 +100,8 @@
 				/>
 			{:else}
 				<input
-					id="p-{name}"
+					id="{idPrefix}p-{name}"
+					disabled={readonly}
 					type="number"
 					step={kind(property) === 'integer' ? 1 : 'any'}
 					value={values[name] ?? ''}
@@ -89,11 +112,18 @@
 			{/if}
 			{#if property.default !== undefined && values[name] === undefined}
 				<span class="muted small">default {JSON.stringify(property.default)}</span>
+			{:else if readonly && required.has(name)}
+				<span class="muted small">required</span>
 			{/if}
+			{#if readonly}<span class="muted small">{limits(property)}</span>{/if}
 		</div>
+		{#if readonly && property.description}
+			<span></span>
+			<div class="muted small about">{property.description}</div>
+		{/if}
 	{/each}
 	{#each unknown as name}
-		<label for="u-{name}" class="unknown">{name}</label>
+		<label for="{idPrefix}u-{name}" class="unknown">{name}</label>
 		<div class="row">
 			<span class="mono">{JSON.stringify(values[name])}</span>
 			<span class="chip refuse">not in the schema</span>
@@ -127,6 +157,10 @@
 	}
 	.readable {
 		margin-top: 6px;
+	}
+	.about {
+		margin: -2px 0 4px;
+		max-width: 640px;
 	}
 	code {
 		font-family: var(--mono);

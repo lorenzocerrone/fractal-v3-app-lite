@@ -4,7 +4,7 @@ import { api } from '../api.js';
 import { page, path, act } from './page.svelte.js';
 import { catalog } from './catalog.svelte.js';
 import { flow, saveNow } from './workflow.svelte.js';
-import { history } from './runs.svelte.js';
+import { showRun } from './runs.svelte.js';
 import { refresh } from './live.js';
 import { set } from './layout.svelte.js';
 import { select } from './selection.svelte.js';
@@ -86,7 +86,7 @@ export const run = () =>
 		select({ run: null, job: null });
 		set('drawerTab', 'run');
 		set('drawerOpen', true);
-		history.run = await api.get(`/runs/${started.run}`);
+		await showRun(started.run);
 		await refresh();
 	});
 
@@ -104,14 +104,6 @@ export const deleteNodes = (nodes, dry) =>
 		const result = await api.post(path('/delete'), { nodes, dry });
 		if (!dry) await refresh();
 		return result;
-	});
-
-export const registerPackage = (body) =>
-	act('package', async () => {
-		await api.post('/packages', body);
-		catalog.packages = await api.get('/packages');
-		await refresh();
-		return true;
 	});
 
 

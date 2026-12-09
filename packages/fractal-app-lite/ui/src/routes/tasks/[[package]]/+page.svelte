@@ -1,12 +1,7 @@
 <script>
-	// The task packages that the application knows, for every project.
-	import Tasks from '$lib/Tasks.svelte';
+	// The task packages that the application knows, for every project. The address
+	// holds the package, and its version and one task: /tasks/{package}?version=&task=
+	import TasksPage from '$lib/tasks/TasksPage.svelte';
 </script>
 
-<div class="sheet">
-	<div class="row">
-		<h2>Tasks</h2>
-		<span class="muted small">the registered task packages</span>
-	</div>
-	<Tasks />
-</div>
+<TasksPage />

@@ -85,6 +85,19 @@ of the environment `tasks`, with the `bin` of its package first on the path.
 
 ```
 pixi install -e cellvoyager-converter -e basic-analysis-tasks
+```
+
+The page "Tasks" is for every project. It lists the registered packages, with the
+environment of each one and whether its commands are there, and the projects that use
+it. A package that an environment holds and that is not registered is under "Found
+here, not registered", with a button that registers it: after the install above, the
+two packages are there. "Read the environments again" finds an environment that was
+installed while the application runs. A package shows each task: what it does, what it
+takes, what it creates, and its parameters with their defaults. "Unregister" removes
+the manifest from the application, and leaves the environment and the data. The same
+through the API:
+
+```
 curl -X POST -H "X-Fractal-Token: $(cat ~/.fractal-v3-lite/token)" \
      -H 'content-type: application/json' -d '{"command": "cellvoyager-converter"}' \
      http://127.0.0.1:8765/api/packages     # and the same for basic-analysis-tasks
@@ -170,7 +183,8 @@ the others; start a sync after it.
 - An apply while other jobs run: the loop waits for every job of a plan before the
   apply.
 - A runner for another place, and a runner that installs a task package: the
-  environment of each package is installed before, with pixi.
+  environment of each package is installed before, with pixi. The page "Tasks" says
+  how, and installs nothing.
 - Progress of a task, and resources that the runner reads.
 - An Electron shell.
 - The UI edits the conditions `exists`, `=` and `in`, with `not`. Other conditions, the

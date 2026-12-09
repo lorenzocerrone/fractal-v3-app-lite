@@ -10,6 +10,7 @@
 	import { page, fail } from '../stores/page.svelte.js';
 	import EditProject from './EditProject.svelte';
 	import NewProject from './NewProject.svelte';
+	import { address } from '../tasks/packages.js';
 	import { workflowLine, nodeLine, missingPackages, sorted, matches, ago } from './project.js';
 
 	let adding = $state(null); // { copy } while the dialog of a new project is open
@@ -103,7 +104,7 @@
 					<span>{nodeLine(one.nodes)}</span>
 					{#if one.nodes?.no_data}<span class="chip temp" title="nodes that a run removed the data of">{one.nodes.no_data} with no data</span>{/if}
 					{#each missing as lost}
-						<a class="chip warn" href="/tasks" title="The workflow names a task package that is not registered"
+						<a class="chip warn" href={address(lost.package, lost.version)} title="The workflow names a task package that is not registered"
 							>{lost.package} {lost.version} is not registered</a
 						>
 					{/each}

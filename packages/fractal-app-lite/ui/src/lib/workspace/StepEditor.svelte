@@ -15,6 +15,7 @@
 	import Glyph from '../Glyph.svelte';
 	import ParameterForm from '../ParameterForm.svelte';
 	import TaskDoc from '../tasks/TaskDoc.svelte';
+	import { address } from '../tasks/packages.js';
 	import Section from './Section.svelte';
 
 	let { step, index } = $props();
@@ -299,13 +300,14 @@
 		</Section>
 
 		<Section name="docs" title="docs" summary="{step.task.package} {step.task.version}" folded>
-			<TaskDoc {task} reference={step.task} />
+			<TaskDoc {task} reference={step.task} link />
 		</Section>
 	{:else}
 		<div class="notice">
 			No registered manifest has the task {step.task.package}
 			{step.task.name}
-			{step.task.version}. Register its package in <a href="/tasks">Tasks</a>.
+			{step.task.version}. Register its package in
+			<a href={address(step.task.package, step.task.version)}>Tasks</a>.
 		</div>
 	{/if}
 </section>

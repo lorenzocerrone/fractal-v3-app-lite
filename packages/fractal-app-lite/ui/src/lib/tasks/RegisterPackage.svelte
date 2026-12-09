@@ -1,15 +1,19 @@
 <script>
-	// The registered task packages, from their manifests.
-	import { registerPackage } from './stores/actions.js';
-	import { catalog } from './stores/catalog.svelte.js';
-	import { page } from './stores/page.svelte.js';
+	// Register a task package: the application reads its manifest, from a command of
+	// an environment that prints it, or from the JSON itself. Nothing is installed.
+	import { goto } from '$app/navigation';
+	import { registerPackage } from '../stores/packages.svelte.js';
+	import { page } from '../stores/page.svelte.js';
+	import { address, panelAddress } from './packages.js';
 
-	let command = $state('example-tasks');
+	let { status = null } = $props();
+
+	let command = $state('');
 	let manifest = $state('');
-	let open = $state(null);
 
-	const accepts = (argument) =>
-		argument.accepts.type + (argument.accepts.role && argument.accepts.role !== argument.accepts.type ? ` (${argument.accepts.role})` : '');
+	async function done(registered) {
+		if (registered) await goto(address(registered.package, registered.version));
+	}
 
 	async function fromText() {
 		let parsed;
@@ -19,136 +23,73 @@
 			page.error = `the manifest is not JSON: ${error.message}`;
 			return;
 		}
-		if (await registerPackage({ manifest: parsed })) manifest = '';
+		await done(await registerPackage({ manifest: parsed }));
 	}
 </script>
 
-<div class="layout">
-	<div class="column">
-		{#each catalog.packages as one}
-			<section class="card">
-				<div class="row">
-					<h2>{one.package}</h2>
-					<span class="chip">{one.version}</span>
-					<span class="muted small">{one.tasks.length} tasks · {(one.scan_tasks || []).length} scan tasks</span>
-				</div>
-				{#each [...(one.scan_tasks || []).map((task) => [task, true]), ...one.tasks.map((task) => [task, false])] as [task, isScan]}
-					{@const key = `${one.package}/${one.version}/${task.name}`}
-					<div class="task">
-						<div
-							class="row head"
-							role="button"
-							tabindex="0"
-							onclick={() => (open = open === key ? null : key)}
-							onkeydown={(event) => event.key === 'Enter' && (open = open === key ? null : key)}
-						>
-							<span class="muted">{open === key ? '▾' : '▸'}</span>
-							<b class="mono">{task.name}</b>
-							{#if isScan}<span class="chip offer">scan task</span>{/if}
-							<span class="chip">OME-Zarr {task.ome_zarr_version}</span>
-							<span class="muted small about">{(task.description || '').split('\n')[0]}</span>
-						</div>
-						{#if open === key}
-							<dl>
-								<dt>command</dt>
-								<dd class="mono">{task.command}</dd>
-								{#if task.primary}
-									<dt>primary</dt>
-									<dd>
-										<b>{task.primary.name}</b> · {accepts(task.primary)}{task.primary.writable ? ' · writable' : ''}
-									</dd>
-								{/if}
-								{#each Object.entries(task.secondary || {}) as [name, argument]}
-									<dt>secondary</dt>
-									<dd>
-										<b>{name}</b> · {accepts(argument)}{argument.many ? ' · many' : ''}{argument.optional ? ' · optional' : ''}{argument.writable ? ' · writable' : ''}
-										{#if argument.default}<span class="muted"> · default {JSON.stringify(argument.default)}</span>{/if}
-									</dd>
-								{/each}
-								{#each Object.entries(task.outputs || {}) as [name, output]}
-									<dt>output</dt>
-									<dd>
-										<b>{name}</b> · {output.promise} · {output.type}
-										{#if output.promise === 'exact'}
-											<span class="mono"> · {output.name}{output.path ? ` at ${output.path}` : ''}{output.in ? ` in ${output.in}` : ''}</span>
-										{/if}
-									</dd>
-								{/each}
-								{#each Object.entries(task.parameters?.properties || {}) as [name, property]}
-									<dt>parameter</dt>
-									<dd>
-										<b>{name}</b> · {property.type || 'any'}{(task.parameters.required || []).includes(name) ? ' · required' : ''}
-										{#if property.default !== undefined}<span class="muted"> · default {JSON.stringify(property.default)}</span>{/if}
-									</dd>
-								{/each}
-							</dl>
-						{/if}
-					</div>
-				{/each}
-			</section>
-		{/each}
-		{#if catalog.packages.length === 0}
-			<section class="card muted">No task package is registered.</section>
-		{/if}
+<section class="card panel" data-testid="register-package">
+	<h2>Register a task package</h2>
+	<p>
+		The application reads the manifest of the package: its tasks, what each one takes and what it creates.
+		It installs nothing. The tasks run in an environment that is there already, see
+		<a href={panelAddress('install')}>how a package gets an environment</a>.
+	</p>
+	<div class="cap">From a command</div>
+	<div class="muted small">
+		The name of a command of an environment that prints the manifest:
+		<span class="mono">&lt;command&gt; manifest</span>. The application looks in the default environment, and then in
+		the one of each package.
 	</div>
-
-	<aside class="column">
-		<section class="card">
-			<h2>Register a task package</h2>
-			<div class="muted small">
-				From a command of the environment of the tasks that prints its manifest:
-				<span class="mono">&lt;command&gt; manifest</span>.
-			</div>
-			<div class="row">
-				<input class="grow" bind:value={command} />
-				<button disabled={!command || Boolean(page.working)} onclick={() => registerPackage({ command })}
-					>Register</button
-				>
-			</div>
-			<div class="muted small">Or from the JSON of a manifest:</div>
-			<textarea rows="8" bind:value={manifest} spellcheck="false" placeholder={'{"package": …, "version": …, "tasks": […]}'}></textarea>
-			<div class="row"><button disabled={!manifest.trim() || Boolean(page.working)} onclick={fromText}>Register the manifest</button></div>
-		</section>
-	</aside>
-</div>
+	<form
+		class="row"
+		onsubmit={async (event) => {
+			event.preventDefault();
+			await done(await registerPackage({ command: command.trim() }));
+		}}
+	>
+		<input class="grow mono" aria-label="the command of the package" placeholder="example-tasks" bind:value={command} />
+		<button class="primary" disabled={!command.trim() || Boolean(page.working)}>Register</button>
+	</form>
+	{#if status?.found.length}
+		<div class="muted small">
+			Found here and not registered:
+			{#each status.found as one, index}{index ? ', ' : ''}<button class="link mono" onclick={() => (command = one.command)}
+					>{one.command}</button
+				>{/each}
+		</div>
+	{/if}
+	<div class="cap">From a manifest</div>
+	<div class="muted small">The JSON of a manifest. The command of each task must be a command of the environment of the package.</div>
+	<textarea
+		rows="8"
+		bind:value={manifest}
+		spellcheck="false"
+		aria-label="the JSON of a manifest"
+		placeholder={'{"package": …, "version": …, "tasks": […]}'}
+	></textarea>
+	<div class="row">
+		<button disabled={!manifest.trim() || Boolean(page.working)} onclick={fromText}>Register the manifest</button>
+	</div>
+</section>
 
 <style>
-	.layout {
-		display: grid;
-		grid-template-columns: minmax(0, 1fr) 360px;
-		gap: 16px;
-		align-items: start;
-	}
-	.column,
-	.card {
+	.panel {
 		display: flex;
 		flex-direction: column;
 		gap: 8px;
-		min-width: 0;
+		max-width: 760px;
 	}
-	.task {
-		border-top: 1px solid var(--line);
-		padding-top: 6px;
-	}
-	.head {
-		cursor: pointer;
-		flex-wrap: nowrap;
-	}
-	.about {
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
-	}
-	dl {
-		display: grid;
-		grid-template-columns: max-content 1fr;
-		gap: 3px 12px;
-		margin: 6px 0 4px 18px;
-	}
-	dt {
-		color: var(--muted);
-	}
-	dd {
+	p {
 		margin: 0;
+	}
+	.cap {
+		margin-top: 6px;
+	}
+	.link {
+		border: none;
+		background: none;
+		padding: 0;
+		color: var(--accent);
+		cursor: pointer;
 	}
 </style>

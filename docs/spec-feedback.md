@@ -994,6 +994,29 @@ sentence that an engine can give it and how a node of it is written. **Risk.** T
 list is as long as the dataset for the first run of a workflow, and it is not final
 for a step that is not closed.
 
+### 34. A task package after it is registered: a new manifest for a version, and a removal
+
+**Scope.** `server.md`, the requests; `task-package.md`.
+**What the implementation hit.** The server has one request for a task package,
+"register a task package: stores the manifest". Two cases came with the first page
+that manages the packages. (a) A user registers a manifest with the name and the
+version of a registered one. The pages do not say whether the server refuses it or
+replaces the one that is there. A replace changes what an existing node means: its
+provenance names the task and the version, and the hash of a job holds neither the
+manifest nor the command. A run that plans while the manifest changes can start a
+job with a definition that its plan did not see. (b) No request removes a task
+package. A user who registered a wrong one cannot take it away.
+**What this implementation does.** It replaces, and it removes
+(`DELETE /api/packages/{package}/{version}`), both refused while a request changes
+the dataset of a project whose workflow names the package (note 51 of
+`docs/spec-notes.md`). The records of jobs and nodes stay as they are.
+**Proposal.** Say that a version of a task package is one manifest for ever, and that
+a changed manifest needs a new version; or say what a replace does to the nodes of
+the old one. Add a request that removes a task package, and say what it does when a
+workflow names it. **Risk.** "One manifest for ever" is hard on a task author who
+develops a package and runs it from a checkout: a development version would need its
+own rule.
+
 ## What I would open first
 
 1. **Issues 1, 2 and 3.** They are where an implementation that follows the pages

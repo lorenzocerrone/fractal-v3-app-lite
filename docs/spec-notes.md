@@ -265,3 +265,25 @@ the specification, "Unreleased").
     answer (note 49): the nodes of `overwrite`, `maybe_overwrite` and `not_seen`
     whose task no step of the workflow has. The page counts them as deleted, and asks
     before the run.
+51. **A task package after it is registered.** `docs/server.md` has one request for
+    a task package: "register a task package: stores the manifest". This application
+    adds three, which are not of the specification.
+    `GET /api/packages/status` says, for each registered package, the folder `bin`
+    of its environment, whether the first word of the command of each task is a
+    file there, and the projects whose workflow names the package. It also lists the
+    commands of the place that print a manifest and that no registered package is
+    of, and the packages that a workflow names and that are not registered. The
+    runner answers the part about its place (`Runner.environment_status`), and it
+    starts nothing for it: for the default environment it reads what the installer
+    wrote about each distribution, and a distribution that needs `fractal-task-lib`
+    is a task package. A package that is built with no task library is not found,
+    and a user names its command.
+    `DELETE /api/packages/{package}/{version}` removes the manifest. The records
+    keep the name and the version of the task of each job, so nothing else changes:
+    the nodes stay, and the history stays. A workflow that names the package is
+    refused by the next run request, as for any task that no manifest has. So the
+    request is refused while a project uses the package, unless `force`.
+    `POST /api/packages/reload` reads the map of the environments again.
+    A manifest with the name and the version of a registered one takes its place,
+    as before. Two limits are new: not while a request changes the dataset of a
+    project that uses the package, and the same manifest again changes nothing.

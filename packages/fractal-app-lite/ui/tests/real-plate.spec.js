@@ -64,12 +64,14 @@ test('a real plate from raw files to a table of measurements, in the page', asyn
 	await expect(page.getByTestId('project-name')).toHaveText(name);
 
 	// The two task packages, by their command.
+	// Each one has an environment of its own, which the page found.
 	await showTasks(page);
-	const register = page.locator('section', { has: page.getByRole('heading', { name: 'Register a task package' }) });
 	for (const command of [CONVERTER.package, ANALYSIS.package]) {
-		await register.locator('input').fill(command);
-		await register.getByRole('button', { name: 'Register', exact: true }).click();
-		await expect(page.getByRole('heading', { name: command, exact: true })).toBeVisible();
+		const found = page.getByTestId('found-package').filter({ has: page.getByText(command, { exact: true }) });
+		await expect(found).toContainText('in an environment of its own');
+		await found.getByRole('button', { name: 'Register' }).click();
+		await expect(page.getByTestId('package-detail').getByRole('heading', { name: command, exact: true })).toBeVisible();
+		await expect(page.getByTestId('package-state')).toHaveText('ready');
 	}
 
 	// The workflow from a file.

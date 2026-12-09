@@ -371,8 +371,16 @@ Started on 2026-12-08. Each item below has its state.
   asks before a run deletes a node that no job creates again, also for the case
   that the preview has in another group (A18)
   (`packages/fractal-app-lite/ui/tests/lens.spec.js`, `history.spec.js`).
-  Not done yet: the page of the task packages with their environments and an
-  unregister; the viewer in the page.
+  The page of the task packages is done. It lists each registered package with its
+  environment, whether the commands of its tasks are there, and the projects that
+  use it; the packages that an environment holds and that are not registered, with
+  one click to register; and the packages that a workflow names and that are not
+  here. A package shows each task with its texts and its parameters. "Unregister"
+  removes a manifest, and asks first when a project uses the package. The page
+  installs nothing: "Install a task package" says what a user does in a terminal,
+  and item 6 of phase 4 is the install itself (note 51, A20 to A22)
+  (`packages/fractal-app-lite/ui/tests/tasks.spec.js`).
+  Not done yet: the viewer in the page.
 - The done check, a person who did not write the app runs the real plate from the
   README alone: not done yet. What they stumble on goes here.
 
