@@ -107,11 +107,30 @@ test('a long tree draws the rows of its window, and a node of the address is in 
 
 	// A large dataset opens with its wells closed. The node of the address is far
 	// down, inside a closed well: the well opens and the tree scrolls to it.
+	// The nodes of the next run come after the nodes that exist, here a second
+	// late: they add rows above the node, and the node stays in view (A24).
+	await page.route('**/preview', async (route) => {
+		await new Promise((done) => setTimeout(done, 1000));
+		await route.continue();
+	});
 	await page.goto(`/projects/${name}?node=${encodeURIComponent(`${last.path}|${last.id}`)}`);
 	const chosen = page.locator('[data-testid="tree-row"][aria-selected="true"]');
 	await expect(chosen).toBeInViewport();
 	await expect(chosen).toContainText(last.id);
 	await expect(page.getByTestId('node-detail')).toContainText(last.path);
+	await expect(words(page)).toHaveText('The next run: 672 new.');
+	await expect(rows(page).filter({ hasText: 'new' }).first()).toBeVisible();
+	await expect(chosen).toBeInViewport();
+	await page.unroute('**/preview');
+	// The user scrolls away: the tree is theirs, and a change of its rows does not
+	// bring the node back.
+	await tree(page).hover();
+	await page.mouse.wheel(0, -600);
+	await expect(chosen).not.toBeInViewport();
+	await page.getByTestId('lens').selectOption('all');
+	await expect(rows(page).filter({ hasText: 'new' })).toHaveCount(0);
+	await expect(chosen).not.toBeInViewport();
+	await page.getByTestId('lens').selectOption('next');
 
 	// With every well open, the tree has many more rows than the page draws.
 	await page.getByTestId('lens-only').check();

@@ -75,7 +75,28 @@ test('the workflow of a run, what changed since, and the way back', async ({ pag
 	await expect(runDetail(page).getByRole('heading', { name: 'Run 2' })).toBeVisible();
 	await expect(runState(page)).toHaveText('complete');
 	await expect(page.getByTestId('run-workflow-same')).toBeVisible();
+
+	// The page reads its run again when the dataset changes, and that answer can
+	// come late. The user is on the run before by then, and the page stays there
+	// (A23 of docs/bugs.md). Here the answer waits until the user went on.
+	const second = (await api.get(`/datasets/${NAME}/runs`))[0].run;
+	const ofSecond = (one) => one.url().endsWith(`/api/runs/${second}`);
+	let release;
+	const waited = new Promise((resolve) => (release = resolve));
+	await page.route(`**/api/runs/${second}`, async (route) => {
+		await waited;
+		await route.continue();
+	});
+	const asked = page.waitForRequest(ofSecond);
+	const late = page.waitForResponse(ofSecond);
+	await page.getByRole('button', { name: 'Sync', exact: true }).click();
+	await asked;
 	await runDetail(page).getByRole('button', { name: '‹' }).click();
+	await expect(runDetail(page).getByRole('heading', { name: 'Run 1' })).toBeVisible();
+	release();
+	await late;
+	await expect(page.getByRole('button', { name: 'Sync', exact: true })).toBeEnabled();
+	await page.unroute(`**/api/runs/${second}`);
 	await expect(runDetail(page).getByRole('heading', { name: 'Run 1' })).toBeVisible();
 	await expect(page.getByTestId('run-workflow-changes')).toBeVisible();
 	await drawerTab(page, 'history');

@@ -4,7 +4,7 @@
 	// and, with a lens, the nodes that the next run creates. A filled dot is a node
 	// with its data, a hollow dot a node whose data a clear removed, a dashed dot a
 	// node that does not exist yet.
-	import { tick, untrack } from 'svelte';
+	import { untrack } from 'svelte';
 	import { sync } from '../stores/actions.js';
 	import { data } from '../stores/data.svelte.js';
 	import { fold } from '../stores/layout.svelte.js';
@@ -76,24 +76,37 @@
 	});
 
 	// The node of the selection is in view: the nodes above it open, and the tree
-	// scrolls to it. Only when the selection changes, or when its node arrives: a
-	// user can close a node above it after that.
+	// scrolls to it, when the selection changes or when its node arrives. The row
+	// then stays in view while the tree changes around it: the nodes of the next run
+	// arrive after the nodes that exist, and a run creates nodes. When the user
+	// scrolls, or opens or closes a node, the tree is theirs: `held` is null, and
+	// nothing scrolls until the next selection.
 	const known = $derived(Boolean(chosen) && tree.byKey.has(chosen));
+	let held = $state(null); // the key of the row that the tree keeps in view
 	$effect(() => {
 		const key = chosen;
-		if (!key || !known) return;
+		const there = known;
 		untrack(() => {
+			if (!key || !there) {
+				held = null;
+				return;
+			}
 			const closed = above(tree, key).filter((one) => collapsed.has(one));
 			if (closed.length) collapsed = new Set([...collapsed].filter((one) => !closed.includes(one)));
-			tick().then(() => {
-				const at = rows.findIndex((row) => row.key === key);
-				if (at < 0 || !box) return;
-				const y = at * ROW;
-				if (y < box.scrollTop) box.scrollTop = y;
-				else if (y + ROW > box.scrollTop + box.clientHeight) box.scrollTop = y + ROW - box.clientHeight;
-			});
+			held = key;
 		});
 	});
+	// After the page drew the rows: the least scroll that shows the row.
+	$effect(() => {
+		const key = held;
+		const at = key ? rows.findIndex((row) => row.key === key) : -1;
+		const room = height;
+		if (at < 0 || !box || !room) return;
+		const y = at * ROW;
+		if (y < box.scrollTop) box.scrollTop = y;
+		else if (y + ROW > box.scrollTop + room) box.scrollTop = y + ROW - room;
+	});
+	const free = () => (held = null);
 
 	function toggle(key) {
 		const next = new Set(collapsed);
@@ -119,7 +132,7 @@
 			if (row.below && !row.closed && !only) toggle(row.key);
 			else if (row.node.parent) select({ node: nodeKey(row.node.parent) });
 		} else if (event.key === 'Escape' && chosen) select({ node: null });
-		else return;
+		else return free(); // a key that scrolls, for example
 		event.preventDefault();
 	}
 </script>
@@ -202,6 +215,9 @@
 		bind:clientHeight={height}
 		onscroll={() => (top = box.scrollTop)}
 		onkeydown={keys}
+		onwheel={free}
+		ontouchmove={free}
+		onpointerdown={free}
 	>
 		{#if tree.root}
 			<div style:height="{shown.before}px"></div>

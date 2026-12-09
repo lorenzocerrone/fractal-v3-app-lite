@@ -44,6 +44,20 @@ export const showRun = async (id) => {
 	if (mine === asked) history.run = run;
 };
 
+/**
+ * Read the run on the page again: something changed in the dataset. This asks for
+ * no other run, so the answer counts only when the page still shows that run and
+ * asked for no other one in the meantime. Without this, a late answer brings back
+ * the run that the user just left.
+ */
+export async function readRunAgain() {
+	const id = history.run?.run;
+	if (!id) return;
+	const mine = asked;
+	const run = await api.get(`/runs/${id}`);
+	if (mine === asked && history.run?.run === id) history.run = run;
+}
+
 /** No run on the page, and no answer for one on its way. */
 export function noRun() {
 	asked++;

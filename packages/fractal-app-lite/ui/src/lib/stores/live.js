@@ -9,7 +9,7 @@ import { page, path, fail } from './page.svelte.js';
 import { catalog } from './catalog.svelte.js';
 import { data } from './data.svelte.js';
 import { load, clear, flush, readPreview } from './workflow.svelte.js';
-import { history, putRun, putJob, newestRuns, noRun } from './runs.svelte.js';
+import { history, putRun, putJob, newestRuns, noRun, readRunAgain } from './runs.svelte.js';
 
 let stopEvents = null;
 let refreshTimer = null;
@@ -115,11 +115,8 @@ export async function refresh() {
 		data.nodes = nodes;
 		newest.put(runs);
 		data.probes = probes;
-		if (history.run) {
-			const run = await api.get(`/runs/${history.run.run}`);
-			if (gone()) return;
-			history.run = run;
-		}
+		await readRunAgain();
+		if (gone()) return;
 		await readPreview();
 	} catch (error) {
 		if (!gone()) fail(error);
