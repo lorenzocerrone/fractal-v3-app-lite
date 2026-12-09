@@ -32,7 +32,11 @@ class DeleteRequest(Body):
 
 
 class PreviewRequest(Body):
+    """The workflow to preview, or the stored one. With ``new``, the answer also
+    names each node that the next run creates, and each node that it clears."""
+
     workflow: dict[str, Any] | None = None
+    new: bool = False
 
 
 class PackageRequest(Body):

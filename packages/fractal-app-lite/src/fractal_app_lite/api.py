@@ -253,7 +253,8 @@ def create_app(application: Application | None = None) -> FastAPI:
         for step in analysis.workflow.steps:
             task = definitions.get((step.task.package, step.task.name, step.task.version))
             readable[step.id] = readable_names(task) if task else []
-        return {
+        effect = core.effect(analysis, record.ome_zarr_version) if body and body.new else {}
+        return effect | {
             "check": core.check(dataset, draft),
             "preview": _json(analysis.preview()),
             "counts": [_json(one) for one in analysis.selection_counts()],

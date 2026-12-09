@@ -660,6 +660,61 @@ class Application:
         except RecordsNotValid as error:
             raise Refused(str(error)) from None
 
+    MAX_NEW = 2000  # the most predicted nodes in one answer
+
+    def effect(self, analysis, version: str) -> dict:
+        """What the next run does to the nodes, beside what the preview of the
+        specification says: each node that a job of the run creates, as the predictor
+        gives it before the job runs; the outputs that no one can predict; and the
+        nodes whose data the run removes.
+
+        ``new``: the node of each exact output of a job that is not applied, with
+        its step, whether its job starts now (``ready``) or waits for another job,
+        and whether a node with its path exists now (``replaces``). ``new_more``:
+        how many the answer leaves out. ``unpredicted``: for a step with jobs, each
+        output that its task promises as ``maybe``: the task says which nodes when
+        it runs. ``cleared``: the nodes of a temporary step that the run clears."""
+        starts = {job.hash for job in analysis.jobs}
+        there = {(record.path, record.id) for record in analysis.index.all}
+        new = []
+        for record in analysis.predicted.values():
+            job = analysis.index.job_of.get(record.hash, "")
+            parent = record.parent
+            new.append(
+                {
+                    "path": record.path,
+                    "id": record.id,
+                    "type": record.type,
+                    "name": record.name,
+                    "role": record.fractal.role,
+                    "parent": {"path": parent.path, "id": parent.id} if parent else None,
+                    "output": record.output,
+                    "step": analysis.required.get(job),
+                    "ready": job in starts,
+                    "replaces": (record.path, record.id) in there,
+                }
+            )
+        new.sort(key=lambda one: (one["path"], one["id"] or ""))
+        definitions = self.store.definitions(version)
+        unpredicted = []
+        for work in analysis.steps.values():
+            task = work.step.task
+            definition = definitions.get((task.package, task.name, task.version))
+            jobs = work.jobs + work.waiting
+            if definition is None or not jobs:
+                continue
+            for name, output in definition.outputs.items():
+                if output.promise == "maybe":
+                    unpredicted.append(
+                        {"step": work.step.id, "output": name, "type": output.type, "jobs": jobs}
+                    )
+        return {
+            "new": new[: self.MAX_NEW],
+            "new_more": max(0, len(new) - self.MAX_NEW),
+            "unpredicted": unpredicted,
+            "cleared": [{"path": path, "id": node_id} for path, node_id in analysis.clears],
+        }
+
     # The scan request -------------------------------------------------------------
 
     def scan(self, dataset: str, scans: list[str] | None = None) -> list[ProbeRecord]:

@@ -334,6 +334,80 @@ def test_what_the_application_does_now_for_every_project(client):
     }  # fmt: skip
 
 
+def test_the_preview_names_each_node_that_the_next_run_creates(client):
+    name = client.post("/api/demo", json={"rows": "A", "columns": 2, "fields": 1}).json()["name"]
+    plain = client.post(f"/api/datasets/{name}/preview", json={}).json()
+    assert "new" not in plain and "cleared" not in plain
+    empty = client.post(f"/api/datasets/{name}/preview", json={"new": True}).json()
+    assert empty["new"] == [] and empty["new_more"] == 0 and empty["cleared"] == []
+    client.post(f"/api/datasets/{name}/scan", json={"scans": ["convert_init"]})
+
+    # Before the first run: an image, a label and a table for each of the two units,
+    # and a table for each well. The image is of a job that starts now; the others
+    # wait for it.
+    found = client.post(f"/api/datasets/{name}/preview", json={"new": True}).json()
+    new = {one["path"]: one for one in found["new"]}
+    assert sorted(new) == [
+        "plate.zarr/A/1/0",
+        "plate.zarr/A/1/0/labels/nuclei",
+        "plate.zarr/A/1/0/tables/nuclei",
+        "plate.zarr/A/1/tables/well",
+        "plate.zarr/A/2/0",
+        "plate.zarr/A/2/0/labels/nuclei",
+        "plate.zarr/A/2/0/tables/nuclei",
+        "plate.zarr/A/2/tables/well",
+    ]
+    assert new["plate.zarr/A/1/0"] == {
+        "path": "plate.zarr/A/1/0",
+        "id": None,
+        "type": "image",
+        "name": "0",
+        "role": "image",
+        "parent": {"path": "plate.zarr/A/1", "id": None},
+        "output": "image",
+        "step": "convert",
+        "ready": True,
+        "replaces": False,
+    }
+    label = new["plate.zarr/A/1/0/labels/nuclei"]
+    assert (label["type"], label["step"], label["ready"]) == ("label", "segment", False)
+    assert label["parent"] == {"path": "plate.zarr/A/1/0", "id": None}
+    assert new["plate.zarr/A/1/tables/well"]["step"] == "well_table"
+    assert found["new_more"] == 0 and found["unpredicted"] == [] and found["cleared"] == []
+    assert found["preview"] == plain["preview"] | found["preview"]  # the preview is the same one
+
+    run = client.post(f"/api/datasets/{name}/runs").json()
+    assert wait(client, run["run"])["state"] == "complete"
+    after = client.post(f"/api/datasets/{name}/preview", json={"new": True}).json()
+    assert after["new"] == [] and after["cleared"] == []
+
+    # A new threshold: the run creates the labels again, and what comes from them.
+    flow = client.get(f"/api/datasets/{name}/workflow").json()
+    flow["steps"][1]["parameters"]["threshold"] = 0.3
+    draft = client.post(
+        f"/api/datasets/{name}/preview", json={"workflow": flow, "new": True}
+    ).json()
+    again = {one["path"]: one for one in draft["new"]}
+    assert "plate.zarr/A/1/0" not in again
+    assert again["plate.zarr/A/1/0/labels/nuclei"]["replaces"] is True
+    assert again["plate.zarr/A/1/0/labels/nuclei"]["ready"] is True
+    assert again["plate.zarr/A/1/0/tables/nuclei"]["ready"] is False
+    assert len(again) == 2 + 2 + 2
+    assert {one["path"] for one in draft["preview"]["overwrite"]} == set(again)
+
+    # A temporary step: the run clears the data of its nodes when no job needs it.
+    flow = client.get(f"/api/datasets/{name}/workflow").json()
+    flow["steps"][1]["temporary"] = True
+    draft = client.post(
+        f"/api/datasets/{name}/preview", json={"workflow": flow, "new": True}
+    ).json()
+    assert draft["clears"] == 2 and draft["cleared"] == [
+        {"path": "plate.zarr/A/1/0/labels/nuclei", "id": None},
+        {"path": "plate.zarr/A/2/0/labels/nuclei", "id": None},
+    ]
+    assert client.post(f"/api/datasets/{name}/preview", json={"new": "yes"}).status_code == 422
+
+
 def test_a2_a_package_command_is_a_name_in_the_bin_of_the_tasks(client, tmp_path):
     """A2 of docs/bugs.md: the request starts no program that is outside the ``bin``."""
     script, marker = tmp_path / "any-program", tmp_path / "it-ran"
