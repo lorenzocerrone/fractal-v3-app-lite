@@ -33,6 +33,30 @@ export async function finishRun(api, name) {
 	return run;
 }
 
+/**
+ * A new project through the dialog. `parent` is a folder that exists; the dataset
+ * goes in a new folder inside it with the name `folder`, or in `parent` itself with
+ * no `folder`. `fill` can change the dialog before "Create".
+ */
+export async function newProject(page, { title, parent, folder = null, fill = null }) {
+	await page.getByRole('button', { name: '+ New project' }).click();
+	const dialog = page.getByTestId('new-project');
+	await dialog.getByTestId('project-title-input').fill(title);
+	const path = dialog.getByLabel('the path of the folder');
+	await path.fill(parent);
+	await path.press('Enter');
+	await expect(dialog.getByTestId('folder-picker').locator('.crumbs')).toContainText(parent.split('/').at(-1));
+	if (folder === null) await dialog.getByLabel('this folder itself').check();
+	else {
+		await dialog.getByLabel('a new folder here, with the name').check();
+		await dialog.getByLabel('the name of the new folder').fill(folder);
+	}
+	if (fill) await fill(dialog);
+	await expect(dialog.getByRole('button', { name: 'Create', exact: true })).toBeEnabled();
+	await dialog.getByRole('button', { name: 'Create', exact: true }).click();
+	await expect(dialog).toHaveCount(0);
+}
+
 /** The address of a project. */
 export const projectPath = (name) => `/projects/${encodeURIComponent(name)}`;
 
@@ -53,6 +77,9 @@ export const showWorkflow = (page) => drawer(page, false);
 export const showDataset = (page) => expect(page.getByTestId('dataset')).toBeVisible();
 export const showRuns = (page) => drawer(page, true);
 export const showTasks = (page) => page.goto('/tasks');
+
+/** No field holds the keyboard: the next key is for the page, as after a click beside the fields. */
+export const dropFocus = (page) => page.evaluate(() => document.activeElement?.blur());
 
 /** The button that starts a run, and that stops the run that is active. */
 export const runButton = (page) => page.getByTestId('run-button');

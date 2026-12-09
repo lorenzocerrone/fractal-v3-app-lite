@@ -4,7 +4,7 @@
 import { test, expect } from '@playwright/test';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { demo, openProject, openStep, openScan } from './helpers.js';
+import { demo, openProject, openStep, openScan, dropFocus } from './helpers.js';
 
 const NAME = 'editor';
 
@@ -51,7 +51,7 @@ test('rename, conditions, undo, filters and a file', async ({ page, request }, i
 	await page.getByRole('button', { name: '↷ redo' }).click();
 	await expect.poll(async () => (await stored(request)).steps[1].primary.where.any.length).toBe(3);
 	// The keyboard does the same, out of a text field.
-	await page.getByTestId('project-name').click();
+	await dropFocus(page);
 	await page.keyboard.press('ControlOrMeta+z');
 	await expect.poll(async () => (await stored(request)).steps[1].primary.where.any.length).toBe(2);
 	await page.keyboard.press('ControlOrMeta+Shift+z');

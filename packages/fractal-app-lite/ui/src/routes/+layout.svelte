@@ -2,13 +2,17 @@
 	// The shell of every page: the bar, the notices, and the page below them.
 	import '../app.css';
 	import { onMount } from 'svelte';
+	import { watch } from '$lib/stores/activity.svelte.js';
 	import { start } from '$lib/stores/live.js';
 	import TopBar from '$lib/shell/TopBar.svelte';
 	import Notices from '$lib/shell/Notices.svelte';
 
 	let { children } = $props();
 
-	onMount(start);
+	onMount(() => {
+		start();
+		return watch();
+	});
 </script>
 
 <div class="app">

@@ -75,6 +75,8 @@ export async function enter(name) {
 	if (mine !== entry) return false;
 	page.name = name;
 	load(workflow);
+	// The list of the projects shows the one that the user opened last first.
+	api.post(`/datasets/${encodeURIComponent(name)}/open`).catch(() => {});
 	await refresh();
 	if (mine !== entry) return false;
 	stopEvents = events(name, receive);

@@ -9,7 +9,7 @@ import { test, expect } from '@playwright/test';
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { openProject, showTasks, showRuns, showDataset, runButton, outlineRow } from './helpers.js';
+import { openProject, newProject, showTasks, showRuns, showDataset, runButton, outlineRow } from './helpers.js';
 
 const RAW = process.env.FRACTAL_REAL_DATA;
 const CONVERTER = { package: 'cellvoyager-converter', version: '0.1.0' };
@@ -59,13 +59,8 @@ test('a real plate from raw files to a table of measurements, in the page', asyn
 	const folder = mkdtempSync(join(tmpdir(), 'fractal-real-plate-'));
 	await page.goto('/');
 
-	// A project on an empty folder.
-	const add = page.getByRole('button', { name: '+ New project' });
-	await expect(add.or(page.getByTestId('new-project')).first()).toBeVisible();
-	if (await add.isVisible()) await add.click();
-	await page.getByPlaceholder('name').fill(name);
-	await page.getByPlaceholder('/absolute/folder').fill(join(folder, 'screen'));
-	await page.getByRole('button', { name: 'Create', exact: true }).click();
+	// A project on a new folder.
+	await newProject(page, { title: name, parent: folder, folder: 'screen' });
 	await expect(page.getByTestId('project-name')).toHaveText(name);
 
 	// The two task packages, by their command.

@@ -16,7 +16,15 @@
 	import EditorPane from './EditorPane.svelte';
 
 	// Back, forward and a link change the address: the selection follows.
-	afterNavigate((navigation) => navigation.to && adopt(navigation.to.url));
+	// An address that names a run shows the runs: a link from the projects or from
+	// the activity, and a reload. The workspace is on the page after the project is
+	// read, so the first address is read here and not in `afterNavigate`.
+	if (selection.run) set('drawerOpen', true);
+	afterNavigate((navigation) => {
+		if (!navigation.to) return;
+		adopt(navigation.to.url);
+		if (navigation.to.url.searchParams.has('run')) set('drawerOpen', true);
+	});
 
 	// The scan or the step in the editor: the one of the selection, or the first step.
 	const selected = $derived.by(() => {

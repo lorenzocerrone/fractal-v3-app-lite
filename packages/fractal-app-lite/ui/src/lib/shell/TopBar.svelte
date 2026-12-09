@@ -1,11 +1,19 @@
 <script>
 	// The bar of every page: the places of the application, and the project on the page.
 	import { page as route } from '$app/state';
+	import { catalog } from '$lib/stores/catalog.svelte.js';
 	import { page } from '$lib/stores/page.svelte.js';
 	import { flow, dirty } from '$lib/stores/workflow.svelte.js';
+	import EditProject from '$lib/projects/EditProject.svelte';
 	import RunButton from '$lib/run/RunButton.svelte';
+	import Activity from './Activity.svelte';
 
 	const at = (place) => route.url.pathname === place || route.url.pathname.startsWith(`${place}/`);
+	// The project on the page: its title is what a person reads, and its name is
+	// the name of its dataset.
+	const record = $derived(catalog.datasets.find((one) => one.name === page.name));
+	const title = $derived(record?.project?.title ?? page.name);
+	let editing = $state(false);
 </script>
 
 <header class="bar">
@@ -16,17 +24,24 @@
 	</nav>
 	{#if page.name}
 		<span class="muted">▸</span>
-		<span class="name" data-testid="project-name">{page.name}</span>
+		<button class="project" title="the title and the description of the project" disabled={!record} onclick={() => (editing = true)}>
+			{#if title !== page.name}<span class="name" data-testid="project-title">{title}</span>{/if}
+			<span class={title !== page.name ? 'mono muted' : 'name'} data-testid="project-name">{page.name}</span>
+		</button>
 		{#if flow.draft}
 			<span class="muted small" data-testid="saved">{flow.saving || dirty() ? 'saving…' : 'saved'}</span>
 		{/if}
 	{/if}
 	<span class="grow"></span>
+	<Activity />
 	{#if page.name && flow.draft}
 		{#if page.busy}<span class="chip accent" data-testid="busy">{page.busy}…</span>{/if}
 		<RunButton />
 	{/if}
 </header>
+{#if editing && record}
+	<EditProject {record} onclose={() => (editing = false)} />
+{/if}
 
 <style>
 	.bar {
@@ -65,5 +80,19 @@
 	}
 	.name {
 		font-weight: 600;
+	}
+	.project {
+		display: flex;
+		align-items: baseline;
+		gap: 8px;
+		border-color: transparent;
+		background: none;
+		padding: 2px 6px;
+		max-width: 46vw;
+		overflow: hidden;
+		white-space: nowrap;
+	}
+	.project:disabled {
+		opacity: 1;
 	}
 </style>

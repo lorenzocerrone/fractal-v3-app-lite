@@ -18,12 +18,48 @@ export const createDemo = () =>
 		return dataset;
 	});
 
-export const registerDataset = (name, folder) =>
+/**
+ * A new project: `body` holds its title, its folder, and what it starts from. The
+ * answer is its record, or nothing when the server refuses: the reason is on the page.
+ */
+export const createProject = (body) =>
 	act('register', async () => {
-		const dataset = await api.post('/datasets', { name, folder, ome_zarr_version: '0.5' });
+		const dataset = await api.post('/datasets', { ome_zarr_version: '0.5', ...body });
 		catalog.datasets = await api.get('/datasets');
 		return dataset;
 	});
+
+/**
+ * What a request for a new project does, and why the server refuses it: nothing is
+ * written. This is no request of the user: the page asks while the user types, and
+ * an error is an answer with one reason.
+ */
+export async function planProject(body) {
+	try {
+		return await api.post('/datasets', { ome_zarr_version: '0.5', ...body, dry: true });
+	} catch (error) {
+		return { state: null, reasons: [error.message], warnings: [] };
+	}
+}
+
+/** A new title or a new description of a project. */
+export const changeProject = (name, change) =>
+	act('project', async () => {
+		const dataset = await api.patch(`/datasets/${encodeURIComponent(name)}`, change);
+		catalog.datasets = await api.get('/datasets');
+		return dataset;
+	});
+
+/** The project as a file: for a copy of it. */
+export const exportProject = (name) => api.get(`/datasets/${encodeURIComponent(name)}/export`);
+
+/** The folders inside a folder of the machine of the runner. */
+export const folders = (path, hidden = false) => {
+	const query = new URLSearchParams();
+	if (path) query.set('path', path);
+	if (hidden) query.set('hidden', 'true');
+	return api.get(`/fs?${query}`);
+};
 
 /** Remove a project from the application. The folder of its dataset stays. */
 export const removeProject = (name) =>

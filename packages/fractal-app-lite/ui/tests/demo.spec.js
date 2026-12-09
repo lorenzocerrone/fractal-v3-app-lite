@@ -7,8 +7,13 @@ test('the demo story', async ({ page }) => {
 	// The first page is the list of the projects, and the new project opens.
 	await page.goto('/');
 	await expect(page).toHaveURL(/\/projects$/);
-	await page.getByRole('button', { name: 'Create the demo project' }).click();
-	await expect(page).toHaveURL(/\/projects\/demo$/);
+	// With no project yet, the page offers the demo; later, the dialog of a new project does.
+	const demo = page.getByRole('button', { name: 'Create the demo project' });
+	const add = page.getByRole('button', { name: '+ New project' });
+	await expect(demo.or(add).first()).toBeVisible();
+	if (!(await demo.isVisible())) await add.click();
+	await demo.click();
+	await expect(page).toHaveURL(/\/projects\/demo(-\d+)?$/);
 
 	// The scan: the page asks for it before the first run.
 	await showRuns(page);
