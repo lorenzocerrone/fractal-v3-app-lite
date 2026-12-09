@@ -12,6 +12,8 @@
 //                             sourceUrl, imageBounds, zInfo, tInfo, viewport, isLoading, trail
 //             view            the camera as vizarr last reported it: { target: [x, y], zoom }
 //             setView(view)   move the camera
+//             setQuery(words) change words of the address of the window ({ key: value or null }),
+//                             with no new load: what a reload, or a shared link, keeps
 //
 //   answer    layers          deck.gl layers, drawn over the image (`additionalLayers`).
 //                             Take the layer classes from `./deck.js`, and keep the
@@ -25,5 +27,6 @@
 // A plugin that has nothing to add answers null. The list is fixed: React needs the
 // same hooks in the same order on each render.
 import { useProbe } from './probe.js';
+import { useRegions } from './regions.jsx';
 
-export const plugins = [useProbe];
+export const plugins = [useProbe, useRegions];

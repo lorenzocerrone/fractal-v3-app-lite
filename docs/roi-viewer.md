@@ -10,7 +10,13 @@ tables drawn over it.
 Built in `packages/fractal-roi-viewer/` (README there): phase 1 for this page (the reader,
 on a fixture written by ngio), and phase 2 (the page with `@biongff/vizarr` 1.5.0 from npm,
 the regions drawn, the camera on `roi=`, checked by the pixels in Chrome), and phase 3
-(the clicks both ways, the view in the address). Not built: phase 5 (in the app).
+(the clicks both ways, the view in the address).
+
+**Phase 5 is built in the app**: the regions are a plugin of the viewer window,
+`ui/src/lib/viewer/vizarr/regions.jsx` ("The regions of a ROI table" in
+`docs/viewer.md`), drawn as a deck.gl layer through `deck.js`. The ROI table of an image
+has "Open in vizarr". The example task `segment` writes a masking ROI table of its
+label, so the demo has one in each image, and the UI test opens it.
 
 **Main has `@biongff/vizarr` now** (`3f28e8c`, rebased on): the viewer window of the app
 loads the same `Vizarr` component, 1.5.0 from npm, and has one place where a page adds to
@@ -311,7 +317,8 @@ The proof of concept has two ways back, both checked on 2026-12-09:
    selected, and a reload keeps the view.
 4. **The data service.** Done on main. Left: the origin of the page, and a test that
    vizarr draws a sharded image through the real server.
-5. **In the app: a plugin of the viewer window.** A hook in
+5. **In the app: a plugin of the viewer window.** Built; what follows is the plan
+   it followed. A hook in
    `ui/src/lib/viewer/vizarr/plugins.js`, after `probe.js`, which is the one to copy. It
    reads `table=` and `roi=` from `query` and the table at `${source}/tables/<name>` with
    `rois.ts`; draws the regions as `layers` (from `./deck.js`) or as

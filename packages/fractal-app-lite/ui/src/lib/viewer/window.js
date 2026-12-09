@@ -8,26 +8,50 @@ export const VIEWABLE = ['plate', 'well', 'image', 'label'];
 export const WINDOW = 'fractal-viewer';
 export const FEATURES = 'popup=yes,width=1000,height=780';
 
+/** The name of a node in the folder `folder` of its image (`labels`, `tables`), or null. */
+function inFolderOf(node, image, folder) {
+	if (image?.type !== 'image' || image.state === 'no_data') return null;
+	const start = `${image.path}/${folder}/`;
+	const name = node.path.startsWith(start) ? node.path.slice(start.length) : '';
+	return name && !name.includes('/') ? name : null;
+}
+
 /**
  * What the viewer opens for a node. vizarr draws a label over its image, and a
  * label alone as an image of numbers. So a label opens its image, with the label
  * on from the start. `parent` is the node record that the label is inside. vizarr
  * finds the labels of an image in its folder `labels`, by the name of their
  * folder: a label at another place opens alone.
+ *
+ * A table of an image opens its image, with the regions of the table over it
+ * (`vizarr/regions.jsx`), when it is a ROI table: the window says when it is not.
+ * A table of a well or a plate, or not in the folder `tables` of its image, has no
+ * viewer (`canView`).
  */
 export function viewTarget(node, parent = null) {
-	if (node.type === 'label' && parent?.type === 'image' && parent.state !== 'no_data') {
-		const folder = `${parent.path}/labels/`;
-		const name = node.path.startsWith(folder) ? node.path.slice(folder.length) : '';
-		if (name && !name.includes('/')) return { path: parent.path, labels: name };
+	if (node.type === 'label') {
+		const name = inFolderOf(node, parent, 'labels');
+		if (name) return { path: parent.path, labels: name, table: null };
 	}
-	return { path: node.path, labels: null };
+	if (node.type === 'table') {
+		const name = inFolderOf(node, parent, 'tables');
+		if (name) return { path: parent.path, labels: null, table: name };
+	}
+	return { path: node.path, labels: null, table: null };
+}
+
+/** Whether a node has the button of the viewer: a node with data that vizarr reads. */
+export function canView(node, parent = null) {
+	if (node.state === 'no_data') return false;
+	if (node.type === 'table') return viewTarget(node, parent).table !== null;
+	return VIEWABLE.includes(node.type);
 }
 
 /** The address of the page of the viewer, in this application. */
-export function viewAddress(dataset, { path, labels = null }) {
+export function viewAddress(dataset, { path, labels = null, table = null }) {
 	const query = new URLSearchParams({ node: path });
 	if (labels) query.set('labels', labels);
+	if (table) query.set('table', table);
 	return `/view/${encodeURIComponent(dataset)}?${query}`;
 }
 
