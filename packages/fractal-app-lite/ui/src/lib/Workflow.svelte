@@ -148,7 +148,7 @@
 			{/each}
 		</select>
 		{#if !tasks.length}
-			<div class="muted small">Register a task package in the tab Tasks to add a step.</div>
+			<div class="muted small">Register a task package in <a href="/tasks">Tasks</a> to add a step.</div>
 		{/if}
 	</div>
 

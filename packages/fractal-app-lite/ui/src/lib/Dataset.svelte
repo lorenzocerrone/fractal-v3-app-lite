@@ -1,8 +1,7 @@
 <script>
 	// The nodes of the dataset as a tree, from the node records. A filled dot is a node
 	// with its data, a hollow dot is a node whose data a clear removed.
-	import { sync, forget, deleteNodes, view } from './stores/actions.js';
-	import { catalog } from './stores/catalog.svelte.js';
+	import { sync, deleteNodes, view } from './stores/actions.js';
 	import { data } from './stores/data.svelte.js';
 	import { page } from './stores/page.svelte.js';
 	import { flow } from './stores/workflow.svelte.js';
@@ -261,17 +260,6 @@
 		{:else}
 			<section class="card muted">Select a node to read its record.</section>
 		{/if}
-		<section class="card">
-			<div class="cap">the dataset</div>
-			<div class="mono small folder">{catalog.datasets.find((one) => one.name === page.name)?.folder}</div>
-			<button
-				class="quiet danger"
-				disabled={Boolean(page.busy)}
-				title="Remove the dataset from the application. The folder stays as it is."
-				onclick={() => confirm(`Forget the dataset ${page.name}? Its folder stays.`) && forget()}
-				>Forget the dataset</button
-			>
-		</section>
 	</aside>
 </div>
 
@@ -384,9 +372,5 @@
 	}
 	.list {
 		margin-top: 4px;
-	}
-	.folder {
-		overflow-wrap: anywhere;
-		margin: 4px 0;
 	}
 </style>

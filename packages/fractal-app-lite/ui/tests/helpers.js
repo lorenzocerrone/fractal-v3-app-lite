@@ -33,17 +33,20 @@ export async function finishRun(api, name) {
 	return run;
 }
 
-const tab = (page, name) => page.locator('nav').getByRole('button', { name, exact: true });
+/** The address of a project. */
+export const projectPath = (name) => `/projects/${encodeURIComponent(name)}`;
 
 export async function openProject(page, name) {
-	await page.goto('/');
-	await page.getByLabel('dataset').selectOption(name);
+	await page.goto(projectPath(name));
+	await expect(page.getByTestId('project-name')).toHaveText(name);
 }
+
+const tab = (page, name) => page.getByTestId('project-tabs').getByRole('button', { name, exact: true });
 
 export const showWorkflow = (page) => tab(page, 'Workflow').click();
 export const showDataset = (page) => tab(page, 'Dataset').click();
 export const showRuns = (page) => tab(page, 'Runs').click();
-export const showTasks = (page) => tab(page, 'Tasks').click();
+export const showTasks = (page) => page.goto('/tasks');
 
 /** The button that starts a run, and that stops the run that is active. */
 export const runButton = (page) => page.getByTestId('run-button');

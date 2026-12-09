@@ -20,15 +20,13 @@ let entry = 0;
 // The save of the draft of the dataset that the page left.
 let left = Promise.resolve();
 
+/** What every page reads at its start: the projects and the task packages. */
 export async function start() {
 	try {
 		[catalog.datasets, catalog.packages] = await Promise.all([
 			api.get('/datasets'),
 			api.get('/packages')
 		]);
-		const wanted = localStorage.getItem('dataset');
-		const first = catalog.datasets.find((one) => one.name === wanted) || catalog.datasets[0];
-		if (first) await enter(first.name);
 	} catch (error) {
 		fail(error);
 	}
@@ -76,15 +74,12 @@ export async function enter(name) {
 	}
 	if (mine !== entry) return false;
 	page.name = name;
-	localStorage.setItem('dataset', name);
 	load(workflow);
 	await refresh();
 	if (mine !== entry) return false;
 	stopEvents = events(name, receive);
 	return true;
 }
-
-export const select = enter;
 
 /** One message of the server: put each record in place, or read again. */
 export function receive(message) {

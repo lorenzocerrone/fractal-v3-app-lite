@@ -4,8 +4,11 @@ import { test, expect } from '@playwright/test';
 import { showRuns, showWorkflow, runButton, openStep, planRow } from './helpers.js';
 
 test('the demo story', async ({ page }) => {
+	// The first page is the list of the projects, and the new project opens.
 	await page.goto('/');
-	await page.getByRole('button', { name: 'Create the demo dataset' }).click();
+	await expect(page).toHaveURL(/\/projects$/);
+	await page.getByRole('button', { name: 'Create the demo project' }).click();
+	await expect(page).toHaveURL(/\/projects\/demo$/);
 
 	// The scan: the page asks for it before the first run.
 	await showRuns(page);

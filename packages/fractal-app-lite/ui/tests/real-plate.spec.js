@@ -9,7 +9,7 @@ import { test, expect } from '@playwright/test';
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { showTasks, showWorkflow, showRuns, showDataset, runButton } from './helpers.js';
+import { openProject, showTasks, showRuns, showDataset, runButton } from './helpers.js';
 
 const RAW = process.env.FRACTAL_REAL_DATA;
 const CONVERTER = { package: 'cellvoyager-converter', version: '0.1.0' };
@@ -59,12 +59,14 @@ test('a real plate from raw files to a table of measurements, in the page', asyn
 	const folder = mkdtempSync(join(tmpdir(), 'fractal-real-plate-'));
 	await page.goto('/');
 
-	// A dataset of an empty folder.
-	await page.getByRole('button', { name: '+ dataset' }).click();
+	// A project on an empty folder.
+	const add = page.getByRole('button', { name: '+ New project' });
+	await expect(add.or(page.getByTestId('new-project')).first()).toBeVisible();
+	if (await add.isVisible()) await add.click();
 	await page.getByPlaceholder('name').fill(name);
 	await page.getByPlaceholder('/absolute/folder').fill(join(folder, 'screen'));
-	await page.getByRole('button', { name: 'Register', exact: true }).click();
-	await expect(page.getByLabel('dataset')).toHaveValue(name);
+	await page.getByRole('button', { name: 'Create', exact: true }).click();
+	await expect(page.getByTestId('project-name')).toHaveText(name);
 
 	// The two task packages, by their command.
 	await showTasks(page);
@@ -76,7 +78,7 @@ test('a real plate from raw files to a table of measurements, in the page', asyn
 	}
 
 	// The workflow from a file.
-	await showWorkflow(page);
+	await openProject(page, name);
 	const file = info.outputPath('real-plate.json');
 	writeFileSync(file, JSON.stringify(workflow(), null, 1));
 	await page.getByTestId('import-file').setInputFiles(file);

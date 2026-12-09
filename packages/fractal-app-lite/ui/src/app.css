@@ -217,3 +217,16 @@ pre {
 	background: var(--ok-soft);
 	color: var(--ok);
 }
+a {
+	color: var(--accent);
+}
+/* A page that scrolls as a whole: the projects, the tasks. */
+.sheet {
+	padding: 14px 16px 40px;
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+	width: 100%;
+	max-width: 1500px;
+	margin: 0 auto;
+}

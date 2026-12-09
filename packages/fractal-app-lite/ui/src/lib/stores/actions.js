@@ -5,21 +5,29 @@ import { page, path, act } from './page.svelte.js';
 import { catalog } from './catalog.svelte.js';
 import { flow, saveNow } from './workflow.svelte.js';
 import { history } from './runs.svelte.js';
-import { select, refresh } from './live.js';
+import { refresh } from './live.js';
 
+// The two requests that create a project give its record: the page goes to it.
 export const createDemo = () =>
 	act('demo', async () => {
 		const dataset = await api.post('/demo', {});
 		catalog.packages = await api.get('/packages');
 		catalog.datasets = await api.get('/datasets');
-		await select(dataset.name);
+		return dataset;
 	});
 
 export const registerDataset = (name, folder) =>
 	act('register', async () => {
 		const dataset = await api.post('/datasets', { name, folder, ome_zarr_version: '0.5' });
 		catalog.datasets = await api.get('/datasets');
-		await select(dataset.name);
+		return dataset;
+	});
+
+/** Remove a project from the application. The folder of its dataset stays. */
+export const removeProject = (name) =>
+	act('remove', async () => {
+		await api.delete(`/datasets/${encodeURIComponent(name)}`);
+		catalog.datasets = await api.get('/datasets');
 		return true;
 	});
 
@@ -47,15 +55,6 @@ export const sync = () =>
 		const result = await api.post(path('/sync'));
 		await refresh();
 		return result;
-	});
-
-export const forget = () =>
-	act('forget', async () => {
-		// The draft is on the server before the dataset goes: no save comes after.
-		await saveNow();
-		await api.delete(path());
-		catalog.datasets = await api.get('/datasets');
-		await select(catalog.datasets[0]?.name ?? null);
 	});
 
 export const deleteNodes = (nodes, dry) =>
