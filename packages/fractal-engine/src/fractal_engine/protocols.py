@@ -78,6 +78,17 @@ class Runner(Protocol):
         """Start a viewer on the node at ``path`` of a dataset, and return at once."""
         ...
 
+    def serve(self, dataset: DatasetRecord, origins: Sequence[str] = ()) -> str:
+        """Give the files of a dataset to a viewer in a page: start a read-only
+        server of them at the place of the dataset, or find the one that runs, and
+        return its address, which holds a token. A file of the dataset is at
+        ``<address>/<path>``. Only a page of ``origins`` reads an answer."""
+        ...
+
+    def stop_serving(self, dataset: DatasetRecord | str) -> bool:
+        """End the server of the files of a dataset. False when none runs."""
+        ...
+
     def folders(self, path: str | None = None, hidden: bool = False) -> dict:
         """The folders inside a folder of the place, for a user who chooses the
         folder of a dataset: a dict with ``path``, ``parent``, ``home``, ``exists``,

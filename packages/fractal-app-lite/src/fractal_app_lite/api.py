@@ -13,7 +13,7 @@ import os
 import uuid
 from pathlib import Path
 
-from fastapi import Body, FastAPI, HTTPException, WebSocket, WebSocketDisconnect
+from fastapi import Body, FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
@@ -27,6 +27,7 @@ from fractal_app_lite.guard import Guard, new_token
 from fractal_app_lite.requests import (
     DeleteRequest,
     DemoRequest,
+    FilesRequest,
     PackageRequest,
     PreviewRequest,
     ProjectChange,
@@ -201,6 +202,18 @@ def create_app(application: Application | None = None) -> FastAPI:
     def view(dataset: str, body: ViewRequest):
         """Open a node in napari, through the runner, on the machine of the server."""
         return core.view(dataset, body.path)
+
+    @api.post("/api/datasets/{dataset}/files")
+    def files(dataset: str, request: Request, body: FilesRequest | None = None):
+        """Where a viewer in the page reads the files of the dataset: the address of
+        a read-only server that the runner starts, with a token. The page that asks
+        is the one that reads its answers: the guard checked its origin."""
+        origin = request.headers.get("origin")
+        return core.files(dataset, [origin] if origin else [], body.path if body else None)
+
+    @api.delete("/api/datasets/{dataset}/files")
+    def stop_files(dataset: str):
+        return core.stop_files(dataset)
 
     @api.post("/api/datasets/{dataset}/delete")
     def delete(dataset: str, body: DeleteRequest):

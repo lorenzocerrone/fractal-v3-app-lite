@@ -20,9 +20,21 @@ from fractal_spec.models.sync.common import SyncResult
 class Runner:
     """A sync finds a dataset with no node."""
 
+    def __init__(self):
+        self.stopped: list[str] = []  # the datasets whose file server was asked to end
+        self.served: list[tuple] = []
+
     def folders(self, path=None, hidden=False) -> dict:
         """Every folder is there, and empty."""
         return {"exists": True, "folder": True, "dataset": False, "entries": 0, "error": None}
+
+    def serve(self, dataset, origins=()) -> str:
+        self.served.append((dataset.name, dataset.folder, tuple(origins)))
+        return "http://127.0.0.1:4321/token"
+
+    def stop_serving(self, dataset) -> bool:
+        self.stopped.append(dataset if isinstance(dataset, str) else dataset.name)
+        return True
 
     def system_task(self, dataset, name, document) -> str:
         root = {"path": ".", "type": "collection", "name": dataset.name, "hash": DATASET_HASH}
@@ -176,6 +188,7 @@ class OnDisk(Runner):
     sync creates the folder of a new dataset, as the system task does."""
 
     def __init__(self, tmp_path):
+        super().__init__()
         self.local = LocalRunner(tmp_path / "work", tmp_path)
 
     def folders(self, path=None, hidden=False) -> dict:
@@ -288,3 +301,35 @@ def test_two_datasets_never_share_a_folder(disk, tmp_path):
     assert reason(tmp_path / "data" / "first") == []
     again = disk.plan_dataset("second", str(tmp_path / "data" / "first"))
     assert again["state"] == "dataset"
+
+
+def test_a_viewer_in_the_page_reads_the_files_through_the_runner(app, tmp_path):
+    """The application opens no file of a dataset: it asks the runner for the address
+    of a server of them, and checks the node that the page names."""
+    app.register_dataset("screen", str(tmp_path / "screen"))
+    here = "http://127.0.0.1:8765"
+    assert app.files("screen", [here]) == {"url": "http://127.0.0.1:4321/token"}
+    assert app.runner.served == [("screen", str(tmp_path / "screen"), (here,))]
+    # The node of the page is a record of the dataset, of a type that a viewer reads.
+    with pytest.raises(Refused, match=r"the dataset screen has no node plate\.zarr"):
+        app.files("screen", [here], "plate.zarr")
+    with pytest.raises(Refused, match=r"the viewer opens a plate, well, image, label: \. is a"):
+        app.files("screen", [here], ".")
+    with pytest.raises(KeyError):
+        app.files("nothing", [here])
+    assert len(app.runner.served) == 1
+
+    # A runner that cannot start it: a refusal with its reason.
+    def broken(dataset, origins=()):
+        raise RuntimeError("no environment of the system tasks")
+
+    app.runner.serve = broken
+    with pytest.raises(Refused, match="no environment of the system tasks"):
+        app.files("screen", [here])
+
+    # The page closes its viewer, and a project that is removed has no reader.
+    assert app.stop_files("screen") == {"stopped": True}
+    with pytest.raises(KeyError):
+        app.stop_files("nothing")
+    app.forget_dataset("screen")
+    assert app.runner.stopped == ["screen", "screen"]

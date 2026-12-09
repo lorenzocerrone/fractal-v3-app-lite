@@ -96,3 +96,10 @@ class ViewRequest(Body):
     """The node that the viewer opens, by its path."""
 
     path: str
+
+
+class FilesRequest(Body):
+    """A viewer in the page reads the files of a dataset. ``path``: the node that it
+    reads first, which the application checks."""
+
+    path: str | None = None

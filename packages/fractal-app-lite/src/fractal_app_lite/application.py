@@ -13,6 +13,7 @@ import uuid
 from collections.abc import Sequence
 from datetime import UTC, datetime
 from pathlib import Path, PurePath
+from urllib.parse import quote
 
 import jsonschema
 from fractal_engine import (
@@ -527,6 +528,8 @@ class Application:
         self._take(dataset, "a request")
         try:
             self.store.remove_dataset(dataset)
+            # No page looks at a project that is gone.
+            self.runner.stop_serving(dataset)
         finally:
             self._release(dataset)
 
@@ -1008,6 +1011,38 @@ class Application:
         except Exception as error:  # the runner cannot start it
             raise Refused(str(error)) from error
         return {"opened": path, "process": pid}
+
+    def files(self, dataset: str, origins: Sequence[str] = (), path: str | None = None) -> dict:
+        """Where a viewer in a page reads the files of a dataset. The application
+        opens no file of a dataset, and so it serves none: the runner starts a
+        read-only server of them at the place of the dataset, and this is its
+        address, with a token. Only a page of ``origins`` reads an answer of it.
+
+        With ``path``, the node is one of the records of the dataset, of a type that
+        a viewer reads, and the answer holds its address too."""
+        record = self.store.dataset(dataset)
+        answer: dict = {}
+        if path is not None:
+            found = [one for one in self.store.node_records(dataset) if one.path == path]
+            if not found:
+                raise Refused(f"the dataset {dataset} has no node {path}")
+            if found[0].type not in self.VIEWABLE:
+                raise Refused(
+                    f"the viewer opens a {', '.join(self.VIEWABLE)}: {path} is a {found[0].type}"
+                )
+            answer = {"path": path, "type": found[0].type}
+        try:
+            address = self.runner.serve(record, origins)
+        except Exception as error:  # the runner cannot start it
+            raise Refused(str(error)) from error
+        if path is not None:
+            answer["node"] = f"{address}/{quote(path)}"
+        return {"url": address} | answer
+
+    def stop_files(self, dataset: str) -> dict:
+        """End the server of the files of a dataset: no page looks at it."""
+        self.store.dataset(dataset)
+        return {"stopped": bool(self.runner.stop_serving(dataset))}
 
     # The run ----------------------------------------------------------------------
 

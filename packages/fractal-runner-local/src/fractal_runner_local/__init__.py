@@ -178,6 +178,10 @@ class LocalRunner:
         # One lock for each dataset: its system tasks run one after the other
         # (docs/runner.md), whoever starts them.
         self._system_locks: dict[str, threading.Lock] = {}
+        # The server of the files of each dataset that a page looks at: its process,
+        # the folder that it serves, the pages that read it, and its address.
+        self._serving: dict[str, tuple[subprocess.Popen, str, frozenset[str], str]] = {}
+        self._serve_lock = threading.Lock()
 
     def work(self, dataset: DatasetRecord | str) -> Path:
         name = dataset if isinstance(dataset, str) else dataset.name
@@ -548,6 +552,97 @@ class LocalRunner:
                 start_new_session=True,  # it outlives a stop of the server
             )
         return process.pid
+
+    SERVE_IDLE = 900.0  # seconds with no request after which the file server ends
+    SERVE_START = 20.0  # seconds that the runner waits for the file server to be ready
+
+    def serve(self, dataset: DatasetRecord, origins: Sequence[str] = ()) -> str:
+        """Give the files of a dataset to a viewer in a page, and return the address
+        of the dataset there: ``http://127.0.0.1:<port>/<token>``.
+
+        The runner opens no file of the dataset: it starts the program ``serve`` of
+        the system tasks, which is on the side of the disk, with the folder of the
+        dataset. One such process runs for a dataset. It answers a read of a file
+        to who holds its token, and names only ``origins`` as pages that read an
+        answer. It ends by itself after ``SERVE_IDLE`` seconds with no request, and
+        when this process is gone. What it prints goes to ``serve/serve.log`` in the
+        work folder of the dataset, and its port and its token to ``serve.json``
+        there, which only the user reads."""
+        wanted = frozenset(origins)
+        with self._serve_lock:
+            running = self._serving.get(dataset.name)
+            if running is not None:
+                process, folder, known, address = running
+                # The same dataset, each page that asks is known, and it still runs.
+                if process.poll() is None and folder == dataset.folder and wanted <= known:
+                    return address
+                wanted |= known if folder == dataset.folder else frozenset()
+                self._stop_serving(dataset.name)
+            if not self.is_command("fractal-system-task"):
+                raise CommandFailed(
+                    f"fractal-system-task is not a command of the environment {self.default}"
+                )
+            place = self.work(dataset) / "serve"
+            place.mkdir(parents=True, exist_ok=True)
+            state = place / "serve.json"
+            state.unlink(missing_ok=True)
+            command = [
+                str(self.default / "fractal-system-task"),
+                "serve",
+                str(dataset.folder),
+                str(state),
+                "--idle",
+                str(self.SERVE_IDLE),
+                "--parent",
+                str(os.getpid()),
+            ]
+            for origin in sorted(wanted):
+                command += ["--origin", origin]
+            with (place / "serve.log").open("ab") as log:
+                process = subprocess.Popen(
+                    command,
+                    stdin=subprocess.DEVNULL,
+                    stdout=log,
+                    stderr=subprocess.STDOUT,
+                    env=self._environment(self.default),
+                    start_new_session=True,  # a stop of a run does not reach it
+                )
+            limit = time.monotonic() + self.SERVE_START
+            while not state.is_file():
+                if process.poll() is not None or time.monotonic() > limit:
+                    process.kill()
+                    process.wait()
+                    try:
+                        said = _last_lines((place / "serve.log").read_text(errors="replace"))
+                    except OSError:
+                        said = ""
+                    raise CommandFailed(f"the server of the files did not start: {said}")
+                time.sleep(0.02)
+            ready = json.loads(state.read_text())
+            address = f"http://127.0.0.1:{int(ready['port'])}/{ready['token']}"
+            self._serving[dataset.name] = (process, dataset.folder, wanted, address)
+            return address
+
+    def _stop_serving(self, name: str) -> bool:
+        running = self._serving.pop(name, None)
+        if running is None:
+            return False
+        process = running[0]
+        alive = process.poll() is None
+        if alive:
+            process.terminate()
+            try:
+                process.wait(timeout=self.kill_after)
+            except subprocess.TimeoutExpired:
+                process.kill()
+                process.wait()
+        return alive
+
+    def stop_serving(self, dataset: DatasetRecord | str) -> bool:
+        """End the server of the files of a dataset. False when none runs."""
+        name = dataset if isinstance(dataset, str) else dataset.name
+        with self._serve_lock:
+            return self._stop_serving(name)
 
     def folders(self, path: str | None = None, hidden: bool = False) -> dict:
         """The folders inside a folder of this machine, for a user who chooses the

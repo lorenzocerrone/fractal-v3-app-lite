@@ -7,6 +7,10 @@ folder; the others take it and do not read it.
 specification: it repairs a ledger that holds a line that is not a ledger line. It
 moves each such line to ``fractal/ledger.rejected.jsonl`` and keeps the others.
 
+``fractal-system-task serve <dataset folder> <state file> ...`` is none either: it
+gives the files of a dataset to a viewer in a page, and writes nothing. See
+``serve.py``.
+
 A system task receives one JSON document and returns one. The apply also needs the
 work folder, where the harness wrote the job results.
 
@@ -25,6 +29,7 @@ from fractal_spec.models.clear.common import ClearInput
 from fractal_spec.models.delete.common import DeleteInput
 from fractal_spec.models.sync.common import SyncInput
 
+from fractal_system_tasks import serve
 from fractal_system_tasks.apply import apply
 from fractal_system_tasks.delete import clear, delete
 from fractal_system_tasks.sync import sync
@@ -35,7 +40,9 @@ USAGE = (
     "usage: fractal-system-task apply <file of the input> <file of the result> <work folder>\n"
     "       fractal-system-task delete|clear|sync <file of the input> <file of the result>"
     " [work folder]\n"
-    "       fractal-system-task repair-ledger <dataset folder>"
+    "       fractal-system-task repair-ledger <dataset folder>\n"
+    "       fractal-system-task serve <dataset folder> <state file> [--origin <origin>]..."
+    " [--idle <seconds>] [--parent <process id>]"
 )
 
 
@@ -62,6 +69,13 @@ def repair(dataset_folder: str) -> str:
 def main() -> None:
     if sys.argv[1:2] == ["repair-ledger"] and len(sys.argv) == 3:
         print(repair(sys.argv[2]))
+        return
+    if sys.argv[1:2] == ["serve"]:
+        try:
+            serve.main(sys.argv[2:])
+        except Refused as error:
+            print(f"{type(error).__name__}: {error}", file=sys.stderr)
+            sys.exit(REFUSED)
         return
     arguments = sys.argv[1:]
     # The apply reads the job results in the work folder: with no work folder it

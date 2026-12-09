@@ -1,8 +1,11 @@
 """The story through HTTP."""
 
 import copy
+import json
 import sys
 import time
+import urllib.error
+import urllib.request
 import uuid
 from datetime import UTC, datetime
 from pathlib import Path
@@ -779,6 +782,71 @@ def test_a_node_opens_in_the_viewer_through_the_runner(client, tmp_path):
     table = next(path for path, kind in nodes.items() if kind not in Application.VIEWABLE)
     answer = client.post(view, json={"path": table})
     assert answer.status_code == 422 and "the viewer opens" in answer.json()["detail"]
+
+
+def test_a_viewer_in_the_page_reads_the_files_of_a_dataset(client, tmp_path):
+    """The application serves no file of a dataset. It asks the runner, which starts
+    the read-only server of the system tasks, and gives its address to the page."""
+    name = client.post("/api/demo", json={"rows": "A", "columns": 1, "fields": 1}).json()["name"]
+    client.post(f"/api/datasets/{name}/scan", json={"scans": ["convert_init"]})
+    wait(client, client.post(f"/api/datasets/{name}/runs").json()["run"])
+    nodes = client.get(f"/api/datasets/{name}/nodes").json()
+    image = next(node["path"] for node in nodes if node["type"] == "image")
+    table = next(node["path"] for node in nodes if node["type"] == "table")
+    here = "http://127.0.0.1:8765"
+    files = f"/api/datasets/{name}/files"
+    try:
+        answer = client.post(files, json={"path": image}, headers={"Origin": here})
+        assert answer.status_code == 200, answer.text
+        found = answer.json()
+        base = found["url"]
+        assert base.startswith("http://127.0.0.1:") and found["type"] == "image"
+        assert found["node"] == f"{base}/{image}" and found["path"] == image
+
+        def get(address: str, **headers) -> tuple[int, dict, bytes]:
+            request = urllib.request.Request(address, headers=headers)
+            try:
+                with urllib.request.urlopen(request, timeout=10) as reply:
+                    return reply.status, dict(reply.headers), reply.read()
+            except urllib.error.HTTPError as error:
+                return error.code, dict(error.headers), error.read()
+
+        # The metadata of the image, as the task wrote it, for the page of the app.
+        status, headers, body = get(f"{found['node']}/zarr.json", Origin=here)
+        assert status == 200 and headers["Access-Control-Allow-Origin"] == here
+        assert "multiscales" in json.loads(body)["attributes"]["ome"]
+        # Another page gets no name in the answer, and so cannot read it.
+        status, headers, _ = get(f"{found['node']}/zarr.json", Origin="http://evil.example")
+        assert "Access-Control-Allow-Origin" not in headers
+        # Not the ledger, nothing outside, and nothing with another token.
+        assert get(f"{base}/fractal/ledger.jsonl")[0] == 404
+        assert get(f"{base}/../token")[0] == 404
+        assert get(f"{base}x/{image}/zarr.json")[0] == 404
+
+        # One server for the dataset: the next question finds it.
+        again = client.post(files, headers={"Origin": here}).json()
+        assert again == {"url": base}
+        # A node that a viewer does not read, and one that the dataset does not have.
+        for path, reason in ((table, "the viewer opens"), ("plate.zarr/Z/9", "has no node")):
+            refused = client.post(files, json={"path": path})
+            assert refused.status_code == 422 and reason in refused.json()["detail"]
+        assert client.post("/api/datasets/nothing/files").status_code == 404
+        assert client.post(files, json={"path": 5}).status_code == 422
+        assert client.post(files, headers={"X-Fractal-Token": "x"}).status_code == 401
+
+        # The page closes its viewer: the server ends, and the address answers no more.
+        assert client.delete(files).json() == {"stopped": True}
+        with pytest.raises(urllib.error.URLError):
+            urllib.request.urlopen(f"{found['node']}/zarr.json", timeout=5)
+        assert client.delete(files).json() == {"stopped": False}
+        # A project that is removed has no reader.
+        base = client.post(files).json()["url"]
+        assert get(f"{base}/{image}/zarr.json")[0] == 200
+        assert client.delete(f"/api/datasets/{name}").status_code == 200
+        with pytest.raises(urllib.error.URLError):
+            urllib.request.urlopen(f"{base}/{image}/zarr.json", timeout=5)
+    finally:
+        client.app.state.application.runner.stop_serving(name)
 
 
 def test_the_runs_come_in_pages(client):
