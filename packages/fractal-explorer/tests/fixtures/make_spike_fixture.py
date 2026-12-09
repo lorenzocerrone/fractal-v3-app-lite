@@ -1,6 +1,6 @@
 """The spike fixture of the explorer, as a Fractal dataset.
 
-The data is the plate of the spike (prototypes/explorer-spike/make_fixture.py), written
+The data is the plate of the spike of the explorer (deleted, in git history), written
 with ngio 1.1.6 in OME-Zarr 0.5: wells A/01 (not sharded) and A/02 (sharded), each
 image 1024 x 1024 at 0.65 um with four bright boxes, a label `nuclei`, the masking ROI
 table `nuclei_ROI_table`, the feature table `nuclei_features`, the condition table

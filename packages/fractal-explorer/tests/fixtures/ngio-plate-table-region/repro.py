@@ -1,3 +1,7 @@
+"""The reproduction of the ngio issue in issue.md (ngio 1.1.6): a plate table made by
+ngio's own path keeps the `region` of an image table. Run it in a folder of your own,
+in an environment with ngio: `pixi run -e explorer-fixtures python repro.py`."""
+
 import json
 
 import ngio
