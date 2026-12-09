@@ -56,7 +56,7 @@ test('a region is a path or nothing', () => {
 });
 
 test('tables of the same name, kind and task are one group, plate tables first', () => {
-	const table = (level, name, parent, region = null) => ({ level, name, parent, region, kind: 'feature', format: 'AnnData', task: 't' });
+	const table = (level, name, parent, region = null) => ({ level, name, parent, region, kind: 'feature', format: 'AnnData', task: { label: 'pkg measure' } });
 	const groups = groupTables([
 		table('image', 'f', 'p/A/01/0', 'nuclei'),
 		table('image', 'f', 'p/A/02/0', 'nuclei'),
@@ -64,10 +64,10 @@ test('tables of the same name, kind and task are one group, plate tables first',
 		table('image', 'f', 'p/A/03/0', 'cells')
 	]);
 	assert.deepEqual(
-		groups.map((group) => [group.level, group.name, group.tables.length, group.regions]),
+		groups.map((group) => [group.level, group.name, group.tables.length, group.regions, group.task]),
 		[
-			['plate', 'big', 1, []],
-			['image', 'f', 3, ['nuclei', 'cells']]
+			['plate', 'big', 1, [], 'pkg measure'],
+			['image', 'f', 3, ['nuclei', 'cells'], 'pkg measure']
 		]
 	);
 });

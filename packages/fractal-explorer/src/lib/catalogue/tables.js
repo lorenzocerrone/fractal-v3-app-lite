@@ -91,7 +91,7 @@ export function regionName(region) {
  * same name, kind, format, level and task, with the nodes that hold them. So a plate
  * of 384 images with one feature table each is one row, not 384.
  *
- * @template {{ name: string, level: string, kind: string, format: string, region: string | null, task: string, parent: string }} T
+ * @template {{ name: string, level: string, kind: string, format: string, region: string | null, task: { label: string }, parent: string }} T
  * @param {T[]} tables
  * @returns {{ key: string, name: string, level: string, kind: string, format: string, regions: string[], task: string, tables: T[] }[]}
  */
@@ -100,10 +100,11 @@ export function groupTables(tables) {
 	/** @type {Map<string, any>} */
 	const groups = new Map();
 	for (const table of tables) {
-		const key = [table.level, table.name, table.kind, table.format, table.task].join('\u0000');
+		const task = table.task.label;
+		const key = [table.level, table.name, table.kind, table.format, task].join('\u0000');
 		let group = groups.get(key);
 		if (!group) {
-			group = { key, name: table.name, level: table.level, kind: table.kind, format: table.format, regions: [], task: table.task, tables: [] };
+			group = { key, name: table.name, level: table.level, kind: table.kind, format: table.format, regions: [], task, tables: [] };
 			groups.set(key, group);
 		}
 		group.tables.push(table);
