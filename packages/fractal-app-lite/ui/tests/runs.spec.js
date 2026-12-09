@@ -14,4 +14,11 @@ test('the runs come in pages', async ({ page, request }) => {
 	await page.getByRole('button', { name: 'load more runs' }).click();
 	await expect(rows).toHaveCount(60);
 	await expect(page.getByRole('button', { name: 'load more runs' })).toHaveCount(0);
+
+	// A new read of the project keeps every run, and offers no page that does not
+	// exist: the list is exactly as long as what the page asked for.
+	await page.getByRole('button', { name: 'Sync' }).click();
+	await expect(page.getByText('The sync read')).toBeVisible();
+	await expect(rows).toHaveCount(60);
+	await expect(page.getByRole('button', { name: 'load more runs' })).toHaveCount(0);
 });

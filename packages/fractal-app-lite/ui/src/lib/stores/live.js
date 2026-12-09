@@ -9,7 +9,7 @@ import { page, path, fail } from './page.svelte.js';
 import { catalog } from './catalog.svelte.js';
 import { data } from './data.svelte.js';
 import { load, clear, flush, readPreview } from './workflow.svelte.js';
-import { history, putRun, putJob, putRuns, runsQuery, noRun } from './runs.svelte.js';
+import { history, putRun, putJob, newestRuns, noRun } from './runs.svelte.js';
 
 let stopEvents = null;
 let refreshTimer = null;
@@ -102,17 +102,18 @@ export async function refresh() {
 	const mine = entry;
 	const gone = () => mine !== entry || name !== page.name;
 	try {
+		const newest = newestRuns();
 		const [datasets, nodes, runs, probes] = await Promise.all([
 			api.get('/datasets'),
 			api.get(path('/nodes')),
-			api.get(path(`/runs${runsQuery()}`)),
+			api.get(path(`/runs${newest.query}`)),
 			api.get(path('/probes'))
 		]);
 		if (gone()) return;
 		catalog.datasets = datasets;
 		page.busy = datasets.find((one) => one.name === name)?.busy ?? null;
 		data.nodes = nodes;
-		putRuns(runs);
+		newest.put(runs);
 		data.probes = probes;
 		if (history.run) {
 			const run = await api.get(`/runs/${history.run.run}`);

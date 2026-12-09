@@ -1,6 +1,7 @@
 // The runs of the dataset on the page, the run that the page shows with its jobs,
 // and the log of one job.
 import { api } from '../api.js';
+import { wanted, newestQuery, olderQuery, putNewest, putOlder } from './runsPage.js';
 
 export const history = $state({
 	runs: [], // the summaries of the runs that the page read, the newest first
@@ -8,27 +9,30 @@ export const history = $state({
 	run: null // the run record on the page, with its jobs
 });
 
-export const PAGE = 50; // the runs of one page
-
-/** The query of the newest runs: as many as the page shows already, at least a page. */
-export const runsQuery = () => `?limit=${Math.max(PAGE, history.runs.length)}`;
-
-/** The runs that the server gave for ``runsQuery``. */
-export function putRuns(runs) {
-	history.more = runs.length >= Math.max(PAGE, history.runs.length);
-	history.runs = runs;
+/**
+ * A request for the newest runs: as many as the page shows already, at least a page.
+ * `query` is of the request, and `put` takes its answer. See `runsPage.js`.
+ */
+export function newestRuns() {
+	const count = wanted(history.runs.length);
+	return {
+		query: newestQuery(count),
+		put(answer) {
+			const found = putNewest($state.snapshot(history.runs), history.more, answer, count);
+			history.runs = found.runs;
+			history.more = found.more;
+		}
+	};
 }
 
 /** The next page: the runs older than the last one on the page. */
 export async function moreRuns(dataset) {
 	const last = history.runs.at(-1);
 	if (!last) return;
-	const page = await api.get(
-		`/datasets/${encodeURIComponent(dataset)}/runs?limit=${PAGE}&before=${last.number}`
-	);
-	const seen = new Set(history.runs.map((one) => one.run));
-	history.runs = [...history.runs, ...page.filter((one) => !seen.has(one.run))];
-	history.more = page.length === PAGE;
+	const answer = await api.get(`/datasets/${encodeURIComponent(dataset)}/runs${olderQuery(last.number)}`);
+	const found = putOlder($state.snapshot(history.runs), answer);
+	history.runs = found.runs;
+	history.more = found.more;
 }
 
 // The page asks for one run at a time: an answer for an earlier one is dropped.
