@@ -246,3 +246,22 @@ the specification, "Unreleased").
     opens no folder itself. The runner reads names and kinds, and opens no file. It
     knows a dataset by the name of its document, `fractal_dataset.json`, for OME-Zarr
     0.5; a test holds that this is the name of `fractal-disk`.
+49. **What the page knows about the next run, beside the preview.** The preview of the
+    specification names the nodes that a run deletes. A person also asks which nodes
+    a run creates. The engine holds them: the predictor gives the node of each exact
+    output of a job before the job runs. With `new`, the answer of
+    `POST /api/datasets/{dataset}/preview` adds four lists, which are of this
+    application and not of the specification: `new` (each such node, with its step,
+    whether its job starts now, and whether a node with its path exists), `unpredicted`
+    (the outputs with the promise `maybe`, which no one can name before the job),
+    `cleared` (the clears of the plan) and `gone`.
+50. **A node of a step that the workflow no longer has, made from a node that is
+    created again.** `docs/run.md` says two things. "Deleted. No job creates the node
+    again. For example, the workflow no longer has the step or the scan of the node."
+    And: "A node that a job created from a node of a group is in the same group."
+    For such a node the first gives `deleted` and the second `overwrite`. The engine
+    follows the second, as the page reads: a node has a reason of its own only when
+    the nodes that its job took are current. The application adds `gone` to its
+    answer (note 49): the nodes of `overwrite`, `maybe_overwrite` and `not_seen`
+    whose task no step of the workflow has. The page counts them as deleted, and asks
+    before the run.

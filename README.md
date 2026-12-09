@@ -59,6 +59,17 @@ and the runs in a drawer at the bottom. The button on the bar says what the next
 does. Then: "scan now", Run, change a parameter and read on the button and in the
 outline what a second run does.
 
+- **The tree of the dataset** answers one question at a time with its marks ("show"):
+  what the next run changes, what the step in the editor takes, what it made, or what
+  a run made. A node that the next run creates is in the tree before it exists. The
+  record of a node links to its step, to its run and the log of its job, and to the
+  nodes that it was made from.
+- **The runs** are four tabs: the plan of the next run, one run with its jobs, the
+  log of a job, and the history. A run keeps the workflow that it used: the page says
+  what changed since, and "Restore this workflow" brings it back.
+- What you select is in the address of the page: a reload, a link and the back button
+  keep the step, the node, the run and the job.
+
 The app keeps its database and its work folders in `~/.fractal-v3-lite`
 (`FRACTAL_LITE_HOME`). It starts the harness, the system tasks and the tasks from the
 `bin` of the environment `tasks` (`FRACTAL_LITE_TASKS_BIN`). For the UI in development:

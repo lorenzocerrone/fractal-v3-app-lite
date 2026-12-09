@@ -959,6 +959,41 @@ that the server does not see.
 **Risk.** One more action on the runner, see issue 22. And "the folders do not
 overlap" cannot be checked through links without a read of the disk.
 
+### 32. The group of a node whose step is gone, when it comes from a node that is created again
+
+**Scope.** `run.md`, the preview. **What the implementation hit.** The page gives two
+rules that disagree for one case. "Deleted. No job creates the node again. For
+example, the workflow no longer has the step or the scan of the node." And: "A node
+that a job created from a node of a group is in the same group." A user removes the
+last step of a workflow and changes a parameter of the step before it. The nodes of
+the removed step come from nodes that are in "overwrite", so by the second rule they
+are "overwrite" too: "the job of the node runs again". No job creates them again. An
+application that asks the user before a run deletes data for good reads "deleted", and
+does not ask (A18). The order "deleted, not seen, overwrite, maybe overwrite" decides
+between the groups of the nodes that a job took, and not between such a group and a
+reason of the node itself.
+
+**Proposal.** A node whose step or scan the workflow no longer has is "deleted",
+whatever it comes from. Then the second rule gives the same group to what was made
+from it. Or keep the rule, and say in the page that "overwrite" can hold a node that
+no job creates again, so that an application counts such nodes itself.
+
+**Risk.** "The workflow no longer has the step" needs a definition: this
+implementation says that no step has the task of the node, which is wrong for a
+workflow with two steps of one task when the user removes one of them.
+
+### 33. The nodes that a run creates, in the preview
+
+**Scope.** `run.md`, the preview; issue 10 asks for the shape of a predicted node.
+**What the implementation hit.** The preview names what a run deletes, and counts the
+jobs of each step. The first thing that a user of the page asked was the other half:
+which nodes will there be after the run. The engine knows it for each exact output,
+and this application adds it to the answer of its preview route (note 49 of
+`docs/spec-notes.md`). **Proposal.** Either a list in `Preview`, with a limit, or a
+sentence that an engine can give it and how a node of it is written. **Risk.** The
+list is as long as the dataset for the first run of a workflow, and it is not final
+for a step that is not closed.
+
 ## What I would open first
 
 1. **Issues 1, 2 and 3.** They are where an implementation that follows the pages

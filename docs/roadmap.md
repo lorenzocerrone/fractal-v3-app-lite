@@ -357,9 +357,22 @@ Started on 2026-12-08. Each item below has its state.
   a path with a mistake creates no tree of folders (A16, A17); "Activity" on the
   bar shows the runs of every project
   (`packages/fractal-app-lite/ui/tests/projects.spec.js`).
-  Not done yet: the tree with the effect of the next run; the runs as tabs with the
-  workflow copy of a run and its diff (A13); the page of the task packages with
-  their environments and an unregister; the viewer in the page.
+  The workspace is done, pane by pane. The tree of the dataset has a lens: what
+  the next run changes, the inputs and the outputs of the step in the editor, the
+  nodes of a run. The preview answers each node that the next run creates, as the
+  predictor gives it, and the tree holds it before it exists (note 49). The tree
+  draws the rows of its window, so a dataset with thousands of nodes scrolls as a
+  small one. The record of a node links to its step, its run, the log of its job
+  and the nodes that it was made from. The editor of a step is one scroll with
+  parts that fold: inputs, parameters, outputs, docs. The runs are four tabs: the
+  plan, a run with its jobs, the log of a job, the history. A run shows the
+  workflow that it used, the changes since in words, and "Restore this workflow"
+  (A13). A narrow window keeps the editor and one pane beside it. The run button
+  asks before a run deletes a node that no job creates again, also for the case
+  that the preview has in another group (A18)
+  (`packages/fractal-app-lite/ui/tests/lens.spec.js`, `history.spec.js`).
+  Not done yet: the page of the task packages with their environments and an
+  unregister; the viewer in the page.
 - The done check, a person who did not write the app runs the real plate from the
   README alone: not done yet. What they stumble on goes here.
 
