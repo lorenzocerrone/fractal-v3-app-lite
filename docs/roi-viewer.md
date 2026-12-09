@@ -9,8 +9,8 @@ tables drawn over it.
 
 Built in `packages/fractal-roi-viewer/` (README there): phase 1 for this page (the reader,
 on a fixture written by ngio), and phase 2 (the page with `@biongff/vizarr` 1.5.0 from npm,
-the regions drawn, the camera on `roi=`, checked by the pixels in Chrome). Not built:
-phase 3 (the clicks) and phase 5 (in the app).
+the regions drawn, the camera on `roi=`, checked by the pixels in Chrome), and phase 3
+(the clicks both ways, the view in the address). Not built: phase 5 (in the app).
 
 **Decided:** the user will move main's viewer window from the hms-dbmi vizarr (built from
 source with a patch, commit `64ed1e2` on main, after this branch was cut; it removed the
@@ -42,6 +42,16 @@ app once main has it. No rebase on main is needed before then.
   `index_type: "int"` in the table's attributes, and `X` as float64. `region` is
   `{"path": "../labels/nuclei"}`.
 - In zarrita 0.7 the error of a missing node is `NotFoundError`.
+- **The clicks need no deck.gl either.** `onPluginClick` gives the point in the view
+  (micrometres); the page finds the smallest region that holds it, selects it, and
+  returns `true` so that vizarr does nothing more. A click on no region clears the
+  selection and returns `false`. `onPluginHover` and `pluginCursor` give the pointer over
+  a region. A click in the list moves the camera; a click on the image does not.
+- **The view in the address** is `view=x,y,zoom`, written 300 ms after the camera rests.
+  On load it wins over `roi=`, and it is placed only once vizarr has drawn the image:
+  vizarr fits the image first, and a camera set before that is lost.
+- Vite 8 refuses a second dev server for the same folder, so the tests run on the build
+  (`vite preview`), which a dev server for a demo does not block.
 
 ## Start here: for the session that builds the ROI viewer
 

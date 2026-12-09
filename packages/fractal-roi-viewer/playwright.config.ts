@@ -17,6 +17,7 @@ export default defineConfig({
   },
   webServer: [
     { command: `node tests/serve.mjs tests/data ${DATA_PORT}`, port: DATA_PORT, reuseExistingServer: true },
-    { command: `npx vite --port ${PAGE_PORT} --strictPort --host 127.0.0.1`, port: PAGE_PORT, reuseExistingServer: true },
+    // The page as it is built, so that the tests check what ships.
+    { command: `npx vite build && npx vite preview --port ${PAGE_PORT} --strictPort --host 127.0.0.1`, port: PAGE_PORT, reuseExistingServer: true, timeout: 120_000 },
   ],
 });

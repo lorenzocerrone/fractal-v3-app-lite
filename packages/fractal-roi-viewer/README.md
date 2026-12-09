@@ -4,8 +4,12 @@ The regions of an ngio ROI table over an OME-Zarr 0.5 image, in `@biongff/vizarr
 The design, and what was found while building it: `docs/roi-viewer.md`.
 
 ```
-#source=<base URL of the data>&image=<path of the image>&table=<ROI table>&roi=<region>
+#source=<base URL of the data>&image=<path of the image>&table=<ROI table>&roi=<region>&view=<x,y,zoom>
 ```
+
+A click on a region in the list moves the camera to it; a click on a region in the image
+selects it in the list. The selection and the camera stay in the address, so a reload or
+a shared link opens the same view.
 
 ## Run
 

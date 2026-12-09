@@ -2,59 +2,9 @@
 // edge of each region is the colour of the outline, just inside it is the object that
 // vizarr drew, just outside is the background. The fixture's objects are bright, its
 // background dark (tests/make_fixture.py).
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
-import { type Page, expect, test } from "@playwright/test";
-import { PNG } from "pngjs";
-import { type Camera, box, toScreen } from "../src/geometry.ts";
-import type { Region } from "../src/rois.ts";
-import { DATA_PORT } from "../playwright.config.ts";
-
-const truth = JSON.parse(readFileSync(join(import.meta.dirname, "data", "truth.json"), "utf-8"));
-const PIX: number = truth.pixel_size;
-const SOURCE = `http://127.0.0.1:${DATA_PORT}/plate.zarr`;
-
-type State = {
-  camera: Camera;
-  size: { width: number; height: number };
-  regions: Region[];
-  bounds: { xMax: number; yMax: number; spatialUnit: string };
-};
-
-async function open(page: Page, hash: string) {
-  const errors: string[] = [];
-  page.on("pageerror", (e) => errors.push(e.message));
-  await page.goto(`/#source=${SOURCE}&${hash}`);
-  await page.waitForFunction(
-    () => {
-      const r = window.__roi;
-      return r?.info && !r.info.isLoading && r.info.imageBounds && r.table && r.viewState && r.px;
-    },
-    null,
-    { timeout: 30_000 },
-  );
-  await expect(page.locator("[data-region]")).toHaveCount(4);
-  await page.waitForTimeout(1500); // the tiles of the view
-  const s = await page.evaluate(() => {
-    const r = window.__roi!;
-    return { camera: r.viewState, size: r.info!.viewport, regions: r.table!.regions, bounds: r.info!.imageBounds };
-  });
-  // The overlay and vizarr's canvas are at the same place, of the same size.
-  const canvas = await page.locator("[data-testid=viewer] canvas").first().boundingBox();
-  const svg = await page.getByTestId("regions-overlay").boundingBox();
-  expect(canvas).toEqual(svg);
-  const png = PNG.sync.read(await page.screenshot());
-  const rgb = ([sx, sy]: [number, number]) => {
-    const i = (Math.round(sy + svg!.y) * png.width + Math.round(sx + svg!.x)) * 4;
-    return [png.data[i], png.data[i + 1], png.data[i + 2]];
-  };
-  return { state: s as State, rgb, errors };
-}
-
-const bright = ([r, g, b]: number[]) => Math.max(r, g, b) > 120;
-const dark = ([r, g, b]: number[]) => Math.max(r, g, b) < 60;
-const red = ([r, g, b]: number[]) => r > 200 && g < 80 && b < 80;
-const yellow = ([r, g, b]: number[]) => r > 200 && g > 200 && b < 80;
+import { expect, test } from "@playwright/test";
+import { box, toScreen } from "../src/geometry.ts";
+import { PIX, type State, bright, dark, open, red, yellow } from "./helpers.ts";
 
 /** For each region: the right edge, a point inside near it, a point outside near it. */
 function samples(s: State, units: "um" | "px", rgb: (p: [number, number]) => number[]) {

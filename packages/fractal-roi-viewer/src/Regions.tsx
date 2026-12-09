@@ -15,6 +15,7 @@ export function Regions({
   camera,
   size,
   selected,
+  hovered = null,
 }: {
   regions: Region[];
   units: Units;
@@ -22,6 +23,7 @@ export function Regions({
   camera: Camera;
   size: Size;
   selected: string | null;
+  hovered?: string | null;
 }) {
   return (
     <svg
@@ -45,7 +47,7 @@ export function Regions({
             height={y1 - y0}
             fill="none"
             stroke={on ? "#ffff00" : "#ff0000"}
-            strokeWidth={on ? 3 : 2}
+            strokeWidth={on || r.name === hovered ? 3 : 2}
             shapeRendering="crispEdges"
           />
         );

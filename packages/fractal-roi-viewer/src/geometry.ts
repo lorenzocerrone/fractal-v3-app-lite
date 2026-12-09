@@ -56,3 +56,33 @@ export function cameraOn(r: Region, units: Units, px: { x: number; y: number }, 
   const zoom = Math.log2(Math.min(size.width / (1.5 * w), size.height / (1.5 * h)));
   return { target: [x + w / 2, y + h / 2], zoom };
 }
+
+/** The region under a point of the view: the smallest one that holds it, or null. */
+export function regionAt(
+  [x, y]: [number, number],
+  regions: Region[],
+  units: Units,
+  px: { x: number; y: number },
+): Region | null {
+  let best: Region | null = null;
+  let bestArea = Infinity;
+  for (const r of regions) {
+    const [rx, ry, w, h] = box(r, units, px);
+    if (x >= rx && x <= rx + w && y >= ry && y <= ry + h && w * h < bestArea) {
+      best = r;
+      bestArea = w * h;
+    }
+  }
+  return best;
+}
+
+/** The camera in the address: `x,y,zoom`, rounded so that it stays short. */
+export function writeCamera(c: Camera): string {
+  return [c.target[0].toFixed(2), c.target[1].toFixed(2), c.zoom.toFixed(3)].join(",");
+}
+
+export function readCamera(text: string | null): Camera | null {
+  const n = (text ?? "").split(",").map(Number);
+  if (n.length !== 3 || n.some((v) => !Number.isFinite(v))) return null;
+  return { target: [n[0], n[1]], zoom: n[2] };
+}
