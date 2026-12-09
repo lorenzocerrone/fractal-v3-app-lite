@@ -340,6 +340,7 @@ def test_the_preview_names_each_node_that_the_next_run_creates(client):
     assert "new" not in plain and "cleared" not in plain
     empty = client.post(f"/api/datasets/{name}/preview", json={"new": True}).json()
     assert empty["new"] == [] and empty["new_more"] == 0 and empty["cleared"] == []
+    assert empty["gone"] == []
     client.post(f"/api/datasets/{name}/scan", json={"scans": ["convert_init"]})
 
     # Before the first run: an image, a label and a table for each of the two units,
@@ -394,6 +395,29 @@ def test_the_preview_names_each_node_that_the_next_run_creates(client):
     assert again["plate.zarr/A/1/0/tables/nuclei"]["ready"] is False
     assert len(again) == 2 + 2 + 2
     assert {one["path"] for one in draft["preview"]["overwrite"]} == set(again)
+    assert draft["gone"] == []
+
+    # The same with no last step. The tables of the wells come from nodes that the
+    # run creates again, so the preview has them in the same group, and no job
+    # creates them again: the answer names them, for the user.
+    del flow["steps"][3]
+    draft = client.post(
+        f"/api/datasets/{name}/preview", json={"workflow": flow, "new": True}
+    ).json()
+    wells = [
+        {"path": "plate.zarr/A/1/tables/well", "id": None},
+        {"path": "plate.zarr/A/2/tables/well", "id": None},
+    ]
+    assert draft["preview"]["deleted"] == []
+    assert all(one in draft["preview"]["overwrite"] for one in wells)
+    assert draft["gone"] == wells
+    assert {one["path"] for one in draft["new"]} == set(again) - {one["path"] for one in wells}
+    # With no other change, the preview says it itself.
+    flow["steps"][1]["parameters"]["threshold"] = 0.5
+    draft = client.post(
+        f"/api/datasets/{name}/preview", json={"workflow": flow, "new": True}
+    ).json()
+    assert draft["preview"]["deleted"] == wells and draft["gone"] == []
 
     # A temporary step: the run clears the data of its nodes when no job needs it.
     flow = client.get(f"/api/datasets/{name}/workflow").json()

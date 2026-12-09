@@ -27,7 +27,7 @@ from fractal_predictor import Refused as PredictRefused
 from fractal_predictor import predict_scan
 from fractal_runner_local import LocalRunner
 from fractal_spec.models.apply.common import ApplyInput, ApplyResult, JobToApply
-from fractal_spec.models.changeset.common import ProbeProvenance
+from fractal_spec.models.changeset.common import JobProvenance, ProbeProvenance
 from fractal_spec.models.delete.common import DeleteInput, DeleteResult
 from fractal_spec.models.node.common import NodeRef
 from fractal_spec.models.node.db import DatasetRecord
@@ -673,7 +673,14 @@ class Application:
         and whether a node with its path exists now (``replaces``). ``new_more``:
         how many the answer leaves out. ``unpredicted``: for a step with jobs, each
         output that its task promises as ``maybe``: the task says which nodes when
-        it runs. ``cleared``: the nodes of a temporary step that the run clears."""
+        it runs. ``cleared``: the nodes of a temporary step that the run clears.
+
+        ``gone``: the nodes that the preview names as "overwrite", "maybe overwrite"
+        or "not seen", and that no job can create again, because no step of the
+        workflow has their task. The preview puts a node that a job created from a
+        node of a group in the same group, so the node of a step that the user
+        removed is "overwrite" when a node that it comes from is. A user must know
+        that such a node does not come back."""
         starts = {job.hash for job in analysis.jobs}
         there = {(record.path, record.id) for record in analysis.index.all}
         new = []
@@ -708,11 +715,21 @@ class Application:
                     unpredicted.append(
                         {"step": work.step.id, "output": name, "type": output.type, "jobs": jobs}
                     )
+        tasks = {(work.step.task.package, work.step.task.name) for work in analysis.steps.values()}
+        gone = []
+        for ref, group in analysis.groups.items():
+            provenance = analysis.index.by_ref[ref].provenance
+            if group == 0 or not isinstance(provenance, JobProvenance):
+                continue
+            if (provenance.task.package, provenance.task.name) not in tasks:
+                gone.append(ref)
+        gone.sort(key=lambda ref: (ref[0], ref[1] or ""))
         return {
             "new": new[: self.MAX_NEW],
             "new_more": max(0, len(new) - self.MAX_NEW),
             "unpredicted": unpredicted,
             "cleared": [{"path": path, "id": node_id} for path, node_id in analysis.clears],
+            "gone": [{"path": path, "id": node_id} for path, node_id in gone],
         }
 
     # The scan request -------------------------------------------------------------
