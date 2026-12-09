@@ -34,6 +34,18 @@
 		select({ step: step.id });
 	}
 
+	// The arrow keys go from one row to the next, and the editor follows.
+	function keys(event) {
+		if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+		const rows = [...event.currentTarget.querySelectorAll('[data-testid="outline-row"]')];
+		const at = rows.indexOf(document.activeElement);
+		const next = rows[at + (event.key === 'ArrowDown' ? 1 : -1)];
+		if (at < 0 || !next) return;
+		event.preventDefault();
+		next.focus();
+		select({ step: next.dataset.step });
+	}
+
 	function addScan(event) {
 		const picked = event.target.value;
 		event.target.value = '';
@@ -45,7 +57,8 @@
 	}
 </script>
 
-<div class="outline" data-testid="outline">
+<!-- svelte-ignore a11y_no_static_element_interactions -->
+<div class="outline" data-testid="outline" onkeydown={keys}>
 	<div class="row head">
 		<span class="cap">workflow</span>
 		<span class="grow"></span>

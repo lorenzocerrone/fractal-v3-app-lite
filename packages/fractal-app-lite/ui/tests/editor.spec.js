@@ -4,7 +4,7 @@
 import { test, expect } from '@playwright/test';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { demo, openProject, openStep, openScan, dropFocus } from './helpers.js';
+import { demo, openProject, openStep, openScan, outlineRow, dropFocus } from './helpers.js';
 
 const NAME = 'editor';
 
@@ -14,7 +14,33 @@ const settle = (page) => page.waitForTimeout(700); // one change of the undo, an
 test('rename, conditions, undo, filters and a file', async ({ page, request }, info) => {
 	await demo(request, NAME, {}, false);
 	await openProject(page, NAME);
+
+	// The arrow keys go through the outline, and the editor follows.
+	await outlineRow(page, 'Convert').click();
+	await page.keyboard.press('ArrowDown');
+	await expect(page).toHaveURL(/step=segment/);
 	const card = await openStep(page, 'Segment nuclei');
+
+	// The editor of a step is one scroll with parts that fold: its inputs, its
+	// parameters, its outputs, and what the task package says, folded at first. The
+	// browser keeps what the user folded.
+	await expect(card.getByTestId('section-inputs')).toContainText('primary · image');
+	await expect(card.getByTestId('section-outputs')).toContainText('labels/{label_name}');
+	const docs = card.getByTestId('section-docs');
+	await expect(docs.getByTestId('task-doc')).toHaveCount(0);
+	await docs.getByRole('button', { expanded: false }).click();
+	await expect(docs.getByTestId('task-doc')).toContainText('Segment the bright objects of an image.');
+	await expect(docs.getByTestId('task-doc').locator('code').first()).toHaveText('threshold');
+	const parameters = card.getByTestId('section-parameters');
+	await parameters.getByRole('button', { expanded: true }).click();
+	await expect(card.locator('#p-threshold')).toHaveCount(0);
+	await page.waitForTimeout(400);
+	await page.reload();
+	await expect(card.getByTestId('task-doc')).toBeVisible();
+	await expect(card.locator('#p-threshold')).toHaveCount(0);
+	await parameters.getByRole('button', { expanded: false }).click();
+	await expect(card.locator('#p-threshold')).toBeVisible();
+	await docs.getByRole('button', { expanded: true }).click();
 
 	// A rename of the id: the page lists each reference that changes.
 	await card.getByRole('button', { name: 'rename' }).click();
@@ -46,9 +72,9 @@ test('rename, conditions, undo, filters and a file', async ({ page, request }, i
 	await settle(page);
 
 	// Undo takes away the inner group, and redo brings it back.
-	await page.getByRole('button', { name: '↶ undo' }).click();
+	await page.getByRole('button', { name: 'undo', exact: true }).click();
 	await expect.poll(async () => (await stored(request)).steps[1].primary.where.any.length).toBe(2);
-	await page.getByRole('button', { name: '↷ redo' }).click();
+	await page.getByRole('button', { name: 'redo', exact: true }).click();
 	await expect.poll(async () => (await stored(request)).steps[1].primary.where.any.length).toBe(3);
 	// The keyboard does the same, out of a text field.
 	await dropFocus(page);

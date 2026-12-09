@@ -10,7 +10,8 @@ const first = {
 	drawer: 300, // the height of the run drawer when it is open
 	drawerOpen: false,
 	drawerMax: false, // the drawer fills the page
-	panel: null // 'filters' or 'sources': the panel above the editor
+	panel: null, // 'filters' or 'sources': the panel above the editor
+	folds: {} // the parts of an editor that the user folded or opened, by name
 };
 
 function read() {

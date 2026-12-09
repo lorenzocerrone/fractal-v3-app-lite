@@ -1,12 +1,15 @@
 <script>
-	// Undo and redo of the draft, and the workflow as a file: export the JSON of the
-	// specification, import one after a check by the server.
-	import { api } from './api.js';
-	import { page, path, fail } from './stores/page.svelte.js';
-	import { flow, undo, redo, replace } from './stores/workflow.svelte.js';
+	// What belongs to the whole workflow, above the editor of a step: its filters,
+	// its sources, and the workflow as a file. Export gives the JSON of the
+	// specification; import takes one after a check by the server.
+	import { api } from '../api.js';
+	import { layout, set } from '../stores/layout.svelte.js';
+	import { page, path, fail } from '../stores/page.svelte.js';
+	import { flow, replace } from '../stores/workflow.svelte.js';
+	import Filters from '../Filters.svelte';
+	import Sources from '../Sources.svelte';
 
-	// What comes first in the bar: the caller puts its own buttons there.
-	let { children = null } = $props();
+	const toggle = (panel) => set('panel', layout.panel === panel ? null : panel);
 
 	let picker;
 	let importing = $state(null); // { name, workflow, check, error }
@@ -45,12 +48,23 @@
 	}
 </script>
 
-<div class="row bar">
-	{@render children?.()}
+<div class="row bar" data-testid="workflow-bar">
+	<button
+		class="tab"
+		class:on={layout.panel === 'filters'}
+		aria-expanded={layout.panel === 'filters'}
+		title="Conditions with a name, for the selections of every step"
+		onclick={() => toggle('filters')}>filters · {Object.keys(flow.draft.filters || {}).length}</button
+	>
+	<button
+		class="tab"
+		class:on={layout.panel === 'sources'}
+		aria-expanded={layout.panel === 'sources'}
+		title="Lists of outputs with a name, for the selections of every step"
+		onclick={() => toggle('sources')}>sources · {Object.keys(flow.draft.sources || {}).length}</button
+	>
 	<span class="grow"></span>
-	<button class="quiet" disabled={!flow.undo} onclick={undo} title="undo (Ctrl or ⌘ Z)">↶ undo</button>
-	<button class="quiet" disabled={!flow.redo} onclick={redo} title="redo (Ctrl or ⌘ Shift Z)">↷ redo</button>
-	<span class="gap"></span>
+	<span class="muted small">the workflow as a file</span>
 	<button class="quiet" onclick={exportFile}>export</button>
 	<button class="quiet" onclick={() => picker.click()}>import…</button>
 	<input
@@ -62,6 +76,11 @@
 		data-testid="import-file"
 	/>
 </div>
+{#if layout.panel === 'filters'}
+	<section class="card"><Filters /></section>
+{:else if layout.panel === 'sources'}
+	<section class="card"><Sources /></section>
+{/if}
 {#if importing}
 	<section class="card" data-testid="import">
 		<div class="row">
@@ -92,7 +111,16 @@
 	.bar {
 		gap: 4px;
 	}
-	.gap {
-		width: 8px;
+	.tab {
+		border: none;
+		background: none;
+		padding: 2px 8px;
+		border-radius: 6px;
+		color: var(--muted);
+	}
+	.tab.on {
+		background: var(--accent-soft);
+		color: var(--accent);
+		font-weight: 600;
 	}
 </style>

@@ -10,7 +10,7 @@
 	import { selection, adopt } from '../stores/selection.svelte.js';
 	import { flow, undo, redo } from '../stores/workflow.svelte.js';
 	import Handle from '../shell/Handle.svelte';
-	import Dataset from '../Dataset.svelte';
+	import DatasetPane from './DatasetPane.svelte';
 	import RunDrawer from '../run/RunDrawer.svelte';
 	import Outline from './Outline.svelte';
 	import EditorPane from './EditorPane.svelte';
@@ -90,7 +90,7 @@
 					onmove={(by) => resize('dataset', -by, 260, width - outline - CENTRE)}
 				/>
 				<aside class="pane" style:width="{dataset}px">
-					<Dataset />
+					<DatasetPane {selected} />
 				</aside>
 			{/if}
 		</div>

@@ -1,0 +1,73 @@
+<script>
+	// What a task package says about one task: what it does, what each node argument
+	// takes, and what each output is. The texts come from the manifest as they are.
+	import Markdown from './Markdown.svelte';
+
+	let { task, reference = null } = $props();
+
+	const accepts = (argument) =>
+		[
+			argument.accepts.type,
+			argument.accepts.role && argument.accepts.role !== argument.accepts.type ? `role ${argument.accepts.role}` : '',
+			argument.many ? 'many' : '',
+			argument.optional ? 'optional' : ''
+		]
+			.filter(Boolean)
+			.join(' · ');
+	const args = $derived([
+		...(task.primary ? [[task.primary.name, { ...task.primary, primary: true }]] : []),
+		...Object.entries(task.secondary || {})
+	]);
+	const outputs = $derived(Object.entries(task.outputs || {}));
+	const made = (output) =>
+		output.promise === 'exact'
+			? output.path
+				? `one node for a job, at ${output.path}`
+				: 'one value for a job'
+			: 'the task says which nodes when it runs';
+</script>
+
+<div class="doc" data-testid="task-doc">
+	{#if task.description}<Markdown text={task.description} />{/if}
+	{#if args.length}
+		<dl>
+			{#each args as [name, argument]}
+				<dt><b>{name}</b> <span class="muted small">{argument.primary ? 'primary · ' : ''}{accepts(argument)}</span></dt>
+				<dd>{#if argument.description}<Markdown text={argument.description} />{/if}</dd>
+			{/each}
+		</dl>
+	{/if}
+	{#if outputs.length}
+		<dl>
+			{#each outputs as [name, output]}
+				<dt><b>{name}</b> <span class="muted small">output · {output.type}</span></dt>
+				<dd>{output.description || ''} <span class="muted">{made(output)}</span></dd>
+			{/each}
+		</dl>
+	{/if}
+	{#if task.docs_info}<Markdown text={task.docs_info} />{/if}
+	{#if task.docs_link}<a href={task.docs_link} target="_blank" rel="noreferrer noopener">{task.docs_link}</a>{/if}
+	{#if reference}
+		<div class="muted small">
+			{reference.package} {reference.version} · <span class="mono">{task.command}</span>
+		</div>
+	{/if}
+</div>
+
+<style>
+	.doc {
+		display: flex;
+		flex-direction: column;
+		gap: 8px;
+		max-width: 720px;
+	}
+	dl {
+		margin: 0;
+		display: flex;
+		flex-direction: column;
+		gap: 2px;
+	}
+	dd {
+		margin: 0 0 4px 0;
+	}
+</style>

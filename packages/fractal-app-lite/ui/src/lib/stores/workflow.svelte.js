@@ -9,7 +9,6 @@ export const flow = $state({
 	saving: false,
 	preview: null,
 	stale: false, // the draft changed, and the preview is of the draft before
-	highlight: null, // { step, argument }: the nodes to mark in the tree
 	undo: 0, // how many changes the user can undo, and redo
 	redo: 0
 });
@@ -113,13 +112,13 @@ export function clear() {
 	flow.saving = false;
 	flow.preview = null;
 	flow.stale = false;
-	flow.highlight = null;
 }
 
 export async function readPreview() {
 	if (!page.name || !flow.draft) return;
 	const number = ++previewNumber;
-	const preview = await api.post(path('/preview'), { workflow: $state.snapshot(flow.draft) });
+	// With `new`: each node that the next run creates, for the tree of the dataset.
+	const preview = await api.post(path('/preview'), { workflow: $state.snapshot(flow.draft), new: true });
 	if (number !== previewNumber) return;
 	flow.preview = preview;
 	flow.stale = false;

@@ -58,12 +58,21 @@ test('one page for a project: the selection in the address, and a run button tha
 	await expect(editorOf(page, 'Segment nuclei')).toBeVisible();
 
 	// A workflow without its last step no longer requires the tables of the wells. The
-	// button says that the run deletes them, and the run asks first.
-	const wellTables = tree(page).locator('.node', { hasText: 'well_table' });
-	await expect(wellTables).toHaveCount(4);
+	// button says that the run deletes them, the tree marks them, and the run asks
+	// first. The tree draws the rows of its window: with "only these" it holds the
+	// marked nodes, and the nodes above them.
+	const lens = page.getByTestId('lens');
+	const words = page.getByTestId('lens-words');
+	const wellTables = tree(page).locator('.node[data-mark="deleted"]');
 	const editor = await openStep(page, 'Well table');
+	await lens.selectOption('out');
+	await expect(words).toHaveText('4 nodes of well_table.');
 	await editor.getByRole('button', { name: 'remove', exact: true }).click();
 	await expect(runButton(page)).toHaveText(/Run · deletes 4/);
+	await lens.selectOption('next');
+	await page.getByTestId('lens-only').check();
+	await expect(words).toHaveText('The next run: 4 deleted.');
+	await expect(wellTables).toHaveCount(4);
 	await runButton(page).click();
 	const question = page.getByTestId('run-confirm');
 	await expect(question).toContainText('This run deletes 4 nodes');
@@ -73,6 +82,8 @@ test('one page for a project: the selection in the address, and a run button tha
 
 	await runButton(page).click();
 	await page.getByTestId('run-confirm').getByRole('button', { name: /Run, and delete 4 nodes/ }).click();
-	await expect(wellTables).toHaveCount(0);
 	await expect(runButton(page)).toHaveText(/Nothing to run/);
+	await expect(words).toHaveText('The next run changes no node.');
+	await expect(wellTables).toHaveCount(0);
+	await expect(tree(page).locator('.node', { hasText: 'well_table' })).toHaveCount(0);
 });

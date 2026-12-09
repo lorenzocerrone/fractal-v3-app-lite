@@ -1,0 +1,245 @@
+<script>
+	// One node of the dataset: its record, where it comes from, and what takes it.
+	// Each name of a step, of a run and of a node is a link to it in its pane.
+	import { deleteNodes, view } from '../stores/actions.js';
+	import { set } from '../stores/layout.svelte.js';
+	import { page } from '../stores/page.svelte.js';
+	import { nodeKey } from '../stores/query.js';
+	import { history } from '../stores/runs.svelte.js';
+	import { select } from '../stores/selection.svelte.js';
+	import { flow } from '../stores/workflow.svelte.js';
+
+	// `node`: a node record, or a node that the next run creates (`ghost`).
+	// `mark`: what the lens says about it. `has`: whether a key is a node of the tree.
+	let { node, mark = null, has = () => false } = $props();
+
+	let cascade = $state(null); // the nodes that a delete removes, before the delete
+	let opened = $state(false); // the viewer opened this node
+	const VIEWABLE = ['plate', 'well', 'image', 'label'];
+
+	const where = (ref) => `${ref.path}${ref.id ? ` · ${ref.id}` : ''}`;
+	const inWorkflow = (id) =>
+		Boolean(flow.draft?.steps.some((one) => one.id === id) || flow.draft?.scans.some((one) => one.id === id));
+	const isScan = $derived(Boolean(node.provenance?.scan) || Boolean(flow.draft?.scans.some((one) => one.id === node.owner)));
+
+	// The run of the node, when the page has it in its list.
+	const run = $derived(node.job_mark ? history.runs.find((one) => one.run === node.job_mark.run) : null);
+
+	// The nodes that the job of the node took, as the provenance names them.
+	const from = $derived.by(() => {
+		const provenance = node.provenance;
+		if (!provenance?.primary) return [];
+		const found = [{ name: provenance.primary.name, ...provenance.primary }];
+		for (const [name, bound] of Object.entries(provenance.secondary || {})) {
+			for (const one of Array.isArray(bound) ? bound : bound ? [bound] : []) found.push({ name, ...one });
+		}
+		return found.filter((one) => one.path != null);
+	});
+
+	// The steps that take the node, as the workflow is now.
+	const takers = $derived.by(() => {
+		const found = [];
+		for (const [step, byArgument] of Object.entries(flow.preview?.selected || {})) {
+			for (const [argument, refs] of Object.entries(byArgument)) {
+				if (refs.some(([path, id]) => path === node.path && (id ?? null) === (node.id ?? null))) {
+					found.push({ step, argument });
+				}
+			}
+		}
+		return found;
+	});
+
+	function showRun() {
+		select({ run: run.run, job: node.job_mark.job }, { link: true });
+		set('drawerOpen', true);
+	}
+
+	async function openViewer() {
+		opened = false;
+		if (await view(node.path)) opened = true;
+	}
+
+	async function askDelete() {
+		const result = await deleteNodes([{ path: node.path, id: node.id }], true);
+		cascade = result?.nodes ?? null;
+	}
+
+	async function confirmDelete() {
+		await deleteNodes([{ path: node.path, id: node.id }], false);
+		cascade = null;
+		select({ node: null });
+	}
+</script>
+
+<section class="detail">
+	<div class="row">
+		<h3>{node.id ?? node.name}</h3>
+		<span class="chip">{node.type}</span>
+		{#if node.ghost}<span class="chip accent">not yet</span>{/if}
+		{#if node.state === 'no_data'}<span class="chip temp">no data</span>{/if}
+		<span class="grow"></span>
+		<button class="quiet" title="close the record of the node" onclick={() => select({ node: null })}>×</button>
+	</div>
+	{#if node.ghost}
+		<div class="small" data-testid="node-coming">
+			This node does not exist yet. The next run creates it{node.ready
+				? ''
+				: ', after the job that its job waits for'}.
+		</div>
+	{:else if mark}
+		<div class="small muted" data-testid="node-mark">{mark.title}</div>
+	{/if}
+	<dl>
+		<dt>path</dt>
+		<dd class="mono">{where(node)}</dd>
+		{#if node.owner}
+			<dt>{isScan ? 'scan' : 'step'}</dt>
+			<dd>
+				{#if inWorkflow(node.owner)}
+					<button class="link" data-testid="node-step" onclick={() => select({ step: node.owner }, { link: true })}
+						>{node.owner}</button
+					>
+				{:else}
+					{node.owner}
+				{/if}
+				{#if node.output}<span class="muted"> · output {node.output}</span>{/if}
+			</dd>
+		{/if}
+		{#if node.job_mark}
+			<dt>{isScan ? 'probe' : 'run'}</dt>
+			<dd>
+				{#if run}
+					<button class="link" data-testid="node-run" title="the run, and the log of the job" onclick={showRun}
+						>run {run.number} · the log of its job</button
+					>
+				{:else if isScan}
+					<span class="mono" title="probe {node.job_mark.run}">{node.job_mark.run.slice(0, 8)}…</span>
+				{:else}
+					<span class="mono" title="run {node.job_mark.run}, job {node.job_mark.job}"
+						>{node.job_mark.run.slice(0, 8)}…</span
+					>
+				{/if}
+			</dd>
+		{/if}
+		{#if from.length}
+			<dt>made from</dt>
+			<dd class="links">
+				{#each from.slice(0, 8) as one}
+					<div>
+						<span class="muted">{one.name}</span>
+						{#if has(nodeKey(one))}
+							<button class="link mono" onclick={() => select({ node: nodeKey(one) }, { link: true })}>{where(one)}</button>
+						{:else}
+							<span class="mono">{where(one)}</span>
+						{/if}
+					</div>
+				{/each}
+				{#if from.length > 8}<div class="muted">… and {from.length - 8} more</div>{/if}
+			</dd>
+		{/if}
+		{#if takers.length}
+			<dt>taken by</dt>
+			<dd class="links">
+				{#each takers as one}
+					<div>
+						<button class="link" onclick={() => select({ step: one.step }, { link: true })}>{one.step}</button>
+						<span class="muted">as {one.argument}</span>
+					</div>
+				{/each}
+			</dd>
+		{/if}
+		{#each Object.entries(node.fractal?.values || {}) as [name, value]}
+			<dt>{name}</dt>
+			<dd class="mono">{JSON.stringify(value)}</dd>
+		{/each}
+		{#if node.value}
+			<dt>value</dt>
+			<dd><pre>{JSON.stringify(node.value, null, 1)}</pre></dd>
+		{/if}
+		{#if node.hash}
+			<dt>hash</dt>
+			<dd class="mono" title={node.hash}>{node.hash.slice(0, 16)}…</dd>
+		{/if}
+		{#if node.provenance}
+			<dt>task</dt>
+			<dd>{node.provenance.task.package} · {node.provenance.task.name} {node.provenance.task.version}</dd>
+			<dt>parameters</dt>
+			<dd><pre>{JSON.stringify(node.provenance.parameters, null, 1)}</pre></dd>
+		{/if}
+	</dl>
+	{#if !node.ghost}
+		{#if VIEWABLE.includes(node.type) && node.state !== 'no_data'}
+			<div class="row">
+				<button disabled={page.working === 'view'} onclick={openViewer}>Open in napari</button>
+				{#if opened}<span class="muted small" data-testid="viewer-opened"
+						>napari opens on this machine: it can take a few seconds.</span
+					>{/if}
+			</div>
+		{/if}
+		{#if node.parent}
+			{#if cascade}
+				<div class="notice small">
+					The delete removes {cascade.length} nodes: this node, each node inside it, each node that
+					a job created from it, and the other nodes of their jobs.
+					<div class="list mono">
+						{#each cascade.slice(0, 12) as ref}<div>{where(ref)}</div>{/each}
+						{#if cascade.length > 12}<div>… and {cascade.length - 12} more</div>{/if}
+					</div>
+				</div>
+				<div class="row">
+					<button class="danger" disabled={Boolean(page.busy) || Boolean(page.working)} onclick={confirmDelete}
+						>Delete {cascade.length} nodes</button
+					>
+					<button class="quiet" onclick={() => (cascade = null)}>cancel</button>
+				</div>
+			{:else}
+				<div><button class="danger" disabled={Boolean(page.busy)} onclick={askDelete}>Delete…</button></div>
+			{/if}
+		{/if}
+	{/if}
+</section>
+
+<style>
+	.detail {
+		display: flex;
+		flex-direction: column;
+		gap: 8px;
+	}
+	h3 {
+		font-family: var(--mono);
+		overflow-wrap: anywhere;
+	}
+	dl {
+		display: grid;
+		grid-template-columns: max-content 1fr;
+		gap: 3px 10px;
+		margin: 0;
+	}
+	dt {
+		color: var(--muted);
+	}
+	dd {
+		margin: 0;
+		min-width: 0;
+		overflow-wrap: anywhere;
+	}
+	.links {
+		display: flex;
+		flex-direction: column;
+		gap: 1px;
+	}
+	.link {
+		border: none;
+		background: none;
+		padding: 0;
+		color: var(--accent);
+		text-align: left;
+		cursor: pointer;
+	}
+	.link:hover {
+		text-decoration: underline;
+	}
+	.list {
+		margin-top: 4px;
+	}
+</style>

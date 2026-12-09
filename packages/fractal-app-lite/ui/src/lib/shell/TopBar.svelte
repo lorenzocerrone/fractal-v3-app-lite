@@ -3,7 +3,7 @@
 	import { page as route } from '$app/state';
 	import { catalog } from '$lib/stores/catalog.svelte.js';
 	import { page } from '$lib/stores/page.svelte.js';
-	import { flow, dirty } from '$lib/stores/workflow.svelte.js';
+	import { flow, dirty, undo, redo } from '$lib/stores/workflow.svelte.js';
 	import EditProject from '$lib/projects/EditProject.svelte';
 	import RunButton from '$lib/run/RunButton.svelte';
 	import Activity from './Activity.svelte';
@@ -30,6 +30,14 @@
 		</button>
 		{#if flow.draft}
 			<span class="muted small" data-testid="saved">{flow.saving || dirty() ? 'saving…' : 'saved'}</span>
+			<span class="history">
+				<button class="quiet" disabled={!flow.undo} onclick={undo} aria-label="undo" title="undo a change of the workflow (Ctrl or ⌘ Z)"
+					>↶</button
+				>
+				<button class="quiet" disabled={!flow.redo} onclick={redo} aria-label="redo" title="redo (Ctrl or ⌘ Shift Z)"
+					>↷</button
+				>
+			</span>
 		{/if}
 	{/if}
 	<span class="grow"></span>
@@ -53,6 +61,15 @@
 		flex: none;
 		background: var(--card);
 		border-bottom: 1px solid var(--line);
+	}
+	.history {
+		display: flex;
+		gap: 0;
+	}
+	.history button {
+		padding: 2px 6px;
+		font-size: 15px;
+		line-height: 1;
 	}
 	.brand {
 		font-size: 15px;
