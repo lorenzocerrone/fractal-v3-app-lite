@@ -1,0 +1,20 @@
+{
+  "name": "fractal-roi-viewer",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "The regions of an ngio ROI table over an OME-Zarr 0.5 image, in @biongff/vizarr. See docs/roi-viewer.md.",
+  "scripts": {
+    "fixture": "python tests/make_fixture.py tests/data",
+    "test": "node --test tests/*.test.ts",
+    "check": "tsc --noEmit"
+  },
+  "dependencies": {
+    "zarrita": "^0.7.7"
+  },
+  "devDependencies": {
+    "@zarrita/storage": "^0.2.1",
+    "typescript": "^5.9.3",
+    "@types/node": "^22.0.0"
+  }
+}
