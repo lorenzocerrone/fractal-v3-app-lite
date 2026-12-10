@@ -244,9 +244,37 @@ three changes, each with what the next run redoes, preview against run:
 
 ### 4. Cellpose-SAM
 
-A package of its own with its own environment (torch). On this Mac, CPU or MPS: at a
-lower level of the image. What it tests: the environment of one package for real, a
-long job, its cancel and a time limit (runner issues R1 and R4 in `docs/roadmap.md`).
+Decided with the user (2026-12-10): `cellpose>=4` directly (Cellpose-SAM), in a minimal
+task; the download of torch and of the model is fine.
+
+#### 4, as built
+
+- The package `packages/cellpose-tasks`, its environment `cellpose-tasks` (Python 3.12,
+  `cellpose` 4.2.1, `torch` 2.11, the GPU of a Mac by MPS). One task,
+  `cellpose_segmentation(label_name, channel, second_channel, level, diameter,
+  flow_threshold, cellprob_threshold)`: 2D, at one level; the label has the size of
+  that level. The default model of Cellpose 4.2 is `cpsam_v2` (not `cpsam`), in
+  `~/.cellpose/models` (1.2 GB; it was on this machine already).
+- **The install took 12.7 minutes**: `opencv-python-headless` 5.1 has no wheel here and
+  was built from source. With that and the model, this environment is not in CI.
+- 5 tests: 4 with a stand-in model (the channels, the level, the shape of the label, a
+  warning when nothing is found), and one with Cellpose-SAM itself, when its weights are
+  on the machine (3 s; it finds three discs).
+- **On the cardiac projection** (project `cardiac`, three steps added: Cellpose, a
+  measurement, a plate table): the preview planned only the new steps. One of the two
+  jobs failed inside Cellpose (`masks_to_flows_gpu`: an index out of bounds on MPS, in
+  the check of the flows). Alone, and two at once, the same image then segmented with
+  no error (61 s; 115 s each): an intermittent fault of Cellpose or torch on MPS, not of
+  the task. A new run redid only that job and what waited on it.
+- Cellpose-SAM against the threshold segmentation, on the same images: B03 2,107
+  nuclei (median 107 um2) against 607 (95 um2); B05 3,091 (81 um2) against 2,699
+  (50 um2). The threshold merges nuclei that touch.
+- **A stop during two jobs of 2 minutes or more** (Cellpose at level 0): the run is
+  `stopped` 1 s after the request, both jobs `cancelled`, no Cellpose process left (R1,
+  R4 hold). But the results of the last run were gone: a run deletes a node that it
+  will overwrite before the job that writes it again, so after a stop the dataset has
+  neither the old label nor the new one (5 nodes here). That is the design of the run,
+  to state to a user: a stop is not an undo.
 
 ## How to work
 

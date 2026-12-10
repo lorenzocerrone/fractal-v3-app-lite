@@ -97,6 +97,24 @@ image-processing-tasks = { path = "packages/image-processing-tasks", editable = 
 [feature.image-processing-tasks.tasks]
 test = "pytest -q packages/image-processing-tasks"
 
+# The environment of one task package: a segmentation with Cellpose-SAM. Large: torch,
+# and the model (about 1 GB) that Cellpose downloads to ~/.cellpose at its first use.
+[feature.cellpose-tasks.dependencies]
+python = "3.12.*"
+pytest = ">=8"
+# The conftest of the repository reads hypothesis.
+hypothesis = ">=6.100"
+
+[feature.cellpose-tasks.pypi-dependencies]
+fractal-spec = { git = "https://github.com/fractal-analytics-platform/fractal-v3-spec", tag = "v0.1.0a2" }
+fractal-hash = { path = "packages/fractal-hash", editable = true }
+fractal-disk = { path = "packages/fractal-disk", editable = true }
+fractal-task-lib = { path = "packages/fractal-task-lib", editable = true }
+cellpose-tasks = { path = "packages/cellpose-tasks", editable = true }
+
+[feature.cellpose-tasks.tasks]
+test = "pytest -q packages/cellpose-tasks"
+
 # The environment of one task package: the converter for Yokogawa CellVoyager plates.
 [feature.cellvoyager-converter.dependencies]
 python = "3.13.*"
@@ -249,6 +267,7 @@ dev = { features = ["dev"], no-default-feature = true }
 basic-analysis-tasks = { features = ["basic-analysis-tasks"], no-default-feature = true }
 cellvoyager-converter = { features = ["cellvoyager-converter"], no-default-feature = true }
 image-processing-tasks = { features = ["image-processing-tasks"], no-default-feature = true }
+cellpose-tasks = { features = ["cellpose-tasks"], no-default-feature = true }
 viewer = { features = ["viewer"], no-default-feature = true }
 explorer = { features = ["explorer"], no-default-feature = true }
 explorer-fixtures = { features = ["explorer-fixtures"], no-default-feature = true }
