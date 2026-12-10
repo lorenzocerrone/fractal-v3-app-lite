@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { NOT_NGIO, describeTable, groupTables, regionName } from './tables.js';
+import { NOT_NGIO, describeTable, groupTables, regionName } from 'explorer-core/lib/catalogue/tables.js';
 
 const spike = JSON.parse(readFileSync(new URL('./testdata/spike.json', import.meta.url), 'utf8'));
 const attributes = (path) => spike[`${path}/zarr.json`].attributes;

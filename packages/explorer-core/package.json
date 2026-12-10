@@ -1,0 +1,29 @@
+{
+	"name": "explorer-core",
+	"private": true,
+	"version": "0.1.0",
+	"description": "The core of the explorers of tables in OME-Zarr: the engine, the table readers, the plots, the explore page, the tree and the viewer. An app gives it a catalogue. See docs/explorer-v2.md.",
+	"type": "module",
+	"exports": {
+		"./testing/*": "./testing/*",
+		"./*": "./src/*"
+	},
+	"scripts": {
+		"test": "node --test src/"
+	},
+	"peerDependencies": {
+		"@biongff/vizarr": "1.5.0",
+		"@deck.gl/core": "9.0.41",
+		"@deck.gl/layers": "9.0.41",
+		"@luma.gl/core": "9.0.28",
+		"hyparquet": "^1.35.0",
+		"hyparquet-writer": "^0.18.8",
+		"plotly.js": "^4.3.1",
+		"react": "^18.3.1",
+		"zarrita": "^0.7.7"
+	},
+	"devDependencies": {
+		"hyparquet": "^1.35.0",
+		"zarrita": "^0.7.7"
+	}
+}

@@ -17,7 +17,7 @@ test('the spike fixture is on disk, with what polars computes from its plate tab
 	if (!existsSync(resolve(SPIKE, 'plate.zarr/A/01/0/tables/condition_table/table.csv'))) write();
 	if (!existsSync(EXPECTED)) {
 		const parquet = resolve(SPIKE, 'plate.zarr/tables/big_features/table.parquet');
-		const script = resolve(here, 'fixtures/expected.py');
+		const script = resolve(here, '../../explorer-core/testing/expected.py');
 		const drugs = resolve(DATA_FOLDER, 'spike-drugs.json');
 		writeFileSync(drugs, JSON.stringify(SPIKE_DRUGS));
 		execFileSync('pixi', ['run', '-e', 'explorer-fixtures', 'python', script, parquet, EXPECTED, 'feat_0', 'feat_1', '0.5', '1', drugs], {

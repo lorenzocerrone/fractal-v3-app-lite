@@ -17,32 +17,22 @@
 // with a text, not a case to handle.
 
 import { freshness } from './fresh.js';
-import { ReadError, readJson } from './http.js';
-import { limit } from './limit.js';
-import { describeTable } from './tables.js';
-import { normalPath } from '../fragment.js';
+import { ReadError, readJson } from 'explorer-core/lib/catalogue/http.js';
+import { limit } from 'explorer-core/lib/catalogue/limit.js';
+import { plateWells, wellImages } from 'explorer-core/lib/catalogue/ome.js';
+import { describeTable } from 'explorer-core/lib/catalogue/tables.js';
+import { normalPath } from 'explorer-core/lib/fragment.js';
 
 export const DATASET_DOCUMENT = 'fractal_dataset.json';
 export const VERSION = '0.5';
 
-/**
- * @typedef {object} NodeRecord
- * @property {string} path    relative to the dataset; '' for the dataset
- * @property {string} type    the role for a 0.5 node: plate, well, image, label, table
- * @property {string} name
- * @property {string | null} parent the path of the parent, or null at the top
- * @property {Record<string, any> | null} fractal the Fractal block
- * @property {Task} task      the task that wrote the node, from its provenance
- */
+// The lists of a plate and of a well are the same in every OME-Zarr version: the core's.
+export { plateWells, wellImages };
 
 /**
- * @typedef {object} Task
- * @property {string} label       `package name` for the page, or '' with no provenance
- * @property {string} package
- * @property {string} name
- * @property {string} version
- * @property {Record<string, any>} parameters
- * @property {string | null} scan the id of the scan, for a node of a probe
+ * The records it gives: the interface of the core (explorer-core, catalogue.js).
+ * @typedef {import('explorer-core/lib/catalogue/catalogue.js').NodeRecord} NodeRecord
+ * @typedef {import('explorer-core/lib/catalogue/catalogue.js').Task} Task
  */
 
 /** What the provenance of a Fractal block says of the task that wrote the node. */
@@ -120,31 +110,6 @@ export function datasetEntries(document) {
 	};
 }
 
-/** The wells of a plate's metadata, with the names of their row and column. */
-export function plateWells(path, ome) {
-	const plate = ome.plate;
-	if (!plate || !Array.isArray(plate.wells)) throw new ReadError(`${path} is not a plate: its metadata lists no wells.`);
-	const rows = (plate.rows ?? []).map((row) => String(row.name));
-	const columns = (plate.columns ?? []).map((column) => String(column.name));
-	return {
-		name: typeof plate.name === 'string' ? plate.name : '',
-		rows,
-		columns,
-		wells: plate.wells.map((well) => ({
-			path: normalPath(well.path),
-			row: rows[well.rowIndex] ?? String(well.path).split('/')[0],
-			column: columns[well.columnIndex] ?? String(well.path).split('/')[1]
-		}))
-	};
-}
-
-/** The paths of the images of a well's metadata, relative to the well. */
-export function wellImages(path, ome) {
-	const well = ome.well;
-	if (!well || !Array.isArray(well.images)) throw new ReadError(`${path} is not a well: its metadata lists no images.`);
-	return well.images.map((image) => normalPath(image.path));
-}
-
 /** The names that the group `labels` or `tables` of a node lists, or [] with no group. */
 export function listedNames(document, key) {
 	if (document === null) return [];
@@ -154,21 +119,15 @@ export function listedNames(document, key) {
 }
 
 /**
- * @typedef {NodeRecord & import('./tables.js').TableKind & { level: string, attributes: Record<string, any>, fresh?: import('./fresh.js').Freshness | null }} TableRecord
- * @typedef {NodeRecord & { plate: string, rows: string[], columns: string[], wells: string[] }} PlateRecord
- * @typedef {NodeRecord & { row: string, column: string, images: string[] }} WellRecord
- * @typedef {NodeRecord & { labels: string[], axes: string[] }} ImageRecord
- *
- * @typedef {object} Catalogue
- * @property {string} source
- * @property {string} node          the node that was opened; '' for the dataset
- * @property {{ name: string, version: string } | null} dataset
- * @property {PlateRecord[]} plates
- * @property {WellRecord[]} wells
- * @property {ImageRecord[]} images
- * @property {TableRecord[]} tables
- * @property {number} reads         the documents read
+ * @typedef {import('explorer-core/lib/catalogue/catalogue.js').TableRecord} TableRecord
+ * @typedef {import('explorer-core/lib/catalogue/catalogue.js').PlateRecord} PlateRecord
+ * @typedef {import('explorer-core/lib/catalogue/catalogue.js').WellRecord} WellRecord
+ * @typedef {import('explorer-core/lib/catalogue/catalogue.js').ImageRecord} ImageRecord
+ * @typedef {import('explorer-core/lib/catalogue/catalogue.js').Catalogue} Catalogue
  */
+
+/** Fractal v3 data says which task wrote each node, and so whether a table is fresh. */
+export const CAPABILITIES = Object.freeze({ provenance: true, freshness: true });
 
 /**
  * The catalogue of a dataset, or of one plate, well or image of it.
@@ -181,7 +140,7 @@ export async function openCatalogue({ source, node = '', fetch, signal, concurre
 	if (!source) throw new ReadError('No data URL: give the URL of a Fractal dataset.');
 	const run = limit(concurrency);
 	/** @type {Catalogue} */
-	const found = { source, node: normalPath(node), dataset: null, plates: [], wells: [], images: [], tables: [], reads: 0 };
+	const found = { source, node: normalPath(node), dataset: null, plates: [], wells: [], images: [], tables: [], reads: 0, capabilities: CAPABILITIES };
 	const read = (path, optional = false) =>
 		run(async () => {
 			const document = await readJson(source, path, { optional, fetch, signal });
@@ -263,4 +222,13 @@ export async function openCatalogue({ source, node = '', fetch, signal, concurre
 	// A table made from other tables: is it still their join? (fresh.js)
 	for (const table of found.tables) table.fresh = freshness(table, found);
 	return found;
+}
+
+/**
+ * The Fractal block of a node that the catalogue does not read (a label), for the tree:
+ * `attributes.fractal` of its `zarr.json`, or null.
+ */
+export async function readBlock(source, path, options = {}) {
+	const document = await readJson(source, `${path}/zarr.json`, { ...options, optional: true });
+	return document?.attributes?.fractal ?? null;
 }

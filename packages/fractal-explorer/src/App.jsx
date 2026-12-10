@@ -1,23 +1,29 @@
 // The page: the URL of the data, then what it holds, then one feature table. The
-// view is in the fragment of the URL (src/lib/fragment.js), so a link opens the same
+// view is in the fragment of the URL (explorer-core, lib/fragment.js), so a link opens the same
 // view. Opening a node or a table is a new entry of the history; a change of the plots
 // or the filters replaces the current one.
-import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
-import { KEEP, alive, askFiles } from './lib/app.js';
-import { openCatalogue } from './lib/catalogue/v05.js';
-import { formatFragment, parseFragment } from './lib/fragment.js';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import TableCatalogue, { roiViewerPage } from 'explorer-core/components/TableCatalogue.jsx';
+import { formatFragment, parseFragment } from 'explorer-core/lib/fragment.js';
+import { KEEP, alive, askFiles, vizarrRoiViewer } from './lib/app.js';
+import { openCatalogue, readBlock } from './lib/catalogue/v05.js';
 import OpenBar from './components/OpenBar.jsx';
 import Summary from './components/Summary.jsx';
-import TableCatalogue from './components/TableCatalogue.jsx';
 
 // The explorer of a table, with Plotly and the worker, loads with the first table.
-const Explore = lazy(() => import('./components/Explore.jsx'));
-const DatasetTree = lazy(() => import('./components/DatasetTree.jsx'));
+const Explore = lazy(() => import('explorer-core/components/Explore.jsx'));
+const DatasetTree = lazy(() => import('explorer-core/components/DatasetTree.jsx'));
+
+// A ROI table links to the vizarr window of the app in it (`#app=`), else to the ROI
+// viewer page that the build names (VITE_ROI_VIEWER_URL), else to nothing.
+const ROI_VIEWER_PAGE = roiViewerPage(import.meta.env.VITE_ROI_VIEWER_URL ?? '');
+const TREE_ABOUT = 'Built from fractal_dataset.json and the zarr.json of each node.';
 
 const readView = () => parseFragment(window.location.hash);
 
 export default function App() {
 	const [view, setView] = useState(readView);
+	const roiViewer = useMemo(() => (view.app ? vizarrRoiViewer(view.app) : ROI_VIEWER_PAGE), [view.app]);
 	const [state, setState] = useState({ status: 'idle', catalogue: null, error: '', reads: 0 });
 	// In the Fractal app (`#app=<dataset>`): the address of the files, asked of the app,
 	// and asked again when the data service is gone (src/lib/app.js).
@@ -171,12 +177,15 @@ export default function App() {
 							</button>
 						</nav>
 						{view.tree === null ? (
-							<TableCatalogue catalogue={state.catalogue} app={view.app} />
+							<TableCatalogue catalogue={state.catalogue} app={view.app} roiViewer={roiViewer} />
 						) : (
 							<Suspense fallback={<p className="status">Loading the tree…</p>}>
 								<DatasetTree
 									catalogue={state.catalogue}
 									app={view.app}
+									roiViewer={roiViewer}
+									readBlock={readBlock}
+									about={TREE_ABOUT}
 									selected={view.tree}
 									onSelect={(tree) => go({ ...view, tree }, { replace: true })}
 								/>

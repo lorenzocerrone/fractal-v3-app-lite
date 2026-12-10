@@ -127,9 +127,12 @@ test('filters from the form, the histogram, the lasso and the plate; each in the
 	const lasso = urlView(page).filters[3];
 	expect(lasso).toMatchObject({ kind: 'polygon', x: 'feat_0', y: 'feat_1' });
 	expect(lasso.points.length).toBeGreaterThan(3);
+	// The counts after each filter, once the list shows the answer to the four (it can
+	// still be updating when the plots are ready): each at most the one before.
+	const afterEach = async () => (await page.getByTestId('after').allInnerTexts()).map((text) => Number(text.replaceAll(',', '')));
+	await expect.poll(async () => (await afterEach()).every((n, i, all) => Number.isFinite(n) && (i === 0 || n <= all[i - 1]))).toBe(true);
 	const counts = await page.getByTestId('after').allInnerTexts();
 	const numbers = counts.map((text) => Number(text.replaceAll(',', '')));
-	expect(numbers.every((n, i) => i === 0 || n <= numbers[i - 1])).toBe(true);
 	expect(numbers[3]).toBeGreaterThan(0);
 	expect(numbers[3]).toBeLessThan(numbers[2]);
 

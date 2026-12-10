@@ -8,6 +8,22 @@ import { defineConfig } from 'vite';
 export default defineConfig({
 	base: process.env.EXPLORER_BASE ?? './',
 	plugins: [react()],
+	// The core (packages/explorer-core, a link in node_modules) is source outside this
+	// folder: its imports of these packages resolve here, to the one copy of each.
+	resolve: {
+		dedupe: [
+			'@biongff/vizarr',
+			'@deck.gl/core',
+			'@deck.gl/layers',
+			'@luma.gl/core',
+			'hyparquet',
+			'hyparquet-writer',
+			'plotly.js',
+			'react',
+			'react-dom',
+			'zarrita'
+		]
+	},
 	// Some dependencies of Plotly's source read Node's `global`.
 	define: { global: 'globalThis' },
 	build: {

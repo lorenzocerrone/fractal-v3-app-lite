@@ -2,10 +2,13 @@
 // Run with `pixi run -e explorer explorer-test` (the spike fixture) or
 // `explorer-test-demo` (the demo dataset, which a real app writes); both build first.
 //
-// tests/serve.mjs serves the built page (dist) and, on another port, the data
+// serve.mjs (explorer-core/testing) serves the built page (dist) and, on another port, the data
 // (tests/data): another origin, as the data service of the app is. Not `vite preview`,
 // which allows one preview of a project at a time.
 import { defineConfig } from '@playwright/test';
+
+/** The server of the page and of the data, with range requests: the core's. */
+const SERVE = '../explorer-core/testing/serve.mjs';
 
 // Ports of their own, not the spike's 8997, which other test runs of this machine use.
 export const PAGE_PORT = Number(process.env.EXPLORER_PAGE_PORT ?? 4317);
@@ -52,12 +55,12 @@ export default defineConfig({
 	],
 	webServer: [
 		{
-			command: `node tests/serve.mjs dist ${PAGE_PORT}`,
+			command: `node ${SERVE} dist ${PAGE_PORT}`,
 			url: `http://127.0.0.1:${PAGE_PORT}/__requests`,
 			reuseExistingServer: false
 		},
 		{
-			command: `node tests/serve.mjs tests/data ${DATA_PORT}`,
+			command: `node ${SERVE} tests/data ${DATA_PORT}`,
 			url: `${DATA}/__requests`,
 			reuseExistingServer: false
 		}

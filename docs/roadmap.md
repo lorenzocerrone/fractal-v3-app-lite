@@ -678,8 +678,15 @@ old one stops (`docs/explorer.md`, "In the Fractal app, as built").
 Since 2026-12-09 too: a click on a point opens its object in vizarr, and the tree of
 the dataset (`docs/explorer.md`, "The viewer and the tree, as built").
 
-1. **Categorical and nullable-boolean columns of AnnData** on real data: read, but no
-   real table has one yet.
+Since 2026-12-10, on branch `claude/explorer-v2`: the core of the explorer is a
+package of its own, `packages/explorer-core`, and a second app on it,
+`packages/ome-zarr-table-explorer`, explores the tables of plain OME-Zarr 0.4 and 0.5
+(Fractal v2 data among it), checked on a plate of the Fractal demos
+(`docs/explorer-v2.md`).
+
+1. **Categorical and nullable-boolean columns of AnnData** on real data: categorical
+   columns are read on a plate of Fractal v2 (`nanog_prediction`, `well_name`), but no
+   test checks their values yet; no real table has a nullable boolean yet.
 2. **Later**, as `docs/explorer.md` lists it: OME-Zarr 0.6 and 1.x, a table in parts,
    consolidated metadata for large plates, the tree in pages for very large plates.
 

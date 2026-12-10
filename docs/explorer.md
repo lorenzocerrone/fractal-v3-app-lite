@@ -8,6 +8,11 @@ The first proposal had two parts: feature tables, and the regions of ROI tables 
 the image. They are two projects since 2026-12-09. This page is the explorer of feature
 tables. The regions are in `docs/roi-viewer.md`: a page of vizarr, opened from the app.
 
+Since 2026-12-10 most modules named on this page as `src/...` (the engine, the tables,
+the plots, `locate.js`, `tree.js`, the components but `App`, `OpenBar` and `Summary`)
+are in `packages/explorer-core/src/`, at the same paths, shared with the explorer of
+plain OME-Zarr: `docs/explorer-v2.md`.
+
 ## Start here: for the session that builds the explorer
 
 This branch, `claude/explorer-dashboard`, was cut from main at `1324b76` on 2026-12-09 with
@@ -93,7 +98,9 @@ Decided on 2026-12-09:
   the first version.
 - **An image viewer in the explorer is a wish, not a need.** A click from a point of a
   plot to its object in the image comes after the tables, and the UI has no mock yet.
-- Fractal v3 only: the old explorer stays as it is for Fractal v2.
+- Fractal v3 only. For plain OME-Zarr 0.4 and 0.5 with ngio tables (Fractal v2 data
+  among it), a second app on a shared core, built on 2026-12-10:
+  `packages/ome-zarr-table-explorer`, `docs/explorer-v2.md`.
 
 ## What it does
 
@@ -318,7 +325,9 @@ in step.
 
 ## The versions
 
-0.5 only. Two parts of the explorer know the version, and nothing else does:
+0.5 only. (OME-Zarr 0.4 and 0.5 with no Fractal part: the explorer of plain OME-Zarr,
+`docs/explorer-v2.md`, the same core with another catalogue.) Two parts of the
+explorer know the version, and nothing else does:
 
 - **The catalogue**: how a node lists the nodes it holds. In 0.5, the lists of
   OME-Zarr and `fractal_dataset.json` at the root. In 1.x, the `collection.json` of

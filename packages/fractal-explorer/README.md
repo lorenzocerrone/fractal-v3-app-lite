@@ -36,8 +36,8 @@ pixi run -e explorer explorer-dev        # Vite, http://localhost:5173
 By hand on the spike fixture, after a first `explorer-test` has written it:
 
 ```
-node tests/serve.mjs tests/data 8417     # the data, with range requests
-node tests/serve.mjs dist 4317           # the built page
+node ../explorer-core/testing/serve.mjs tests/data 8417     # the data, with range requests
+node ../explorer-core/testing/serve.mjs dist 4317           # the built page
 # http://127.0.0.1:4317/#source=http://127.0.0.1:8417/spike
 ```
 
@@ -64,16 +64,17 @@ plate table made by ngio's own path keeps the `region` of an image table.
 
 ## Layout
 
+Most of the page is in `packages/explorer-core` (its README), which this app shares
+with the explorer of plain OME-Zarr (`docs/explorer-v2.md`); this app is what knows
+Fractal v3:
+
 ```
 src/App.jsx                 the page: the address, the catalogue, the tabs
-src/components/             Explore (a feature table), TableCatalogue, DatasetTree,
-                            Viewer (vizarr, loaded on first use), Plot
-src/lib/catalogue/          the only reader of OME-Zarr 0.5 metadata; table kinds
-src/lib/tables/             Parquet, AnnData, CSV; the conditions of the images
-src/lib/engine/             the worker: filters, scatter, histogram, plate, export
-src/lib/plots/              the only module that knows Plotly
-src/lib/locate.js           from a row to its object: image, label, box
-src/lib/tree.js             the tree of the dataset
+src/components/             OpenBar, Summary
+src/lib/catalogue/v05.js    the only reader of OME-Zarr 0.5 and Fractal metadata
+src/lib/catalogue/fresh.js  whether a plate table is out of date, from the provenance
 src/lib/app.js              the only module that knows the API of the Fractal app
-src/lib/viewer/deck.js      deck.gl for a layer over vizarr (a copy of the app's)
 ```
+
+The unit tests of the core that need a catalogue (`tree`, `view`, the table kinds) are
+here, on the v3 catalogue of the spike (`src/lib/catalogue/testdata/spike.json`).

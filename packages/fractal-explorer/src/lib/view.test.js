@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { openCatalogue } from './catalogue/v05.js';
-import { completeView, edgeWells, explorable, filterText, tableSpec } from './view.js';
+import { completeView, edgeWells, explorable, filterText, tableSpec } from 'explorer-core/lib/view.js';
 
 const source = 'http://127.0.0.1:51234/the-token';
 const spike = JSON.parse(readFileSync(new URL('./catalogue/testdata/spike.json', import.meta.url), 'utf8'));
@@ -62,7 +62,7 @@ test('a filter in words, and the edge of a plate', () => {
 });
 
 test('a table with conditions: the table by the first one, no colour; what the table has stays', async () => {
-	const { completeView } = await import('./view.js');
+	const { completeView } = await import('explorer-core/lib/view.js');
 	const columns = [
 		{ name: 'area', kind: 'number', where: 'p' },
 		{ name: 'drug', kind: 'text', where: 'condition' },
