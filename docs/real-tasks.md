@@ -179,14 +179,42 @@ image, an image overwritten in place (a task creates nodes only).
 
 ### 3. Small tasks for the engine
 
-- `gaussian_smoothing`: an image to a new image, with `sigma`. A chain of derived
-  images: what a change of `sigma` invalidates after it.
-- A quality control: a score of focus and a fraction of saturated pixels for each
-  image, in a table, with a flag `qc_pass`. The steps after it take only the images
-  that pass: an open question of the specification (a filter in the selection, or a
-  task that marks nodes), to bring to the user before code.
-- A classification: a rule on features (a column, a threshold) that adds the column
-  `class`: a new table, or a change of `nuclei_features`? Also to bring to the user.
+**The two open questions, answered by the specification (2026-12-10):**
+- **QC that steers the steps after it.** A task creates nodes only, so it cannot mark an
+  image. The selection language has what is needed: `has_derived` holds for a node
+  when a job created, from it, a node that a step gives and that a condition holds for;
+  and a workflow can name a filter (`{"filter": "passes_qc"}`) that several steps use.
+  The QC task writes a table `qc` in each image with the free value `qc_pass`; a step
+  takes the images `where {"filter": "passes_qc"}`. The engine waits for the QC step to
+  close before it decides (E1).
+- **A classification that adds a column.** A task cannot change `nuclei_features`. It
+  writes a new feature table, `nuclei_classified`: the features and a column `class`.
+  The plate table is then made from the classified tables. A change of the rule redoes
+  the classification and the plate table, not the measurement.
+
+**The tasks:**
+- `gaussian_smoothing(image, well, sigma)` in `image-processing-tasks`: a new image
+  `<name>_smooth` in the well, each channel smoothed in y and x with `sigma` in
+  micrometres; the acquisition and the ROI tables of the source.
+- `quality_control(image, channel, min_focus, max_saturated)` in
+  `image-processing-tasks`: on one channel, the focus (the variance of the Laplacian,
+  at the first level) and the fraction of pixels at the largest value of the type.
+  A table `qc` of the image, one row; its free values `qc_pass`, `focus`, `saturated`.
+- `classify(image, table, column, threshold, table_name)` in `basic-analysis-tasks`:
+  `class` is `high` when `column` is above `threshold`, else `low`.
+
+**The workflow, a new project on the cardiac `cycle1`:** convert, project, smooth, QC on
+the smoothed images, segment only the images that pass (the filter), measure, classify
+(by the mean DAPI intensity), plate table.
+
+**Done:** unit tests of the three tasks; the workflow in a real app with thresholds that
+fail one of the two images (on purpose: the image that fails gets no label and no row);
+three changes, each with what the next run redoes, preview against run:
+- `sigma`: the smoothing and everything after it; not the conversion and the projection.
+- `min_focus`, so that both images pass: the QC, then the segmentation of the image
+  that now passes (and what follows); the image that passed already keeps its label?
+  To see: the QC table of both images is new, so the engine may redo both.
+- the `threshold` of the classification: the classification and the plate table only.
 
 ### 4. Cellpose-SAM
 
