@@ -86,10 +86,13 @@ jobs:
           path: packages/fractal-app-lite/ui/test-results/
           retention-days: 7
 
-  # The explorer of feature tables, on Linux only: its pure modules, then the page in
+  # The explorers of feature tables, on Linux only. Their shared core
+  # (packages/explorer-core); the v3 explorer: its pure modules, then the page in
   # Google Chrome on the spike fixture (written by the environment explorer-fixtures)
   # on the demo (written by a real app with the environment of the tasks), and on a
-  # plate that basic-analysis-tasks segments, measures and joins in a plate table.
+  # plate that basic-analysis-tasks segments, measures and joins in a plate table; the
+  # explorer of plain OME-Zarr: its catalogue, then the page on the plain fixture in
+  # OME-Zarr 0.4 and 0.5 (docs/explorer-v2.md).
   explorer:
     name: Explorer
     if: github.event_name == 'push' || github.event_name == 'pull_request'
@@ -103,6 +106,8 @@ jobs:
           environments: explorer explorer-fixtures app tasks basic-analysis-tasks
           locked: true
           cache: true
+      - name: The pure modules of the core of the explorers
+        run: pixi run -e explorer explorer-core-unit
       - name: The pure modules of the explorer
         run: pixi run -e explorer explorer-install && pixi run -e explorer explorer-unit
       - name: The page on the spike fixture
@@ -114,12 +119,18 @@ jobs:
         run: pixi run -e app build-ui
       - name: The page on a plate of the real tasks, its plate table, and in the app
         run: pixi run -e explorer explorer-test-tasks
+      - name: The catalogue of the explorer of plain OME-Zarr
+        run: pixi run -e explorer ome-explorer-install && pixi run -e explorer ome-explorer-unit
+      - name: The explorer of plain OME-Zarr on the plain fixture, in 0.4 and 0.5
+        run: pixi run -e explorer ome-explorer-test
       - name: The trace of a failed test
         if: failure()
         uses: actions/upload-artifact@v4
         with:
           name: explorer-traces
-          path: packages/fractal-explorer/test-results/
+          path: |
+            packages/fractal-explorer/test-results/
+            packages/ome-zarr-table-explorer/test-results/
           retention-days: 7
 
   # On Linux only: the macOS runners of GitHub are not steady enough for a test

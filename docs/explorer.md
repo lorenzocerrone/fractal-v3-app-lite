@@ -98,8 +98,9 @@ Decided on 2026-12-09:
   the first version.
 - **An image viewer in the explorer is a wish, not a need.** A click from a point of a
   plot to its object in the image comes after the tables, and the UI has no mock yet.
-- Fractal v3 only. For Fractal v2, a second app on a shared core is planned
-  (decided with the user on 2026-12-10): `docs/explorer-v2.md`.
+- Fractal v3 only. For plain OME-Zarr 0.4 and 0.5 with ngio tables (Fractal v2 data
+  among it), a second app on a shared core, built on 2026-12-10:
+  `packages/ome-zarr-table-explorer`, `docs/explorer-v2.md`.
 
 ## What it does
 
@@ -324,7 +325,9 @@ in step.
 
 ## The versions
 
-0.5 only. Two parts of the explorer know the version, and nothing else does:
+0.5 only. (OME-Zarr 0.4 and 0.5 with no Fractal part: the explorer of plain OME-Zarr,
+`docs/explorer-v2.md`, the same core with another catalogue.) Two parts of the
+explorer know the version, and nothing else does:
 
 - **The catalogue**: how a node lists the nodes it holds. In 0.5, the lists of
   OME-Zarr and `fractal_dataset.json` at the root. In 1.x, the `collection.json` of

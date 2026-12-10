@@ -258,7 +258,8 @@ the tests may be made with ngio.
 
 ### C. How the data is reached
 
-By URL for now (decided above). With Fractal server: a module like `lib/app.js` (the only
+Decided (2026-12-10): by URL (`#source=`, the address bar of the app); nothing more to
+build now. With Fractal server: a module like `lib/app.js` (the only
 one that knows the server's API), its sign-in, and how the files are served. Planned
 with the user only if they ask for it.
 
@@ -266,3 +267,13 @@ with the user only if they ask for it.
 
 A CI job for `ome-zarr-table-explorer` (as the "Explorer" job of `.github/workflows/ci.yml`), its
 README, and `docs/explorer.md` pointing here for plain OME-Zarr and Fractal v2.
+
+### D, as built (2026-12-10)
+
+- **CI**: the job "Explorer" runs `explorer-core-unit` on its own, then the v3 steps as
+  before, then `ome-explorer-unit` and `ome-explorer-test` (the plain fixture, written
+  by `explorer-fixtures`, which the job already installs); the traces of a failed test
+  of either app are kept. `ome-explorer-test-real` stays local, as
+  `explorer-test-real`.
+- **Docs**: the READMEs of the three packages; `docs/explorer.md` ("What it is not",
+  "The versions") and `docs/roadmap.md` point here.
