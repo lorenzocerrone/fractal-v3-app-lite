@@ -15,7 +15,7 @@ import threading
 from collections.abc import Callable, Sequence
 from pathlib import Path
 
-from fractal_runner_local import one_name
+from fractal_runner_local import LocalPlace, Place, one_name
 
 from fractal_app_lite.errors import Refused
 
@@ -51,16 +51,17 @@ def task_environments(default: Path) -> dict[str, Path]:
     return found
 
 
-def task_commands(folder: Path) -> list[str]:
+def task_commands(folder: Path, place: Place | None = None) -> list[str]:
     """The commands, in the folder ``bin`` of an environment, of each installed
     distribution that needs the task library: such a command prints the manifest of
     a task package. This reads what the installer wrote about each distribution
     (``entry_points.txt`` and ``METADATA``), and starts nothing. A task package that
     is built with no task library is not found: a user names its command."""
+    place = place if place is not None else LocalPlace()
     found = set()
-    for info in folder.parent.glob("lib/python*/site-packages/*.dist-info"):
+    for info in place.glob(folder.parent, "lib/python*/site-packages/*.dist-info"):
         try:
-            points = (info / "entry_points.txt").read_text(errors="replace")
+            points = place.read_text(info / "entry_points.txt")
         except OSError:
             continue  # most distributions have no command
         scripts, inside = [], False
@@ -73,12 +74,14 @@ def task_commands(folder: Path) -> list[str]:
         if not scripts:
             continue
         try:
-            metadata = (info / "METADATA").read_text(errors="replace")
+            metadata = place.read_text(info / "METADATA")
         except OSError:
             continue
         needs = re.findall(r"(?m)^Requires-Dist:\s*([A-Za-z0-9._-]+)", metadata)
         if any(re.sub(r"[-_.]+", "-", name).lower() == TASK_LIBRARY for name in needs):
-            found.update(name for name in scripts if one_name(name) and (folder / name).is_file())
+            found.update(
+                name for name in scripts if one_name(name) and place.is_file(folder / name)
+            )
     return sorted(found)
 
 
@@ -94,14 +97,16 @@ class LocalEnvironments:
         default: str | Path,
         environments: Map | None = None,
         read: Callable[[], Map] | None = None,
+        place: Place | None = None,
     ):
         self.default = Path(default)
+        self.place: Place = place if place is not None else LocalPlace()
         self._map: Map = dict(environments or {})
         self._read = read
         self._lock = threading.Lock()
 
     @classmethod
-    def of_place(cls, default: Path) -> "LocalEnvironments":
+    def of_place(cls, default: Path, place: Place | None = None) -> "LocalEnvironments":
         """The map of the variables and of the pixi environments beside the default
         one, which a reload reads again."""
 
@@ -110,7 +115,7 @@ class LocalEnvironments:
             found.update(task_environments(default))
             return found
 
-        return cls(default, read(), read)
+        return cls(default, read(), read, place)
 
     # What the runner reads ---------------------------------------------------------
 
@@ -163,7 +168,7 @@ class LocalEnvironments:
         known = self._map
 
         def place(folder: Path) -> dict:
-            return {"bin": str(folder), "exists": folder.is_dir()}
+            return {"bin": str(folder), "exists": self.place.is_dir(folder)}
 
         answer: dict = {"default": place(self.default), "packages": [], "found": []}
         for package, version in packages:
@@ -181,12 +186,14 @@ class LocalEnvironments:
             answer["found"].append(
                 {
                     "name": name,
-                    "command": name if one_name(name) and (folder / name).is_file() else None,
+                    "command": name
+                    if one_name(name) and self.place.is_file(folder / name)
+                    else None,
                     "environment": "own",
                 }
                 | place(folder)
             )
-        for name in task_commands(self.default):
+        for name in task_commands(self.default, self.place):
             answer["found"].append(
                 {"name": name, "command": name, "environment": "default"} | place(self.default)
             )

@@ -26,7 +26,7 @@ from fractal_engine import (
 from fractal_hash import provenance_hash
 from fractal_predictor import Refused as PredictRefused
 from fractal_predictor import predict_scan
-from fractal_runner_local import LocalRunner
+from fractal_runner_local import LocalPlace, LocalRunner
 from fractal_spec.models.apply.common import ApplyInput, ApplyResult, JobToApply
 from fractal_spec.models.changeset.common import JobProvenance, ProbeProvenance
 from fractal_spec.models.delete.common import DeleteInput, DeleteResult
@@ -121,21 +121,25 @@ class Application:
         work = self.home / "work"
         if runner is None:
             default = tasks_environment()
-            environments = environments or LocalEnvironments.of_place(default)
-            runner = LocalRunner(work, default, max_workers, environments=environments)
+            environments = environments or LocalEnvironments.of_place(default, LocalPlace())
+            runner = LocalRunner(
+                work, default, max_workers, environments=environments, place=environments.place
+            )
         default = getattr(runner, "default", None)
+        # One place for the runner and the parts beside it: where the datasets are.
+        place = getattr(runner, "place", None) or LocalPlace()
         if environments is None:
             given = getattr(runner, "environments", None)
             if isinstance(given, LocalEnvironments):
                 environments = given
             elif default is not None:
-                environments = LocalEnvironments(default)
+                environments = LocalEnvironments(default, place=place)
         if files is None and default is not None:
-            files = LocalFiles(work, default)
+            files = LocalFiles(work, default, place=place)
         self.runner = runner
         self.environments = environments
         self.data = files
-        self.desktop = desktop or Desktop(runner, work, viewer_environment())
+        self.desktop = desktop or Desktop(runner, work, viewer_environment(), place)
         self._lock = threading.Lock()
         self._busy: dict[str, str] = {}  # the request that changes each dataset now
         self._stops: dict[uuid.UUID, threading.Event] = {}

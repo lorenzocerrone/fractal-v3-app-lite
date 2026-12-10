@@ -11,6 +11,10 @@ the files for a page, napari, the folders of the place) is in parts of the
 application beside it (docs/roadmap.md, phase 4, item 3). The runner reads the
 environment of a task package from a lookup that it is given, and writes none.
 
+The runner reaches its place only through a ``Place`` (``place.py``): it starts the
+programs there, and reads and writes its work folders there. ``LocalPlace`` is this
+machine.
+
 A job outlives the runner. The process of a harness is in its own session, and the
 runner writes the process id and the start time of the process in the work folder of
 the job, in ``process.json``. A runner that starts later finds the process again with
@@ -19,12 +23,9 @@ alone is not enough, because the system gives the id of an ended process to a ne
 """
 
 import json
-import os
 import queue
 import shlex
-import signal
 import subprocess
-import sys
 import threading
 import time
 import uuid
@@ -37,6 +38,18 @@ from fractal_spec.models.base import Model
 from fractal_spec.models.node.db import DatasetRecord
 from fractal_spec.models.run.db import JobState, JobUpdate
 from fractal_spec.models.task.common import Job, ProbeJob
+
+from fractal_runner_local.place import LocalPlace, Place, Process, started_at
+
+__all__ = [
+    "CommandFailed",
+    "Environments",
+    "LocalPlace",
+    "LocalRunner",
+    "Place",
+    "one_name",
+    "started_at",
+]
 
 ERROR_LINES = 8
 
@@ -67,36 +80,6 @@ def one_name(name: object) -> TypeGuard[str]:
     )
 
 
-def started_at(pid: int) -> str | None:
-    """When the process started, as a text that is the same each time for one process,
-    or None when no process has the id, or only one that has ended. Two processes
-    with one id have two start times."""
-    if sys.platform.startswith("linux"):
-        try:
-            text = Path(f"/proc/{pid}/stat").read_text()
-        except OSError:
-            return None
-        # The name of the program is in brackets and can hold a space or a bracket.
-        fields = text.rsplit(")", 1)[-1].split()
-        if len(fields) < 20 or fields[0] in ("Z", "X"):
-            return None
-        return fields[19]  # the start time, in ticks since the start of the system
-    try:
-        done = subprocess.run(
-            ["/bin/ps", "-o", "stat=,lstart=", "-p", str(pid)],
-            capture_output=True,
-            text=True,
-            env={"LC_ALL": "C", "PATH": "/bin:/usr/bin"},
-            check=False,
-        )
-    except OSError:
-        return None
-    words = done.stdout.split(None, 1)
-    if done.returncode != 0 or len(words) < 2 or words[0].startswith("Z"):
-        return None
-    return words[1].strip()
-
-
 class Environments(Protocol):
     """Where the environment of each task package is: the runner reads it, and never
     writes it. The application gives the lookup of the environments that it knows,
@@ -124,6 +107,7 @@ class LocalRunner:
         command_time: float | None = 60.0,
         system_time: float | None = None,
         environments: Environments | None = None,
+        place: Place | None = None,
     ):
         """``work`` holds one work folder for each dataset. ``environment`` is the
         folder ``bin`` of the default environment: the harness and the system tasks
@@ -134,8 +118,10 @@ class LocalRunner:
         At most ``max_workers`` jobs run at one time, for every call of ``run``
         together. ``job_time``, ``command_time`` and ``system_time`` are the time
         limits of a job, of a command and of a system task, in seconds; None is no
-        limit. The runner ends what passes its limit."""
+        limit. The runner ends what passes its limit. ``place`` is where the jobs
+        run: this machine when None."""
         self.work_root, self.default = Path(work), Path(environment)
+        self.place: Place = place if place is not None else LocalPlace(kill_after)
         self.max_workers, self.kill_after = max_workers, kill_after
         self.job_time, self.command_time, self.system_time = job_time, command_time, system_time
         # The lookup of the environment of each task package, or None: each package
@@ -167,17 +153,13 @@ class LocalRunner:
         when none does."""
         others = self.environments.bins() if self.environments is not None else ()
         for folder in (self.default, *others):
-            if one_name(name) and (folder / name).is_file():
+            if one_name(name) and self.place.is_file(folder / name):
                 return folder
         return self.default
 
-    @staticmethod
-    def _environment(folder: Path) -> dict[str, str]:
-        return os.environ | {"PATH": f"{folder}{os.pathsep}{os.environ.get('PATH', '')}"}
-
     def is_command(self, name: object, task=None) -> TypeGuard[str]:
         """True for the name of a file in the folder ``bin`` of the environment."""
-        return one_name(name) and (self.bin_of(task) / name).is_file()
+        return one_name(name) and self.place.is_file(self.bin_of(task) / name)
 
     def refuses(self, command: object, task=None) -> str | None:
         """Why the runner starts no job with this command of a task, or None. The
@@ -208,35 +190,22 @@ class LocalRunner:
         return self._command(folder, arguments, time_limit)
 
     def _command(self, folder: Path, arguments: Sequence[str], time_limit: float | None) -> str:
-        if not (one_name(arguments[0]) and (folder / arguments[0]).is_file()):
+        if not (one_name(arguments[0]) and self.place.is_file(folder / arguments[0])):
             raise CommandFailed(f"{arguments[0]} is not a command of the environment {folder}")
         limit = self.command_time if time_limit is None else time_limit
         limit = None if limit is None or limit < 0 else limit
         try:
-            process = subprocess.Popen(
-                [str(folder / arguments[0]), *arguments[1:]],
-                stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE,
-                text=True,
-                errors="replace",
-                env=self._environment(folder),
-                start_new_session=True,  # its own process group, for the time limit
+            code, output, errors = self.place.run(
+                [str(folder / arguments[0]), *arguments[1:]], folder, limit
             )
-        except OSError as error:
-            raise CommandFailed(f"{arguments[0]} cannot start: {error}") from error
-        try:
-            output, errors = process.communicate(timeout=limit)
-        except subprocess.TimeoutExpired:
-            self._end_group(process.pid, process)
-            process.communicate()
+        except TimeoutError:
             raise CommandFailed(
                 f"{arguments[0]} did not end in {limit:g} s, and the runner ended it"
             ) from None
-        except BaseException:
-            self._end_group(process.pid, process)
-            raise
-        if process.returncode != 0:
-            raise CommandFailed(_last_lines(errors), process.returncode)
+        except OSError as error:
+            raise CommandFailed(f"{arguments[0]} cannot start: {error}") from error
+        if code != 0:
+            raise CommandFailed(_last_lines(errors), code)
         return output
 
     # The jobs ---------------------------------------------------------------------
@@ -248,32 +217,6 @@ class LocalRunner:
         """Where the harness writes the job result of a job."""
         return self.work(dataset) / "results" / str(run) / f"{job}.json"
 
-    @staticmethod
-    def _signal(pid: int, number: int) -> bool:
-        """Send a signal to the process group of a harness: the harness, its task
-        and what the task started. False when the group holds no process."""
-        try:
-            os.killpg(pid, number)
-        except OSError:  # no such group, or only processes that have ended
-            return False
-        return True
-
-    def _end_group(self, pid: int, process: subprocess.Popen | None = None) -> None:
-        """End every process of the group, and return when none is left: a job that
-        has ended writes nothing. First SIGTERM, and SIGKILL after ``kill_after``.
-        ``process`` is the harness when this runner started it."""
-        number, limit = signal.SIGTERM, time.monotonic() + self.kill_after
-        while self._signal(pid, number):
-            number = 0  # then only ask whether a process is left
-            if process is not None:
-                process.poll()
-            if time.monotonic() > limit:
-                self._signal(pid, signal.SIGKILL)
-                limit = float("inf")
-            time.sleep(0.02)
-        if process is not None:
-            process.wait()
-
     # The process of a job, for a runner that starts later -----------------------------
 
     def _process_file(self, dataset: DatasetRecord | str, job) -> Path:
@@ -281,23 +224,25 @@ class LocalRunner:
 
     def _write_process(self, dataset, job: Job | ProbeJob, pid: int) -> None:
         """Write what finds the process of the job again, through a rename."""
-        record = {"pid": pid, "started": started_at(pid), "run": str(job.run), "time": time.time()}
-        file = self._process_file(dataset, job.job)
-        temporary = file.with_name(file.name + ".tmp")
-        temporary.write_text(json.dumps(record))
-        os.replace(temporary, file)
+        record = {
+            "pid": pid,
+            "started": self.place.started_at(pid),
+            "run": str(job.run),
+            "time": time.time(),
+        }
+        self.place.write_text(self._process_file(dataset, job.job), json.dumps(record))
 
     def _find(self, dataset, job) -> tuple[int | None, dict]:
         """The process group of a job that still holds a process, or None, and the
         record of the process. The id of the harness is the id of its group."""
         try:
-            record = json.loads(self._process_file(dataset, job).read_text())
+            record = json.loads(self.place.read_text(self._process_file(dataset, job)))
             pid = int(record["pid"])
         except (OSError, ValueError, KeyError, TypeError):
             return None, {}
-        if pid <= 1 or not self._signal(pid, 0):
+        if pid <= 1 or not self.place.signal_group(pid, 0):
             return None, record
-        now = started_at(pid)
+        now = self.place.started_at(pid)
         if now is not None and now != record.get("started"):
             # Another process has the id of the harness: it is never sent a signal.
             return None, record
@@ -311,15 +256,15 @@ class LocalRunner:
         in each other case. A task whose harness is gone is ended first."""
         pid, record = self._find(dataset, job)
         now = datetime.now(UTC)
-        if pid is not None and started_at(pid) is not None:
+        if pid is not None and self.place.started_at(pid) is not None:
             passed = time.time() - float(record.get("time") or time.time())
             if self.job_time is None or passed <= self.job_time:
                 return JobUpdate(job=job, state="running", started=now)
-            self._end_group(pid)
+            self.place.end_group(pid)
             return JobUpdate(job=job, state="failed", ended=datetime.now(UTC), error=self._late())
         if pid is not None:
-            self._end_group(pid)  # no harness is left to write the job result
-        if self.result_file(dataset, run, job).exists():
+            self.place.end_group(pid)  # no harness is left to write the job result
+        if self.place.exists(self.result_file(dataset, run, job)):
             return JobUpdate(job=job, state="done", ended=now)
         return JobUpdate(job=job, state="failed", ended=now, error="the process is gone")
 
@@ -330,7 +275,7 @@ class LocalRunner:
         pid, _ = self._find(dataset, job)
         if pid is None:
             return self.state(dataset, run, job)
-        self._end_group(pid)
+        self.place.end_group(pid)
         return JobUpdate(job=job, state="failed", ended=datetime.now(UTC), error="cancelled")
 
     def _late(self) -> str:
@@ -365,54 +310,50 @@ class LocalRunner:
             if stop():
                 return update("failed", "cancelled")
             folder = self.job_folder(dataset, job.job)
-            folder.mkdir(parents=True, exist_ok=True)
-            (folder / "job.json").write_text(job.model_dump_json(indent=2, by_alias=True))
+            self.place.mkdir(folder)
+            self.place.write_text(folder / "job.json", job.model_dump_json(indent=2, by_alias=True))
             environment = self.bin_of(job.task)
             refused = self.refuses(job.command, job.task)
             if refused is not None:
                 return update("failed", refused)
-            with open(folder / "harness.err", "w") as errors:
-                process = subprocess.Popen(
-                    [
-                        # The harness is of the place, and the task of its package:
-                        # the harness finds the command of the task on the path.
-                        str(self.default / "fractal-harness"),
-                        str(folder / "job.json"),
-                        str(self.work(dataset)),
-                    ],
-                    stdout=subprocess.DEVNULL,
-                    stderr=errors,
-                    env=self._environment(environment),
-                    start_new_session=True,  # its own process group, for the cancel
-                )
-                began = time.monotonic()
-                try:
-                    self._write_process(dataset, job, process.pid)
-                    update("running")
-                    while True:
-                        try:
-                            code = process.wait(timeout=0.1)
-                            break
-                        except subprocess.TimeoutExpired:
-                            if stop():
-                                self._end_group(process.pid, process)
-                                return update("failed", "cancelled")
-                            if (
-                                self.job_time is not None
-                                and time.monotonic() - began > self.job_time
-                            ):
-                                self._end_group(process.pid, process)
-                                return update("failed", self._late())
-                finally:
-                    # No process of the job is left when the job has its end state,
-                    # also when the harness ended and its task did not.
-                    self._end_group(process.pid, process)
-                    self._process_file(dataset, job.job).unlink(missing_ok=True)
+            self.place.unlink(folder / "harness.err")
+            process: Process = self.place.start(
+                [
+                    # The harness is of the place, and the task of its package: the
+                    # harness finds the command of the task on the path.
+                    str(self.default / "fractal-harness"),
+                    str(folder / "job.json"),
+                    str(self.work(dataset)),
+                ],
+                environment,
+                folder / "harness.err",
+                output=False,
+            )
+            began = time.monotonic()
+            try:
+                self._write_process(dataset, job, process.pid)
+                update("running")
+                while True:
+                    try:
+                        code = process.wait(timeout=0.1)
+                        break
+                    except subprocess.TimeoutExpired:
+                        if stop():
+                            self.place.end_group(process.pid, process)
+                            return update("failed", "cancelled")
+                        if self.job_time is not None and time.monotonic() - began > self.job_time:
+                            self.place.end_group(process.pid, process)
+                            return update("failed", self._late())
+            finally:
+                # No process of the job is left when the job has its end state, also
+                # when the harness ended and its task did not.
+                self.place.end_group(process.pid, process)
+                self.place.unlink(self._process_file(dataset, job.job))
             if code != 0:
                 # What the harness printed can hold any byte (R6).
-                text = (folder / "harness.err").read_text(errors="replace")
+                text = self.place.read_text(folder / "harness.err")
                 update("failed", _last_lines(text))
-            elif not self.result_file(dataset, job.run, job.job).exists():
+            elif not self.place.exists(self.result_file(dataset, job.run, job.job)):
                 # ``done`` says that the job result exists: the apply reads it (R3).
                 update("failed", "the harness ended with no error and wrote no job result")
             else:
@@ -452,20 +393,16 @@ class LocalRunner:
         log, and ``harness`` what the harness itself printed, which is short."""
         folder = self.job_folder(dataset, job)
         file = folder / "log.txt"
-        size = file.stat().st_size if file.exists() else 0
+        size = self.place.size(file)
         begin = max(0, size - self.LOG_PART) if start is None else min(start, size)
-        text = b""
-        if size > begin:
-            with file.open("rb") as handle:
-                handle.seek(begin)
-                text = handle.read(self.LOG_PART)
+        text = self.place.read_part(file, begin, self.LOG_PART) if size > begin else b""
         harness = folder / "harness.err"
         return {
             "text": text.decode(errors="replace"),
             "start": begin,
             "end": begin + len(text),
             "size": size,
-            "harness": harness.read_text(errors="replace") if harness.exists() else "",
+            "harness": self.place.read_text(harness) if self.place.exists(harness) else "",
         }
 
     def log(self, dataset: DatasetRecord | str, job: uuid.UUID | str) -> str:
@@ -473,8 +410,8 @@ class LocalRunner:
         text = ""
         for name in ("log.txt", "harness.err"):
             file = self.job_folder(dataset, job) / name
-            if file.exists():
-                text += file.read_text(errors="replace")
+            if self.place.exists(file):
+                text += self.place.read_text(file)
         return text
 
     # The system tasks -------------------------------------------------------------
@@ -498,10 +435,10 @@ class LocalRunner:
 
     def _system_task(self, dataset: DatasetRecord, name: str, document: Model) -> str:
         folder = self.work(dataset) / "system"
-        folder.mkdir(parents=True, exist_ok=True)
+        self.place.mkdir(folder)
         stem = folder / f"{name}-{uuid.uuid4().hex}"
         input_file, result_file = Path(f"{stem}.in.json"), Path(f"{stem}.out.json")
-        input_file.write_text(document.model_dump_json(by_alias=True))
+        self.place.write_text(input_file, document.model_dump_json(by_alias=True))
         try:
             self._system(
                 [
@@ -513,9 +450,9 @@ class LocalRunner:
                 ],
                 time_limit=self.NO_LIMIT if self.system_time is None else self.system_time,
             )
-            return result_file.read_text()
+            return self.place.read_text(result_file)
         except CommandFailed as error:
             raise CommandFailed(f"the {name} failed: {error}", error.code) from error
         finally:
-            input_file.unlink(missing_ok=True)
-            result_file.unlink(missing_ok=True)
+            self.place.unlink(input_file)
+            self.place.unlink(result_file)

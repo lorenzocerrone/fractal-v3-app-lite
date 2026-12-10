@@ -148,3 +148,72 @@ def test_the_runner_runs_jobs_and_nothing_else():
         "log",
         "system_task",
     }, "a new method of the runner: is it of the jobs, or of the application only?"
+
+
+# What reaches the place: programs, signals and files. The runner and the parts of the
+# application beside it reach the place only through a ``Place`` (docs/roadmap.md, phase
+# 4, item 3, step 2), so that a place of SSH needs no change to them.
+THROUGH_THE_PLACE = [
+    PACKAGES / "fractal-runner-local/src/fractal_runner_local/__init__.py",
+    PACKAGES / "fractal-app-lite/src/fractal_app_lite/files.py",
+    PACKAGES / "fractal-app-lite/src/fractal_app_lite/desktop.py",
+    PACKAGES / "fractal-app-lite/src/fractal_app_lite/environments.py",
+]
+# The configuration of the application on its own machine, not the place: which
+# environments the variables and the pixi folders name.
+OF_THE_APPLICATION = {"task_environments"}
+CALLS = {
+    "Popen",
+    "run",
+    "call",
+    "check_output",
+    "kill",
+    "killpg",
+    "system",
+    "open",
+    "read_text",
+    "read_bytes",
+    "write_text",
+    "write_bytes",
+    "mkdir",
+    "unlink",
+    "rename",
+    "replace",
+    "stat",
+    "exists",
+    "is_file",
+    "is_dir",
+    "iterdir",
+    "glob",
+    "rglob",
+    "scandir",
+}
+
+
+def _is_place(node: ast.expr) -> bool:
+    """``place``, ``self.place``, or a name of the runner that is one."""
+    if isinstance(node, ast.Name):
+        return node.id == "place"
+    return isinstance(node, ast.Attribute) and node.attr == "place"
+
+
+def test_the_runner_and_the_parts_of_the_application_reach_the_place_through_it():
+    found = []
+    for file in THROUGH_THE_PLACE:
+        tree = ast.parse(file.read_text())
+        skipped = set()
+        for node in ast.walk(tree):
+            if isinstance(node, ast.FunctionDef) and node.name in OF_THE_APPLICATION:
+                skipped |= {id(inner) for inner in ast.walk(node)}
+        for node in ast.walk(tree):
+            if id(node) in skipped or not isinstance(node, ast.Call):
+                continue
+            function = node.func
+            if isinstance(function, ast.Name) and function.id == "open":
+                found.append(f"{file.name}:{node.lineno} open")
+            elif isinstance(function, ast.Attribute) and function.attr in CALLS:
+                # A process that the place started can be killed.
+                started = isinstance(function.value, ast.Name) and function.value.id == "process"
+                if not _is_place(function.value) and not (function.attr == "kill" and started):
+                    found.append(f"{file.name}:{node.lineno} {function.attr}")
+    assert found == []

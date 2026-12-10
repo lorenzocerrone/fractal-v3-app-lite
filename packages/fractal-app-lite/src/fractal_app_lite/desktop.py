@@ -9,12 +9,10 @@ opens no file of a dataset.
 """
 
 import json
-import os
-import subprocess
 from pathlib import Path
 from typing import Any
 
-from fractal_runner_local import one_name
+from fractal_runner_local import LocalPlace, Place, one_name
 from fractal_spec.models.node.db import DatasetRecord
 
 from fractal_app_lite.errors import Refused
@@ -31,11 +29,19 @@ def normal_path(path: object) -> bool:
 
 
 class Desktop:
-    def __init__(self, runner: Any, work: str | Path, viewer: str | Path | None = None):
+    def __init__(
+        self,
+        runner: Any,
+        work: str | Path,
+        viewer: str | Path | None = None,
+        place: Place | None = None,
+    ):
         """``runner`` starts the program of the folders. ``work`` holds the work
         folder of each dataset, where napari writes its log (``viewer.log``).
-        ``viewer`` is the folder ``bin`` of the environment of napari, or None."""
+        ``viewer`` is the folder ``bin`` of the environment of napari, or None.
+        ``place`` is where napari starts: this machine when None."""
         self.runner = runner
+        self.place: Place = place if place is not None else LocalPlace()
         self.work_root = Path(work)
         self.viewer = Path(viewer) if viewer is not None else None
 
@@ -46,7 +52,7 @@ class Desktop:
         dataset: it gives napari the folder of the node."""
         if not normal_path(path):
             raise Refused(f"{path!r} is not the path of a node of the dataset")
-        if self.viewer is None or not (self.viewer / "napari").is_file():
+        if self.viewer is None or not self.place.is_file(self.viewer / "napari"):
             raise Refused(
                 "no viewer: install the environment viewer (pixi install -e viewer), "
                 "or set FRACTAL_LITE_VIEWER_BIN"
@@ -54,22 +60,18 @@ class Desktop:
         if not one_name(dataset.name):
             raise ValueError(f"{dataset.name!r} is not a name for the work folder of a dataset")
         folder = self.work_root / dataset.name
-        folder.mkdir(parents=True, exist_ok=True)
-        path_variable = f"{self.viewer}{os.pathsep}{os.environ.get('PATH', '')}"
-        with (folder / "viewer.log").open("ab") as log:
-            process = subprocess.Popen(
-                [
-                    str(self.viewer / "napari"),
-                    "--plugin",
-                    "napari-ome-zarr",
-                    str(Path(dataset.folder) / path),
-                ],
-                stdin=subprocess.DEVNULL,
-                stdout=log,
-                stderr=subprocess.STDOUT,
-                env=os.environ | {"PATH": path_variable},
-                start_new_session=True,  # it outlives a stop of the server
-            )
+        self.place.mkdir(folder)
+        # Its own group of processes: it outlives a stop of the server.
+        process = self.place.start(
+            [
+                str(self.viewer / "napari"),
+                "--plugin",
+                "napari-ome-zarr",
+                str(Path(dataset.folder) / path),
+            ],
+            self.viewer,
+            folder / "viewer.log",
+        )
         return process.pid
 
     def folders(self, path: str | None = None, hidden: bool = False) -> dict:

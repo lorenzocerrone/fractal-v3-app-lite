@@ -544,7 +544,19 @@ help.
       and `folders` to the desktop, `folders` as a program of the system tasks; the runner
       takes the lookup of the bin. The tests that exist say whether the move is
       right, and the new rule of the boundary test holds it.
-   2. The place, with the local transport only, under the runner, the environments
+   2. Done on 2026-12-10, on the branch after step 1. The place is
+      `fractal_runner_local/place.py`: the interface `Place` and `LocalPlace`, this
+      machine. It runs a program to its end or starts one on its own, sends a
+      signal to a group, finds a process again by its start time, reads and writes
+      the files of the work folders, and forwards a port (on this machine, the port
+      itself). The runner, `LocalFiles`, `Desktop` and `LocalEnvironments` take a
+      place and reach the machine only through it; the application gives them one.
+      `tests/test_boundaries.py` holds it: these four call no program, no signal
+      and no file but through the place, apart from `task_environments`, which
+      reads the configuration of the application. The place is in the package of
+      the runner, and not in one of its own, so that `pixi.lock` does not change;
+      the split of phase 5 can move it. Nothing changed for a user. What it was:
+      The place, with the local transport only, under the runner, the environments
       and the data service. Nothing changes for a user.
    3. The install, in the environments (item 6), with its record, its log and a
       button on the page of the task packages.
