@@ -8,30 +8,23 @@
 // the plate-location columns of the ngio specification (`row`, `column`,
 // `path_in_well`) from the place of each image, so the rest of the explorer sees the
 // same columns as in a plate table.
-import { fileUrl } from '../catalogue/http.js';
 import { limit } from '../catalogue/limit.js';
-import { openAnnData } from './anndata.js';
 import { ColumnBuilder, concatColumns } from './columns.js';
 import { readConditions, withConditions } from './conditions.js';
-import { openParquet } from './parquet.js';
+import { openOne } from './one.js';
+
+export { openOne };
 
 /** The plate-location columns of the ngio specification. */
 export const KEYS = ['row', 'column', 'path_in_well'];
 
 /**
- * @typedef {{ path: string, format: string, attributes?: Record<string, any> }} TableRef
+ * @typedef {import('./one.js').TableRef} TableRef
  * @typedef {{ row: string, column: string, path_in_well: string }} Place
  * @typedef {{ source: string, tables: (TableRef & { place?: Place })[], fetch?: typeof fetch,
- *   conditions?: { path: string, place: Place }[],
+ *   conditions?: (TableRef & { place: Place })[],
  *   concurrency?: number, onProgress?: (done: number, total: number) => void }} TableSpec
  */
-
-/** Open one table file by its format. */
-export async function openOne(source, table, fetch) {
-	if (table.format === 'Parquet') return openParquet(fileUrl(source, `${table.path}/table.parquet`), { fetch });
-	if (table.format === 'AnnData') return openAnnData(fileUrl(source, table.path), { fetch, attributes: table.attributes });
-	throw new Error(`${table.path}: the explorer reads tables in Parquet or AnnData, not ${table.format}.`);
-}
 
 /** The number of a column name of a plate (`"01"` → 1), as a plate table stores it. */
 export const columnNumber = (name) => (/^\d+$/.test(String(name)) ? Number(name) : NaN);

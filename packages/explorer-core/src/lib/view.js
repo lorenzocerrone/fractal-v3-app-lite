@@ -24,6 +24,17 @@ export function explorable(catalogue) {
 export const exploreKey = (group) => (group.level === 'image' ? `images:${group.name}` : group.tables[0].path);
 
 /**
+ * What the table reader needs of a table record (tables/one.js): its path, format and
+ * attributes, and its Zarr format when the catalogue gives one (2 for OME-Zarr 0.4).
+ */
+const tableRef = (table) => ({
+	path: table.path,
+	format: table.format,
+	attributes: table.attributes,
+	...(table.zarrFormat ? { zarrFormat: table.zarrFormat } : {})
+});
+
+/**
  * The spec of the table reader for a key of `explorable`: the source and the tables,
  * each image table with the place of its image (row, column, path in the well).
  */
@@ -37,9 +48,7 @@ export function tableSpec(catalogue, key) {
 				const image = table.parent;
 				const well = wells.get(image.split('/').slice(0, -1).join('/'));
 				return {
-					path: table.path,
-					format: table.format,
-					attributes: table.attributes,
+					...tableRef(table),
 					place: well ? { row: well.row, column: well.column, path_in_well: image.split('/').at(-1) } : undefined
 				};
 			});
@@ -51,25 +60,28 @@ export function tableSpec(catalogue, key) {
 	if (!table.explorable) throw new Error(`${key} is not a feature table that the explorer reads.`);
 	return {
 		source: catalogue.source,
-		tables: [{ path: table.path, format: table.format, attributes: table.attributes }],
+		tables: [tableRef(table)],
 		conditions: conditionTables(catalogue)
 	};
 }
 
 /**
- * The condition tables of the images, as a converter writes them (ngio type
- * `condition_table`, in CSV), each with the place of its image.
+ * The condition tables of the images (ngio type `condition_table`, in any format the
+ * reader knows: CSV as a converter writes it, AnnData or Parquet), each with the place
+ * of its image.
  */
 export function conditionTables(catalogue) {
 	const wells = new Map(catalogue.wells.map((well) => [well.path, well]));
 	return catalogue.tables
-		.filter((table) => table.level === 'image' && table.type === 'condition_table' && table.format === 'CSV')
+		.filter((table) => table.level === 'image' && table.type === 'condition_table' && CONDITION_FORMATS.includes(table.format))
 		.flatMap((table) => {
 			const image = table.parent;
 			const well = wells.get(image.split('/').slice(0, -1).join('/'));
-			return well ? [{ path: table.path, place: { row: well.row, column: well.column, path_in_well: image.split('/').at(-1) } }] : [];
+			return well ? [{ ...tableRef(table), place: { row: well.row, column: well.column, path_in_well: image.split('/').at(-1) } }] : [];
 		});
 }
+
+const CONDITION_FORMATS = ['CSV', 'AnnData', 'Parquet'];
 
 /** The columns that are features: numbers that are not keys nor the index. */
 export function features(columns, indexKey = 'label') {

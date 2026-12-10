@@ -1,0 +1,34 @@
+{
+	"name": "ome-zarr-table-explorer",
+	"private": true,
+	"version": "0.1.0",
+	"description": "The explorer of the tables of plain OME-Zarr (0.4 and 0.5) with ngio tables: a static page that reads them over HTTP. See docs/explorer-v2.md.",
+	"type": "module",
+	"scripts": {
+		"dev": "vite",
+		"build": "vite build",
+		"preview": "vite preview"
+	},
+	"dependencies": {
+		"@biongff/vizarr": "1.5.0",
+		"@deck.gl/core": "9.0.41",
+		"@deck.gl/layers": "9.0.41",
+		"@emotion/react": "^11.14.0",
+		"@emotion/styled": "^11.14.1",
+		"@luma.gl/core": "9.0.28",
+		"@mui/icons-material": "^7.2.0",
+		"@mui/material": "^7.2.0",
+		"explorer-core": "file:../explorer-core",
+		"hyparquet": "^1.35.0",
+		"hyparquet-writer": "^0.18.8",
+		"plotly.js": "^4.3.1",
+		"react": "^18.3.1",
+		"react-dom": "^18.3.1",
+		"zarrita": "^0.7.7"
+	},
+	"devDependencies": {
+		"@playwright/test": "^1.65.2",
+		"@vitejs/plugin-react": "^6.3.1",
+		"vite": "^8.4.2"
+	}
+}

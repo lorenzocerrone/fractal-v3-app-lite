@@ -95,7 +95,7 @@ test('the explorer on the real plate: catalogue, heatmap and table by condition 
 	test.setTimeout(5 * 60_000);
 	if (!existsSync(EXPECTED)) {
 		const parquet = resolve(FOLDER, PLATE, 'table.parquet');
-		const script = resolve(import.meta.dirname, 'fixtures/expected.py');
+		const script = resolve(import.meta.dirname, '../../explorer-core/testing/expected.py');
 		// A filter that keeps every row: the table by condition after it is the whole table.
 		execFileSync('pixi', ['run', '-e', 'explorer-fixtures', 'python', script, parquet, EXPECTED, 'area', 'area', '0', '1e12', resolve(HOME, 'of-well.json')], { stdio: 'inherit' });
 	}

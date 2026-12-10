@@ -171,15 +171,18 @@ PLAYWRIGHT_BROWSERS_PATH = "$PIXI_PROJECT_ROOT/.pixi/ms-playwright"
 PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD = "1"
 
 [feature.explorer.tasks]
-explorer-install = { cmd = "npm install", cwd = "packages/fractal-explorer" }
+# The core (packages/explorer-core) installs only what its unit tests need; the apps
+# build it with their own copy of each package.
+explorer-core-install = { cmd = "npm install", cwd = "packages/explorer-core" }
+explorer-install = { cmd = "npm install", cwd = "packages/fractal-explorer", depends-on = ["explorer-core-install"] }
 explorer-build = { cmd = "npm run build", cwd = "packages/fractal-explorer", depends-on = ["explorer-install"] }
 explorer-dev = { cmd = "npm run dev", cwd = "packages/fractal-explorer", depends-on = ["explorer-install"] }
 # The tests of the pure modules, with the test runner of node: those of the core
 # (packages/explorer-core, docs/explorer-v2.md) and those of the v3 app, in one run.
-# The core has no node_modules: through the link of the app (--preserve-symlinks), its
-# imports of zarrita and hyparquet resolve to the app's, as Vite's dedupe does.
+# Through the link of the app (--preserve-symlinks), the core's imports resolve to the
+# app's packages, as Vite's dedupe does in the build.
 explorer-unit = { cmd = "node --preserve-symlinks --test src/lib/ ../explorer-core/src/", cwd = "packages/fractal-explorer" }
-explorer-core-unit = { cmd = "node --test src/", cwd = "packages/explorer-core" }
+explorer-core-unit = { cmd = "node --test src/", cwd = "packages/explorer-core", depends-on = ["explorer-core-install"] }
 # The tests build the page with a ROI viewer at /roi-viewer/, to check its links.
 # The page in Chrome on the spike fixture, which the environment explorer-fixtures
 # writes the first time (about 190 MB, in tests/data, not in git).
@@ -194,6 +197,18 @@ explorer-test-tasks = { cmd = "npm run build && npx playwright test --project ta
 # The page in Chrome on the demo dataset, which a real app writes: needs the
 # environments app and tasks.
 explorer-test-demo = { cmd = "npm run build && npx playwright test --project demo", cwd = "packages/fractal-explorer", depends-on = ["explorer-install"], env = { VITE_ROI_VIEWER_URL = "/roi-viewer/" } }
+
+# The explorer of plain OME-Zarr (packages/ome-zarr-table-explorer, docs/explorer-v2.md):
+# the same core, a catalogue of OME-Zarr 0.4 and 0.5 with no Fractal block.
+ome-explorer-install = { cmd = "npm install", cwd = "packages/ome-zarr-table-explorer", depends-on = ["explorer-core-install"] }
+ome-explorer-build = { cmd = "npm run build", cwd = "packages/ome-zarr-table-explorer", depends-on = ["ome-explorer-install"] }
+ome-explorer-dev = { cmd = "npm run dev", cwd = "packages/ome-zarr-table-explorer", depends-on = ["ome-explorer-install"] }
+ome-explorer-unit = { cmd = "node --preserve-symlinks --test src/lib/", cwd = "packages/ome-zarr-table-explorer" }
+# The page in Chrome on the plain fixture, in 0.4 and 0.5, which the environment
+# explorer-fixtures writes the first time (in tests/data, not in git).
+ome-explorer-test = { cmd = "npm run build && npx playwright test --project plain", cwd = "packages/ome-zarr-table-explorer", depends-on = ["ome-explorer-install"], env = { VITE_ROI_VIEWER_URL = "/roi-viewer/" } }
+# Local only: a small copy of the plate that OME_EXPLORER_REAL_DATA names (read only).
+ome-explorer-test-real = { cmd = "npm run build && npx playwright test --project real", cwd = "packages/ome-zarr-table-explorer", depends-on = ["ome-explorer-install"], env = { VITE_ROI_VIEWER_URL = "/roi-viewer/" } }
 
 # What writes the fixtures of the explorer: ngio and the shapes of the specification.
 # No task package is installed here.

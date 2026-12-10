@@ -30,7 +30,9 @@
  */
 
 /**
- * @typedef {NodeRecord & import('./tables.js').TableKind & { level: string, attributes: Record<string, any>, fresh?: import('./freshness.js').Freshness | null }} TableRecord
+ * @typedef {NodeRecord & import('./tables.js').TableKind & { level: string, attributes: Record<string, any>, fresh?: import('./freshness.js').Freshness | null, zarrFormat?: 2 | 3 }} TableRecord
+ *   `zarrFormat`: of the group of the table, 3 when not given (an AnnData table in 2 is
+ *   read with the openers of Zarr v2)
  * @typedef {NodeRecord & { plate: string, rows: string[], columns: string[], wells: string[] }} PlateRecord
  * @typedef {NodeRecord & { row: string, column: string, images: string[] }} WellRecord
  * @typedef {NodeRecord & { labels: string[], axes: string[] }} ImageRecord

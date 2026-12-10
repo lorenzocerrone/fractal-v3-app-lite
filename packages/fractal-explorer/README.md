@@ -36,8 +36,8 @@ pixi run -e explorer explorer-dev        # Vite, http://localhost:5173
 By hand on the spike fixture, after a first `explorer-test` has written it:
 
 ```
-node tests/serve.mjs tests/data 8417     # the data, with range requests
-node tests/serve.mjs dist 4317           # the built page
+node ../explorer-core/testing/serve.mjs tests/data 8417     # the data, with range requests
+node ../explorer-core/testing/serve.mjs dist 4317           # the built page
 # http://127.0.0.1:4317/#source=http://127.0.0.1:8417/spike
 ```
 

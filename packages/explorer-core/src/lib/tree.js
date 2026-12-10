@@ -164,8 +164,10 @@ export function holds(node) {
  * The record of a node: what its Fractal block says, for a person.
  * @param {TreeNode} node
  * @param {Record<string, any> | null} block the Fractal block, when it is not in the record (a label)
+ * @param {{ provenance?: boolean }} [options] with no provenance in the data, the lack of
+ *   a block is not news
  */
-export function recordOf(node, block = node.record?.fractal ?? null) {
+export function recordOf(node, block = node.record?.fractal ?? null, { provenance: withProvenance = true } = {}) {
 	const out = [['kind', KINDS[node.kind].name.toLowerCase()]];
 	const record = node.record;
 	if (record?.path !== undefined) out.push(['path', record.path || '(the root)']);
@@ -188,6 +190,6 @@ export function recordOf(node, block = node.record?.fractal ?? null) {
 	if (block?.role) out.push(['role', block.role]);
 	if (block?.job_mark?.run) out.push(['run', block.job_mark.run]);
 	if (block?.hash) out.push(['hash', `${block.hash.slice(0, 12)}…`]);
-	if (!block && node.kind !== 'group' && node.kind !== 'dataset') out.push(['Fractal block', 'none']);
+	if (withProvenance && !block && node.kind !== 'group' && node.kind !== 'dataset') out.push(['Fractal block', 'none']);
 	return out;
 }

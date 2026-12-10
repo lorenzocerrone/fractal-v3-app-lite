@@ -1,15 +1,14 @@
 // The conditions of the images (drug, dose, ...), joined on the rows of a feature
-// table. A converter writes them in a condition table of each image (ngio type
-// `condition_table`, backend `csv`): one line, or more when the well has more than one
+// table. They are in a condition table of each image (ngio type `condition_table`, in
+// any backend: a converter writes CSV, ngio may write AnnData or Parquet): one line, or more when the well has more than one
 // value of a condition, and no key columns, since the image is the place. Each
 // condition becomes a text column of the table: the value of the image of each row,
 // found by `(row, column, path_in_well)`. Several values of one image are joined in one
 // text (`DMSO, drug A`), so that each row has one value. A row of an image with no
 // condition table has none.
-import { fileUrl } from '../catalogue/http.js';
 import { limit } from '../catalogue/limit.js';
 import { ColumnBuilder } from './columns.js';
-import { readCsv } from './csv.js';
+import { readRecords } from './one.js';
 
 /** The key of a place: the row, the number of the column, the path in the well. */
 export const placeKey = (row, column, pathInWell) => `${row}\u0000${Number(column)}\u0000${pathInWell}`;
@@ -21,13 +20,14 @@ const PLACE_COLUMNS = new Set(['row', 'column', 'col', 'acquisition', 'path_in_w
  * Read the condition tables of the images.
  *
  * @param {string} source
- * @param {{ path: string, place: { row: string, column: string, path_in_well: string } }[]} tables
+ * @param {(import('./one.js').TableRef & { place: { row: string, column: string, path_in_well: string } })[]} tables
+ *   a table with no format is in CSV
  * @param {{ fetch?: typeof fetch, concurrency?: number }} [options]
  * @returns {Promise<{ names: string[], byPlace: Map<string, Record<string, string>>, several: string[] }>}
  */
 export async function readConditions(source, tables, { fetch, concurrency = 8 } = {}) {
 	const run = limit(concurrency);
-	const read = await Promise.all(tables.map((table) => run(async () => ({ table, ...(await readCsv(fileUrl(source, `${table.path}/table.csv`), { fetch })) }))));
+	const read = await Promise.all(tables.map((table) => run(async () => ({ table, ...(await readRecords(source, { format: 'CSV', ...table }, fetch)) }))));
 	const names = [];
 	const byPlace = new Map();
 	const several = new Set();

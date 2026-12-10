@@ -1,6 +1,7 @@
 // What a table is, from the attributes of its group alone. The ngio table
 // specification is the source of truth (https://biovisioncenter.github.io/ngio/stable/
-// table_specs/overview/): `type`, `backend`, `index_key` and `region`. The explorer
+// table_specs/overview/): `type`, `backend`, `index_key` and `region`; and the tables of
+// Fractal v2, which ngio reads too (`fractal_table_version`, AnnData). The explorer
 // adds no convention of its own: a table that does not follow the specification is
 // listed, and marked as such.
 
@@ -41,8 +42,12 @@ export const NOT_NGIO = 'not an ngio table';
  */
 export function describeTable(attributes, level) {
 	const type = typeof attributes?.type === 'string' ? attributes.type : '';
-	if (type in NGIO_KINDS && ('backend' in attributes || 'table_version' in attributes)) {
-		const format = FORMATS[attributes.backend] ?? String(attributes.backend ?? '—');
+	// `backend` and `table_version` are ngio's; `fractal_table_version` is how the tasks
+	// of Fractal v2 marked their tables, all in AnnData (`encoding-type: anndata`).
+	const marked = 'backend' in attributes || 'table_version' in attributes || 'fractal_table_version' in attributes;
+	if (type in NGIO_KINDS && marked) {
+		const backend = attributes.backend ?? (attributes['encoding-type'] === 'anndata' ? 'anndata' : undefined);
+		const format = FORMATS[backend] ?? String(backend ?? '—');
 		let region = regionName(attributes.region);
 		let note = '';
 		// A table of a plate belongs to no image: its key columns say where each row

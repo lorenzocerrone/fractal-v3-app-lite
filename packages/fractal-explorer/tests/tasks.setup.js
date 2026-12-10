@@ -19,7 +19,7 @@ test('a plate written by the real tasks, with its plate table, and what polars c
 	if (!existsSync(TASKS_EXPECTED)) {
 		// The area by well, and after a filter on the mean intensity of the first channel.
 		const parquet = resolve(DATA_FOLDER, TASKS, 'plate.zarr/tables/nuclei_plate/table.parquet');
-		const script = resolve(import.meta.dirname, 'fixtures/expected.py');
+		const script = resolve(import.meta.dirname, '../../explorer-core/testing/expected.py');
 		const filter = ['channel_0_intensity_mean', '400', '600'];
 		execFileSync('pixi', ['run', '-e', 'explorer-fixtures', 'python', script, parquet, TASKS_EXPECTED, 'area', ...filter], {
 			stdio: 'inherit'

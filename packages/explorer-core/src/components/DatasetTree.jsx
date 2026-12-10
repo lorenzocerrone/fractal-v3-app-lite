@@ -122,6 +122,8 @@ function Details({ node, catalogue, app, roiViewer, readBlock }) {
 	const image = node.kind === 'image' ? node.id : node.kind === 'label' ? node.record.parent : null;
 	const table = node.kind === 'table' ? node.record : null;
 	const contains = holds(node);
+	// The Fractal block of the nodes, when the data has them (capabilities.provenance).
+	const provenance = catalogue.capabilities?.provenance ?? true;
 	return (
 		<div className="card tree-details" data-testid="tree-details" data-id={node.id} data-kind={node.kind}>
 			<header className="tree-head">
@@ -158,12 +160,12 @@ function Details({ node, catalogue, app, roiViewer, readBlock }) {
 					<Viewer source={catalogue.source} image={image} label={node.kind === 'label' ? node.label : null} value={null} box={null} masking={null} object={false} />
 				</Suspense>
 			)}
-			<h3>Fractal record</h3>
+			<h3>{provenance ? 'Fractal record' : 'Record'}</h3>
 			<dl className="record" data-testid="tree-record">
 				{block === undefined ? (
 					<p className="muted small">Reading…</p>
 				) : (
-					recordOf(node, block).map(([key, value]) => (
+					recordOf(node, block, { provenance }).map(([key, value]) => (
 						<div key={key}>
 							<dt>{key}</dt>
 							<dd className={['path', 'run', 'hash'].includes(key) ? 'mono' : undefined}>{value}</dd>

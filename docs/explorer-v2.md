@@ -205,6 +205,57 @@ the heatmap of a feature table equals what polars computes (as `tests/explore.sp
 does for v3); a click on a point opens its object with the box of its masking ROI
 table; then once on the user's real dataset (above).
 
+### B, as built (2026-12-10)
+
+`packages/ome-zarr-table-explorer`: the core with a catalogue of plain OME-Zarr, an
+address bar, a summary. Decided with the user: no plate table in their data is
+acceptable (the image tables of one name are joined, one read each); a plate table for
+the tests may be made with ngio.
+
+- **The catalogue** (`src/lib/catalogue/plain.js`): the root says the Zarr format of the
+  whole (`zarr.json`, else `.zattrs`), so a 0.4 plate costs one request more (its
+  `zarr.json`, a 404) and no other. The OME metadata is under `ome` in 0.5, at the top
+  of `.zattrs` in 0.4; the lists of a plate and a well are the same, and moved to the
+  core (`lib/catalogue/ome.js`). Each table record carries `zarrFormat`. No block, no
+  task: `capabilities: {provenance: false, freshness: false}`.
+- **The address**: the URL of the OME-Zarr, split into `source` (the folder) and `node`
+  (its name), so the paths of the core (`plate.zarr/A/01/0`) and its links stay as in
+  v3. A plate, a well or an image opens.
+- **In the core**: the AnnData reader opens Zarr v2 when the table says so (`zarr.open.v2`;
+  zarrita 0.7 reads Blosc, LZ4 and `vlen-utf8`), and reads an empty array as empty
+  (zarrita throws on one: a condition table has no feature). `fractal_table_version`
+  makes a table an ngio table, in AnnData. Conditions are read from a
+  `condition_table` in CSV, AnnData or Parquet (`tables/one.js`, `readRecords`). With no
+  provenance, the list of tables has no "Written by" column and the tree no Fractal
+  record. The tests of both apps share `explorer-core/testing/` (the data server,
+  polars, the page helpers).
+- **The core installs its own test dependencies** (zarrita, hyparquet, with
+  `legacy-peer-deps`): a pure module of the core now reaches zarrita (the conditions
+  read AnnData), and the core's own `node --test` must resolve it.
+- **What Fractal v2 data is, checked on the user's plate** (the Fractal demos, 0.4):
+  Zarr v2, the metadata at the top of `.zattrs`; tables with `fractal_table_version:
+  "1"`, `encoding-type: anndata`, no `backend`; `X` float64 in Blosc LZ4, 236 features,
+  chunks of 30 columns; `obs` with `_index: label` (text) and categorical columns; the
+  regions of the feature tables are `../nuclei` in one and `../labels/nuclei` in the
+  other (the core keeps the last name, so both are `nuclei`); the ROI tables have their
+  own `_index` and a column `label`. ngio 1.1.6 reads them (`FeatureTableV1`).
+- **The fixtures**: `tests/fixtures/make_plain_fixture.py`, the spike plate in 0.4 and in
+  0.5 with no Fractal part, a plate table of 10^5 rows, its condition tables in AnnData
+  (0.4) and Parquet (0.5); `tests/fixtures/copy_plate.py`, 4 wells of the user's plate,
+  levels 3 and 4 of each image and label (their multiscales list only those), every
+  table, and a plate table of `nuclei_measurements_apx` joined with ngio in Parquet
+  (148,906 rows, 517 MB in all).
+- **Checked**: `ome-explorer-unit` 6; `ome-explorer-test` 13 (2 fixtures, then for each
+  of 0.4 and 0.5: the catalogue, the heatmap against polars with and with no filter,
+  the conditions against polars and from the image tables, a click on a point with the
+  box of its masking ROI table, the tree; and an error); `ome-explorer-test-real` 4 on
+  the user's plate (the catalogue; the heatmap of the area against polars, from the
+  plate table and from the 4 image tables; a click on the largest nucleus of B/03, its
+  box as ngio reads it from `nuclei_ROI_table`). The v3 suites again, after the changes
+  of the core: `explorer-unit` 68 (63, and 5 new of the core), `explorer-core-unit` 38,
+  `explorer-test` 19, `explorer-test-demo` 3, `explorer-test-tasks` 6. CI not changed
+  yet (phase D); nothing pushed.
+
 ### C. How the data is reached
 
 By URL for now (decided above). With Fractal server: a module like `lib/app.js` (the only

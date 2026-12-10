@@ -1,0 +1,7 @@
+{
+  "encoding-type": "anndata",
+  "encoding-version": "0.1.0",
+  "backend": "anndata",
+  "table_version": "1",
+  "type": "condition_table"
+}

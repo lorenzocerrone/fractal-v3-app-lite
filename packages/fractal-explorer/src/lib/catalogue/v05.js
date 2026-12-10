@@ -19,11 +19,15 @@
 import { freshness } from './fresh.js';
 import { ReadError, readJson } from 'explorer-core/lib/catalogue/http.js';
 import { limit } from 'explorer-core/lib/catalogue/limit.js';
+import { plateWells, wellImages } from 'explorer-core/lib/catalogue/ome.js';
 import { describeTable } from 'explorer-core/lib/catalogue/tables.js';
 import { normalPath } from 'explorer-core/lib/fragment.js';
 
 export const DATASET_DOCUMENT = 'fractal_dataset.json';
 export const VERSION = '0.5';
+
+// The lists of a plate and of a well are the same in every OME-Zarr version: the core's.
+export { plateWells, wellImages };
 
 /**
  * The records it gives: the interface of the core (explorer-core, catalogue.js).
@@ -104,31 +108,6 @@ export function datasetEntries(document) {
 			return { type: String(entry.type), name: String(entry.name ?? ''), path: normalPath(entry.path.href) };
 		})
 	};
-}
-
-/** The wells of a plate's metadata, with the names of their row and column. */
-export function plateWells(path, ome) {
-	const plate = ome.plate;
-	if (!plate || !Array.isArray(plate.wells)) throw new ReadError(`${path} is not a plate: its metadata lists no wells.`);
-	const rows = (plate.rows ?? []).map((row) => String(row.name));
-	const columns = (plate.columns ?? []).map((column) => String(column.name));
-	return {
-		name: typeof plate.name === 'string' ? plate.name : '',
-		rows,
-		columns,
-		wells: plate.wells.map((well) => ({
-			path: normalPath(well.path),
-			row: rows[well.rowIndex] ?? String(well.path).split('/')[0],
-			column: columns[well.columnIndex] ?? String(well.path).split('/')[1]
-		}))
-	};
-}
-
-/** The paths of the images of a well's metadata, relative to the well. */
-export function wellImages(path, ome) {
-	const well = ome.well;
-	if (!well || !Array.isArray(well.images)) throw new ReadError(`${path} is not a well: its metadata lists no images.`);
-	return well.images.map((image) => normalPath(image.path));
 }
 
 /** The names that the group `labels` or `tables` of a node lists, or [] with no group. */

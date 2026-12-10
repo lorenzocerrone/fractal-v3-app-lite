@@ -88,10 +88,14 @@ function Freshness({ group }) {
 
 export default function TableCatalogue({ catalogue, app = '', roiViewer = null }) {
 	const groups = groupTables(catalogue.tables);
+	// The task that wrote each table, when the data says it (capabilities.provenance).
+	const provenance = catalogue.capabilities?.provenance ?? true;
 	return (
 		<section className="card" data-testid="catalogue">
 			<h2>Tables</h2>
-			<p className="muted small">Kinds follow the ngio table specification. "Written by" is the task in the Fractal block of each table.</p>
+			<p className="muted small">
+				Kinds follow the ngio table specification.{provenance && ' "Written by" is the task in the Fractal block of each table.'}
+			</p>
 			{groups.length === 0 ? (
 				<p data-testid="no-tables">No table in this node.</p>
 			) : (
@@ -103,7 +107,7 @@ export default function TableCatalogue({ catalogue, app = '', roiViewer = null }
 							<th>Kind</th>
 							<th>Format</th>
 							<th>Region</th>
-							<th>Written by</th>
+							{provenance && <th>Written by</th>}
 							<th>Open</th>
 						</tr>
 					</thead>
@@ -121,24 +125,26 @@ export default function TableCatalogue({ catalogue, app = '', roiViewer = null }
 								<td data-testid="kind">{group.kind}</td>
 								<td data-testid="format">{group.format}</td>
 								<td data-testid="region">{group.regions.length ? group.regions.join(', ') : 'none'}</td>
-								<td data-testid="task">
-									{group.task || <span className="muted">unknown</span>}
-									{group.tables[0].task.version && <span className="muted small"> {group.tables[0].task.version}</span>}
-								</td>
+								{provenance && (
+									<td data-testid="task">
+										{group.task || <span className="muted">unknown</span>}
+										{group.tables[0].task.version && <span className="muted small"> {group.tables[0].task.version}</span>}
+									</td>
+								)}
 								<td data-testid="open">
 									<Open group={group} source={catalogue.source} node={catalogue.node} app={app} roiViewer={roiViewer} />
 								</td>
 							</tr>
 							<tr className="nodes">
-								<td colSpan={7}>
+								<td colSpan={provenance ? 7 : 6}>
 									<details>
 										<summary>
-											{group.tables.length === 1 ? 'The table' : `The ${group.tables.length} tables`}: path and parameters
+											{group.tables.length === 1 ? 'The table' : `The ${group.tables.length} tables`}: {provenance ? 'path and parameters' : 'path'}
 										</summary>
 										<ul>
 											{group.tables.map((table) => (
 												<li key={table.path} data-testid="table" data-path={table.path}>
-													<code>{table.path}</code> <Parameters task={table.task} />
+													<code>{table.path}</code> {provenance && <Parameters task={table.task} />}
 													{table.note && <span className="muted small"> · {table.note}</span>}
 													{freshnessText(table.fresh) && <div className="small stale">{freshnessText(table.fresh)}</div>}
 													{table.roi && roiViewer && (
