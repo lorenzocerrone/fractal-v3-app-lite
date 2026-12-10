@@ -428,14 +428,58 @@ help.
    that is a finding for the spec.
 2. **Foreign nodes and the import**, with the two refusals of the apply that are not
    implemented.
-3. **A second runner**, for Slurm. It tests the claim that a runner for a new place is
-   small, and the rule that the server opens no file of the dataset. `Runner.run` holds
-   the jobs of one whole plan in one call, which Slurm can serve by asking the queue inside it.
-   The `Runner` protocol holds `state`, `cancel`, `log` and `command` since phase 1,
-   and the local runner finds a job again after a restart with a process id; a Slurm
-   runner does the same with the id of its batch job. `state()` and `log()` of the
-   local runner read the work folder, so a place with no shared file system needs
-   them through the runner.
+3. **A place, then a second runner for Slurm.** Planned on 2026-12-10, together
+   with item 6: the two need the same layer under the runner. It tests the claim
+   that a runner for a new place is small, and the rule that the server opens no
+   file of the dataset.
+
+   **The place.** The runner is the one part of the application that starts
+   commands where the dataset is. A place is the layer under it that does three
+   things there: start a command and give its output as it comes, forward a port,
+   and submit a job. The local place does each with a process of this machine; a
+   Slurm place does each over one SSH connection to a login node, and submits a job
+   with `sbatch`. `serve`, `state`, `log`, `log_part`, `environment_status` and the
+   new `install` stand on the place, and a Slurm runner is then a place of SSH and
+   a queue. `Runner.run` holds the jobs of one whole plan in one call, which Slurm can
+   serve by asking the queue inside it. The `Runner` protocol holds `state`,
+   `cancel`, `log` and `command` since phase 1, and the local runner finds a job
+   again after a restart with a process id; a Slurm runner does the same with the id
+   of its batch job. `state()` and `log()` of the local runner read the work folder,
+   so a place with no shared file system needs them through the place.
+
+   **The data service on a cluster.** The file server (`docs/viewer.md`, "Who serves
+   the pixels") runs on the login node, next to the shared file system, and not as a
+   job of the queue: a viewer opens on a click, and a compute node is seldom reached
+   from outside. It still listens on 127.0.0.1 only, and its token still guards it
+   from the other users of the login node. The application relays it:
+   `/api/datasets/{dataset}/files/<token>/<path>` passes each request, with its
+   range, through the port that the place forwards. So `Runner.serve` gives an
+   address of the origin of the application, the page needs no other origin and no
+   CORS, and vizarr, the viewer of regions and the explorer stay as they are. To pass
+   bytes is not to open a file: the boundary holds. What the file server needs for
+   it: a `Host` of the relay that its check accepts; its life tied to the SSH
+   session in place of `--parent`; its port and its token on its output in place of
+   `serve.json`. The relay keeps its connections open and may compress (2.9 MB is
+   0.83 MB with gzip), and it passes a range past the end of a file as it is, which
+   vizarr needs for the index of a shard. A site that does not allow a process on a
+   login node has other ways, each a later choice: the application on the cluster
+   itself, with one tunnel to it; a web gateway of the site in front of the file
+   server; the file server as a job of the queue, with a wait; or storage that
+   already speaks HTTP, with a signed address.
+
+   **The order**, with a check for each step:
+
+   1. The place, with the local transport only. The local runner moves `serve`,
+      `log` and `environment_status` onto it. Nothing changes for a user, and the
+      tests that exist say whether the move is right.
+   2. The relay of the data service, against the file server of the local runner.
+      The UI tests of the viewer and of the explorer pass through it.
+   3. `install` on the local place (item 6), with its record, its log and a button on
+      the page of the task packages.
+   4. The place of SSH, then the Slurm runner on it. `serve`, `install`, `state` and
+      `log` work there once the place does. A note of `docs/spec-notes.md` says
+      whether a remote data service is of the specification or of each runner.
+
 4. **Send the open points to the specification.** `docs/spec-notes.md` holds 38;
    each should become an issue or a change upstream, so that a second implementation
    makes the same choices. Note 1 and note 3 are corrected (N1, N2). Note 1 matters
@@ -451,7 +495,43 @@ help.
 6. **A runner that installs a task package.** Register a package from a pixi or PyPI
    name; the runner creates and stores its environment at its place. Phase 2 has the
    half of it: the runner starts each job in the environment of its package, from a
-   map that someone wrote. What is missing is who writes the map.
+   map that someone wrote. What is missing is who writes the map. Planned on
+   2026-12-10 as a step of item 3: the runner writes it, at its place.
+
+   ```
+   POST /api/packages/install  {"source": "pypi", "spec": "<name>==<version>"}
+     → Runner.install(spec), at the place:
+         fractal-system-task install …   an environment in <runner home>/envs/<name>/<version>/
+         <bin>/<command> --manifest      as environment_status finds a package today
+     ← {name, version, bin, manifest, lock}
+     → register_manifest, with the checks of A14 and A20
+   ```
+
+   - The map is of the runner, at its place. `FRACTAL_LITE_TASK_ENVS` stays for an
+     environment that a user installed by hand.
+   - One environment for each name and version, and no change to it after the
+     install. A manifest is registered by its name and its version, and a job keeps
+     the name and the version of its task, so a new version is a new environment
+     beside the old one, and an old run still names the environment that it used.
+     The `pixi.lock` stays beside the environment, and the record of the package
+     holds its hash.
+   - An install is long and can fail halfway, as a run can: it has a record, events
+     on the websocket, its log through `log_part`, and a stop. A failed install
+     registers nothing, and its folder goes. A22 holds: no package is replaced while
+     a project that uses it changes its dataset, and a new version replaces nothing.
+   - On Slurm the install runs on the login node, which reaches the internet when a
+     compute node does not, into a folder of the shared file system that the site
+     names (not the home, for its quota), with the cache of pixi beside it. A login
+     node can differ from a compute node in its processor or its CUDA, so `install`
+     takes where it runs, and a site can give a short job of the right partition.
+   - An install runs code of others at the place: the scripts of a build, then the
+     package itself. On the machine of the user it is what pixi in a terminal does.
+     On a cluster or a server of several people it needs a gate first: the sources
+     that are allowed, or an install by an administrator only. That is decided
+     before the button exists.
+   - It is not of the specification. A note beside note 51 of `docs/spec-notes.md`
+     says what this application chose: the runner owns the environments, and what
+     the record of an install holds.
 
 ## Phase 5. Distribution
 
@@ -500,6 +580,10 @@ the dataset (`docs/explorer.md`, "The viewer and the tree, as built").
 Phase 0, phase 1 and phase 2 are done, on 2026-12-07 and 2026-12-08. What follows
 was written before them. The next step is one of the two decisions at the end of
 this page: phase 3 for a tool, or phase 4 for the specification.
+
+On 2026-12-10: item 3 and item 6 of phase 4 are one track, the place under the
+runner, and its first two steps change nothing for a user and need no cluster. The
+done check of phase 3 and the README come first, as they are small.
 
 Phase 0, since each of its bugs can remove data of a user and each fix is small. Then
 phase 1, items 1 to 4, and item 1 of phase 2 at the same time. The tests say whether
