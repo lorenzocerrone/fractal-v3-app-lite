@@ -4,14 +4,32 @@ and returns one changeset for each new node.
 The projection is two tasks, as the conversion and as the init and the compute of
 ``fractal-tasks-core``: the first writes the new plate, its wells and one unit for each
 image to project; the second projects the image of one unit.
+
+The registration is three, as in ``fractal-tasks-core``, in 2D: the shift of each field
+of an image against the image of the reference acquisition in its well; for each well,
+the region of each field that every acquisition covers; and each image cropped to it.
 """
 
 from pathlib import PurePosixPath
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
 import dask.array as da
 import ngio
-from fractal_task_lib import Node, Package, add_image, add_plate, add_value, add_well
+import numpy as np
+import pandas as pd
+from fractal_task_lib import (
+    Field,
+    New,
+    Node,
+    Package,
+    add_image,
+    add_plate,
+    add_table,
+    add_value,
+    add_well,
+)
+from ngio.tables import GenericTable, RoiTable, open_table, write_table
+from skimage.registration import phase_cross_correlation
 
 package = Package("image-processing-tasks", "0.1.0", command="image-processing-tasks")
 
@@ -79,11 +97,12 @@ def project_init(plate: Node, dataset: Node, images: list[Node], output_plate_na
         if len(parts) != 3:
             raise ValueError(f"{image.path} is not an image of a well of {plate.path}")
         row, column, name = parts
+        acquisition = _acquisition(image)
         if (row, column) not in wells:
             well = wells[(row, column)] = add_well(new, row, column, output="well")
             ngio.create_empty_well(well.folder, ngff_version="0.5")
             nodes.append(well)
-        value = {"source": image.path}
+        value = {"source": image.path, "acquisition": acquisition}
         nodes.append(add_value(wells[(row, column)], name, value, output="unit", role="unit"))
     return nodes
 
@@ -112,12 +131,14 @@ def project_init(plate: Node, dataset: Node, images: list[Node], output_plate_na
             "path": "{unit.name}",
         }
     },
+    # The ROI tables of the source, with one z plane: which ones depends on the source.
+    other_outputs=True,
 )
 def project_compute(unit: Node, well: Node, method: Method = "mip"):
     """Project the image of a unit along z, with ``method``: the largest value (mip),
     the mean, the smallest value or the sum (the last two in float32). The new image
-    has one z plane, the channels and the levels of the source, and none of its labels
-    and tables."""
+    has one z plane, the channels, the levels and the acquisition of the source, and its
+    ROI tables with one z plane; none of its labels and other tables."""
     if unit.value is None:
         raise ValueError(f"the unit {unit.name} has no value")
     source = ngio.open_ome_zarr_container(f"{unit.dataset_folder}/{unit.value['source']}")
@@ -131,11 +152,258 @@ def project_compute(unit: Node, well: Node, method: Method = "mip"):
     # A mean and a sum have no place in the type of the source: in float32.
     dtype = "float32" if method in ("mean", "sum") else str(data.dtype)
     projected = REDUCE[method](data.astype(dtype), axis=at, keepdims=True)
-    new = add_image(well, unit.name, output="image")
+    acquisition = unit.value.get("acquisition")
+    values = {} if acquisition is None else {"acquisition": acquisition}
+    new = add_image(well, unit.name, output="image", values=values)
     shape = list(image.shape)
     shape[at] = 1
     container = source.derive_image(new.folder, shape=shape, dtype=dtype, ngff_version="0.5")
     target = container.get_image()
     target.set_array(projected)
     target.consolidate(mode="auto")
-    return [new]
+    return [new, *_copy_roi_tables(source, new, z=image.pixel_size.z)]
+
+
+def _acquisition(image: Node) -> int | None:
+    """The acquisition of an image of a well, from the list of the well."""
+    path = PurePosixPath(image.path)
+    well = ngio.open_ome_zarr_well(f"{image.dataset_folder}/{path.parent}", mode="r")
+    return well.get_image_acquisition_id(path.name)
+
+
+def _copy_roi_tables(source: ngio.OmeZarrContainer, image: New, z: float | None) -> list[New]:
+    """The ROI tables of ``source`` as new tables of ``image``; with ``z``, each ROI has
+    one z plane of that size."""
+    nodes = []
+    for name in source.list_roi_tables():
+        rois = source.get_roi_table(name).rois()
+        if z is not None:
+            rois = [roi.update_slice("z", (0.0, z)) for roi in rois]
+        table = add_table(image, name)
+        write_table(table.folder, RoiTable(rois))
+        nodes.append(table)
+    return nodes
+
+
+# The registration ----------------------------------------------------------------
+
+FIELDS = "FOV_ROI_table"
+"""The ROI table of the fields of view: the registration finds one shift for each."""
+
+
+def _plane(image: ngio.Image, roi, channel: int) -> np.ndarray:
+    """One channel of one ROI of a 2D image (with one z plane or none), as (y, x)."""
+    data = np.squeeze(np.asarray(image.get_roi(roi, channel_selection=channel)))
+    if data.ndim != 2:
+        raise ValueError(f"the registration is in 2D, and a field has the shape {data.shape}")
+    return data
+
+
+def _rescaled(data: np.ndarray) -> np.ndarray:
+    """The intensities between the quantiles 0 and 0.99, to 0..1: a few bright pixels do
+    not lead the correlation."""
+    low, high = (float(one) for one in np.quantile(data, (0.0, 0.99)))
+    return np.clip((data.astype("float32") - low) / max(high - low, 1.0), 0.0, 1.0)
+
+
+@package.task(
+    primary={
+        "name": "image",
+        "accepts": {"type": "image", "role": "image"},
+        "writable": True,
+        "description": "The image to register: an image of a well, not of the reference.",
+    },
+    secondary={
+        "reference": {
+            "accepts": {"type": "image"},
+            "description": "The image of the reference acquisition in the same well.",
+        }
+    },
+    outputs={
+        "table": {
+            "promise": "exact",
+            "type": "table",
+            "role": "table",
+            "in": "image",
+            "name": "registration",
+            "path": "tables/registration",
+            "description": "The shift of each field, in micrometres.",
+        }
+    },
+)
+def calculate_registration(
+    image: Node, reference: Node, channel: str, level: Annotated[int, Field(ge=0)] = 1
+):
+    """For each field of view, the shift of ``image`` against ``reference``, by phase
+    correlation on the channel ``channel`` (its label) at the level ``level``. In 2D.
+    The result is the table ``registration`` of the image: one row for each field,
+    ``translation_y`` and ``translation_x`` in micrometres. The field moved by its
+    translation is on the reference."""
+    table = add_table(image, "registration", output="table")
+    moving_of = ngio.open_ome_zarr_container(image.folder, mode="r")
+    reference_of = ngio.open_ome_zarr_container(reference.folder, mode="r")
+    moving = moving_of.get_image(path=str(level))
+    fixed = reference_of.get_image(path=str(level))
+    moving_channel = moving_of.get_channel_idx(channel_label=channel)
+    fixed_channel = reference_of.get_channel_idx(channel_label=channel)
+    fields = {roi.name: roi for roi in moving_of.get_roi_table(FIELDS).rois()}
+    rows = {}
+    for roi in reference_of.get_roi_table(FIELDS).rois():
+        if roi.name not in fields:
+            raise ValueError(f"{image.path} has no field {roi.name}")
+        shift, _, _ = phase_cross_correlation(
+            _rescaled(_plane(fixed, roi, fixed_channel)),
+            _rescaled(_plane(moving, fields[roi.name], moving_channel)),
+        )
+        size = fixed.pixel_size
+        rows[roi.name] = {
+            "translation_y": float(shift[0]) * size.y,
+            "translation_x": float(shift[1]) * size.x,
+        }
+    frame = pd.DataFrame.from_dict(rows, orient="index")
+    frame.index.name = "field"
+    write_table(table.folder, GenericTable(frame))
+    return [table]
+
+
+@package.task(
+    primary={
+        "name": "well",
+        "accepts": {"type": "well", "role": "well"},
+        "writable": True,
+        "description": "The well whose images are registered to each other.",
+    },
+    secondary={
+        "tables": {
+            "accepts": {"type": "table"},
+            "many": True,
+            "description": "The registration tables of the images of the well.",
+        }
+    },
+    outputs={
+        "table": {
+            "promise": "exact",
+            "type": "table",
+            "role": "table",
+            "in": "well",
+            "name": "registration_consensus",
+            "path": "tables/registration_consensus",
+            "description": "For each field, the region that every acquisition covers.",
+        }
+    },
+)
+def registration_consensus(well: Node, tables: list[Node]):
+    """For each field, the region that every acquisition of the well covers, in the
+    place of the reference: from the largest shift to the smallest, the reference
+    counting as no shift. The table ``registration_consensus`` of the well has one row
+    for each field: ``start_y``, ``start_x`` (from the start of the field, 0 or more)
+    and ``end_y``, ``end_x`` (from the end of the field, 0 or less), in micrometres."""
+    table = add_table(well, "registration_consensus", output="table")
+    if not tables:
+        raise ValueError(f"no registration table of an image of {well.path}")
+    shifts = pd.concat(
+        [open_table(one.folder, mode="r").dataframe for one in tables], keys=range(len(tables))
+    )
+    rows = {}
+    for field, one in shifts.groupby(level=1):
+        y = one["translation_y"].to_numpy(dtype="float64")
+        x = one["translation_x"].to_numpy(dtype="float64")
+        rows[field] = {
+            "start_y": max(0.0, float(y.max())),
+            "start_x": max(0.0, float(x.max())),
+            "end_y": min(0.0, float(y.min())),
+            "end_x": min(0.0, float(x.min())),
+        }
+    frame = pd.DataFrame.from_dict(rows, orient="index")
+    frame.index.name = "field"
+    write_table(table.folder, GenericTable(frame))
+    return [table]
+
+
+@package.task(
+    primary={
+        "name": "image",
+        "accepts": {"type": "image", "role": "image"},
+        "description": "The image to register.",
+    },
+    secondary={
+        "well": {
+            "accepts": {"type": "well"},
+            "writable": True,
+            "default": {"parent_of": "image"},
+            "description": "The well that gets the registered image.",
+        },
+        "consensus": {
+            "accepts": {"type": "table"},
+            "description": "The table of the consensus of the well.",
+        },
+        "registration": {
+            "accepts": {"type": "table"},
+            "optional": True,
+            "description": "The registration table of the image; none for the reference.",
+        },
+    },
+    outputs={
+        "image": {
+            "promise": "exact",
+            "type": "image",
+            "role": "image",
+            "in": "well",
+            "name": "{image.name}_registered",
+            "path": "{image.name}_registered",
+        }
+    },
+    # The ROI tables of the source.
+    other_outputs=True,
+)
+def apply_registration(image: Node, well: Node, consensus: Node, registration: Node | None = None):
+    """Write the image registered: each field of view holds the region of the
+    consensus, read at the place of the field moved by the shift of the image (none
+    for the reference), and 0 around it. The new image has the shape, the channels, the
+    levels, the acquisition and the ROI tables of the source."""
+    name = PurePosixPath(image.path).name
+    acquisition = ngio.open_ome_zarr_well(well.folder, mode="r").get_image_acquisition_id(name)
+    values = {} if acquisition is None else {"acquisition": acquisition}
+    new = add_image(well, f"{name}_registered", output="image", values=values)
+    source = ngio.open_ome_zarr_container(image.folder, mode="r")
+    level = source.get_image()
+    data = level.get_as_numpy()
+    out = np.zeros_like(data)
+    size = level.pixel_size
+    axes = level.axes
+    at_y, at_x = axes.index("y"), axes.index("x")
+    regions = open_table(consensus.folder, mode="r").dataframe
+    shifts = (
+        open_table(registration.folder, mode="r").dataframe if registration is not None else None
+    )
+    for roi in source.get_roi_table(FIELDS).rois():
+        if roi.name not in regions.index:
+            raise ValueError(f"the consensus has no field {roi.name}")
+        box = {
+            axis: (round(part.start), round(part.stop))
+            for axis, part in roi.to_slicing_dict(pixel_size=size).items()
+            if axis in ("y", "x")
+        }
+        region = regions.loc[roi.name]
+        shift = (
+            shifts.loc[roi.name] if shifts is not None else {"translation_y": 0, "translation_x": 0}
+        )
+        # In pixels of the first level: where the field writes, and where it reads.
+        start_y = box["y"][0] + round(region["start_y"] / size.y)
+        start_x = box["x"][0] + round(region["start_x"] / size.x)
+        stop_y = box["y"][1] + round(region["end_y"] / size.y)
+        stop_x = box["x"][1] + round(region["end_x"] / size.x)
+        dy = round(shift["translation_y"] / size.y)
+        dx = round(shift["translation_x"] / size.x)
+        if stop_y <= start_y or stop_x <= start_x:
+            continue  # the cycles share no region of this field
+        write = [slice(None)] * data.ndim
+        read = [slice(None)] * data.ndim
+        write[at_y], write[at_x] = slice(start_y, stop_y), slice(start_x, stop_x)
+        read[at_y], read[at_x] = slice(start_y - dy, stop_y - dy), slice(start_x - dx, stop_x - dx)
+        out[tuple(write)] = data[tuple(read)]
+    container = source.derive_image(new.folder, ngff_version="0.5")
+    target = container.get_image()
+    target.set_array(out)
+    target.consolidate(mode="auto")
+    return [new, *_copy_roi_tables(source, new, z=None)]

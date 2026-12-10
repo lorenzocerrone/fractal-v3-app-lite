@@ -148,6 +148,35 @@ consensus and the apply, and not the conversion or the projection.
 **Not in this phase:** 3D registration, `chi2_shift`, labels registered with their
 image, an image overwritten in place (a task creates nodes only).
 
+#### 2, as built
+
+- In `image-processing-tasks`: `calculate_registration`, `registration_consensus`,
+  `apply_registration`; `project_compute` now keeps the acquisition of its source and
+  its ROI tables with one z plane. 14 tests (6 of the registration, on a synthetic pair
+  with a known shift for each field: the shift within one pixel at levels 0 and 1, the
+  consensus exact, the two registered images equal inside it and 0 outside).
+- The consensus holds only offsets from the start and the end of each field (from the
+  shifts, the reference counting as 0): so it needs no acquisition and no geometry, and
+  each `apply_registration` reads its own fields and its own shift (an optional input:
+  none for the reference). The acquisition of a new image comes from the list of its
+  well (an input of the task), as a task gets no free value of a node.
+- **On the cardiac plate in a real app** (project `multiplex`; both cycles, 10 steps):
+  complete in 75 s. Shifts of cycle 9 about (-3.3, -8.6) um in B03 and (-5.2, -9.7) um
+  in B05, the same in the 4 fields of each well. The DAPI correlation of the two cycles
+  from 0.46 to 0.98 (B03) and from 0.08 to 0.96 (B05), inside a consensus of 96-97 % of
+  the pixels. Cycle 9 measured in the nuclei of cycle 1 (a label of another image, by
+  `sibling_of` then `descendant_of`): the plate table has as many rows for each cycle
+  (616 and 2,451).
+- A change of the level of the registration (1 to 2; not its channel: the other
+  channels are other stains in the two cycles): the run kept the conversion and the
+  projection and redid the shift (2), the consensus (2), the apply (4), the
+  segmentation, the measurements and the plate table, 23 nodes replaced, 24 s. The
+  preview gave the jobs of the steps with a `where` on `values.acquisition` wrong (0, 0
+  and 4 for 2, 2 and 2): `docs/bugs.md`, E10. The run was right.
+- The plate table joins the cycles by rows (`path_in_well` `0_registered`,
+  `1_registered`, the same labels), not by columns: a join of the two cycles into one
+  row for each nucleus is a task to come.
+
 ### 3. Small tasks for the engine
 
 - `gaussian_smoothing`: an image to a new image, with `sigma`. A chain of derived

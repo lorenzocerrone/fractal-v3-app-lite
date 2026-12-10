@@ -98,9 +98,9 @@ def test_the_init_writes_the_plate_its_wells_and_one_unit_for_each_image(plate):
     ]
     units = [one for one in changesets if one["type"] == "add_value"]
     assert [one["value"] for one in units] == [
-        {"source": "plate.zarr/A/01/0"},
-        {"source": "plate.zarr/B/03/0"},
-        {"source": "plate.zarr/B/03/1"},
+        {"source": "plate.zarr/A/01/0", "acquisition": None},
+        {"source": "plate.zarr/B/03/0", "acquisition": None},
+        {"source": "plate.zarr/B/03/1", "acquisition": None},
     ]
     assert units[1]["parent"]["path"] == "plate_mip.zarr/B/03"
     # The plate and its wells are on disk, and they list nothing: the apply lists.
@@ -180,3 +180,51 @@ def test_the_command(plate, tmp_path):
     )
     output = json.loads((tmp_path / "out.json").read_text())
     assert output["changesets"][0]["path"] == "plate_mip.zarr"
+
+
+def test_the_acquisition_and_the_roi_tables_of_the_source(tmp_path):
+    """An image of acquisition 1 with a ROI table of 5 z planes: the projected image
+    has the acquisition, and the table with one plane."""
+    from ngio.common import Roi
+    from ngio.tables import RoiTable
+
+    folder = tmp_path / "screen"
+    ngio.create_empty_plate(
+        folder / "plate.zarr",
+        name="plate",
+        images=[ngio.ImageInWellPath(row="A", column="01", path="0", acquisition_id=1)],
+        ngff_version="0.5",
+    )
+    image = folder / "plate.zarr/A/01/0"
+    ngio.create_ome_zarr_from_array(
+        image,
+        stack(0),
+        pixelsize=0.5,
+        z_spacing=2.0,
+        axes_names="czyx",
+        channels_meta=["DAPI", "GFP"],
+        ngff_version="0.5",
+        consolidation_mode="auto",
+    )
+    roi = Roi.from_values({"x": (0.0, 8.0), "y": (0.0, 8.0), "z": (0.0, 10.0)}, name="FOV_1")
+    ngio.open_ome_zarr_container(image).add_table("FOV_ROI_table", RoiTable([roi]))
+    images = [node(folder, "plate.zarr/A/01/0")]
+    unit = next(
+        one
+        for one in init(folder, images=lambda: images)["changesets"]
+        if one["type"] == "add_value"
+    )
+    assert unit["value"]["acquisition"] == 1
+    output = compute(folder, unit)
+    assert [(one["type"], one["path"]) for one in output["changesets"]] == [
+        ("add_image", "plate_mip.zarr/A/01/0"),
+        ("add_table", "plate_mip.zarr/A/01/0/tables/FOV_ROI_table"),
+    ]
+    assert output["changesets"][0]["values"] == {"acquisition": 1}
+    from ngio.tables import open_table
+
+    projected = open_table(folder / "plate_mip.zarr/A/01/0/tables/FOV_ROI_table", mode="r")
+    (only,) = projected.rois()
+    # One z plane, of the size of the z spacing; y and x as in the source.
+    assert only.get("z").length == 2.0
+    assert only.get("x").length == 8.0
