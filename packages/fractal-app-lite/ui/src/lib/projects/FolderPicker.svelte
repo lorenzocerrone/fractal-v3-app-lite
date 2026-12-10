@@ -32,12 +32,13 @@
 	}
 
 	// The picker opens one time, where the caller says. A start that is not there
-	// falls back to the home folder.
+	// falls back to the home folder, unless the user asked for a folder meanwhile:
+	// a list of the folders starts a program at the place, and a user can be faster.
 	let opened = false;
 	$effect(() => {
 		if (opened) return;
 		opened = true;
-		go(start).then(() => found || go(null));
+		go(start).then(() => found || asked !== 1 || go(null));
 	});
 
 	function toggleHidden() {
