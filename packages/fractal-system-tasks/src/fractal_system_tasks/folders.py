@@ -23,7 +23,7 @@ import sys
 from pathlib import Path
 
 from fractal_disk.errors import Refused
-from fractal_disk.v05 import DATASET_DOCUMENT
+from fractal_disk.layout import dataset_documents
 
 MAX_FOLDERS = 2000  # the most folders in one answer
 
@@ -50,12 +50,13 @@ def folders(path: str | None = None, hidden: bool = False) -> dict:
         "more": 0,
         "error": None,
     }
+    documents = dataset_documents()  # the document of a dataset, in each version
     found = []
     try:
         with os.scandir(start) as entries:
             answer["exists"] = answer["folder"] = True
             for entry in entries:
-                if entry.name == DATASET_DOCUMENT:
+                if entry.name in documents:
                     answer["dataset"] = True
                 if entry.name.startswith("."):
                     if not hidden:
@@ -79,7 +80,7 @@ def folders(path: str | None = None, hidden: bool = False) -> dict:
     answer["folders"] = [
         {
             "name": name,
-            "dataset": os.path.lexists(start / name / DATASET_DOCUMENT),
+            "dataset": any(os.path.lexists(start / name / one) for one in documents),
             "zarr": name.endswith(".zarr"),
         }
         for name in found[:MAX_FOLDERS]

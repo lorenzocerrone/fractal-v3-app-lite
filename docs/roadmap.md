@@ -426,6 +426,19 @@ help.
    reading the version of the dataset (S5). The review found no assumption of 0.5 in
    the hash, the predictor or the engine, so they should need no change; if they do,
    that is a finding for the spec.
+
+   The interface is done on 2026-12-10, on its own branch after the place (item 3,
+   step 2). `fractal_disk/layout.py` holds the protocol `Layout`, the registry
+   `LAYOUTS` (`"0.5"` → the module `v05`) and `layout_of(version)`, which refuses
+   another version before any write with the text of S5. The harness, the four
+   system tasks, `new_node` and the task library take the layout of the version that
+   their input names; `serve` and `folders` take the one of the document in the
+   folder. pyright checks that `v05` meets the protocol, and
+   `tests/test_boundaries.py` that no package but the registry imports `v05`.
+   Nothing changed on disk. What is left for 1.x: a module beside `v05` with the same
+   functions and one entry in `LAYOUTS`; the app, which offers 0.5 only when a
+   project is created (`plan_dataset`), and the example tasks and the converter,
+   which write 0.5.
 2. **Foreign nodes and the import**, with the two refusals of the apply that are not
    implemented.
 3. **A runner of jobs only, the parts of the app beside it, then Slurm.** Planned on

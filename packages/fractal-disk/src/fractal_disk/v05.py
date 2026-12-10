@@ -1,5 +1,8 @@
 """The dataset on disk, OME-Zarr 0.5: the documents and the lists.
 
+The layout of 0.5, behind the interface ``Layout`` of ``layout.py``: the disk side
+calls it through ``layout_of``, and never by its name.
+
 0.5 lists each role in its own way, so each function has one rule for each role.
 The list of rules is closed. See docs/node.md, docs/apply.md and docs/delete.md.
 
@@ -20,15 +23,16 @@ from pathlib import Path
 
 from fractal_disk import files
 
-DATASET_DOCUMENT = "fractal_dataset.json"
-ROLE_OF = {
+VERSION: str = "0.5"
+DATASET_DOCUMENT: str = "fractal_dataset.json"
+ROLE_OF: dict[str, str] = {
     "add_plate": "plate",
     "add_well": "well",
     "add_image": "image",
     "add_label": "label",
     "add_table": "table",
 }
-HOLDS = {  # the roles that a node of a role can hold
+HOLDS: dict[str, tuple[str, ...]] = {  # the roles that a node of a role can hold
     "dataset": ("plate", "image"),
     "plate": ("well", "table"),
     "well": ("image", "table"),
@@ -249,7 +253,9 @@ def remove_folder(dataset: Path, path: str) -> None:
 # The rules of the apply ---------------------------------------------------------
 
 
-def check_rule(dataset: Path, role: str, parent_role: str, parent: str, path: str, name: str):
+def check_rule(
+    dataset: Path, role: str, parent_role: str, parent: str, path: str, name: str
+) -> str | None:
     """The rule of one role: where the node goes, its folder, and what its document
     has under ``ome``. Returns the reason when the node breaks the rule, or None."""
     if role not in HOLDS.get(parent_role, ()):
@@ -475,7 +481,7 @@ def listed_in(dataset: Path, role: str, path: str) -> Iterator[tuple[str, str, s
             yield "table", name, f"{path}/tables/{name}"
 
 
-LISTED_BY = {"plate": "dataset", "well": "plate", "image": "well", "label": "image"}
+LISTED_BY: dict[str, str] = {"plate": "dataset", "well": "plate", "image": "well", "label": "image"}
 
 
 def is_listed(dataset: Path, role: str, parent: str, path: str) -> bool:

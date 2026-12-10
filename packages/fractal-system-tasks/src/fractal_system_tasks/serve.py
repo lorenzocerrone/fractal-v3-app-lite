@@ -14,7 +14,7 @@ the user reads. A request is ``GET``, ``HEAD`` or ``OPTIONS`` for
     /<token>/<path of a file inside the dataset>
 
 The path is in its normal form, with no symbolic link in it, and not in the folder
-``fractal``: the rule of each reader of the disk side (``v05.safe``). The answer to
+``fractal``: the rule of each reader of the disk side (``Layout.safe``). The answer to
 each other request is 404, with nothing that says why: a wrong token, a folder, a
 file that is not there. A range of bytes is answered with 206. The program writes
 nothing in the dataset.
@@ -40,8 +40,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
-from fractal_disk import v05
 from fractal_disk.errors import Refused
+from fractal_disk.layout import Layout, layout_of_folder
 
 PIECE = 1 << 16  # the bytes of one write to the connection
 EVERY = 1.0  # seconds between two looks at the clock and at the parent
@@ -76,8 +76,11 @@ class Server(ThreadingHTTPServer):
     daemon_threads = True
 
     def __init__(self, dataset: str | Path, origins: Sequence[str] = (), token: str | None = None):
+        layout: Layout | None = layout_of_folder(Path(dataset))
+        if layout is None:
+            raise Refused(f"the folder {dataset} holds no dataset")
         super().__init__(("127.0.0.1", 0), Handler)
-        self.dataset = Path(dataset)
+        self.dataset, self.layout = Path(dataset), layout
         self.origins = frozenset(origins)
         self.token = token or secrets.token_urlsafe(32)
         self.port = self.server_address[1]
@@ -141,7 +144,7 @@ class Handler(BaseHTTPRequestHandler):
         rest = self._path()
         try:
             # One file has one path: a path that is not in its normal form is no path.
-            if not rest or v05.safe(self.server.dataset, rest) != rest:
+            if not rest or self.server.layout.safe(self.server.dataset, rest) != rest:
                 return None
             flags = os.O_RDONLY | os.O_NOFOLLOW | getattr(os, "O_NONBLOCK", 0)
             found = os.open(self.server.dataset / rest, flags)
@@ -235,9 +238,7 @@ def serve(
     """Serve the files of a dataset until no request comes for ``idle`` seconds, or
     until the process ``parent`` is no longer the parent of this one. None is no
     limit, and no parent to look at."""
-    if not (Path(dataset) / v05.DATASET_DOCUMENT).is_file():
-        raise Refused(f"the folder {dataset} holds no dataset")
-    server = Server(dataset, origins)
+    server = Server(dataset, origins)  # Refused for a folder that holds no dataset
 
     def watch() -> None:
         while True:

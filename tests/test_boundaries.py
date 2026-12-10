@@ -217,3 +217,22 @@ def test_the_runner_and_the_parts_of_the_application_reach_the_place_through_it(
                 if not _is_place(function.value) and not (function.attr == "kill" and started):
                     found.append(f"{file.name}:{node.lineno} {function.attr}")
     assert found == []
+
+
+def test_the_disk_side_reaches_a_version_through_its_layout():
+    """Phase 4, item 1: the harness, the system tasks and the task library take the
+    layout of the version that their input names, and no package names the module of
+    one version, apart from the registry of the layouts."""
+    found = []
+    for file in PACKAGES.glob("*/src/**/*.py"):
+        if file.name in ("layout.py", "v05.py") and file.parent.name == "fractal_disk":
+            continue
+        for node in ast.walk(ast.parse(file.read_text())):
+            names = []
+            if isinstance(node, ast.ImportFrom) and node.module:
+                names = [node.module] + [f"{node.module}.{alias.name}" for alias in node.names]
+            elif isinstance(node, ast.Import):
+                names = [alias.name for alias in node.names]
+            if any(name.endswith("v05") or ".v05." in name for name in names):
+                found.append(f"{file.relative_to(PACKAGES)}:{node.lineno}")
+    assert found == []

@@ -10,8 +10,10 @@ import shlex
 import subprocess
 from pathlib import Path, PurePosixPath
 
-from fractal_disk import files, v05
+from fractal_disk import files
 from fractal_disk.changes import job_mark_of, new_node, provenance_of, result_file
+from fractal_disk.errors import Refused
+from fractal_disk.layout import layout_of
 from fractal_spec.models.changeset.v0x import FractalBlock0x, JobResult0x, TaskOutput0x
 from fractal_spec.models.node.common import ResolvedNodeRef
 from fractal_spec.models.task.common import (
@@ -62,8 +64,10 @@ def run_job(job: Job | ProbeJob, work: str, time_limit: float | None = None) -> 
     ``<work>/jobs/<id of the job>``, and the job result in
     ``<work>/results/<id of the run>/<id of the job>.json``. With ``time_limit``, a
     task that runs for more seconds is ended, and its job fails."""
-    if job.ome_zarr_version != "0.5":
-        raise JobFailed(f"this harness is for OME-Zarr 0.5, not {job.ome_zarr_version}")
+    try:
+        layout = layout_of(job.ome_zarr_version, "harness")
+    except Refused as error:
+        raise JobFailed(str(error)) from None
     dataset = Path(job.dataset_folder)
 
     # 1. Write the task input in a file.
@@ -116,7 +120,7 @@ def run_job(job: Job | ProbeJob, work: str, time_limit: float | None = None) -> 
             node = new_node(change, job)
             if node.auxiliary or node.role is None:
                 continue
-            attributes = v05.read_attributes(dataset, node.path)
+            attributes = layout.read_attributes(dataset, node.path)
         except ValueError as error:
             raise JobFailed(str(error)) from None
         if attributes is None:
@@ -125,7 +129,7 @@ def run_job(job: Job | ProbeJob, work: str, time_limit: float | None = None) -> 
         # document that no list names is data that a job left, with or without a
         # block of that job: this job writes its own block (docs/task.md).
         try:
-            listed = v05.is_listed(dataset, node.role, node.parent.path, node.path)
+            listed = layout.is_listed(dataset, node.role, node.parent.path, node.path)
         except ValueError:
             # A list that cannot be read: the apply refuses the node. Until then a
             # document that holds a hash keeps it.
@@ -149,11 +153,11 @@ def run_job(job: Job | ProbeJob, work: str, time_limit: float | None = None) -> 
     try:
         for path, block in blocks.items():
             written.append(path)
-            v05.write_block(dataset, path, block)
+            layout.write_block(dataset, path, block)
     except Exception:
         for path in written:
             with contextlib.suppress(Exception):
-                v05.write_block(dataset, path, None)
+                layout.write_block(dataset, path, None)
         raise
 
     # 5. The job result: the job mark, the provenance, the changesets and the warnings.
