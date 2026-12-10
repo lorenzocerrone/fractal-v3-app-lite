@@ -49,7 +49,13 @@ def test_a_time_limit_ends_the_whole_group(place, tmp_path):
 
 
 def test_a_program_that_runs_on_its_own(place, tmp_path):
-    program(tmp_path, "talks", "print('out'); print('err', file=sys.stderr); time.sleep(60)")
+    # Python holds back what a program prints to a file, until the program ends or
+    # the buffer is full: this program sends its output at once.
+    program(
+        tmp_path,
+        "talks",
+        "print('out', flush=True); print('err', file=sys.stderr); time.sleep(60)",
+    )
     log = tmp_path / "talks.log"
     process = place.start([str(tmp_path / "talks")], None, log)
     try:
@@ -79,10 +85,18 @@ def test_a_group_that_ignores_the_request_is_killed(place, tmp_path):
     program(
         tmp_path,
         "stubborn",
-        "import signal\nsignal.signal(signal.SIGTERM, signal.SIG_IGN)\ntime.sleep(60)",
+        "import signal\nsignal.signal(signal.SIGTERM, signal.SIG_IGN)\n"
+        "print('deaf', file=sys.stderr)\ntime.sleep(60)",
     )
-    process = place.start([str(tmp_path / "stubborn")], None, tmp_path / "log")
-    time.sleep(0.3)
+    log = tmp_path / "log"
+    process = place.start([str(tmp_path / "stubborn")], None, log)
+    # The program says when it ignores the request: one that comes before ends it,
+    # and a new program can take longer to start than a fixed wait.
+    for _ in range(500):
+        if "deaf" in log.read_text():
+            break
+        time.sleep(0.02)
+    assert "deaf" in log.read_text()
     began = time.monotonic()
     place.end_group(process.pid, process)
     assert process.returncode == -signal.SIGKILL
