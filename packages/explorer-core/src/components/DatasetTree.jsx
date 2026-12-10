@@ -4,14 +4,13 @@
 // that the page has read (src/lib/tree.js); the block of a label, which the catalogue
 // does not read, is read when the label is chosen. The chosen node is in the address.
 import { Suspense, lazy, useEffect, useMemo, useState } from 'react';
-import { readJson } from '../lib/catalogue/http.js';
 import { formatFragment } from '../lib/fragment.js';
 import { HIDABLE, KINDS, buildTree, holds, openAt, recordOf, rows, trail } from '../lib/tree.js';
-import { ROI_VIEWER, RoiLink } from './TableCatalogue.jsx';
+import { RoiLink } from './TableCatalogue.jsx';
 
 const Viewer = lazy(() => import('./Viewer.jsx'));
 
-export default function DatasetTree({ catalogue, app, selected, onSelect }) {
+export default function DatasetTree({ catalogue, app, selected, onSelect, roiViewer = null, readBlock = null, about = '' }) {
 	const root = useMemo(() => buildTree(catalogue), [catalogue]);
 	const chosen = (trail(root, selected ?? '') ?? [root]).at(-1);
 	const [open, setOpen] = useState(() => openAt(root, chosen.id));
@@ -90,29 +89,34 @@ export default function DatasetTree({ catalogue, app, selected, onSelect }) {
 					))}
 				</ul>
 				{shown.length === 0 && <p className="muted small">No node matches “{query}”.</p>}
-				<p className="small muted">Built from fractal_dataset.json and the zarr.json of each node.</p>
+				{about && <p className="small muted">{about}</p>}
 			</div>
-			<Details key={chosen.id} node={chosen} catalogue={catalogue} app={app} />
+			<Details key={chosen.id} node={chosen} catalogue={catalogue} app={app} roiViewer={roiViewer} readBlock={readBlock} />
 		</section>
 	);
 }
 
 /** The record of the chosen node, what it holds, what to do with it, and its block. */
-function Details({ node, catalogue, app }) {
+function Details({ node, catalogue, app, roiViewer, readBlock }) {
 	const [block, setBlock] = useState(node.kind === 'label' ? undefined : (node.record?.fractal ?? null));
 	const [viewing, setViewing] = useState(false);
-	// The block of a label: the catalogue lists labels by name only.
+	// The block of a label: the catalogue lists labels by name only, so the app reads it
+	// (`readBlock`); with no reader, a label has no block.
 	useEffect(() => {
 		if (node.kind !== 'label') return;
+		if (!readBlock) {
+			setBlock(null);
+			return;
+		}
 		let gone = false;
-		readJson(catalogue.source, `${node.id}/zarr.json`, { optional: true }).then(
-			(document) => !gone && setBlock(document?.attributes?.fractal ?? null),
+		readBlock(catalogue.source, node.id).then(
+			(found) => !gone && setBlock(found ?? null),
 			() => !gone && setBlock(null)
 		);
 		return () => {
 			gone = true;
 		};
-	}, [node, catalogue.source]);
+	}, [node, catalogue.source, readBlock]);
 
 	const link = (change) => formatFragment({ source: catalogue.source, app, ...change });
 	const image = node.kind === 'image' ? node.id : node.kind === 'label' ? node.record.parent : null;
@@ -144,7 +148,7 @@ function Details({ node, catalogue, app }) {
 						Explore
 					</a>
 				)}
-				{table?.roi && (app || ROI_VIEWER) && table.level === 'image' && <RoiLink source={catalogue.source} table={table} app={app} />}
+				{table?.roi && roiViewer && table.level === 'image' && <RoiLink source={catalogue.source} table={table} roiViewer={roiViewer} />}
 				{table?.type === 'condition_table' && (
 					<span className="small muted">Its columns are conditions in Explore: a colour and a table by condition.</span>
 				)}

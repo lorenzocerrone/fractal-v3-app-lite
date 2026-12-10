@@ -18,6 +18,7 @@
 		"@luma.gl/core": "9.0.28",
 		"@mui/icons-material": "^7.2.0",
 		"@mui/material": "^7.2.0",
+		"explorer-core": "file:../explorer-core",
 		"hyparquet": "^1.35.0",
 		"hyparquet-writer": "^0.18.8",
 		"plotly.js": "^4.3.1",

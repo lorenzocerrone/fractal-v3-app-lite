@@ -1,6 +1,6 @@
 // The tree of a dataset, after the mock "0 · Dataset tree" (docs/explorer-mocks/): the
 // dataset, its plates, their wells, their images, and the labels and tables of each,
-// from the catalogue that the page has read (src/lib/catalogue/v05.js). Pure
+// from the catalogue that the page has read (lib/catalogue/catalogue.js). Pure
 // functions, tested with `node --test`.
 
 /** The kinds of node, the letter of each and its name. */
@@ -37,7 +37,7 @@ function tablesOf(parent, tables) {
 
 /**
  * The tree of what the catalogue holds.
- * @param {import('./catalogue/v05.js').Catalogue} catalogue
+ * @param {import('./catalogue/catalogue.js').Catalogue} catalogue
  * @returns {TreeNode}
  */
 export function buildTree(catalogue) {

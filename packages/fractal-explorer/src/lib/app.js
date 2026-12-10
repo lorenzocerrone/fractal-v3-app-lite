@@ -68,3 +68,14 @@ export const viewerAddress = (dataset, image, table) =>
 
 /** The name of the window of the vizarr viewer of the app: the next table opens in it. */
 export const VIEWER_WINDOW = 'fractal-viewer';
+
+/**
+ * The link of a ROI table to the vizarr window of the app on its image, the same window
+ * each time (a `RoiViewer` of explorer-core, TableCatalogue.jsx).
+ */
+export const vizarrRoiViewer = (dataset) => ({
+	href: (source, table) => viewerAddress(dataset, table.parent, table.name),
+	label: 'Open in vizarr',
+	name: 'vizarr',
+	target: VIEWER_WINDOW
+});

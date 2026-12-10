@@ -27,7 +27,7 @@ export function locatingColumns(columns, indexKey) {
 
 /**
  * The path of the image of a row, or null.
- * @param {import('./catalogue/v05.js').Catalogue} catalogue
+ * @param {import('./catalogue/catalogue.js').Catalogue} catalogue
  * @param {string} tableKey a table path, or `images:<name>` for the image tables of one name
  * @param {Record<string, any>} values the values of the row
  */

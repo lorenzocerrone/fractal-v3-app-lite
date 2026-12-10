@@ -63,3 +63,18 @@ export async function readJson(base, path, { optional = false, fetch = globalThi
 		throw new ReadError(`${path} is not a JSON document.`, { url, status: answer.status });
 	}
 }
+
+/**
+ * The attributes of the Zarr group at `<base>/<path>`, whatever its Zarr format: those
+ * of its `zarr.json` (format 3), else its `.zattrs` (format 2); null when neither is
+ * there. The OME metadata is under `ome` in the first and at the top in the second.
+ *
+ * @param {string} base
+ * @param {string} path
+ * @param {{ fetch?: typeof fetch, signal?: AbortSignal }} [options]
+ */
+export async function readAttributes(base, path, options = {}) {
+	const group = await readJson(base, `${path}/zarr.json`, { ...options, optional: true });
+	if (group) return group.attributes ?? {};
+	return readJson(base, `${path}/.zattrs`, { ...options, optional: true });
+}

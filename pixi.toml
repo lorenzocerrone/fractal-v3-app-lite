@@ -174,8 +174,12 @@ PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD = "1"
 explorer-install = { cmd = "npm install", cwd = "packages/fractal-explorer" }
 explorer-build = { cmd = "npm run build", cwd = "packages/fractal-explorer", depends-on = ["explorer-install"] }
 explorer-dev = { cmd = "npm run dev", cwd = "packages/fractal-explorer", depends-on = ["explorer-install"] }
-# The tests of the pure modules, with the test runner of node.
-explorer-unit = { cmd = "node --test src/lib/", cwd = "packages/fractal-explorer" }
+# The tests of the pure modules, with the test runner of node: those of the core
+# (packages/explorer-core, docs/explorer-v2.md) and those of the v3 app, in one run.
+# The core has no node_modules: through the link of the app (--preserve-symlinks), its
+# imports of zarrita and hyparquet resolve to the app's, as Vite's dedupe does.
+explorer-unit = { cmd = "node --preserve-symlinks --test src/lib/ ../explorer-core/src/", cwd = "packages/fractal-explorer" }
+explorer-core-unit = { cmd = "node --test src/", cwd = "packages/explorer-core" }
 # The tests build the page with a ROI viewer at /roi-viewer/, to check its links.
 # The page in Chrome on the spike fixture, which the environment explorer-fixtures
 # writes the first time (about 190 MB, in tests/data, not in git).

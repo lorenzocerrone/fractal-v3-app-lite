@@ -8,6 +8,11 @@ The first proposal had two parts: feature tables, and the regions of ROI tables 
 the image. They are two projects since 2026-12-09. This page is the explorer of feature
 tables. The regions are in `docs/roi-viewer.md`: a page of vizarr, opened from the app.
 
+Since 2026-12-10 most modules named on this page as `src/...` (the engine, the tables,
+the plots, `locate.js`, `tree.js`, the components but `App`, `OpenBar` and `Summary`)
+are in `packages/explorer-core/src/`, at the same paths, shared with the explorer of
+plain OME-Zarr: `docs/explorer-v2.md`.
+
 ## Start here: for the session that builds the explorer
 
 This branch, `claude/explorer-dashboard`, was cut from main at `1324b76` on 2026-12-09 with

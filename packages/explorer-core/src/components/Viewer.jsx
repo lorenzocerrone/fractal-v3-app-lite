@@ -8,7 +8,7 @@
 // clicks the box of the label in its menu.
 import { Vizarr } from '@biongff/vizarr';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { fileUrl, readJson } from '../lib/catalogue/http.js';
+import { fileUrl, readAttributes } from '../lib/catalogue/http.js';
 import { around, cameraOn, levelZero, outline, planeOf, roiBox } from '../lib/locate.js';
 import { openOne } from '../lib/tables/index.js';
 import { PolygonLayer } from '../lib/viewer/deck.js';
@@ -73,8 +73,8 @@ export default function Viewer({ source, image, label, value, box: guessed, mask
 	const [image0, setImage0] = useState(null);
 	useEffect(() => {
 		let gone = false;
-		readJson(source, `${image}/zarr.json`).then(
-			(document) => !gone && setImage0(levelZero(document.attributes)),
+		readAttributes(source, image).then(
+			(attributes) => !gone && attributes && setImage0(levelZero(attributes)),
 			() => {}
 		);
 		return () => {

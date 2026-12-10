@@ -8,7 +8,7 @@ import { centroidBox, imageOf, labelOf, locatingColumns, maskingTable } from '..
 import { createEngine } from '../lib/engine/client.js';
 import { MOST_COLOURS } from '../lib/engine/core.js';
 import { CATEGORIES, drawHeatmap, drawHistogram, drawScatter } from '../lib/plots/index.js';
-import { freshnessText } from '../lib/catalogue/fresh.js';
+import { freshnessText } from '../lib/catalogue/freshness.js';
 import { completeView, edgeWells, explorable, features, filterText, tableSpec } from '../lib/view.js';
 import Floating from './Floating.jsx';
 import Plot from './Plot.jsx';

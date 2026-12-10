@@ -1,23 +1,28 @@
 // The tables of the opened node, after the mock "1 · Open a plate": one row for the
 // tables of the same name, kind and task, and the nodes that hold them on demand.
-import { freshnessText } from '../lib/catalogue/fresh.js';
+import { freshnessText } from '../lib/catalogue/freshness.js';
 import { groupTables } from '../lib/catalogue/tables.js';
 import { formatFragment } from '../lib/fragment.js';
 import { exploreKey } from '../lib/view.js';
-import { VIEWER_WINDOW, viewerAddress } from '../lib/app.js';
-
-export const ROI_VIEWER = import.meta.env.VITE_ROI_VIEWER_URL ?? '';
 
 /**
- * The link to a viewer of the regions of a ROI table of an image: in the Fractal app,
- * its vizarr window; else the ROI viewer page, when the build names one
- * (docs/roi-viewer.md).
+ * How an app links a ROI table of an image to a viewer of its regions. Each app gives
+ * one, or null for no link.
+ * @typedef {object} RoiViewer
+ * @property {(source: string, table: object) => string} href the address of the link
+ * @property {string} label  the text of one link
+ * @property {string} name   the viewer, in a note about several links
+ * @property {string} [target] the window it opens in
  */
-export function roiViewerLink(source, table, app = '') {
-	if (app) return viewerAddress(app, table.parent, table.name);
-	if (!ROI_VIEWER) return '';
-	const params = new URLSearchParams({ source, image: table.parent, table: table.name });
-	return `${ROI_VIEWER}#${params}`;
+
+/** The ROI viewer page (docs/roi-viewer.md) at `url`, or null with no url. */
+export function roiViewerPage(url) {
+	if (!url) return null;
+	return {
+		href: (source, table) => `${url}#${new URLSearchParams({ source, image: table.parent, table: table.name })}`,
+		label: 'ROI viewer',
+		name: 'ROI viewer'
+	};
 }
 
 const LEVELS = { plate: 'Plate', well: 'Well', image: 'Image' };
@@ -36,21 +41,21 @@ function Parameters({ task }) {
 	);
 }
 
-/** A link to a viewer of regions: in the app, its vizarr window, the same one each time. */
-export function RoiLink({ source, table, app }) {
+/** A link to a viewer of regions, as the app gives it (`RoiViewer`). */
+export function RoiLink({ source, table, roiViewer }) {
 	return (
-		<a href={roiViewerLink(source, table, app)} target={app ? VIEWER_WINDOW : undefined} data-testid="roi-link">
-			{app ? 'Open in vizarr' : 'ROI viewer'}
+		<a href={roiViewer.href(source, table)} target={roiViewer.target} data-testid="roi-link">
+			{roiViewer.label}
 		</a>
 	);
 }
 
-function Open({ group, source, node, app }) {
+function Open({ group, source, node, app, roiViewer }) {
 	const first = group.tables[0];
 	if (first.roi) {
-		if (!ROI_VIEWER && !app) return <span className="muted">ROI viewer (not configured)</span>;
-		if (group.tables.length === 1) return <RoiLink source={source} table={first} app={app} />;
-		return <span className="muted">{app ? 'vizarr' : 'ROI viewer'}: one link per image, below</span>;
+		if (!roiViewer) return <span className="muted">ROI viewer (not configured)</span>;
+		if (group.tables.length === 1) return <RoiLink source={source} table={first} roiViewer={roiViewer} />;
+		return <span className="muted">{roiViewer.name}: one link per image, below</span>;
 	}
 	if (first.explorable) {
 		const slow = group.level !== 'plate' && group.tables.length > 1 ? ` (slow: ${group.tables.length} reads)` : '';
@@ -81,7 +86,7 @@ function Freshness({ group }) {
 	);
 }
 
-export default function TableCatalogue({ catalogue, app = '' }) {
+export default function TableCatalogue({ catalogue, app = '', roiViewer = null }) {
 	const groups = groupTables(catalogue.tables);
 	return (
 		<section className="card" data-testid="catalogue">
@@ -121,7 +126,7 @@ export default function TableCatalogue({ catalogue, app = '' }) {
 									{group.tables[0].task.version && <span className="muted small"> {group.tables[0].task.version}</span>}
 								</td>
 								<td data-testid="open">
-									<Open group={group} source={catalogue.source} node={catalogue.node} app={app} />
+									<Open group={group} source={catalogue.source} node={catalogue.node} app={app} roiViewer={roiViewer} />
 								</td>
 							</tr>
 							<tr className="nodes">
@@ -136,10 +141,10 @@ export default function TableCatalogue({ catalogue, app = '' }) {
 													<code>{table.path}</code> <Parameters task={table.task} />
 													{table.note && <span className="muted small"> · {table.note}</span>}
 													{freshnessText(table.fresh) && <div className="small stale">{freshnessText(table.fresh)}</div>}
-													{table.roi && (ROI_VIEWER || app) && (
+													{table.roi && roiViewer && (
 														<>
 															{' '}
-															· <RoiLink source={catalogue.source} table={table} app={app} />
+															· <RoiLink source={catalogue.source} table={table} roiViewer={roiViewer} />
 														</>
 													)}
 												</li>

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { openCatalogue } from './catalogue/v05.js';
-import { buildTree, holds, openAt, recordOf, rows, trail } from './tree.js';
+import { buildTree, holds, openAt, recordOf, rows, trail } from 'explorer-core/lib/tree.js';
 
 // The documents of the spike, as the catalogue tests read them.
 const source = 'http://127.0.0.1:51234/the-token';

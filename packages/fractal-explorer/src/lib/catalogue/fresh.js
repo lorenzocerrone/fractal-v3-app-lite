@@ -10,15 +10,10 @@
 // Only inputs that are tables count: the hash of the plate itself changes for reasons
 // that do not touch the table.
 
-/**
- * @typedef {object} Freshness
- * @property {boolean} current true when the table is the join of the tables there now
- * @property {number} read     the number of tables it was made from
- * @property {string[]} changed paths of tables it read that were written again since
- * @property {string[]} gone    paths of tables it read that are no longer there
- * @property {string[]} added   paths of tables of the same name it did not read
- * @property {string[]} names   the names of the tables it read (`nuclei_features`)
- */
+/** @typedef {import('explorer-core/lib/catalogue/freshness.js').Freshness} Freshness */
+
+// The text of the result is the core's, which shows it: freshness.js there.
+export { freshnessText } from 'explorer-core/lib/catalogue/freshness.js';
 
 const isTablePath = (path) => {
 	const parts = path.split('/');
@@ -61,15 +56,4 @@ export function freshness(table, catalogue) {
 		.filter((one) => one.path !== table.path && one.path.startsWith(under) && names.includes(one.name) && !read.has(one.path))
 		.map((one) => one.path);
 	return { current: !changed.length && !gone.length && !added.length, read: inputs.length, changed, gone, added, names };
-}
-
-/** One line for a person: what is out of date, or ''. */
-export function freshnessText(fresh) {
-	if (!fresh || fresh.current) return '';
-	const tables = (count) => `${count} ${count === 1 ? 'table' : 'tables'}`;
-	const parts = [];
-	if (fresh.changed.length) parts.push(`${tables(fresh.changed.length)} written again since`);
-	if (fresh.added.length) parts.push(`${tables(fresh.added.length)} not in it`);
-	if (fresh.gone.length) parts.push(`${tables(fresh.gone.length)} no longer there`);
-	return `Out of date: of the ${fresh.names.join(', ')} tables, ${parts.join(', ')}.`;
 }

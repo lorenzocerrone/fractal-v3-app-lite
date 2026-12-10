@@ -151,6 +151,39 @@ Done when: every suite of the table above passes unchanged, with the same counts
 v3 build works under `/explorer/` of the app (`explorer-test-tasks`); CI green. No new
 feature in this phase.
 
+### A, as built (2026-12-10)
+
+- **`packages/explorer-core`**: the left column of the module map, moved with `git mv`
+  (the files are renames, most with no line changed). The v3 app imports it by path
+  (`explorer-core/components/Explore.jsx`) through a dependency
+  `"explorer-core": "file:../explorer-core"`, a link in its `node_modules`. No npm
+  workspaces.
+- **The core has no `node_modules`**: its npm packages are peer dependencies, the
+  app's. A core module resolves them from its own folder, where they are not, so the
+  app's `vite.config.js` lists them in `resolve.dedupe`, and `explorer-unit` runs
+  `node --preserve-symlinks`. The build is the same as before: the same chunks, the
+  same size, the worker bundled, React once (vizarr's Viewer chunk had its part of
+  React before too). `explorer-dev` serves the core's files.
+- **The couplings cut**: `freshnessText` and the `Freshness` type in the core
+  (`lib/catalogue/freshness.js`; `fresh.js` re-exports it); the ROI link is a prop
+  `roiViewer` (`{href, label, name, target}` or null) of `TableCatalogue` and
+  `DatasetTree`, made by the app (`vizarrRoiViewer` in `app.js`, `roiViewerPage` of
+  the core with `VITE_ROI_VIEWER_URL`); the Viewer reads the image's attributes with
+  `readAttributes` (`zarr.json`, else `.zattrs`); the tree takes `readBlock` (the
+  block of a label; `v05.js` reads it) and `about` (its line) from the app.
+- **The catalogue interface** is written in `lib/catalogue/catalogue.js`; `v05.js`
+  gives `capabilities: {provenance: true, freshness: true}`. The core reads none of it
+  yet: phase B hides what a catalogue cannot say.
+- **The tests that need a catalogue stay in the v3 app**: `tree.test.js`,
+  `view.test.js` and `tables.test.js` read the v3 dump `testdata/spike.json`. The core
+  has 33 unit tests of its own (`explorer-core-unit`); `explorer-unit` runs the 63.
+- **Checked**: `explorer-unit` 63, `explorer-test` 19, `explorer-test-demo` 3,
+  `explorer-test-tasks` 6 (the build under `/explorer/` of a real app), each with the
+  same test names as before the move. `explorer-test-real` was not run (it needs a
+  CellVoyager acquisition). CI is not checked: nothing is pushed.
+- **Ports**: a run of the explorer tests from another checkout held 4317 and 8417;
+  4327 and 8427 worked.
+
 ### B. `ome-zarr-table-explorer` on 0.4 and 0.5 fixtures
 
 - `src/lib/catalogue/plain.js`: the same records from the OME-Zarr metadata, 0.4
