@@ -91,18 +91,62 @@ second run does the projection and everything after it again, and nothing before
 
 ### 2. The registration (multiplexing)
 
-Both cycles converted into one plate as two acquisitions (two scans, the
-`acquisition_id` of the converter), then:
-- `calculate_registration`: primary an image of a cycle that is not the reference,
-  secondary its image in the reference cycle (same well, same field). The shift by
-  phase correlation, on one channel, at one level; written as a ROI table of the image.
-- `registration_consensus`: primary the well, secondary the ROI tables of its images.
-  The region that every cycle covers, as a ROI table of each image. One job per well:
-  the level between image and plate (idea 4).
-- `apply_registration`: primary an image, writes the registered image (a new image).
+**Checked before the plan (2026-12-10, a project `probe` with no conversion):** two scans
+of the converter, `cycle1` with `acquisition_id` 0 and `cycle9` with 1, both with
+`plate_name: cardiac`, write one plate: two wells, each with the units `0` and `1`, and
+the preview plans 4 conversions. Each converted image has `values.acquisition`, and
+the apply writes the acquisition in the well and in the plate. The converter writes
+`FOV_ROI_table` (4 fields here) and `well_ROI_table` in each image; the channels are
+`A01_C01` (DAPI), `A01_C02`, `A02_C03`.
 
-What it tests: two scans writing one plate; a secondary input that pairs nodes across
-acquisitions; one job per well over many images.
+**On the projections**, as the Fractal multiplexing demo: 2D, fast, and the shift of a
+field in z is not needed for a MIP. So two changes to phase 1 first:
+- `project_compute` writes the acquisition of its source in the new image
+  (`values.acquisition`, from the unit), and copies the ROI tables of the source, with
+  one z plane. Without them the registration has no fields to loop over.
+- `project_init` and `project_compute` are unchanged otherwise; the step of
+  `project_init` takes the images of both acquisitions.
+
+**The tasks**, in `image-processing-tasks`; minimal forms of the three tasks of
+`fractal-tasks-core`:
+- `calculate_registration(image, reference, channel, level)`: for each field of
+  `FOV_ROI_table`, the shift of `image` against `reference` by phase correlation
+  (`skimage.registration.phase_cross_correlation`), on one channel, at one level,
+  after a rescale of the intensities to the quantiles 0 and 0.99. Writes a new table
+  of the image, `registration`: one row for each field, `translation_y`,
+  `translation_x` in micrometres. The step: primary the projected images with
+  `values.acquisition` not 0; secondary `reference` by `sibling_of` the projected
+  images with `values.acquisition` 0: the image of the reference cycle in the same well.
+- `registration_consensus(well, tables)`: for each field, the region that every cycle
+  covers: the largest shift in each direction over the cycles (0 for the reference).
+  Writes one table of the well, `registration_consensus`: for each field and each
+  acquisition, the box to read. One job for each well (idea 4). The step: primary the
+  wells, secondary the tables of `calculate_registration` under the well
+  (`descendant_of`).
+- `apply_registration(image, well, consensus)`: reads the box of each field for the
+  acquisition of the image and writes a new image `<name>_registered` in the well,
+  each field cropped to the consensus, all images with one shape. Also the reference
+  cycle. The step: secondary `consensus` by `sibling_of` the table of the consensus
+  (a table of the well is a sibling of the images).
+
+**Then, to use it:** segment the registered image of cycle 1 (DAPI), and measure the
+registered image of cycle 9 in those nuclei: the label of another image, by two
+relations (`sibling_of` the registered image of acquisition 0, then `descendant_of`
+the label of the segmentation). A plate table with the intensities of both cycles.
+
+**What it tests:** two scans writing one plate; a pairing of nodes across acquisitions
+by `sibling_of` and `where`; one job for each well over the tables of its images; a
+table of a well; a relation of two steps; and what a new run redoes when one cycle is
+converted again (only that cycle's shift, then the consensus and every apply of the well).
+
+**Done:** unit tests of the three tasks on a synthetic pair with a known shift (the
+shift found within one pixel at the level used; the consensus and the crop exact);
+the workflow on both cycles in a real app; the measured `cycle9` intensities in the
+plate table; one change (the `channel` of the registration) redoes the shift, the
+consensus and the apply, and not the conversion or the projection.
+
+**Not in this phase:** 3D registration, `chi2_shift`, labels registered with their
+image, an image overwritten in place (a task creates nodes only).
 
 ### 3. Small tasks for the engine
 
