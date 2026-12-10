@@ -11457,6 +11457,7 @@ packages:
   - pandas
   - pydantic
   - scikit-image
+  - scipy
   requires_python: '>=3.12'
 - pypi: git+https://github.com/fractal-analytics-platform/fractal-v3-spec?tag=v0.1.0a2#77d4107bd111548fc9b6a72b66e0c81da34c0ca1
   name: fractal-spec

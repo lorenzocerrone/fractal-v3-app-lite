@@ -88,6 +88,7 @@ def test_the_manifest_holds_a_nested_parameter():
         "threshold_segmentation",
         "measure_features",
         "plate_table",
+        "classify",
     ]
     schema = manifest.tasks[0].parameters
     assert schema["properties"]["channel"]["$ref"] == "#/$defs/Channel"
@@ -290,3 +291,46 @@ def test_a_table_that_is_not_a_feature_table_or_not_of_the_plate(plate):
         join(plate, ["plate.zarr/tables/other"])
     with pytest.raises(ValueError, match="no feature table"):
         join(plate, [])
+
+
+# The classification ----------------------------------------------------------------
+
+
+def classify(dataset, **parameters):
+    return package.run(
+        "classify",
+        {
+            "primary": {"name": "image", "node": node(dataset, "image.zarr")},
+            "secondary": {"table": node(dataset, "image.zarr/tables/features")},
+            "parameters": {"table_name": "classified", **parameters},
+        },
+    )
+
+
+def test_a_classification_by_a_threshold(dataset):
+    segment(dataset, min_size=4)
+    measure(dataset)
+    features = open_table(dataset / "image.zarr/tables/features", mode="r").dataframe
+    middle = float(features["area"].median())
+    output = classify(dataset, column="area", threshold=middle)
+    assert [(one["type"], one["path"]) for one in output["changesets"]] == [
+        ("add_table", "image.zarr/tables/classified")
+    ]
+    folder = dataset / "image.zarr/tables/classified"
+    classified = open_table(folder, mode="r")
+    assert classified.table_type() == "feature_table"
+    frame = classified.dataframe
+    # The features as they were, and the class.
+    assert list(frame.index) == list(features.index)
+    assert (frame["area"] == features["area"]).all()
+    expected = ["high" if area > middle else "low" for area in features["area"]]
+    assert list(frame["class"]) == expected
+    # The source table is not changed.
+    assert "class" not in open_table(dataset / "image.zarr/tables/features", mode="r").dataframe
+
+
+def test_a_column_that_is_absent(dataset):
+    segment(dataset, min_size=4)
+    measure(dataset)
+    with pytest.raises(ValueError, match="has no column 'size'"):
+        classify(dataset, column="size", threshold=1.0)

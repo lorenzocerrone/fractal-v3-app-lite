@@ -244,3 +244,45 @@ def plate_table(plate: Node, tables: list[Node], table_name: str):
     joined = pd.concat([frame for _, _, frame in frames], ignore_index=True, sort=False)
     write_table(table.folder, FeatureTable(joined.set_index(indexes.pop())), backend="parquet")
     return [table]
+
+
+@package.task(
+    primary={
+        "name": "image",
+        "accepts": {"type": "image", "role": "image"},
+        "writable": True,
+        "description": "The image of the objects.",
+    },
+    secondary={
+        "table": {
+            "accepts": {"type": "table"},
+            "description": "The feature table of the objects.",
+        }
+    },
+    outputs={
+        "table": {
+            "promise": "exact",
+            "type": "table",
+            "role": "table",
+            "in": "image",
+            "name": "{table_name}",
+            "path": "tables/{table_name}",
+        }
+    },
+)
+def classify(image: Node, table: Node, column: str, threshold: float, table_name: str):
+    """Classify each object by one feature: the class is ``high`` when ``column`` is
+    above ``threshold``, else ``low``. The result is a new feature table: the features
+    of ``table`` and the column ``class``. A task creates nodes only: ``table`` stays as
+    it is."""
+    new = add_table(image, table_name, output="table")
+    source = open_table(table.folder, mode="r")
+    if source.table_type() != "feature_table":
+        raise ValueError(f"{table.path} is a {source.table_type()}, not a feature table")
+    frame = source.dataframe.copy()
+    if column not in frame.columns:
+        raise ValueError(f"{table.path} has no column {column!r}: it has {list(frame.columns)}")
+    frame["class"] = np.where(frame[column].to_numpy() > threshold, "high", "low")
+    reference = getattr(source, "reference_label", None)
+    write_table(new.folder, FeatureTable(frame, reference_label=reference))
+    return [new]

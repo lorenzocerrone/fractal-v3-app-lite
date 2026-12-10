@@ -29,6 +29,7 @@ from fractal_task_lib import (
     add_well,
 )
 from ngio.tables import GenericTable, RoiTable, open_table, write_table
+from scipy.ndimage import gaussian_filter, laplace
 from skimage.registration import phase_cross_correlation
 
 package = Package("image-processing-tasks", "0.1.0", command="image-processing-tasks")
@@ -407,3 +408,113 @@ def apply_registration(image: Node, well: Node, consensus: Node, registration: N
     target.set_array(out)
     target.consolidate(mode="auto")
     return [new, *_copy_roi_tables(source, new, z=None)]
+
+
+# Smoothing and quality control ----------------------------------------------------
+
+
+@package.task(
+    primary={
+        "name": "image",
+        "accepts": {"type": "image", "role": "image"},
+        "description": "The image to smooth.",
+    },
+    secondary={
+        "well": {
+            "accepts": {"type": "well"},
+            "writable": True,
+            "default": {"parent_of": "image"},
+            "description": "The well that gets the smoothed image.",
+        }
+    },
+    outputs={
+        "image": {
+            "promise": "exact",
+            "type": "image",
+            "role": "image",
+            "in": "well",
+            "name": "{image.name}_smooth",
+            "path": "{image.name}_smooth",
+        }
+    },
+    # The ROI tables of the source.
+    other_outputs=True,
+)
+def gaussian_smoothing(image: Node, well: Node, sigma: Annotated[float, Field(gt=0)] = 1.0):
+    """Smooth each channel of an image in y and x with a Gaussian of ``sigma``
+    micrometres, into a new image ``<name>_smooth`` of the well. The new image has the
+    type, the shape, the channels, the levels, the acquisition and the ROI tables of the
+    source."""
+    name = PurePosixPath(image.path).name
+    acquisition = ngio.open_ome_zarr_well(well.folder, mode="r").get_image_acquisition_id(name)
+    values = {} if acquisition is None else {"acquisition": acquisition}
+    new = add_image(well, f"{name}_smooth", output="image", values=values)
+    source = ngio.open_ome_zarr_container(image.folder, mode="r")
+    level = source.get_image()
+    data = level.get_as_numpy()
+    size = level.pixel_size
+    sigmas = [
+        sigma / size.y if axis == "y" else sigma / size.x if axis == "x" else 0.0
+        for axis in level.axes
+    ]
+    smoothed = gaussian_filter(data.astype("float32"), sigmas)
+    if data.dtype.kind in "ui":
+        limits = np.iinfo(data.dtype)
+        smoothed = np.clip(np.rint(smoothed), limits.min, limits.max)
+    container = source.derive_image(new.folder, ngff_version="0.5")
+    target = container.get_image()
+    target.set_array(smoothed.astype(data.dtype))
+    target.consolidate(mode="auto")
+    return [new, *_copy_roi_tables(source, new, z=None)]
+
+
+@package.task(
+    primary={
+        "name": "image",
+        "accepts": {"type": "image", "role": "image"},
+        "writable": True,
+        "description": "The image to check.",
+    },
+    outputs={
+        "table": {
+            "promise": "exact",
+            "type": "table",
+            "role": "table",
+            "in": "image",
+            "name": "qc",
+            "path": "tables/qc",
+            "description": "The scores and the verdict; the verdict also as free values.",
+        }
+    },
+)
+def quality_control(
+    image: Node,
+    channel: str,
+    min_focus: Annotated[float, Field(ge=0)] = 0.0,
+    max_saturated: Annotated[float, Field(ge=0, le=1)] = 0.01,
+):
+    """Score one channel (its label) of an image, at its first level: the focus, the
+    variance of the Laplacian of the intensities divided by their 99th percentile, and
+    the fraction of pixels at the largest value of the type. The image passes when the
+    focus is at least ``min_focus`` and the fraction at most ``max_saturated``. The
+    table ``qc`` of the
+    image has one row; the node of the table has the free values ``qc_pass``,
+    ``focus`` and ``saturated``, for a selection: ``has_derived`` on the step of this
+    task, ``where values.qc_pass`` is true."""
+    container = ngio.open_ome_zarr_container(image.folder, mode="r")
+    level = container.get_image()
+    data = np.squeeze(
+        np.asarray(level.get_as_numpy(channel_selection=container.get_channel_idx(channel)))
+    )
+    top = np.iinfo(data.dtype).max if data.dtype.kind in "ui" else float(data.max())
+    # Scaled by the 99th percentile of the image: the focus does not depend on how
+    # bright the image is.
+    bright = max(float(np.quantile(data, 0.99)), 1.0)
+    focus = float(laplace(data.astype("float32") / bright).var())
+    saturated = float(np.mean(data == top)) if data.dtype.kind in "ui" else 0.0
+    passed = focus >= min_focus and saturated <= max_saturated
+    values = {"qc_pass": passed, "focus": focus, "saturated": saturated}
+    table = add_table(image, "qc", output="table", values=values)
+    frame = pd.DataFrame([values], index=pd.Index([PurePosixPath(image.path).name], name="image"))
+    write_table(table.folder, GenericTable(frame))
+    return [table]

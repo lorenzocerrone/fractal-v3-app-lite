@@ -216,6 +216,32 @@ three changes, each with what the next run redoes, preview against run:
   To see: the QC table of both images is new, so the engine may redo both.
 - the `threshold` of the classification: the classification and the plate table only.
 
+#### 3, as built
+
+- `gaussian_smoothing` and `quality_control` in `image-processing-tasks` (20 tests
+  there), `classify` in `basic-analysis-tasks` (29). The focus of the QC is the variance
+  of the Laplacian of the intensities divided by their 99th percentile: divided by the
+  largest value of the type, as first written, the cardiac images gave 4e-10, and a
+  limit depended on how bright an image is. It is still small on this data (1e-5: the
+  pixels of the projection are 0.16 um).
+- **On the cardiac `cycle1` in a real app** (project `qc`; 9 steps, 69 s), with
+  `sigma` 1 and `min_focus` 9e-6: B03 (focus 7.2e-6) fails, B05 (1.1e-5) passes. Only
+  B05 is segmented, measured and classified; B03 has its QC table and nothing else; the
+  plate table holds B05 only, 1,293 nuclei.
+- **What each change redid:**
+
+  | change | the run | the preview |
+  | --- | --- | --- |
+  | `sigma` 1 to 0.5 (B03 passes now: focus 1.8e-5) | smoothing, QC, then segment, measure, classify of both images, plate table; 12 nodes replaced | right on the replaced nodes; 0 jobs waiting behind the filter where the run did 2 (E10) |
+  | `min_focus` 9e-6 to 2e-5 (B03 fails again) | QC; the label and the two tables of B03 removed; B05 keeps its segmentation, measurement and classification; plate table; 6 nodes deleted | right: `maybe_overwrite` 7, the steps waiting |
+  | `min_focus` back to 9e-6 | QC; B03 segmented, measured, classified again; B05 kept; plate table | right: 1 job waiting in each step |
+  | `threshold` of `classify` 290 to 400 | the classification of both images and the plate table; 3 nodes replaced | right |
+
+- So a filter on a derived node does what an image that changes its verdict needs: the
+  results of an image that fails are removed, those of an image that passes both times
+  are kept (the QC table is not an input of the steps behind the filter, only of the
+  filter).
+
 ### 4. Cellpose-SAM
 
 A package of its own with its own environment (torch). On this Mac, CPU or MPS: at a
