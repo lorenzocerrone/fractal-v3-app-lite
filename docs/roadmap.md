@@ -499,10 +499,12 @@ help.
      register. It is a probe, not a job, and it is on the runner because it runs in
      the environment of the package. It stays there: the server needs it at the
      register too.
-   - `folders`. Issue 31 of `docs/spec-feedback.md` proposes that a runner lists the
-     folders of its place, which this split takes away from it. If the server lists
-     the folders of the place too, `folders` stays on the runner; if not, issue 31
-     changes before it is opened.
+   - `folders`, answered on 2026-12-10: the server assigns the folder of a dataset
+     and keeps doing so, so it lists no folder, and `folders` leaves the runner for
+     the desktop of the app. It becomes a program on the side of the disk, as
+     `serve` is (`fractal-system-task folders <path>`, with the answer of today),
+     which the desktop starts on the place: so the app can choose a folder on a
+     cluster too, later. Issue 31 of `docs/spec-feedback.md` says so.
 
    **The data service on a cluster.** The program `serve` (`docs/viewer.md`, "Who
    serves the pixels") runs on the login node, next to the shared file system, and
@@ -528,7 +530,7 @@ help.
 
    1. The split, with nothing new for a user. The map and `environment_status` go to
       the environments, `serve` and `stop_serving` to the data service, `open_viewer`
-      (and `folders`, once the open point is answered) to the desktop; the runner
+      and `folders` to the desktop, `folders` as a program of the system tasks; the runner
       takes the lookup of the bin. The tests that exist say whether the move is
       right, and the new rule of the boundary test holds it.
    2. The place, with the local transport only, under the runner, the environments
