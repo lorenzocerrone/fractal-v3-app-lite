@@ -7,8 +7,10 @@ repository implements the components, one package for each, and an app on top.
 
 Status: a prototype. OME-Zarr 0.5 only. Phases 0, 1 and 2 of `docs/roadmap.md` are
 done: the known ways to lose data are closed, tests kill the app and the disk side
-at each write, and one real plate goes from raw files to a table of measurements. See
-"Milestones" and "What is not here".
+at each write, and one real plate goes from raw files to a table of measurements.
+Phase 3, an app for every day, is built: its check, a person who did not write the
+app runs the real plate from this README alone, is still to do. See "Milestones" and
+"What is not here".
 
 ## Packages
 
@@ -28,6 +30,8 @@ Each boundary between two packages is a JSON document of `fractal_spec.models`.
 | `cellvoyager-converter` | a task package: Yokogawa CellVoyager plates | `fractal-task-lib`, `fractal-uzh-converters`, `ome-zarr-converters-tools` | done, 0.5 |
 | `basic-analysis-tasks` | a task package: a segmentation and a measurement | `fractal-task-lib`, `ngio`, `scikit-image` | done, 0.5 |
 | `fractal-app-lite` | the part of the server, HTTP API, UI | `fractal-engine`, `fractal-predictor`, `fractal-runner-local` | done |
+| `fractal-explorer` | not of the spec: a static page that explores the feature tables of a dataset | none (React, Vite) | done, 0.5 |
+| `fractal-roi-viewer` | not of the spec: the regions of a ROI table over its image, on a page of its own | none (`@biongff/vizarr`) | done, 0.5 |
 
 Two sides never import each other, and `tests/test_boundaries.py` checks it:
 
@@ -115,6 +119,17 @@ runner starts it from that environment (`FRACTAL_LITE_VIEWER_BIN`). A ROI table 
 image has "Open in vizarr" too: its image, with a box for each region, and their list.
 See `docs/viewer.md`.
 
+A plate, a well or an image with feature tables has "Explore tables": the explorer of
+feature tables, under `/explorer/` of the app, with filters, a scatter, a histogram, a
+heatmap of the plate and the conditions of the wells. A click on a point opens its
+object in vizarr. Build it one time, beside the UI:
+
+```
+pixi run -e explorer explorer-build
+```
+
+See `docs/explorer.md`.
+
 The workflow of a real plate has one scan, `convert_cellvoyager_init` with the folder
 of a CellVoyager acquisition (the one with `MeasurementData.mlf`) and the name of the
 plate, and three steps: `convert_cellvoyager_compute`, `threshold_segmentation` and
@@ -184,21 +199,26 @@ the others; start a sync after it.
 - [x] M6 the HTTP API
 - [x] M7 the UI
 - [x] M8 a real plate: `cellvoyager-converter`, `basic-analysis-tasks`, one environment for each
+- [x] M9 an app for every day: projects, the workspace, the live run, the editor of a workflow, the task packages, vizarr and napari
+- [x] M10 the explorer of feature tables, in the app under `/explorer/`, and the regions of a ROI table in vizarr
+- [ ] M11 a person who did not write the app runs the real plate from this README alone
 
 ## What is not here
 
-- OME-Zarr 1.x, foreign nodes and the import.
-- An apply while other jobs run: the loop waits for every job of a plan before the
-  apply.
-- A runner for another place, and a runner that installs a task package: the
-  environment of each package is installed before, with pixi. The page "Tasks" says
-  how, and installs nothing.
+- OME-Zarr 1.x, foreign nodes and the import (phase 4, items 1 and 2).
+- A runner for another place, such as Slurm, and a runner that installs a task
+  package: the environment of each package is installed before, with pixi. The page
+  "Tasks" says how, and installs nothing. Phase 4, items 3 and 6, plan the two as one
+  track.
 - Progress of a task, and resources that the runner reads.
-- A viewer of our own, and one that shows three dimensions, tables or points: the
-  window of the page is vizarr as its npm package gives it; napari does the rest.
-- An Electron shell.
-- The UI edits the conditions `exists`, `=` and `in`, with `not`. Other conditions, the
-  filters and the sources are edited as JSON.
+- The comparison of the workflows of two runs, and the removal of the work folders
+  of old runs: the list of the runs is in pages, and the work folders stay.
+- A viewer of our own, and one that shows three dimensions: the window of the page is
+  vizarr as its npm package gives it, with the regions of a ROI table over it; the
+  explorer shows the tables, and napari does the rest.
+- An Electron shell, or an installer.
+- A `has_derived` condition is edited as JSON only. The other conditions, nested in
+  `all of`, `any of` and `not`, the filters and the sources have editors of their own.
 
 `docs/spec-notes.md` holds the points of the specification that this implementation had to
 settle.

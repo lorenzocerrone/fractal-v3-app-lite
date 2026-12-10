@@ -480,9 +480,11 @@ help.
       `log` work there once the place does. A note of `docs/spec-notes.md` says
       whether a remote data service is of the specification or of each runner.
 
-4. **Send the open points to the specification.** `docs/spec-notes.md` holds 38;
+4. **Send the open points to the specification.** `docs/spec-notes.md` holds 54;
    each should become an issue or a change upstream, so that a second implementation
-   makes the same choices. Note 1 and note 3 are corrected (N1, N2). Note 1 matters
+   makes the same choices. `docs/spec-feedback.md` holds 35 of them written as issues, on
+   `v0.1.0a0` and `v0.1.0a1`: they need a read against `v0.1.0a2`, then someone with
+   access to the repository of the specification opens them. Note 1 and note 3 are corrected (N1, N2). Note 1 matters
    upstream: the mock and RFC 8785 give different hashes for each name that is not
    ASCII, so the mock or `docs/node.md` has to change. Add what the review found open:
    the limit of 16 KiB has no owner (H4), and `docs/node.md` and `docs/task.md` do not
