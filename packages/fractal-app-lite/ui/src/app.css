@@ -15,6 +15,11 @@
 	--offer: #6d4fb3;
 	--offer-soft: #efeaf9;
 	--temp: #b08d57;
+	/* The types of the outputs, on the edges of the graph of a workflow. */
+	--type-image: #3b6fb6;
+	--type-label: #c0621d;
+	--type-table: #13806f;
+	--type-other: #8b909a;
 	--mono: ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 * {

@@ -7,6 +7,7 @@
 	import { select } from '../stores/selection.svelte.js';
 	import { flow, stepState, edited } from '../stores/workflow.svelte.js';
 	import { newStep, newScan } from '../workflow/newStep.js';
+	import { tick } from 'svelte';
 	import Dag from '../Dag.svelte';
 
 	let { selected } = $props(); // the id of the scan or of the step in the editor
@@ -46,6 +47,23 @@
 		select({ step: next.dataset.step });
 	}
 
+	// An edge of the graph opens the node argument that it feeds: its step in the
+	// editor, the inputs unfolded, the argument in view for a moment.
+	async function openInput(step, argument) {
+		select({ step }, { link: true });
+		if (layout.folds?.inputs) set('folds', { ...layout.folds, inputs: false });
+		await tick();
+		for (let frame = 0; frame < 20; frame++) {
+			const found = document.querySelector(`[data-argument="${CSS.escape(argument)}"][data-of="${CSS.escape(step)}"]`);
+			if (found) {
+				found.scrollIntoView({ block: 'center', behavior: 'smooth' });
+				found.animate([{ background: 'var(--accent-soft)' }, { background: 'transparent' }], { duration: 1400 });
+				return;
+			}
+			await new Promise((done) => requestAnimationFrame(done));
+		}
+	}
+
 	function addScan(event) {
 		const picked = event.target.value;
 		event.target.value = '';
@@ -70,7 +88,7 @@
 	</div>
 
 	{#if layout.outlineView === 'graph'}
-		<div class="graph"><Dag {selected} onselect={(id) => select({ step: id })} /></div>
+		<div class="graph"><Dag {selected} onselect={(id) => select({ step: id })} onopen={openInput} /></div>
 	{:else}
 		<div class="cap part">scans</div>
 		{#each flow.draft.scans as one (one.id)}
