@@ -31,4 +31,5 @@ box = {
     "lenX": float(roi["len_x_micrometer"]),
     "lenY": float(roi["len_y_micrometer"]),
 }
-Path(out).write_text(json.dumps({"label": str(label), "value": float(largest), "box": box}, indent=2))
+found = {"label": str(label), "value": float(largest), "box": box}
+Path(out).write_text(json.dumps(found, indent=2))

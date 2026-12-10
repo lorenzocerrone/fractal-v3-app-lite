@@ -89,7 +89,8 @@ def write_plate_table(target: Path, name: str) -> int:
         row, column = well.split("/")
         for image in plate.get_well(row, column).paths():
             frame = plate.get_image(row, column, image).get_table(name).dataframe.reset_index()
-            for key, value in reversed([("row", row), ("column", int(column)), ("path_in_well", image)]):
+            place = [("row", row), ("column", int(column)), ("path_in_well", image)]
+            for key, value in reversed(place):
                 frame.insert(0, key, value)
             frames.append(frame)
     joined = pd.concat(frames, ignore_index=True)
