@@ -1,4 +1,4 @@
-# The explorer for Fractal v2 data: a plan
+# The explorer of plain OME-Zarr (and Fractal v2 data): a plan
 
 Written 2026-12-10, at the end of the session that built the v3 explorer
 (`packages/fractal-explorer`, PR #4). For the session that starts this work.
@@ -9,41 +9,39 @@ Written 2026-12-10, at the end of the session that built the v3 explorer
 how to run and test it); `docs/explorer.md`, the sections "Start here", "The
 versions", and the "as built" sections (what was found while building, with reasons).
 
-**The goal.** An explorer of the feature tables of Fractal v2 datasets (OME-Zarr 0.4,
-Zarr format 2), with what the v3 explorer has: the tables of a plate, filters with
-counts, scatter, histogram, plate heatmap, export, share links, a click from a point
-to its object in vizarr. It is a second app, not a mode of the first.
+**The goal.** An explorer of the tables of **plain OME-Zarr** (0.4 in Zarr format 2,
+and 0.5), with ngio tables and none of Fractal's own additions (no Fractal block on a
+node, no `fractal_dataset.json` at the root). Fractal v2 data is the first case, but
+the scope is any OME-Zarr with ngio tables (said by the user, 2026-12-10). It has what
+the v3 explorer has: the tables of a plate, filters with counts, scatter, histogram,
+plate heatmap, export, share links, a click from a point to its object in vizarr. It
+is a second app, not a mode of the first.
 
 **Decided with the user (2026-12-10):**
-- A v2 explorer is built: `fractal-explorer-v2`. This replaces the line of
+- A second explorer is built, for plain OME-Zarr. This replaces the line of
   `docs/explorer.md` "the old explorer stays as it is for Fractal v2".
-- The v3 explorer stays v3 only, and does not change for v2's sake beyond the moves of
-  phase A.
+- The v3 explorer stays Fractal v3 only, and does not change for the second app's sake
+  beyond the moves of phase A.
+- A shared core and two thin apps, in this repository, as sibling packages. Why: about
+  80% of the code is the same (engine, table readers, plots, the explore page, the
+  viewer); what differs is the catalogue (how a dataset lists its nodes) and how the
+  data is reached. A fork would need every fix made twice. Published to npm only if
+  the second app later needs a repository of its own.
+- The names: `packages/explorer-core`, `packages/fractal-explorer` (v3, keeps its
+  name: no change to the app, pixi or CI), `packages/ome-zarr-table-explorer`. "Table"
+  rather than "features": the page opens ROI and condition tables too.
+- A dataset is reached by a URL of a plate or an image on an HTTP server with range
+  requests and CORS (`#source=<URL>`). Through Fractal server: perhaps later, not
+  planned.
+- Conditions: the tables of type `condition_table` of the ngio specification, with
+  any backend (not only the CSV of the CellVoyager converter).
+- The real dataset: `/Users/locerr/data/fractal-demos/20200812-CardiomyocyteDifferentiation14-Cycle1_mip.zarr`,
+  read only (39 GB; a small copy may be made: the metadata, the tables, the coarsest
+  levels). OME-Zarr 0.4, a plate of rows B–G and columns 03–11; each image has
+  `FOV_ROI_table`, `well_ROI_table`, `nuclei_ROI_table`,
+  `nuclei_measurements_scmultiplex`, `nuclei_measurements_apx`.
 
-**Proposed, confirm with the user before phase A** (the user was "not sure" between
-the two):
-- A shared core and two thin apps, not a fully independent project. Why: about 80% of
-  the code is the same (engine, table readers, plots, the explore page, the viewer);
-  what differs is the catalogue (how a dataset lists its nodes) and how the data is
-  reached. A fork would need every fix made twice. A fork only makes sense if v2 is a
-  short transition with an end date and no new features.
-- In this repository, as sibling packages: `packages/explorer-core`,
-  `packages/fractal-explorer` (v3), `packages/fractal-explorer-v2`. Published to npm
-  only if v2 later needs a repository of its own.
-
-**Ask the user before deciding** (their answers shape phases B and C):
-1. Shared core and two apps in this repository: yes? (above)
-2. How a v2 user reaches a dataset. There is no `fractal_dataset.json` in v2 (the
-   dataset is a record in Fractal server) and no data service: the data sits on a file
-   share behind Fractal server. Options: a URL of a plate or an image on an HTTP server
-   with range requests and CORS (simplest; the first version can start here); or
-   through Fractal server (its list of datasets, its sign-in, a way to serve the files).
-3. Where the conditions of a v2 plate are, if anywhere. The v3 explorer reads the
-   per-image condition tables that the CellVoyager converter of this repository writes;
-   v2 data may have none, or another convention.
-4. A real v2 dataset to test on (path on this machine), and whether it can be written
-   into (no: treat it as read only, as `FRACTAL_REAL_DATA`).
-5. The names of the packages (proposed above).
+**Ask the user before deciding:** nothing open now.
 
 **Rules of work** (as for the v3 explorer):
 - Before writing code, give the user a short plan of the phase.
@@ -123,6 +121,10 @@ The couplings to cut, so that the core has none of the right column:
   becomes a prop (`roiLink(table)`), given by each app.
 - `Viewer.jsx` reads `zarr.json`: it takes the image's axes and scale from the
   catalogue (`ImageRecord`), or tries `zarr.json` then `.zattrs`.
+- `DatasetTree.jsx` reads `<node>/zarr.json` itself for the Fractal block of a label,
+  and says "Built from fractal_dataset.json" (found 2026-12-10, not in the list
+  above): the block comes from the catalogue (a reader the app gives), and the text
+  from the app.
 - `fragment.js` knows `app=`: harmless in the core (v2 never sets it); leave it.
 - The catalogue interface, written down in the core: `openCatalogue({ source, node,
   fetch, signal })` answers `{ source, node, dataset, plates, wells, images, tables,
@@ -149,33 +151,34 @@ Done when: every suite of the table above passes unchanged, with the same counts
 v3 build works under `/explorer/` of the app (`explorer-test-tasks`); CI green. No new
 feature in this phase.
 
-### B. `fractal-explorer-v2` on a 0.4 fixture
+### B. `ome-zarr-table-explorer` on 0.4 and 0.5 fixtures
 
-- `src/lib/catalogue/v04.js`: the same records from `.zattrs`; no block is no error.
-  The root: a plate or an image opened by URL (`#source=<URL of plate.zarr>`), until
-  question 2 is answered.
+- `src/lib/catalogue/plain.js`: the same records from the OME-Zarr metadata, 0.4
+  (`.zattrs`, at its top) or 0.5 (`zarr.json`, under `attributes.ome`); no block is no
+  error. The root: a plate or an image opened by URL (`#source=<URL of plate.zarr>`).
 - In the core: the AnnData reader opens Zarr format 2 too (`zarr.open` detects the
   format, or `open.v2`); zarrita reads its Blosc and Zstd chunks. `tables.js` accepts
-  `fractal_table_version`. Both help v3 too, so they are core changes with unit tests.
-- The fixture: `tests/fixtures/make_spike_fixture.py` of the v3 app, in 0.4
-  (`ngff_version="0.4"`), with no Fractal blocks, in the environment
-  `explorer-fixtures` (ngio 1.1.6). The same boxes and tables, so the expected numbers
-  of the v3 tests apply.
+  `fractal_table_version`. Conditions from any `condition_table`, whatever its backend.
+  These help v3 too, so they are core changes with unit tests.
+- The fixtures: `tests/fixtures/make_spike_fixture.py` of the v3 app, with no Fractal
+  blocks and no `fractal_dataset.json`, in 0.4 (`ngff_version="0.4"`) and in 0.5, in
+  the environment `explorer-fixtures` (ngio 1.1.6). The same boxes and tables, so the
+  expected numbers of the v3 tests apply.
 - The page: the catalogue, Explore, the viewer and the tree, with `capabilities`
   `{ provenance: false, freshness: false }`.
 
-Done when: on the 0.4 fixture, the catalogue lists the plate, wells, images and
-tables; the heatmap of a feature table equals what polars computes (as
-`tests/explore.spec.js` does for v3); a click on a point opens its object with the box
-of its masking ROI table; then once on the user's real v2 dataset (question 4).
+Done when: on both fixtures, the catalogue lists the plate, wells, images and tables;
+the heatmap of a feature table equals what polars computes (as `tests/explore.spec.js`
+does for v3); a click on a point opens its object with the box of its masking ROI
+table; then once on the user's real dataset (above).
 
-### C. How v2 data is reached
+### C. How the data is reached
 
-Per the answer to question 2. With Fractal server: a module like `lib/app.js` (the only
-one that knows the server's API), its sign-in, and how the files are served. Plan it
-with the user when the answer is in.
+By URL for now (decided above). With Fractal server: a module like `lib/app.js` (the only
+one that knows the server's API), its sign-in, and how the files are served. Planned
+with the user only if they ask for it.
 
 ### D. CI, docs
 
-A CI job for the v2 app (as the "Explorer" job of `.github/workflows/ci.yml`), its
-README, and `docs/explorer.md` pointing here for v2.
+A CI job for `ome-zarr-table-explorer` (as the "Explorer" job of `.github/workflows/ci.yml`), its
+README, and `docs/explorer.md` pointing here for plain OME-Zarr and Fractal v2.
