@@ -121,6 +121,29 @@ test('a project from a folder to its removal', async ({ page, request }, info) =
 	expect(existsSync(join(place, 'Plate-12', 'fractal_dataset.json'))).toBe(true);
 });
 
+test('a path that the user writes while the first list of the folders is on its way stays', async ({ page }) => {
+	// The first list waits, as on a slow place, until the test has written a path.
+	let release;
+	const held = new Promise((resolve) => (release = resolve));
+	let lists = 0;
+	await page.route(/\/api\/fs(\?|$)/, async (route) => {
+		if (lists++ === 0) await held;
+		await route.continue();
+	});
+	await page.goto('/projects');
+	await page.getByRole('button', { name: '+ New project' }).click();
+	const dialog = page.getByTestId('new-project');
+	const path = dialog.getByLabel('the path of the folder');
+	await path.fill('/no/such/folder');
+	release();
+	// The picker shows the folder where it opens, and the text of the user stays.
+	await expect(dialog.getByRole('button', { name: 'home', exact: true })).toBeVisible();
+	await expect(path).toHaveValue('/no/such/folder');
+	await path.press('Enter');
+	await expect(dialog.getByTestId('folder-error')).toContainText('no folder /no/such/folder');
+	await expect(path).toHaveValue('/no/such/folder');
+});
+
 test('a run of another project is in view from every page', async ({ page, request }) => {
 	const api = await demo(request, 'watched', { rows: 'A', columns: 1, fields: 1 });
 	await page.goto('/tasks');

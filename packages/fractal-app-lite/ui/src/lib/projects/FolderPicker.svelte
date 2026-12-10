@@ -14,7 +14,10 @@
 	let error = $state(null);
 	let asked = 0;
 
-	async function go(where, now = hidden) {
+	// `before`: the text of the input when the user asked. An answer puts its path
+	// in the input only when that text is still there: what the user writes while
+	// an answer is on its way stays.
+	async function go(where, now = hidden, before = typed) {
 		const mine = ++asked;
 		try {
 			const answer = await readFolders(where, now);
@@ -25,7 +28,8 @@
 			}
 			error = answer.error ? `the folder cannot be read: ${answer.error}` : null;
 			found = answer;
-			path = typed = answer.path;
+			path = answer.path;
+			if (typed === before) typed = answer.path;
 		} catch (problem) {
 			if (mine === asked) error = problem.message;
 		}
@@ -34,11 +38,13 @@
 	// The picker opens one time, where the caller says. A start that is not there
 	// falls back to the home folder, unless the user asked for a folder meanwhile:
 	// a list of the folders starts a program at the place, and a user can be faster.
+	// The fallback is of the same opening: it keeps the text that the input held then.
 	let opened = false;
 	$effect(() => {
 		if (opened) return;
 		opened = true;
-		go(start).then(() => found || asked !== 1 || go(null));
+		const before = typed;
+		go(start).then(() => found || asked !== 1 || go(null, hidden, before));
 	});
 
 	function toggleHidden() {
