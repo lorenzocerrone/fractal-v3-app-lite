@@ -80,6 +80,23 @@ basic-analysis-tasks = { path = "packages/basic-analysis-tasks", editable = true
 [feature.basic-analysis-tasks.tasks]
 test = "pytest -q packages/basic-analysis-tasks"
 
+# The environment of one task package: image processing (the projection), on ngio.
+[feature.image-processing-tasks.dependencies]
+python = "3.13.*"
+pytest = ">=8"
+# The conftest of the repository reads hypothesis.
+hypothesis = ">=6.100"
+
+[feature.image-processing-tasks.pypi-dependencies]
+fractal-spec = { git = "https://github.com/fractal-analytics-platform/fractal-v3-spec", tag = "v0.1.0a2" }
+fractal-hash = { path = "packages/fractal-hash", editable = true }
+fractal-disk = { path = "packages/fractal-disk", editable = true }
+fractal-task-lib = { path = "packages/fractal-task-lib", editable = true }
+image-processing-tasks = { path = "packages/image-processing-tasks", editable = true }
+
+[feature.image-processing-tasks.tasks]
+test = "pytest -q packages/image-processing-tasks"
+
 # The environment of one task package: the converter for Yokogawa CellVoyager plates.
 [feature.cellvoyager-converter.dependencies]
 python = "3.13.*"
@@ -131,6 +148,7 @@ fractal-task-lib = { path = "packages/fractal-task-lib", editable = true }
 example-tasks = { path = "packages/example-tasks", editable = true }
 basic-analysis-tasks = { path = "packages/basic-analysis-tasks", editable = true }
 cellvoyager-converter = { path = "packages/cellvoyager-converter", editable = true }
+image-processing-tasks = { path = "packages/image-processing-tasks", editable = true }
 
 # npm and Playwright keep everything in the project: the cache of npm and any
 # browser of Playwright go to .pixi, and node_modules stays in the folder of the UI.
@@ -230,6 +248,7 @@ tasks = { features = ["tasks"], no-default-feature = true }
 dev = { features = ["dev"], no-default-feature = true }
 basic-analysis-tasks = { features = ["basic-analysis-tasks"], no-default-feature = true }
 cellvoyager-converter = { features = ["cellvoyager-converter"], no-default-feature = true }
+image-processing-tasks = { features = ["image-processing-tasks"], no-default-feature = true }
 viewer = { features = ["viewer"], no-default-feature = true }
 explorer = { features = ["explorer"], no-default-feature = true }
 explorer-fixtures = { features = ["explorer-fixtures"], no-default-feature = true }

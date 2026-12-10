@@ -1,0 +1,16 @@
+[project]
+name = "image-processing-tasks"
+version = "0.1.0a0"
+description = "Image processing for Fractal v3, OME-Zarr 0.5, on ngio: minimal forms of tasks of fractal-tasks-core"
+requires-python = ">=3.12"
+dependencies = ["dask", "fractal-task-lib", "ngio>=1.1.6,<1.3", "numpy", "pydantic"]
+
+[project.scripts]
+image-processing-tasks = "image_processing_tasks:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/image_processing_tasks"]

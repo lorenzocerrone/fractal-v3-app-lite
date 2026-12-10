@@ -37,9 +37,9 @@ measurement and the plate table (`packages/basic-analysis-tasks`).
 
 Two tasks, the pattern of the converter and of the init and compute of
 `fractal-tasks-core`, in a new package `packages/image-processing-tasks`:
-- `project_init`: primary the plate. Writes the plate `<plate>_mip.zarr` (exact), its
-  wells (maybe) and one unit for each image of the source (maybe): a value with the
-  path of the source image.
+- `project_init`: primary the plate, secondary the dataset (writable) and the images to
+  project (many). Writes the plate `<output_plate_name>.zarr` (exact), its wells (maybe)
+  and one unit for each image (maybe): a value with the path of the source image.
 - `project_compute`: primary a unit, secondary the well of the unit (`parent_of`).
   Writes the projected image: one z-plane, at each level of the source, by a maximum
   (or mean, min, sum: one parameter `method`). The tables of the source are not copied.
@@ -51,6 +51,43 @@ the segmentation and the plate table on the projected plate.
 Done: unit tests of the two tasks on a small image; the workflow convert, project,
 segment, measure, plate table on `cycle1` in a real app; a change of `method` in a
 second run does the projection and everything after it again, and nothing before.
+
+#### 1, as built
+
+- The package `packages/image-processing-tasks`, its environment
+  `image-processing-tasks` in `pixi.toml` (a copy of the one of `basic-analysis-tasks`),
+  `pixi run -e image-processing-tasks test`.
+- `project_compute` reads the source lazily (dask): a well of the cardiac plate is about
+  4 GB as one array.
+- **The root of the dataset has no role.** Its record is `type: collection`,
+  `role: null`; the task library and the disk call it `dataset` inside. A task that
+  writes at the root takes it as a secondary input with `accepts: {type: collection}`
+  and `default: {parent_of: plate}`. With `role: dataset`, the engine refuses the job
+  ("dataset accepts the role dataset, not None").
+- **A step waits only for what its inputs name.** The first `project_init` took only the
+  plate of the scan: it ran at once, before any image was converted, and wrote an empty
+  plate. The engine was right; the task was wrong. `project_init` now takes the images
+  as a secondary input (`many`), that the step binds to the images of the conversion
+  (`related`, `descendant_of`); the preview shows the step waiting. The same holds for
+  every task that reads the content of a node and not only the node: the content must be
+  an input. A task of `fractal-tasks-core` that lists the images of the plate (as
+  `init_projection_hcs`) has this problem in v3 unless its images are an input.
+- **The cardiac subset does not match its metadata.** `cardiac_diff_subset` keeps 4 of
+  the 8 fields of each well; in B05 the records say timeline `L03` and the files are
+  named `L01`, so the conversion of B05 fails ("No such file"). A view in the scratchpad
+  (links, and a `MeasurementData.mlf` with only the records that have a file, each B05
+  record linked to its `L01` file) converts. The subset also holds
+  `settings_files/illum_corr_images` and `registration_params`: for the illumination
+  correction and the registration.
+- A run that ends with a failed job is `incomplete`, a final state.
+- **Done, on the cardiac `cycle1` in a real app** (project `cardiac`): convert, project,
+  segment, measure, plate table, complete in 51 s. B03 (3, 19, 4320, 5120) and B05
+  (3, 42, 4320, 5120) to (3, 1, 4320, 5120), 3 levels; the plate table of
+  `cycle1_mip.zarr` has 3,306 nuclei (607 and 2,699). A change of `method` to `mean`:
+  the preview keeps the conversion and `project_init`, has 2 jobs of `project`, the
+  steps after it waiting, and 7 nodes to overwrite; the run did that (`deleted: 7`, 15 s),
+  float32 images, 3,639 nuclei. Back to `mip` after.
+- Tests: `image-processing-tasks` 8; `basic-analysis-tasks` 25 and `tasks` 191, as before.
 
 ### 2. The registration (multiplexing)
 
