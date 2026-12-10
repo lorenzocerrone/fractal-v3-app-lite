@@ -144,32 +144,77 @@ export function uses(workflow, kind, name) {
 	return found;
 }
 
-/** The ids of the steps that a step names: in its selections, through the filters
- * that its conditions name, and through the sources that its entries name. */
-export function dependsOn(workflow, id) {
+/**
+ * What a step reads, one link for each entry of `from` that names a scan or a
+ * step: { from, output, primary, argument, relation, type, via }. `primary`: the
+ * link feeds the primary node argument; else `argument` names the secondary one.
+ * `relation`: the index of the relation (0 for a selection of `from`), with `type`
+ * the type of the relation (null for `from`). `via`: null for an entry of the
+ * selection, { condition: true } for a `has_derived` condition of its `where`,
+ * { filter } for a filter that the `where` names, and { source } for a source.
+ */
+export function inputLinks(workflow, id) {
 	const step = (workflow.steps || []).find((one) => one.id === id);
-	const found = new Set();
+	const found = [];
 	if (!step) return found;
-	const only = { steps: [step], filters: {} };
-	const named = new Set();
-	const take = (entry) => {
-		if (entry.step !== undefined) found.add(entry.step);
+	// A source names steps; a source that names a source is read once, so a cycle
+	// of sources ends.
+	const take = (entry, where, via, seen = new Set()) => {
 		if (entry.source !== undefined) {
-			for (const one of workflow.sources?.[entry.source] || []) found.add(one.step);
+			if (seen.has(entry.source)) return;
+			seen.add(entry.source);
+			for (const one of workflow.sources?.[entry.source] || []) {
+				take(one, where, via ?? { source: entry.source }, seen);
+			}
+			return;
+		}
+		const from = entry.step ?? entry.scan;
+		if (from === undefined || from === id) return;
+		found.push({ from, output: entry.output ?? null, ...where, via });
+	};
+	const read = (place, where) => {
+		for (const entry of place.from || []) take(entry, where, null);
+		for (const [condition] of conditions(place.where, '')) {
+			if (condition.type === 'has_derived') {
+				for (const entry of condition.from || []) take(entry, where, { condition: true });
+			}
+			if (condition.filter !== undefined) readFilter(condition.filter, where, condition.filter, new Set());
 		}
 	};
-	for (const [place, path] of places(only)) {
-		for (const [condition] of conditions(place.where, path)) {
-			if (condition.filter !== undefined) named.add(condition.filter);
+	// A filter, and each filter that it names, once: `named` is the filter that the
+	// step names.
+	const readFilter = (name, where, named, seen) => {
+		if (seen.has(name)) return;
+		seen.add(name);
+		for (const [condition] of conditions(workflow.filters?.[name], '')) {
+			if (condition.type === 'has_derived') {
+				for (const entry of condition.from || []) take(entry, where, { filter: named });
+			}
+			if (condition.filter !== undefined) readFilter(condition.filter, where, named, seen);
 		}
+	};
+	if (step.primary) read(step.primary, { primary: true, argument: null, relation: null, type: null });
+	for (const [name, selection] of Object.entries(step.secondary || {})) {
+		if (Array.isArray(selection.related)) {
+			for (const [index, relation] of selection.related.entries()) {
+				read(relation, { primary: false, argument: name, relation: index, type: relation.type ?? null });
+			}
+		} else read(selection, { primary: false, argument: name, relation: 0, type: null });
 	}
-	for (const [entry] of entries(only)) take(entry);
-	for (const name of named) {
-		const filter = { steps: [], filters: { [name]: workflow.filters?.[name] } };
-		for (const [entry] of entries(filter)) take(entry);
-	}
-	found.delete(id);
 	return found;
+}
+
+/** The ids of the scans and of the steps that a step names: in its selections,
+ * through the filters that its conditions name, and through the sources that its
+ * entries name. Scans and steps share one space of ids. */
+export function inputsOf(workflow, id) {
+	return new Set(inputLinks(workflow, id).map((link) => link.from));
+}
+
+/** The ids of the steps that a step names (see `inputsOf`). */
+export function dependsOn(workflow, id) {
+	const steps = new Set((workflow.steps || []).map((one) => one.id));
+	return new Set([...inputsOf(workflow, id)].filter((name) => steps.has(name)));
 }
 
 /** Why the step at `index` cannot move by `by` (-1 up, 1 down), or null: a step

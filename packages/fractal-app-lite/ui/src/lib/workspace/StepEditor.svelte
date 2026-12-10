@@ -136,7 +136,7 @@
 	{#if task}
 		<Section name="inputs" title="inputs" summary={counts ? `${counts.primary} candidates` : ''}>
 			<div class="inputs">
-				<div class="keyword">
+				<div class="keyword" data-argument={task.primary.name} data-of={step.id}>
 					<b>{task.primary.name}</b>
 					<span class="muted small">primary · {task.primary.accepts.type}</span>
 				</div>
@@ -153,7 +153,7 @@
 				{#each Object.entries(task.secondary || {}) as [name, argument]}
 					{@const mode = modeOf(name)}
 					{@const relationCounts = counts?.secondary?.[name] || []}
-					<div class="keyword">
+					<div class="keyword" data-argument={name} data-of={step.id}>
 						<b>{name}</b>
 						<span class="muted small"
 							>{argument.accepts.type}{argument.many ? ' · many' : ''}{argument.optional

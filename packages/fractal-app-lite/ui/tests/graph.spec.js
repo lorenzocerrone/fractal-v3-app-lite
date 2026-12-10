@@ -1,0 +1,62 @@
+// The workflow as a graph: each edge says what it carries and what is wrong with
+// it, lights its lineage, and opens the node argument that it feeds.
+import { test, expect } from '@playwright/test';
+import { demo, openProject } from './helpers.js';
+
+const edge = (page, from, to) => page.locator(`[data-edge="${from}>${to}"]`);
+
+test('the edges of the graph: their type, their argument, their problems, and a click to the argument', async ({
+	page,
+	request
+}) => {
+	const name = 'graph';
+	await demo(request, name);
+	await openProject(page, name);
+	await page.getByTestId('outline').getByRole('button', { name: 'graph', exact: true }).click();
+
+	// The demo reads the image of convert twice, and the label of segment and the
+	// table of measure through secondary arguments.
+	await expect(page.getByTestId('dag-edge')).toHaveCount(6);
+	await expect(edge(page, 'convert', 'measure')).toHaveClass(/t-image/);
+	await expect(edge(page, 'convert', 'measure')).toHaveClass(/primary/);
+	const label = edge(page, 'segment', 'measure');
+	await expect(label).toHaveClass(/t-label/);
+	await expect(label).toHaveClass(/secondary/);
+	await expect(edge(page, 'measure', 'well_table')).toHaveClass(/t-table/);
+
+	// A hover gives the words of the edge, and dims what is not in its lineage.
+	await label.locator('.head').hover();
+	const tip = page.getByTestId('dag-tip');
+	await expect(tip).toContainText('segment.label');
+	await expect(tip).toContainText('label, derived from');
+	await expect(tip).toContainText(/1 → 1 ×\d+/);
+	await edge(page, 'convert_init', 'well_table').locator('.head').hover();
+	await expect(edge(page, 'convert', 'segment')).toHaveClass(/dim/);
+	await expect(edge(page, 'convert_init', 'well_table')).not.toHaveClass(/dim/);
+	await page.mouse.move(0, 0);
+	await expect(tip).toBeHidden();
+	await expect(edge(page, 'convert', 'segment')).not.toHaveClass(/dim/);
+
+	// A click opens the argument that the edge feeds, in the editor of its step.
+	await label.locator('.head').click();
+	await expect(page).toHaveURL(/\?step=measure$/);
+	const argument = page.locator('[data-argument="label"][data-of="measure"]');
+	await expect(argument).toBeInViewport();
+
+	// A relation that finds nothing: the edge says so with a badge, a warning while
+	// the counts are not final (no step has run).
+	await page
+		.getByTestId('step-editor')
+		.locator('select')
+		.filter({ has: page.locator('option[value="ancestor_of"]') })
+		.selectOption('ancestor_of');
+	await expect(label.locator('.badge.warn')).toBeVisible();
+	await label.focus();
+	await expect(tip).toContainText('no candidate gets a node');
+	await expect(tip).toContainText('not final');
+
+	// Space presses an edge too.
+	await edge(page, 'convert_init', 'well_table').focus();
+	await page.keyboard.press(' ');
+	await expect(page).toHaveURL(/\?step=well_table$/);
+});
