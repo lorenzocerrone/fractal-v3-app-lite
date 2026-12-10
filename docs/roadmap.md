@@ -428,57 +428,123 @@ help.
    that is a finding for the spec.
 2. **Foreign nodes and the import**, with the two refusals of the apply that are not
    implemented.
-3. **A place, then a second runner for Slurm.** Planned on 2026-12-10, together
-   with item 6: the two need the same layer under the runner. It tests the claim
-   that a runner for a new place is small, and the rule that the server opens no
-   file of the dataset.
+3. **A runner of jobs only, the parts of the app beside it, then Slurm.** Planned on
+   2026-12-10, together with item 6. It tests the claim that a runner for a new place
+   is small, and the rule that the server opens no file of the dataset.
 
-   **The place.** The runner is the one part of the application that starts
-   commands where the dataset is. A place is the layer under it that does three
-   things there: start a command and give its output as it comes, forward a port,
-   and submit a job. The local place does each with a process of this machine; a
-   Slurm place does each over one SSH connection to a login node, and submits a job
-   with `sbatch`. `serve`, `state`, `log`, `log_part`, `environment_status` and the
-   new `install` stand on the place, and a Slurm runner is then a place of SSH and
-   a queue. `Runner.run` holds the jobs of one whole plan in one call, which Slurm can
-   serve by asking the queue inside it. The `Runner` protocol holds `state`,
-   `cancel`, `log` and `command` since phase 1, and the local runner finds a job
-   again after a restart with a process id; a Slurm runner does the same with the id
-   of its batch job. `state()` and `log()` of the local runner read the work folder,
-   so a place with no shared file system needs them through the place.
+   **Why.** The app and the server will split. The server creates no environment
+   through the runner, and it has a data service of its own, standalone, with its own
+   auth. So the runner is the part that the two share, and it must not grow what only
+   the app needs, or the runner of the app and the runner of the server diverge.
+   Issue 22 of `docs/spec-feedback.md` says the same from the side of the spec: each
+   action added to the runner makes "a runner for a new place is small" less true.
+   `LocalRunner` holds today much more than jobs:
 
-   **The data service on a cluster.** The file server (`docs/viewer.md`, "Who serves
-   the pixels") runs on the login node, next to the shared file system, and not as a
-   job of the queue: a viewer opens on a click, and a compute node is seldom reached
-   from outside. It still listens on 127.0.0.1 only, and its token still guards it
-   from the other users of the login node. The application relays it:
+   | what | methods | the server needs it of the runner |
+   | --- | --- | --- |
+   | jobs | `run`, `state`, `cancel`, `log`, `log_part`, `system_task`, `command` | yes, the same code |
+   | the environment of a package | `bin_of`, `bin_with`, the map of `FRACTAL_LITE_TASK_ENVS` | it needs to read it, from a source of its own |
+   | what the environments hold | `environment_status` | no |
+   | the data service | `serve`, `stop_serving` | no: a service of its own |
+   | the desktop | `open_viewer` (napari), `folders` (the browser of the folders) | no |
+
+   **The split.**
+
+   - **The runner runs jobs, and nothing else.** It keeps the first row, and the app
+     and the server share it. It reads the environment of a package from a lookup
+     that it is given (`Environments.bin(package, version) → bin`), and never writes
+     it: `docs/runner.md` says that the runner stores the environment of each package
+     at each version, and not who creates it (note 39). The app gives the lookup of
+     the app, the server its own.
+   - **The environments, of the app only.** The map, `environment_status`, and later
+     the install, the list and the removal (item 6). This part writes what the lookup
+     of the runner reads. The server does not use it.
+   - **The data service, of the app only.** A page asks only for an address
+     (`POST /api/datasets/{dataset}/files`), so its interface is one call,
+     `address(dataset, path, origin) → URL`. The app answers with the program
+     `serve` and its token, as today; the server with its own service and auth.
+     `serve` and `stop_serving` leave the runner.
+   - **The desktop, of the app only.** `open_viewer` and `folders` are no jobs.
+   - **The place, under all of them.** A small library, not a duty of the runner: start
+     a command where the dataset is and give its output as it comes, and forward a
+     port. The local place does each with a process of this machine; a place of SSH
+     does each over one connection to a login node. The runner starts its jobs on it,
+     and submits a job of Slurm with `sbatch` on it. The environments install on it,
+     and the data service starts `serve` on it. The transport of SSH is so written
+     one time, for the three. The server can use the same library or its own: the
+     code of the runner does not change with that choice.
+
+   ```
+             the app                              the server
+      ┌──────────────────────────┐        ┌───────────────────────────┐
+      │ environments (install)   │        │ its own install           │
+      │ data service (serve)     │        │ its own service, its auth │
+      │ napari, folders          │        │                           │
+      └────────────┬─────────────┘        └─────────────┬─────────────┘
+                   │ the lookup of the bin              │ the lookup of the bin
+                   ▼                                    ▼
+          ┌───────────────────── the same runner ─────────────────────┐
+          │ run, state, cancel, log, log_part, system_task, command   │
+          └─────────────────────────────┬─────────────────────────────┘
+                                        ▼
+                         the place: a local process | SSH
+   ```
+
+   `tests/test_boundaries.py` adds a rule: the package of the runner imports no part
+   of the app only. That is what keeps the two runners one.
+
+   Two points are open:
+
+   - `command` starts the program of a package that prints its manifest, at the
+     register. It is a probe, not a job, and it is on the runner because it runs in
+     the environment of the package. It stays there: the server needs it at the
+     register too.
+   - `folders`. Issue 31 of `docs/spec-feedback.md` proposes that a runner lists the
+     folders of its place, which this split takes away from it. If the server lists
+     the folders of the place too, `folders` stays on the runner; if not, issue 31
+     changes before it is opened.
+
+   **The data service on a cluster.** The program `serve` (`docs/viewer.md`, "Who
+   serves the pixels") runs on the login node, next to the shared file system, and
+   not as a job of the queue: a viewer opens on a click, and a compute node is seldom
+   reached from outside. It still listens on 127.0.0.1 only, and its token still
+   guards it from the other users of the login node. The application relays it:
    `/api/datasets/{dataset}/files/<token>/<path>` passes each request, with its
-   range, through the port that the place forwards. So `Runner.serve` gives an
-   address of the origin of the application, the page needs no other origin and no
-   CORS, and vizarr, the viewer of regions and the explorer stay as they are. To pass
-   bytes is not to open a file: the boundary holds. What the file server needs for
-   it: a `Host` of the relay that its check accepts; its life tied to the SSH
-   session in place of `--parent`; its port and its token on its output in place of
-   `serve.json`. The relay keeps its connections open and may compress (2.9 MB is
-   0.83 MB with gzip), and it passes a range past the end of a file as it is, which
-   vizarr needs for the index of a shard. A site that does not allow a process on a
-   login node has other ways, each a later choice: the application on the cluster
-   itself, with one tunnel to it; a web gateway of the site in front of the file
-   server; the file server as a job of the queue, with a wait; or storage that
-   already speaks HTTP, with a signed address.
+   range, through the port that the place forwards. So the address is on the origin
+   of the application, the page needs no other origin and no CORS, and vizarr, the
+   viewer of regions and the explorer stay as they are. To pass bytes is not to open
+   a file: the boundary holds. What `serve` needs for it: a `Host` of the relay that
+   its check accepts; its life tied to the SSH session in place of `--parent`; its
+   port and its token on its output in place of `serve.json`. The relay keeps its
+   connections open and may compress (2.9 MB is 0.83 MB with gzip), and it passes a
+   range past the end of a file as it is, which vizarr needs for the index of a
+   shard. A site that does not allow a process on a login node has other ways, each
+   a later choice: the application on the cluster itself, with one tunnel to it; a
+   web gateway of the site in front of `serve`; `serve` as a job of the queue, with a
+   wait; or storage that already speaks HTTP, with a signed address. This is the
+   data service of the app only; the server has its own.
 
    **The order**, with a check for each step:
 
-   1. The place, with the local transport only. The local runner moves `serve`,
-      `log` and `environment_status` onto it. Nothing changes for a user, and the
-      tests that exist say whether the move is right.
-   2. The relay of the data service, against the file server of the local runner.
-      The UI tests of the viewer and of the explorer pass through it.
-   3. `install` on the local place (item 6), with its record, its log and a button on
-      the page of the task packages.
-   4. The place of SSH, then the Slurm runner on it. `serve`, `install`, `state` and
-      `log` work there once the place does. A note of `docs/spec-notes.md` says
-      whether a remote data service is of the specification or of each runner.
+   1. The split, with nothing new for a user. The map and `environment_status` go to
+      the environments, `serve` and `stop_serving` to the data service, `open_viewer`
+      (and `folders`, once the open point is answered) to the desktop; the runner
+      takes the lookup of the bin. The tests that exist say whether the move is
+      right, and the new rule of the boundary test holds it.
+   2. The place, with the local transport only, under the runner, the environments
+      and the data service. Nothing changes for a user.
+   3. The install, in the environments (item 6), with its record, its log and a
+      button on the page of the task packages.
+   4. The relay of the data service, against `serve` on this machine. The UI tests of
+      the viewer and of the explorer pass through it.
+   5. Later: the place of SSH, then the Slurm runner on it. The runner, the install
+      and the data service work there once the place does. A note of
+      `docs/spec-notes.md` says that the data service is not of the runner.
+      `Runner.run` holds the jobs of one whole plan in one call, which Slurm can
+      serve by asking the queue inside it. The local runner finds a job again after
+      a restart with a process id; a Slurm runner does the same with the id of its
+      batch job. `state()` and `log()` of the local runner read the work folder, so
+      a place with no shared file system needs them through the place.
 
 4. **Send the open points to the specification.** `docs/spec-notes.md` holds 54;
    each should become an issue or a change upstream, so that a second implementation
@@ -494,23 +560,24 @@ help.
    the start. Only then build a faster engine: `docs/engine-performance.md` holds the
    options, the numbers and the order.
 
-6. **A runner that installs a task package.** Register a package from a pixi or PyPI
-   name; the runner creates and stores its environment at its place. Phase 2 has the
-   half of it: the runner starts each job in the environment of its package, from a
-   map that someone wrote. What is missing is who writes the map. Planned on
-   2026-12-10 as a step of item 3: the runner writes it, at its place.
+6. **An install of a task package.** Register a package from a pixi or PyPI name, and
+   its environment is created at the place. Phase 2 has the half of it: the runner
+   starts each job in the environment of its package, from a map that someone wrote.
+   What is missing is who writes the map. Planned on 2026-12-10 as a step of item 3:
+   the environments of the app write it, and the runner only reads it. The server
+   installs in its own way, and its runner reads its own map.
 
    ```
    POST /api/packages/install  {"source": "pypi", "spec": "<name>==<version>"}
-     → Runner.install(spec), at the place:
-         fractal-system-task install …   an environment in <runner home>/envs/<name>/<version>/
-         <bin>/<command> --manifest      as environment_status finds a package today
+     → the environments of the app, on the place:
+         pixi                            an environment in <home>/envs/<name>/<version>/
+         <bin>/<command> --manifest      through Runner.command, as at a register today
      ← {name, version, bin, manifest, lock}
      → register_manifest, with the checks of A14 and A20
    ```
 
-   - The map is of the runner, at its place. `FRACTAL_LITE_TASK_ENVS` stays for an
-     environment that a user installed by hand.
+   - `FRACTAL_LITE_TASK_ENVS` stays, for an environment that a user installed by
+     hand: the environments of the app read it beside what they installed.
    - One environment for each name and version, and no change to it after the
      install. A manifest is registered by its name and its version, and a job keeps
      the name and the version of its task, so a new version is a new environment
@@ -518,22 +585,23 @@ help.
      The `pixi.lock` stays beside the environment, and the record of the package
      holds its hash.
    - An install is long and can fail halfway, as a run can: it has a record, events
-     on the websocket, its log through `log_part`, and a stop. A failed install
-     registers nothing, and its folder goes. A22 holds: no package is replaced while
-     a project that uses it changes its dataset, and a new version replaces nothing.
-   - On Slurm the install runs on the login node, which reaches the internet when a
-     compute node does not, into a folder of the shared file system that the site
-     names (not the home, for its quota), with the cache of pixi beside it. A login
-     node can differ from a compute node in its processor or its CUDA, so `install`
-     takes where it runs, and a site can give a short job of the right partition.
+     on the websocket, its log, and a stop. A failed install registers nothing, and
+     its folder goes. A22 holds: no package is replaced while a project that uses it
+     changes its dataset, and a new version replaces nothing.
+   - With a place of SSH the install runs on the login node, which reaches the
+     internet when a compute node does not, into a folder of the shared file system
+     that the site names (not the home, for its quota), with the cache of pixi beside
+     it. A login node can differ from a compute node in its processor or its CUDA, so
+     the install takes where it runs, and a site can give a short job of the right
+     partition.
    - An install runs code of others at the place: the scripts of a build, then the
      package itself. On the machine of the user it is what pixi in a terminal does.
-     On a cluster or a server of several people it needs a gate first: the sources
-     that are allowed, or an install by an administrator only. That is decided
-     before the button exists.
+     Where several people share the place it needs a gate first: the sources that are
+     allowed, or an install by an administrator only. That is decided before the
+     button exists.
    - It is not of the specification. A note beside note 51 of `docs/spec-notes.md`
-     says what this application chose: the runner owns the environments, and what
-     the record of an install holds.
+     says what this application chose: the runner reads the environments and does
+     not create them, and what the record of an install holds.
 
 ## Phase 5. Distribution
 
@@ -583,9 +651,12 @@ Phase 0, phase 1 and phase 2 are done, on 2026-12-07 and 2026-12-08. What follow
 was written before them. The next step is one of the two decisions at the end of
 this page: phase 3 for a tool, or phase 4 for the specification.
 
-On 2026-12-10: item 3 and item 6 of phase 4 are one track, the place under the
-runner, and its first two steps change nothing for a user and need no cluster. The
-done check of phase 3 and the README come first, as they are small.
+On 2026-12-10: the app and the server will split, and the runner is what they
+share. So item 3 and item 6 of phase 4 are one track: first the runner gives what
+only the app needs to parts of the app beside it, then the place under them, then
+the install. Its first two steps change nothing for a user and need no cluster, and
+Slurm waits. The README is done; the done check of phase 3 waits for a person who
+did not write the app.
 
 Phase 0, since each of its bugs can remove data of a user and each fix is small. Then
 phase 1, items 1 to 4, and item 1 of phase 2 at the same time. The tests say whether
