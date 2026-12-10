@@ -1,13 +1,14 @@
-"""The runner gives the files of a dataset to a viewer in a page: it starts the
-program ``serve`` of the system tasks, and opens no file of the dataset itself. The
-program here is of the test: it writes its state and waits."""
+"""The data service of the application gives the files of a dataset to a viewer in
+a page: it starts the program ``serve`` of the system tasks, and opens no file of
+the dataset itself. The program here is of the test: it writes its state and waits."""
 
 import json
 import os
 import sys
 
 import pytest
-from fractal_runner_local import CommandFailed, LocalRunner
+from fractal_app_lite.errors import Refused
+from fractal_app_lite.files import LocalFiles
 from fractal_spec.models.node.db import DatasetRecord
 
 # It says what it was given, writes the state that the runner waits for, and waits.
@@ -33,10 +34,10 @@ def runner(tmp_path):
     bin.mkdir()
     (bin / "fractal-system-task").write_text(FAKE)
     (bin / "fractal-system-task").chmod(0o755)
-    runner = LocalRunner(tmp_path / "work", bin, kill_after=5)
+    runner = LocalFiles(tmp_path / "work", bin, kill_after=5)
     yield runner
     for name in list(runner._serving):
-        runner.stop_serving(name)
+        runner.stop(name)
 
 
 @pytest.fixture
@@ -61,7 +62,7 @@ def alive(pid: int) -> bool:
 
 
 def test_the_runner_starts_the_server_of_the_files(runner, dataset, tmp_path):
-    address = runner.serve(dataset, [HERE])
+    address = runner.address(dataset, [HERE])
     pid = process_of(address)
     assert address == f"http://127.0.0.1:4321/token-{pid}"
     state = tmp_path / "work" / "screen" / "serve" / "serve.json"
@@ -72,57 +73,57 @@ def test_the_runner_starts_the_server_of_the_files(runner, dataset, tmp_path):
     assert (state.parent / "serve.log").is_file()
 
     # One process for a dataset: a second question finds it.
-    assert runner.serve(dataset, [HERE]) == address
-    assert runner.serve(dataset) == address
+    assert runner.address(dataset, [HERE]) == address
+    assert runner.address(dataset) == address
     assert len(calls(tmp_path)) == 1
 
     # Another dataset has its own.
     other = DatasetRecord(name="other", folder=str(tmp_path / "other"), ome_zarr_version="0.5")
-    second = runner.serve(other, [HERE])
+    second = runner.address(other, [HERE])
     assert second != address and alive(pid) and alive(process_of(second))
     assert calls(tmp_path)[1][1] == str(tmp_path / "other")
 
-    assert runner.stop_serving(dataset) is True
+    assert runner.stop(dataset) is True
     assert not alive(pid) and alive(process_of(second))
-    assert runner.stop_serving(dataset) is False
-    assert runner.stop_serving("other") is True
-    assert runner.stop_serving("never") is False
+    assert runner.stop(dataset) is False
+    assert runner.stop("other") is True
+    assert runner.stop("never") is False
 
 
 def test_a_new_page_and_a_server_that_ended(runner, dataset, tmp_path):
-    first = runner.serve(dataset, [HERE])
+    first = runner.address(dataset, [HERE])
     # A page of another address of this machine asks: the server starts again, and
     # it answers both.
-    second = runner.serve(dataset, ["http://localhost:8765"])
+    second = runner.address(dataset, ["http://localhost:8765"])
     assert second != first and not alive(process_of(first))
     assert calls(tmp_path)[1][7:] == ["--origin", HERE, "--origin", "http://localhost:8765"]
-    assert runner.serve(dataset, [HERE]) == second
+    assert runner.address(dataset, [HERE]) == second
 
     # The server ended, as after a time with no request: the next question starts one.
     os.kill(process_of(second), 9)
     runner._serving["screen"][0].wait()
-    third = runner.serve(dataset, [HERE])
+    third = runner.address(dataset, [HERE])
     assert third != second and alive(process_of(third))
     assert len(calls(tmp_path)) == 3
 
     # The dataset has another folder now: the server of the old one ends.
     moved = dataset.model_copy(update={"folder": str(tmp_path / "moved")})
-    fourth = runner.serve(moved)
+    fourth = runner.address(moved)
     assert not alive(process_of(third))
     assert calls(tmp_path)[3][1] == str(tmp_path / "moved") and "--origin" not in calls(tmp_path)[3]
-    assert runner.serve(moved) == fourth
+    assert runner.address(moved) == fourth
 
 
 def test_a_server_that_does_not_start(runner, dataset, tmp_path):
     (tmp_path / "bin" / "fails").write_text("")
-    with pytest.raises(CommandFailed, match="did not start: the dataset is not there"):
-        runner.serve(dataset, [HERE])
+    with pytest.raises(Refused, match="did not start: the dataset is not there"):
+        runner.address(dataset, [HERE])
     assert "screen" not in runner._serving
     (tmp_path / "bin" / "fails").unlink()
-    assert runner.serve(dataset, [HERE]).startswith("http://127.0.0.1:4321/token-")
+    assert runner.address(dataset, [HERE]).startswith("http://127.0.0.1:4321/token-")
 
-    empty = LocalRunner(tmp_path / "work", tmp_path / "nothing")
-    with pytest.raises(CommandFailed, match="fractal-system-task is not a command"):
-        empty.serve(dataset)
+    empty = LocalFiles(tmp_path / "work", tmp_path / "nothing")
+    with pytest.raises(Refused, match="fractal-system-task is not a command"):
+        empty.address(dataset)
     with pytest.raises(ValueError, match="not a name for the work folder"):
-        runner.serve(dataset.model_copy(update={"name": "../x"}))
+        runner.address(dataset.model_copy(update={"name": "../x"}))

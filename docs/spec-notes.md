@@ -273,8 +273,9 @@ the specification, "Unreleased").
     file there, and the projects whose workflow names the package. It also lists the
     commands of the place that print a manifest and that no registered package is
     of, and the packages that a workflow names and that are not registered. The
-    runner answers the part about its place (`Runner.environment_status`), and it
-    starts nothing for it: for the default environment it reads what the installer
+    environments of the application answer the part about the place
+    (`LocalEnvironments.status`), and start nothing for it; the runner only reads
+    the map (`Environments.bin`): for the default environment it reads what the installer
     wrote about each distribution, and a distribution that needs `fractal-task-lib`
     is a task package. A package that is built with no task library is not found,
     and a user names its command.
@@ -298,7 +299,8 @@ the specification, "Unreleased").
     beside `apply` and `scan`, and it changes nothing, so it takes no lock of the
     dataset and runs while a run does. A view can so read a chunk that a job is
     writing: it shows an error, and reads again when the node has a new hash.
-    The runner starts it (`Runner.serve`, `Runner.stop_serving`), and the
+    The data service of the application starts it (`LocalFiles.address` and
+    `stop`), not the runner, and the
     application gives its address to the page (`POST` and `DELETE
     /api/datasets/{dataset}/files`). The address holds a token, and the server
     names in its answers only the origin that the application passed, so the guard

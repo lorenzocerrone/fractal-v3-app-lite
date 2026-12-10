@@ -1,8 +1,9 @@
 """Where the tasks of each package run, for a person who manages the task packages:
-the runner reads names of files and what the installer wrote, and starts nothing."""
+the environments of the application read names of files and what the installer
+wrote, and start nothing."""
 
 import pytest
-from fractal_runner_local import LocalRunner, task_commands
+from fractal_app_lite.environments import LocalEnvironments, task_commands
 
 
 def _bin(folder, *names):
@@ -38,11 +39,11 @@ def runner(tmp_path):
     _installed(env, "tool", ["numpy"], ["tool"])  # no task library: no task package
     _installed(env, "fractal_task_lib", ["pydantic"])  # the library itself has no command
     _installed(env, "numpy")
-    runner = LocalRunner(tmp_path / "work", default)
-    runner.environments["converter"] = _bin(tmp_path / "converter" / "bin", "converter", "python")
-    runner.environments[("segmenters", "2.0.0")] = _bin(tmp_path / "seg2" / "bin", "other")
-    runner.environments["planned"] = tmp_path / "planned" / "bin"  # not installed yet
-    return runner
+    environments = LocalEnvironments(default)
+    environments.set("converter", _bin(tmp_path / "converter" / "bin", "converter", "python"))
+    environments.set(("segmenters", "2.0.0"), _bin(tmp_path / "seg2" / "bin", "other"))
+    environments.set("planned", tmp_path / "planned" / "bin")  # not installed yet
+    return environments
 
 
 def test_the_environment_of_each_package(runner, tmp_path):
@@ -52,7 +53,7 @@ def test_the_environment_of_each_package(runner, tmp_path):
         ("segmenters", "1.0.0"),
         ("planned", "1"),
     ]
-    answer = runner.environment_status(pairs)
+    answer = runner.status(pairs)
     default = str(tmp_path / "tasks" / "bin")
     assert answer["default"] == {"bin": default, "exists": True}
     assert answer["packages"] == [
@@ -86,11 +87,11 @@ def test_the_environment_of_each_package(runner, tmp_path):
             "exists": False,
         },
     ]
-    assert runner.environment_status()["packages"] == []
+    assert runner.status()["packages"] == []
 
 
 def test_the_commands_that_print_a_manifest(runner, tmp_path):
-    found = runner.environment_status()["found"]
+    found = runner.status()["found"]
     assert [(one["name"], one["command"], one["environment"], one["exists"]) for one in found] == [
         # An environment of the map is of the package of its name.
         ("converter", "converter", "own", True),
@@ -113,16 +114,29 @@ def test_the_task_commands_of_an_environment(runner, tmp_path):
 
 
 def test_a_default_environment_that_does_not_exist(tmp_path):
-    runner = LocalRunner(tmp_path / "work", tmp_path / "nothing" / "bin")
-    answer = runner.environment_status([("a", "1")])
+    answer = LocalEnvironments(tmp_path / "nothing" / "bin").status([("a", "1")])
     assert answer["default"]["exists"] is False
     assert answer["packages"][0]["exists"] is False and answer["found"] == []
 
 
-def test_the_runner_starts_nothing(runner, monkeypatch):
+def test_the_status_starts_nothing(runner, monkeypatch):
     def refuse(*_, **__):
         raise AssertionError("the status starts no program")
 
     monkeypatch.setattr("subprocess.Popen", refuse)
     monkeypatch.setattr("os.system", refuse)
-    assert len(runner.environment_status([("converter", "0.3.0")])["found"]) == 5
+    assert len(runner.status([("converter", "0.3.0")])["found"]) == 5
+
+
+def test_the_runner_reads_the_map_and_a_reload_replaces_it(tmp_path):
+    """The runner reads ``bin`` and ``bins``; a reload gives a new map in one step."""
+    maps = [{"converter": tmp_path / "c1"}, {("converter", "2"): tmp_path / "c2"}]
+    environments = LocalEnvironments(tmp_path / "tasks", maps[0], lambda: maps[1])
+    assert environments.bin("converter", "1") == tmp_path / "c1"
+    assert environments.bin("other", "1") is None
+    assert environments.bins() == [tmp_path / "c1"] and environments.reloadable
+    environments.reload()
+    assert environments.bin("converter", "1") is None
+    assert environments.bin("converter", "2") == tmp_path / "c2"
+    with pytest.raises(Exception, match="cannot read them again"):
+        LocalEnvironments(tmp_path / "tasks").reload()

@@ -16,6 +16,7 @@ from pathlib import Path
 
 import pytest
 from fractal_app_lite import Application
+from fractal_app_lite.environments import LocalEnvironments
 from fractal_runner_local import LocalRunner
 
 from tests.helpers.ome import open_each_node
@@ -91,8 +92,8 @@ def story(tmp_path, request):
             pytest.skip("the environments of the task packages are not installed")
         if not (default / "fractal-harness").is_file():
             pytest.skip("the environment tasks is not installed")
-        runner = LocalRunner(home / "work", default)
-        runner.environments.update(bins)
+        environments = LocalEnvironments(default, bins)
+        runner = LocalRunner(home / "work", default, environments=environments)
     app = Application(home, runner)
     for name in PACKAGES:
         app.register_command(name)

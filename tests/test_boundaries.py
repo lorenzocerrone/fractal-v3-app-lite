@@ -89,15 +89,6 @@ def test_imports(package):
     assert dists <= declared(package), f"{package} imports what it does not declare"
 
 
-def test_the_runner_and_the_disk_side_name_the_same_dataset_document():
-    """The runner imports nothing of the disk side, and it knows a dataset in a
-    folder by the name of its document."""
-    from fractal_disk import v05
-    from fractal_runner_local import DATASET_DOCUMENT
-
-    assert DATASET_DOCUMENT == v05.DATASET_DOCUMENT
-
-
 def test_e7_the_local_runner_has_each_method_of_the_protocol():
     """E7 of docs/bugs.md: the protocol names what the engine and the server call on
     a runner, and the local runner takes the same arguments."""
@@ -118,11 +109,6 @@ def test_e7_the_local_runner_has_each_method_of_the_protocol():
         "cancel",
         "log",
         "log_part",
-        "open_viewer",
-        "serve",
-        "stop_serving",
-        "folders",
-        "environment_status",
         "command",
         "refuses",
     ]
@@ -130,3 +116,35 @@ def test_e7_the_local_runner_has_each_method_of_the_protocol():
         wanted = list(inspect.signature(getattr(Runner, name)).parameters)
         given = list(inspect.signature(getattr(LocalRunner, name)).parameters)
         assert given[: len(wanted)] == wanted, name
+
+
+def test_the_runner_runs_jobs_and_nothing_else():
+    """The application and the server share the runner (docs/roadmap.md, phase 4,
+    item 3). What only the application needs is in parts of the application beside
+    it, and the runner names none of them: the environments that the application
+    writes, the data service, napari and the folders of the place."""
+    import inspect
+
+    from fractal_runner_local import LocalRunner
+
+    public = {
+        name
+        for name, value in vars(LocalRunner).items()
+        if inspect.isfunction(value) and not name.startswith("_")
+    }
+    assert public == {
+        "work",
+        "bin_of",
+        "bin_with",
+        "is_command",
+        "refuses",
+        "command",
+        "job_folder",
+        "result_file",
+        "state",
+        "cancel",
+        "run",
+        "log_part",
+        "log",
+        "system_task",
+    }, "a new method of the runner: is it of the jobs, or of the application only?"

@@ -528,7 +528,18 @@ help.
 
    **The order**, with a check for each step:
 
-   1. The split, with nothing new for a user. The map and `environment_status` go to
+   1. Done on 2026-12-10. `LocalRunner` holds the jobs only, and takes the lookup of
+      `Environments` (`bin`, `bins`). Beside it, in `fractal-app-lite`:
+      `environments.py` (`LocalEnvironments`: the map, its reload, `status`),
+      `files.py` (`LocalFiles`: `address`, `stop`) and `desktop.py` (`Desktop`:
+      `open_viewer`, `folders`). `folders` is the program `fractal-system-task
+      folders`, which the runner starts as a command; the command of the system
+      tasks loads its modules only for a system task, so a list of the folders
+      starts in about 50 ms. The protocol `Runner` of the engine lost
+      `open_viewer`, `serve`, `stop_serving`, `folders` and `environment_status`,
+      and `tests/test_boundaries.py` holds the methods of `LocalRunner` to those of
+      the jobs. The HTTP API and the page did not change. What it was:
+      The split, with nothing new for a user. The map and `environment_status` go to
       the environments, `serve` and `stop_serving` to the data service, `open_viewer`
       and `folders` to the desktop, `folders` as a program of the system tasks; the runner
       takes the lookup of the bin. The tests that exist say whether the move is

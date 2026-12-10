@@ -5,6 +5,12 @@ harness for each job, and one process for each system task. It imports neither: 
 starts the commands ``fractal-harness`` and ``fractal-system-task`` of the environment
 of the place.
 
+The runner runs jobs, and nothing else: the application and the server share it.
+What only the application needs (the environments that it installs, the server of
+the files for a page, napari, the folders of the place) is in parts of the
+application beside it (docs/roadmap.md, phase 4, item 3). The runner reads the
+environment of a task package from a lookup that it is given, and writes none.
+
 A job outlives the runner. The process of a harness is in its own session, and the
 runner writes the process id and the start time of the process in the work folder of
 the job, in ``process.json``. A runner that starts later finds the process again with
@@ -15,7 +21,6 @@ alone is not enough, because the system gives the id of an ended process to a ne
 import json
 import os
 import queue
-import re
 import shlex
 import signal
 import subprocess
@@ -26,7 +31,7 @@ import uuid
 from collections.abc import Callable, Iterator, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import TypeGuard
+from typing import Protocol, TypeGuard
 
 from fractal_spec.models.base import Model
 from fractal_spec.models.node.db import DatasetRecord
@@ -34,11 +39,6 @@ from fractal_spec.models.run.db import JobState, JobUpdate
 from fractal_spec.models.task.common import Job, ProbeJob
 
 ERROR_LINES = 8
-# The name of the document of a dataset in its folder, for OME-Zarr 0.5: see the
-# layout on disk of the specification. The runner looks for the name, and opens no
-# file with it.
-DATASET_DOCUMENT = "fractal_dataset.json"
-MAX_FOLDERS = 2000  # the most folders in one answer of ``folders``
 
 
 class CommandFailed(Exception):
@@ -65,50 +65,6 @@ def one_name(name: object) -> TypeGuard[str]:
         and name not in ("", ".", "..")
         and not any(letter in "/\\" or ord(letter) < 32 for letter in name)
     )
-
-
-TASK_LIBRARY = "fractal-task-lib"  # a distribution that needs it is a task package
-
-
-def task_commands(folder: Path) -> list[str]:
-    """The commands, in the folder ``bin`` of an environment, of each installed
-    distribution that needs the task library: such a command prints the manifest of
-    a task package. This reads what the installer wrote about each distribution
-    (``entry_points.txt`` and ``METADATA``), and starts nothing. A task package that
-    is built with no task library is not found: a user names its command."""
-    found = set()
-    for info in folder.parent.glob("lib/python*/site-packages/*.dist-info"):
-        try:
-            points = (info / "entry_points.txt").read_text(errors="replace")
-        except OSError:
-            continue  # most distributions have no command
-        scripts, inside = [], False
-        for line in points.splitlines():
-            line = line.strip()
-            if line.startswith("["):
-                inside = line == "[console_scripts]"
-            elif inside and "=" in line and not line.startswith(("#", ";")):
-                scripts.append(line.split("=", 1)[0].strip())
-        if not scripts:
-            continue
-        try:
-            metadata = (info / "METADATA").read_text(errors="replace")
-        except OSError:
-            continue
-        needs = re.findall(r"(?m)^Requires-Dist:\s*([A-Za-z0-9._-]+)", metadata)
-        if any(re.sub(r"[-_.]+", "-", name).lower() == TASK_LIBRARY for name in needs):
-            found.update(name for name in scripts if one_name(name) and (folder / name).is_file())
-    return sorted(found)
-
-
-def normal_path(path: object) -> TypeGuard[str]:
-    """True for a relative path in its normal form, with ``/``: no empty part, no
-    ``.``, no ``..``, no ``\\`` and no NUL. The path of a node is one."""
-    if not isinstance(path, str) or not path or path.startswith("/"):
-        return False
-    if "\\" in path or "\0" in path:
-        return False
-    return all(part not in ("", ".", "..") for part in path.split("/"))
 
 
 def started_at(pid: int) -> str | None:
@@ -141,6 +97,22 @@ def started_at(pid: int) -> str | None:
     return words[1].strip()
 
 
+class Environments(Protocol):
+    """Where the environment of each task package is: the runner reads it, and never
+    writes it. The application gives the lookup of the environments that it knows,
+    the server its own (docs/runner.md: the runner stores the environment of each
+    package at each version, and not who creates it)."""
+
+    def bin(self, package: str, version: str) -> Path | None:
+        """The folder ``bin`` of the environment of a package at a version, or None
+        for the default environment."""
+        ...
+
+    def bins(self) -> Sequence[Path]:
+        """The folder ``bin`` of each environment of a task package."""
+        ...
+
+
 class LocalRunner:
     def __init__(
         self,
@@ -151,37 +123,30 @@ class LocalRunner:
         job_time: float | None = None,
         command_time: float | None = 60.0,
         system_time: float | None = None,
-        viewer: str | Path | None = None,
+        environments: Environments | None = None,
     ):
         """``work`` holds one work folder for each dataset. ``environment`` is the
         folder ``bin`` of the default environment: the harness and the system tasks
-        start from it, and so does each task package that ``environments`` does not
-        name. A cancel asks the processes of a job to end, and kills them after
-        ``kill_after`` seconds.
+        start from it, and so does each task package that ``environments`` gives no
+        environment of its own. A cancel asks the processes of a job to end, and
+        kills them after ``kill_after`` seconds.
 
         At most ``max_workers`` jobs run at one time, for every call of ``run``
         together. ``job_time``, ``command_time`` and ``system_time`` are the time
         limits of a job, of a command and of a system task, in seconds; None is no
         limit. The runner ends what passes its limit."""
         self.work_root, self.default = Path(work), Path(environment)
-        # The folder ``bin`` of the environment of the viewer, or None.
-        self.viewer = Path(viewer) if viewer is not None else None
         self.max_workers, self.kill_after = max_workers, kill_after
         self.job_time, self.command_time, self.system_time = job_time, command_time, system_time
-        # The folder ``bin`` of the environment of a task package, by its name and
-        # version, or by its name for each version. The runner creates none: someone
-        # installed each one before (docs/runner.md, "stores the environment").
-        self.environments: dict[tuple[str, str] | str, Path] = {}
+        # The lookup of the environment of each task package, or None: each package
+        # runs in the default environment. The runner creates none.
+        self.environments = environments
         self._todo: queue.SimpleQueue = queue.SimpleQueue()
         self._workers: list[threading.Thread] = []
         self._lock = threading.Lock()
         # One lock for each dataset: its system tasks run one after the other
         # (docs/runner.md), whoever starts them.
         self._system_locks: dict[str, threading.Lock] = {}
-        # The server of the files of each dataset that a page looks at: its process,
-        # the folder that it serves, the pages that read it, and its address.
-        self._serving: dict[str, tuple[subprocess.Popen, str, frozenset[str], str]] = {}
-        self._serve_lock = threading.Lock()
 
     def work(self, dataset: DatasetRecord | str) -> Path:
         name = dataset if isinstance(dataset, str) else dataset.name
@@ -192,21 +157,22 @@ class LocalRunner:
     def bin_of(self, task=None) -> Path:
         """The folder ``bin`` of the environment of a task package, or the default
         one. ``task`` names a package and a version."""
-        if task is None:
+        if task is None or self.environments is None:
             return self.default
-        by_version = self.environments.get((task.package, task.version))
-        return by_version or self.environments.get(task.package) or self.default
+        return self.environments.bin(task.package, task.version) or self.default
 
     def bin_with(self, name: object) -> Path:
         """The first environment whose folder ``bin`` holds a file with this name:
         the default one, then each environment of a task package. The default one
         when none does."""
-        for folder in (self.default, *self.environments.values()):
+        others = self.environments.bins() if self.environments is not None else ()
+        for folder in (self.default, *others):
             if one_name(name) and (folder / name).is_file():
                 return folder
         return self.default
 
-    def _environment(self, folder: Path) -> dict[str, str]:
+    @staticmethod
+    def _environment(folder: Path) -> dict[str, str]:
         return os.environ | {"PATH": f"{folder}{os.pathsep}{os.environ.get('PATH', '')}"}
 
     def is_command(self, name: object, task=None) -> TypeGuard[str]:
@@ -228,51 +194,6 @@ class LocalRunner:
             f"the command {command!r} of a task: {first!r} is not a command of the "
             f"environment {self.bin_of(task)}"
         )
-
-    def environment_status(self, packages: Sequence[tuple[str, str]] = ()) -> dict:
-        """Where the tasks of each package run, and which environments of this
-        machine hold a task package, for a person who manages the packages.
-
-        ``default``: the folder ``bin`` of the default environment. ``packages``:
-        for each pair of a name and a version, its folder ``bin``, whether the
-        folder exists, and where the choice comes from: ``version`` and ``package``
-        for an environment of its own, ``default`` for the default one. ``found``:
-        each command that prints the manifest of a task package. An environment of
-        the map is of the package of its name (``environment`` is ``own``). In the
-        default environment (``default``), the commands are those of each installed
-        distribution that needs the task library, see ``task_commands``. The runner
-        reads names of files and what the installer wrote about each distribution:
-        it starts nothing."""
-
-        def place(folder: Path) -> dict:
-            return {"bin": str(folder), "exists": folder.is_dir()}
-
-        answer: dict = {"default": place(self.default), "packages": [], "found": []}
-        for package, version in packages:
-            if (package, version) in self.environments:
-                folder, source = self.environments[(package, version)], "version"
-            elif package in self.environments:
-                folder, source = self.environments[package], "package"
-            else:
-                folder, source = self.default, "default"
-            answer["packages"].append(
-                {"package": package, "version": version, "source": source} | place(folder)
-            )
-        for key, folder in self.environments.items():
-            name = key if isinstance(key, str) else key[0]
-            answer["found"].append(
-                {
-                    "name": name,
-                    "command": name if one_name(name) and (folder / name).is_file() else None,
-                    "environment": "own",
-                }
-                | place(folder)
-            )
-        for name in task_commands(self.default):
-            answer["found"].append(
-                {"name": name, "command": name, "environment": "default"} | place(self.default)
-            )
-        return answer
 
     NO_LIMIT = -1.0  # for ``command``: no time limit, where None is the default limit
 
@@ -519,195 +440,6 @@ class LocalRunner:
             # with no one to read its end: wait for each job that was submitted.
             while ended < submitted:
                 ended += updates.get().state in ("done", "failed")
-
-    # The viewer ---------------------------------------------------------------------
-
-    def open_viewer(self, dataset: DatasetRecord, path: str) -> int:
-        """Start napari on one node of a dataset, with the reader of OME-Zarr, and
-        return at once with its process id. napari runs on its own: the runner does
-        not wait for it, and the user closes it. What it prints goes to
-        ``viewer.log`` in the work folder of the dataset. The runner opens no file of
-        the dataset: it gives napari the folder of the node."""
-        if not normal_path(path):
-            raise CommandFailed(f"{path!r} is not the path of a node of the dataset")
-        if self.viewer is None or not (self.viewer / "napari").is_file():
-            raise CommandFailed(
-                "no viewer: install the environment viewer (pixi install -e viewer), "
-                "or set FRACTAL_LITE_VIEWER_BIN"
-            )
-        folder = self.work(dataset)
-        folder.mkdir(parents=True, exist_ok=True)
-        with (folder / "viewer.log").open("ab") as log:
-            process = subprocess.Popen(
-                [
-                    str(self.viewer / "napari"),
-                    "--plugin",
-                    "napari-ome-zarr",
-                    str(Path(dataset.folder) / path),
-                ],
-                stdin=subprocess.DEVNULL,
-                stdout=log,
-                stderr=subprocess.STDOUT,
-                env=self._environment(self.viewer),
-                start_new_session=True,  # it outlives a stop of the server
-            )
-        return process.pid
-
-    SERVE_IDLE = 900.0  # seconds with no request after which the file server ends
-    SERVE_START = 20.0  # seconds that the runner waits for the file server to be ready
-
-    def serve(self, dataset: DatasetRecord, origins: Sequence[str] = ()) -> str:
-        """Give the files of a dataset to a viewer in a page, and return the address
-        of the dataset there: ``http://127.0.0.1:<port>/<token>``.
-
-        The runner opens no file of the dataset: it starts the program ``serve`` of
-        the system tasks, which is on the side of the disk, with the folder of the
-        dataset. One such process runs for a dataset. It answers a read of a file
-        to who holds its token, and names only ``origins`` as pages that read an
-        answer. It ends by itself after ``SERVE_IDLE`` seconds with no request, and
-        when this process is gone. What it prints goes to ``serve/serve.log`` in the
-        work folder of the dataset, and its port and its token to ``serve.json``
-        there, which only the user reads."""
-        wanted = frozenset(origins)
-        with self._serve_lock:
-            running = self._serving.get(dataset.name)
-            if running is not None:
-                process, folder, known, address = running
-                # The same dataset, each page that asks is known, and it still runs.
-                if process.poll() is None and folder == dataset.folder and wanted <= known:
-                    return address
-                wanted |= known if folder == dataset.folder else frozenset()
-                self._stop_serving(dataset.name)
-            if not self.is_command("fractal-system-task"):
-                raise CommandFailed(
-                    f"fractal-system-task is not a command of the environment {self.default}"
-                )
-            place = self.work(dataset) / "serve"
-            place.mkdir(parents=True, exist_ok=True)
-            state = place / "serve.json"
-            state.unlink(missing_ok=True)
-            command = [
-                str(self.default / "fractal-system-task"),
-                "serve",
-                str(dataset.folder),
-                str(state),
-                "--idle",
-                str(self.SERVE_IDLE),
-                "--parent",
-                str(os.getpid()),
-            ]
-            for origin in sorted(wanted):
-                command += ["--origin", origin]
-            with (place / "serve.log").open("ab") as log:
-                process = subprocess.Popen(
-                    command,
-                    stdin=subprocess.DEVNULL,
-                    stdout=log,
-                    stderr=subprocess.STDOUT,
-                    env=self._environment(self.default),
-                    start_new_session=True,  # a stop of a run does not reach it
-                )
-            limit = time.monotonic() + self.SERVE_START
-            while not state.is_file():
-                if process.poll() is not None or time.monotonic() > limit:
-                    process.kill()
-                    process.wait()
-                    try:
-                        said = _last_lines((place / "serve.log").read_text(errors="replace"))
-                    except OSError:
-                        said = ""
-                    raise CommandFailed(f"the server of the files did not start: {said}")
-                time.sleep(0.02)
-            ready = json.loads(state.read_text())
-            address = f"http://127.0.0.1:{int(ready['port'])}/{ready['token']}"
-            self._serving[dataset.name] = (process, dataset.folder, wanted, address)
-            return address
-
-    def _stop_serving(self, name: str) -> bool:
-        running = self._serving.pop(name, None)
-        if running is None:
-            return False
-        process = running[0]
-        alive = process.poll() is None
-        if alive:
-            process.terminate()
-            try:
-                process.wait(timeout=self.kill_after)
-            except subprocess.TimeoutExpired:
-                process.kill()
-                process.wait()
-        return alive
-
-    def stop_serving(self, dataset: DatasetRecord | str) -> bool:
-        """End the server of the files of a dataset. False when none runs."""
-        name = dataset if isinstance(dataset, str) else dataset.name
-        with self._serve_lock:
-            return self._stop_serving(name)
-
-    def folders(self, path: str | None = None, hidden: bool = False) -> dict:
-        """The folders inside a folder of this machine, for a user who chooses the
-        folder of a dataset. With no ``path``: the home folder of the user. The
-        runner reads the names and the kinds of the entries, and opens no file.
-
-        The answer holds ``path`` (the folder, absolute), ``parent`` (or None for a
-        root), ``home``, ``exists``, ``folder`` (it is a folder), ``dataset`` (it
-        holds the document of a dataset), ``entries`` (how many entries it has, the
-        hidden ones not counted), ``folders`` (``name``, ``dataset`` and ``zarr`` for
-        each folder inside, by name; a hidden one only with ``hidden``), ``more``
-        (the folders that the answer leaves out) and ``error`` (why the runner
-        cannot read the folder, or None)."""
-        if path is not None and not isinstance(path, str):
-            raise CommandFailed(f"{path!r} is not the path of a folder")
-        start = Path(path) if path else Path.home()
-        if not start.is_absolute() or "\0" in str(start) or ".." in start.parts:
-            raise CommandFailed(f"{path!r} is not the absolute path of a folder, with no ..")
-        answer: dict = {
-            "path": str(start),
-            "parent": str(start.parent) if start.parent != start else None,
-            "home": str(Path.home()),
-            "exists": False,
-            "folder": False,
-            "dataset": False,
-            "entries": 0,
-            "folders": [],
-            "more": 0,
-            "error": None,
-        }
-        found = []
-        try:
-            with os.scandir(start) as entries:
-                answer["exists"] = answer["folder"] = True
-                for entry in entries:
-                    if entry.name == DATASET_DOCUMENT:
-                        answer["dataset"] = True
-                    if entry.name.startswith("."):
-                        if not hidden:
-                            continue
-                    else:
-                        answer["entries"] += 1
-                    try:
-                        inside = entry.is_dir()
-                    except OSError:
-                        inside = False
-                    if inside:
-                        found.append(entry.name)
-        except FileNotFoundError:
-            return answer
-        except NotADirectoryError:
-            return answer | {"exists": True}
-        except OSError as error:
-            return answer | {"exists": True, "folder": True, "error": error.strerror or str(error)}
-        found.sort(key=lambda name: (name.casefold(), name))
-        answer["more"] = max(0, len(found) - MAX_FOLDERS)
-        answer["folders"] = [
-            {
-                "name": name,
-                "dataset": os.path.lexists(start / name / DATASET_DOCUMENT),
-                "zarr": name.endswith(".zarr"),
-            }
-            for name in found[:MAX_FOLDERS]
-        ]
-        return answer
 
     LOG_PART = 64 * 1024  # bytes
 
