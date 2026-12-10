@@ -1,11 +1,12 @@
 # The viewer
 
-## napari, through the runner
+## napari, from the desktop of the application
 
 In the dataset pane of a project, a plate, a well, an image or a label with data has
 the button "Open in napari". The page sends `POST /api/datasets/{dataset}/view` with the path
 of the node. The application checks that the node is a record of the dataset, of a
-type that napari reads, and asks the runner to open it. The runner starts
+type that napari reads, and asks its desktop (`fractal_app_lite/desktop.py`) to
+open it. The desktop starts
 
 ```
 napari --plugin napari-ome-zarr <folder of the dataset>/<path of the node>
@@ -15,7 +16,9 @@ from the environment `viewer` (`pixi install -e viewer`: napari 0.10 and
 `napari-ome-zarr` 0.11), or from `FRACTAL_LITE_VIEWER_BIN`. It does not wait:
 napari is a process of its own, in its own session, and what it prints goes to
 `viewer.log` in the work folder of the dataset. A path that is not in its normal form
-is refused by the runner as well.
+is refused by the desktop as well. napari is no job, and the runner does not
+start it: the runner runs jobs only, and the server shares it (`docs/roadmap.md`,
+phase 4, item 3).
 
 The application opens no file of the dataset: it passes a path. So the rule of the
 two sides holds, and the viewer works only where the runner and the dataset are on
@@ -85,7 +88,8 @@ origin in its answer only when it was given that origin, so a page of another si
 cannot read an answer. It ends after 15 minutes with no request, or when the process
 that started it is gone. Its port and its token go to a file that only the user reads.
 
-The runner starts it (`Runner.serve`), one for a dataset, and finds it again for the
+The data service of the application starts it (`LocalFiles.address` in
+`fractal_app_lite/files.py`), one for a dataset, and finds it again for the
 next question. The window asks the application:
 
 ```

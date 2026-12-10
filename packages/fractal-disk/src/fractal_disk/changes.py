@@ -18,7 +18,7 @@ from fractal_spec.models.changeset.v0x import AddNode0x
 from fractal_spec.models.node.common import FractalTrait, NodeRef
 from fractal_spec.models.task.common import Job, ProbeJob
 
-from fractal_disk.v05 import ROLE_OF, safe
+from fractal_disk.layout import layout_of
 
 
 @dataclass(frozen=True)
@@ -60,7 +60,8 @@ def new_node(change: AddNode0x | AddValue, job: Job | ProbeJob) -> NewNode:
     probe = isinstance(job, ProbeJob)
     exact = change.output in job.exact
     dataset = Path(job.dataset_folder)
-    parent = NodeRef(path=safe(dataset, change.parent.path), id=change.parent.id)
+    layout = layout_of(job.ome_zarr_version)
+    parent = NodeRef(path=layout.safe(dataset, change.parent.path), id=change.parent.id)
     if isinstance(change, AddValue):
         path, id = parent.path, f"{change.output}/{change.key}"
         type, role, name = "auxiliary", change.fractal.role, change.key
@@ -68,8 +69,8 @@ def new_node(change: AddNode0x | AddValue, job: Job | ProbeJob) -> NewNode:
         # The path key of an auxiliary node is the folder of its parent with its id.
         key = None if exact else f"{path}/{id}"
     else:
-        path, id = safe(dataset, change.path), None
-        type = role = ROLE_OF[change.type]
+        path, id = layout.safe(dataset, change.path), None
+        type = role = layout.ROLE_OF[change.type]
         name, values, value = change.name, dict(change.values), None
         key = None if exact else path
     if probe:

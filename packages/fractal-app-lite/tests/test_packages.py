@@ -43,7 +43,8 @@ def workflow(package="segmenters", version="1.0.0") -> dict:
 
 
 class Runner:
-    """A runner with one default environment, and one for the package ``converter``."""
+    """A runner with one default environment, and one for the package ``converter``.
+    It is also the environments and the desktop of the application."""
 
     def __init__(self):
         self.commands = {"/envs/tasks/bin": {"segmenters", "other-tasks"}}
@@ -69,7 +70,9 @@ class Runner:
             return None
         return f"{first!r} is not a command of the environment {folder}"
 
-    def environment_status(self, packages=()) -> dict:
+    reloadable = False  # the environments are of the test: no map to read again
+
+    def status(self, packages=()) -> dict:
         def place(folder):
             return {"bin": folder, "exists": folder not in self.gone}
 
@@ -102,7 +105,8 @@ class Runner:
 
 @pytest.fixture
 def app(tmp_path):
-    return Application(tmp_path / "home", Runner())
+    runner = Runner()
+    return Application(tmp_path / "home", runner, environments=runner, desktop=runner)
 
 
 def project(app, tmp_path, name, flow=None):

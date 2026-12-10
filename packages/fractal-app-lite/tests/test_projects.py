@@ -1,6 +1,7 @@
 """The project of a dataset: a title, a description and three times beside the
 dataset record, and what the list of the projects says about each one.
-The runner is of the test: it starts no process. The home folder is below ``tmp_path``."""
+The runner, the data service and the desktop are of the test: they start no
+process. The home folder is below ``tmp_path``."""
 
 import json
 import sqlite3
@@ -12,13 +13,15 @@ from fractal_app_lite.application import Application, Refused
 from fractal_app_lite.projects import ProjectRecord, name_of, unique
 from fractal_app_lite.store import Store
 from fractal_hash import DATASET_HASH
-from fractal_runner_local import DATASET_DOCUMENT, LocalRunner
 from fractal_spec.models.node.db import DatasetRecord
 from fractal_spec.models.sync.common import SyncResult
 
+DATASET_DOCUMENT = "fractal_dataset.json"  # the disk side names it so, in 0.5
+
 
 class Runner:
-    """A sync finds a dataset with no node."""
+    """A sync finds a dataset with no node. It is also the data service and the
+    desktop of the application."""
 
     def __init__(self):
         self.stopped: list[str] = []  # the datasets whose file server was asked to end
@@ -28,11 +31,11 @@ class Runner:
         """Every folder is there, and empty."""
         return {"exists": True, "folder": True, "dataset": False, "entries": 0, "error": None}
 
-    def serve(self, dataset, origins=()) -> str:
+    def address(self, dataset, origins=()) -> str:
         self.served.append((dataset.name, dataset.folder, tuple(origins)))
         return "http://127.0.0.1:4321/token"
 
-    def stop_serving(self, dataset) -> bool:
+    def stop(self, dataset) -> bool:
         self.stopped.append(dataset if isinstance(dataset, str) else dataset.name)
         return True
 
@@ -45,7 +48,11 @@ class Runner:
 
 @pytest.fixture
 def app(tmp_path):
-    return Application(tmp_path / "home", Runner())
+    return of(tmp_path, Runner())
+
+
+def of(tmp_path, runner):
+    return Application(tmp_path / "home", runner, files=runner, desktop=runner)
 
 
 def test_a_name_for_the_dataset_of_a_title():
@@ -184,15 +191,21 @@ def test_a_database_with_no_projects_gets_one_for_each_dataset(tmp_path):
 
 
 class OnDisk(Runner):
-    """The folders are the ones of the disk, as the local runner reads them. The
-    sync creates the folder of a new dataset, as the system task does."""
+    """The folders are the ones of the disk, as the program ``folders`` reads them:
+    the part of its answer that the application reads. The sync creates the folder
+    of a new dataset, as the system task does."""
 
     def __init__(self, tmp_path):
         super().__init__()
-        self.local = LocalRunner(tmp_path / "work", tmp_path)
 
     def folders(self, path=None, hidden=False) -> dict:
-        return self.local.folders(path, hidden)
+        place = Path(path)
+        answer = {"exists": place.exists(), "folder": place.is_dir(), "error": None}
+        names = [one.name for one in place.iterdir()] if place.is_dir() else []
+        return answer | {
+            "dataset": DATASET_DOCUMENT in names,
+            "entries": len([name for name in names if not name.startswith(".")]),
+        }
 
     def system_task(self, dataset, name, document) -> str:
         Path(dataset.folder).mkdir(exist_ok=True)
@@ -202,7 +215,7 @@ class OnDisk(Runner):
 
 @pytest.fixture
 def disk(tmp_path):
-    return Application(tmp_path / "home", OnDisk(tmp_path))
+    return of(tmp_path, OnDisk(tmp_path))
 
 
 def test_a_dataset_with_no_name_takes_one_from_its_title(disk, tmp_path):
@@ -309,7 +322,7 @@ def test_a_viewer_in_the_page_reads_the_files_through_the_runner(app, tmp_path):
     app.register_dataset("screen", str(tmp_path / "screen"))
     here = "http://127.0.0.1:8765"
     assert app.files("screen", [here]) == {"url": "http://127.0.0.1:4321/token"}
-    assert app.runner.served == [("screen", str(tmp_path / "screen"), (here,))]
+    assert app.data.served == [("screen", str(tmp_path / "screen"), (here,))]
     # The node of the page is a record of the dataset, of a type that a viewer reads.
     with pytest.raises(Refused, match=r"the dataset screen has no node plate\.zarr"):
         app.files("screen", [here], "plate.zarr")
@@ -317,13 +330,13 @@ def test_a_viewer_in_the_page_reads_the_files_through_the_runner(app, tmp_path):
         app.files("screen", [here], ".")
     with pytest.raises(KeyError):
         app.files("nothing", [here])
-    assert len(app.runner.served) == 1
+    assert len(app.data.served) == 1
 
     # A runner that cannot start it: a refusal with its reason.
     def broken(dataset, origins=()):
         raise RuntimeError("no environment of the system tasks")
 
-    app.runner.serve = broken
+    app.data.address = broken
     with pytest.raises(Refused, match="no environment of the system tasks"):
         app.files("screen", [here])
 
@@ -332,4 +345,4 @@ def test_a_viewer_in_the_page_reads_the_files_through_the_runner(app, tmp_path):
     with pytest.raises(KeyError):
         app.stop_files("nothing")
     app.forget_dataset("screen")
-    assert app.runner.stopped == ["screen", "screen"]
+    assert app.data.stopped == ["screen", "screen"]

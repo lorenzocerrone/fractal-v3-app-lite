@@ -74,8 +74,19 @@ def two(runner, tmp_path):
         script = other / name
         script.write_text(f"#!{sys.executable}\nimport sys\nprint('other', *sys.argv[1:])\n")
         script.chmod(0o755)
-    runner.environments["converter"] = other
+    runner.environments = Lookup({"converter": other})
     return runner
+
+
+class Lookup(dict):
+    """The environments that the runner is given, by name, or by name and version:
+    it reads them, and writes none."""
+
+    def bin(self, package, version):
+        return self.get((package, version)) or self.get(package)
+
+    def bins(self):
+        return list(self.values())
 
 
 class _Task:

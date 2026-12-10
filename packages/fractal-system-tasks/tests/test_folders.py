@@ -1,16 +1,28 @@
-"""The folders of the machine, for a user who chooses the folder of a dataset: the
-runner reads names and kinds, and opens no file."""
+"""The folders of the place, for a user who chooses the folder of a dataset: the
+program ``folders`` reads names and kinds, and opens no file. The application starts
+it through the runner, and the runner lists no folder itself."""
 
+import json
 import os
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
-from fractal_runner_local import DATASET_DOCUMENT, CommandFailed, LocalRunner
+from fractal_disk.errors import Refused
+from fractal_disk.v05 import DATASET_DOCUMENT
+from fractal_system_tasks.folders import folders
+
+
+class Lister:
+    """The function under the name the tests have always used."""
+
+    folders = staticmethod(folders)
 
 
 @pytest.fixture
-def runner(tmp_path):
-    return LocalRunner(tmp_path / "work", tmp_path)
+def runner():
+    return Lister()
 
 
 def names(answer) -> list[str]:
@@ -79,17 +91,17 @@ def test_a_folder_that_the_user_cannot_read(runner, tmp_path):
 
 @pytest.mark.parametrize("path", ["relative/folder", "./here", "/a/../b", "/a/..", 5, "/a\0b"])
 def test_a_path_that_is_not_absolute_and_normal_is_refused(runner, path):
-    with pytest.raises(CommandFailed, match="not the"):
+    with pytest.raises(Refused, match="not the"):
         runner.folders(path)
 
 
-def test_the_runner_opens_no_file(runner, tmp_path, monkeypatch):
+def test_the_program_opens_no_file(runner, tmp_path, monkeypatch):
     (tmp_path / "screen").mkdir()
     (tmp_path / "screen" / DATASET_DOCUMENT).write_text("{}")
     (tmp_path / "notes.txt").write_text("x")
 
     def refuse(*_, **__):
-        raise AssertionError("the runner opened a file")
+        raise AssertionError("the program opened a file")
 
     monkeypatch.setattr("builtins.open", refuse)
     monkeypatch.setattr("io.open", refuse)
@@ -98,3 +110,24 @@ def test_the_runner_opens_no_file(runner, tmp_path, monkeypatch):
     monkeypatch.setattr(Path, "read_bytes", refuse)
     answer = runner.folders(str(tmp_path))
     assert [(one["name"], one["dataset"]) for one in answer["folders"]] == [("screen", True)]
+
+
+def test_the_command_prints_the_answer(tmp_path):
+    """The command that the application starts: one JSON object on its output, and
+    the exit code 2 for a path or arguments that it refuses."""
+    (tmp_path / "screen").mkdir()
+    (tmp_path / "screen" / DATASET_DOCUMENT).write_text("{}")
+    (tmp_path / ".hidden").mkdir()
+    program = [sys.executable, "-m", "fractal_system_tasks.cli"]
+
+    def start(*arguments):
+        return subprocess.run([*program, "folders", *arguments], capture_output=True, text=True)
+
+    done = start(str(tmp_path))
+    assert done.returncode == 0, done.stderr
+    assert names(json.loads(done.stdout)) == ["screen"]
+    assert names(json.loads(start(str(tmp_path), "--hidden").stdout)) == [".hidden", "screen"]
+    assert json.loads(start().stdout)["path"] == str(Path.home())
+    for wrong in (["relative"], ["/a", "/b"], ["--other"]):
+        done = start(*wrong)
+        assert done.returncode == 2 and done.stdout == "", wrong

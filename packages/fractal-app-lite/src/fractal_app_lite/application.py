@@ -4,7 +4,6 @@ The application holds no logic of a run. The engine decides which jobs run, and 
 runner reaches the disk: the application opens no file of a dataset.
 """
 
-import json
 import os
 import shlex
 import threading
@@ -27,7 +26,7 @@ from fractal_engine import (
 from fractal_hash import provenance_hash
 from fractal_predictor import Refused as PredictRefused
 from fractal_predictor import predict_scan
-from fractal_runner_local import LocalRunner
+from fractal_runner_local import LocalPlace, LocalRunner
 from fractal_spec.models.apply.common import ApplyInput, ApplyResult, JobToApply
 from fractal_spec.models.changeset.common import JobProvenance, ProbeProvenance
 from fractal_spec.models.delete.common import DeleteInput, DeleteResult
@@ -46,26 +45,16 @@ from fractal_spec.models.task.common import Manifest, ProbeJob
 from fractal_spec.models.workflow.common import Workflow
 from pydantic import ValidationError
 
+from fractal_app_lite.desktop import Desktop
+from fractal_app_lite.environments import LocalEnvironments
+from fractal_app_lite.errors import Busy, Refused
 from fractal_app_lite.events import Events
+from fractal_app_lite.files import LocalFiles
 from fractal_app_lite.projects import FORMAT, ProjectFile, ProjectRecord, name_of, unique
 from fractal_app_lite.store import Store
 
 ATTEND_EVERY = 0.5  # seconds between two questions to the runner about a job
 REFUSED = 2  # the exit code of a system task that refuses its input before a write
-
-
-class Refused(Exception):
-    """The application refuses a request. The text is the reason, for a user, and
-    ``reasons`` holds each reason when there are several."""
-
-    def __init__(self, text: str, reasons: list[str] | None = None):
-        super().__init__(text)
-        self.reasons = reasons or [text]
-
-
-class Busy(Refused):
-    """The request is refused now, and not later: another request changes the
-    dataset, or a run or a probe of it has not ended."""
 
 
 def home_folder() -> Path:
@@ -96,32 +85,6 @@ def viewer_environment() -> Path | None:
     return None
 
 
-def task_environments(default: Path) -> dict[str, Path]:
-    """The folder ``bin`` of the environment of each task package that has its own,
-    by the name of the package. Nothing is installed here: each environment exists
-    before the application starts. ``FRACTAL_LITE_TASK_ENVS`` is a JSON object from
-    a name to a folder. With no variable, and with no ``FRACTAL_LITE_TASKS_BIN``,
-    each environment beside the default one (``.pixi/envs/<name>/bin``) that holds a
-    command with its own name is the environment of the package of that name."""
-    text = os.environ.get("FRACTAL_LITE_TASK_ENVS")
-    if text:
-        try:
-            given = json.loads(text)
-            if not isinstance(given, dict):
-                raise ValueError("not an object")
-            return {str(name): Path(str(folder)) for name, folder in given.items()}
-        except ValueError as error:
-            raise Refused(f"FRACTAL_LITE_TASK_ENVS is not a JSON object: {error}") from error
-    found = {}
-    if os.environ.get("FRACTAL_LITE_TASKS_BIN"):
-        return found
-    if default.name == "bin" and default.parent.parent.name == "envs":
-        for folder in sorted(default.parent.parent.iterdir()):
-            if folder != default.parent and (folder / "bin" / folder.name).is_file():
-                found[folder.name] = folder / "bin"
-    return found
-
-
 def check_name(name: object) -> None:
     """The name of a dataset is the name of its work folder: one name of a folder."""
     bad = not isinstance(name, str) or name in ("", ".", "..")
@@ -135,20 +98,48 @@ def reasons_of(error: ValidationError) -> str:
 
 
 class Application:
-    def __init__(self, home: str | Path | None = None, runner=None, max_workers: int = 4):
+    def __init__(
+        self,
+        home: str | Path | None = None,
+        runner=None,
+        max_workers: int = 4,
+        *,
+        environments: LocalEnvironments | None = None,
+        files: LocalFiles | None = None,
+        desktop: Desktop | None = None,
+    ):
+        """The runner runs the jobs, and is the part that the server shares. Beside
+        it, the parts of the application only: ``environments`` (the map that the
+        runner reads, and what the environments hold), ``files`` (the data service)
+        and ``desktop`` (napari and the folders of the place). With no runner, the
+        application makes each one for this machine. With a runner and no part, it
+        makes each part from the default environment of the runner, when it has
+        one: such environments cannot be read again."""
         self.home = Path(home) if home else home_folder()
         self.home.mkdir(parents=True, exist_ok=True)
         self.store = Store(self.home / "db.sqlite")
-        # The default environment of the runner that the application made itself, or
-        # None for a runner that it was given: only the first can read its map again.
-        self._default: Path | None = None
+        work = self.home / "work"
         if runner is None:
-            default = self._default = tasks_environment()
+            default = tasks_environment()
+            environments = environments or LocalEnvironments.of_place(default, LocalPlace())
             runner = LocalRunner(
-                self.home / "work", default, max_workers, viewer=viewer_environment()
+                work, default, max_workers, environments=environments, place=environments.place
             )
-            runner.environments.update(task_environments(default))
+        default = getattr(runner, "default", None)
+        # One place for the runner and the parts beside it: where the datasets are.
+        place = getattr(runner, "place", None) or LocalPlace()
+        if environments is None:
+            given = getattr(runner, "environments", None)
+            if isinstance(given, LocalEnvironments):
+                environments = given
+            elif default is not None:
+                environments = LocalEnvironments(default, place=place)
+        if files is None and default is not None:
+            files = LocalFiles(work, default, place=place)
         self.runner = runner
+        self.environments = environments
+        self.data = files
+        self.desktop = desktop or Desktop(runner, work, viewer_environment(), place)
         self._lock = threading.Lock()
         self._busy: dict[str, str] = {}  # the request that changes each dataset now
         self._stops: dict[uuid.UUID, threading.Event] = {}
@@ -275,10 +266,10 @@ class Application:
     # The datasets -----------------------------------------------------------------
 
     def folders(self, path: str | None = None, hidden: bool = False) -> dict:
-        """The folders inside a folder of the place, through the runner: for a user
+        """The folders inside a folder of the place, from the desktop: for a user
         who chooses the folder of a dataset."""
         try:
-            return self.runner.folders(path or None, hidden)
+            return self.desktop.folders(path or None, hidden)
         except Exception as error:
             raise Refused(str(error)) from error
 
@@ -529,7 +520,8 @@ class Application:
         try:
             self.store.remove_dataset(dataset)
             # No page looks at a project that is gone.
-            self.runner.stop_serving(dataset)
+            if self.data is not None:
+                self.data.stop(dataset)
         finally:
             self._release(dataset)
 
@@ -613,10 +605,12 @@ class Application:
         registered (``missing``). Nothing is started to find it."""
         manifests = self.store.manifests()
         pairs = [(manifest.package, manifest.version) for manifest in manifests]
+        if self.environments is None:
+            raise Refused("the application knows no environment of the task packages")
         try:
-            places = self.runner.environment_status(pairs)
+            places = self.environments.status(pairs)
         except Exception as error:
-            raise Refused(f"the runner cannot read its environments: {error}") from error
+            raise Refused(f"the environments cannot be read: {error}") from error
         uses: dict[tuple[str, str], list[dict]] = {}
         for record in self.store.datasets():
             title = self.store.project(record.name).title
@@ -681,24 +675,19 @@ class Application:
                 for (package, version), users in sorted(uses.items())
                 if (package, version) not in set(pairs)
             ],
-            "reload": self._default is not None,
+            "reload": self.environments.reloadable,
         }
 
     def reload_environments(self) -> dict:
         """Read again which environment each task package has: a user installed one
         while the application runs. The application installs none."""
-        if self._default is None:
+        if self.environments is None or not self.environments.reloadable:
             raise Refused(
                 "the application did not choose the environments of this runner, "
                 "and cannot read them again"
             )
-        found = task_environments(self._default)
-        environments = self.runner.environments
-        # A job can start now: no package that keeps its environment is without it
-        # for a moment.
-        for key in [key for key in environments if key not in found]:
-            del environments[key]
-        environments.update(found)
+        # A job can start now: it sees the old map or the new one.
+        self.environments.reload()
         return self.packages_status()
 
     def register_command(self, command: str) -> Manifest:
@@ -995,7 +984,7 @@ class Application:
     VIEWABLE = ("plate", "well", "image", "label")
 
     def view(self, dataset: str, path: str) -> dict:
-        """Open a node in the viewer, through the runner. The node is one of the
+        """Open a node in napari, on the desktop. The node is one of the
         records of the dataset, of a type that the viewer reads; the application
         opens no file of it."""
         record = self.store.dataset(dataset)
@@ -1007,15 +996,15 @@ class Application:
                 f"the viewer opens a {', '.join(self.VIEWABLE)}: {path} is a {found[0].type}"
             )
         try:
-            pid = self.runner.open_viewer(record, path)
-        except Exception as error:  # the runner cannot start it
+            pid = self.desktop.open_viewer(record, path)
+        except Exception as error:  # napari cannot start
             raise Refused(str(error)) from error
         return {"opened": path, "process": pid}
 
     def files(self, dataset: str, origins: Sequence[str] = (), path: str | None = None) -> dict:
         """Where a viewer in a page reads the files of a dataset. The application
-        opens no file of a dataset, and so it serves none: the runner starts a
-        read-only server of them at the place of the dataset, and this is its
+        opens no file of a dataset, and so it serves none: its data service starts
+        a read-only server of them at the place of the dataset, and this is its
         address, with a token. Only a page of ``origins`` reads an answer of it.
 
         With ``path``, the node is one of the records of the dataset, of a type that
@@ -1031,9 +1020,11 @@ class Application:
                     f"the viewer opens a {', '.join(self.VIEWABLE)}: {path} is a {found[0].type}"
                 )
             answer = {"path": path, "type": found[0].type}
+        if self.data is None:
+            raise Refused("the application has no data service")
         try:
-            address = self.runner.serve(record, origins)
-        except Exception as error:  # the runner cannot start it
+            address = self.data.address(record, origins)
+        except Exception as error:  # the data service cannot start
             raise Refused(str(error)) from error
         if path is not None:
             answer["node"] = f"{address}/{quote(path)}"
@@ -1042,7 +1033,7 @@ class Application:
     def stop_files(self, dataset: str) -> dict:
         """End the server of the files of a dataset: no page looks at it."""
         self.store.dataset(dataset)
-        return {"stopped": bool(self.runner.stop_serving(dataset))}
+        return {"stopped": bool(self.data is not None and self.data.stop(dataset))}
 
     # The run ----------------------------------------------------------------------
 

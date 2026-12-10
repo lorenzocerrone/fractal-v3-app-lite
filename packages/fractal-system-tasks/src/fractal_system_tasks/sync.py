@@ -4,8 +4,8 @@ See docs/sync.md. For OME-Zarr 0.5.
 
 from pathlib import Path
 
-from fractal_disk import v05
 from fractal_disk.errors import Refused
+from fractal_disk.layout import layout_of
 from fractal_disk.ledger import LedgerWriter
 from fractal_hash import DATASET_HASH, provenance_hash, provenance_inputs
 from fractal_spec.models.changeset.common import ProbeProvenance
@@ -19,16 +19,15 @@ from pydantic import ValidationError
 
 def sync(sync_input: SyncInput) -> SyncResult:
     record = sync_input.dataset
-    if record.ome_zarr_version != "0.5":
-        raise Refused(f"this sync is for OME-Zarr 0.5, not {record.ome_zarr_version}")
+    layout = layout_of(record.ome_zarr_version, "sync")
     dataset = Path(record.folder)
     # The sync writes the document of a new dataset: only when the folder has none.
     # A document that the sync cannot read stays as it is, and the sync writes nothing.
-    file = dataset / v05.DATASET_DOCUMENT
+    file = dataset / layout.DATASET_DOCUMENT
     if not file.exists() and not file.is_symlink():
         dataset.mkdir(parents=True, exist_ok=True)
-        v05.write_dataset_document(dataset, record.name)
-    elif not isinstance(v05.read_dataset_document(dataset), dict):
+        layout.write_dataset_document(dataset, record.name)
+    elif not isinstance(layout.read_dataset_document(dataset), dict):
         raise Refused(
             f"{file} is not a JSON document. The sync changes no file that it cannot "
             "read: repair the file, and start the sync again."
@@ -41,9 +40,9 @@ def sync(sync_input: SyncInput) -> SyncResult:
 
     # 1. Follow the lists, from each node to the nodes that it lists.
     def follow(role: str, path: str) -> None:
-        for _, name, child in v05.listed_in(dataset, role, path):
+        for _, name, child in layout.listed_in(dataset, role, path):
             try:
-                child = v05.safe(dataset, child)
+                child = layout.safe(dataset, child)
             except ValueError:
                 # The list names a path that is not the path of a node: a link, or a
                 # path out of the dataset. The sync reads nothing there, names the
@@ -51,7 +50,7 @@ def sync(sync_input: SyncInput) -> SyncResult:
                 missing.append(NodeRef(path=child))
                 continue
             listed.add(child)
-            attributes = v05.read_attributes(dataset, child)
+            attributes = layout.read_attributes(dataset, child)
             if attributes is None:
                 missing.append(NodeRef(path=child))  # a listed node with no document
                 continue
@@ -138,5 +137,5 @@ def sync(sync_input: SyncInput) -> SyncResult:
         jobs=tuple(jobs),
         scans=tuple(scans),
         missing=tuple(missing),
-        unlisted=tuple(v05.unlisted(dataset, listed)),
+        unlisted=tuple(layout.unlisted(dataset, listed)),
     )

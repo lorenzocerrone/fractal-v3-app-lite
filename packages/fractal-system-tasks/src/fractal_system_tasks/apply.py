@@ -7,9 +7,8 @@ The foreign node is not implemented: the reasons ``foreign_absent`` and
 
 from pathlib import Path
 
-from fractal_disk import v05
 from fractal_disk.changes import NewNode, new_node, result_file
-from fractal_disk.errors import Refused
+from fractal_disk.layout import Layout, layout_of
 from fractal_disk.ledger import Ledger, LedgerWriter
 from fractal_spec.models.apply.common import (
     ApplyInput,
@@ -65,7 +64,15 @@ def _node_line(node: NewNode, job_hash: str) -> NodeLine:
 class _Job:
     """The checks and the writes of one job of the apply input."""
 
-    def __init__(self, dataset: Path, writer: LedgerWriter, one: JobToApply, result: JobResult0x):
+    def __init__(
+        self,
+        layout: Layout,
+        dataset: Path,
+        writer: LedgerWriter,
+        one: JobToApply,
+        result: JobResult0x,
+    ):
+        self.layout = layout
         self.dataset, self.writer, self.one, self.result = dataset, writer, one, result
         self.ledger: Ledger = writer.ledger
         self.job = one.job
@@ -115,7 +122,7 @@ class _Job:
         self.parent_role[node.ref] = role
         if not node.auxiliary:
             try:
-                why = v05.check_rule(
+                why = self.layout.check_rule(
                     self.dataset,
                     node.role or "",
                     role or "",
@@ -141,7 +148,7 @@ class _Job:
         """List the node, and write its node line or its state line. Writes nothing
         when the list or the ledger holds it already."""
         if not node.auxiliary:
-            v05.list_node(
+            self.layout.list_node(
                 self.dataset,
                 node.role or "",
                 self.parent_role[node.ref] or "",
@@ -171,8 +178,7 @@ class _Job:
 def apply(apply_input: ApplyInput, work: str) -> ApplyResult:
     """Apply the job results of the jobs of ``apply_input``. The job result of a job
     is in ``<work>/results/<id of the run>/<id of the job>.json``."""
-    if apply_input.dataset.ome_zarr_version != "0.5":
-        raise Refused(f"this apply is for OME-Zarr 0.5, not {apply_input.dataset.ome_zarr_version}")
+    layout = layout_of(apply_input.dataset.ome_zarr_version, "apply")
     dataset = Path(apply_input.dataset.folder)
     writer = LedgerWriter(dataset)
     records: list[NodeRecord] = []
@@ -195,7 +201,7 @@ def apply(apply_input: ApplyInput, work: str) -> ApplyResult:
             )
     shared = _shared(results)
     for one, result in results:
-        work_on = _Job(dataset, writer, one, result)
+        work_on = _Job(layout, dataset, writer, one, result)
         if isinstance(one.job, ProbeJob):
             scan = _apply_probe(work_on, records)
             if scan is not None:

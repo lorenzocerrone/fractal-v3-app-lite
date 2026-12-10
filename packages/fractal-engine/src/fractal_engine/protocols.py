@@ -28,7 +28,10 @@ class FrameworkFailed(Exception):
 
 
 class Runner(Protocol):
-    """The runner of one place."""
+    """The runner of one place. It runs jobs, and nothing else: the server and the
+    application share it. What only the application needs (its environments, its
+    data service, napari, the folders of the place) is in parts of the application
+    beside the runner (docs/roadmap.md, phase 4, item 3)."""
 
     def run(
         self, dataset: DatasetRecord, jobs: Sequence[Job | ProbeJob], stop: Callable[[], bool]
@@ -72,36 +75,6 @@ class Runner(Protocol):
     ) -> dict:
         """A part of the log of a job from the byte ``start``, or its last part: a
         dict with ``text``, ``start``, ``end``, ``size`` and ``harness``."""
-        ...
-
-    def open_viewer(self, dataset: DatasetRecord, path: str) -> int:
-        """Start a viewer on the node at ``path`` of a dataset, and return at once."""
-        ...
-
-    def serve(self, dataset: DatasetRecord, origins: Sequence[str] = ()) -> str:
-        """Give the files of a dataset to a viewer in a page: start a read-only
-        server of them at the place of the dataset, or find the one that runs, and
-        return its address, which holds a token. A file of the dataset is at
-        ``<address>/<path>``. Only a page of ``origins`` reads an answer."""
-        ...
-
-    def stop_serving(self, dataset: DatasetRecord | str) -> bool:
-        """End the server of the files of a dataset. False when none runs."""
-        ...
-
-    def folders(self, path: str | None = None, hidden: bool = False) -> dict:
-        """The folders inside a folder of the place, for a user who chooses the
-        folder of a dataset: a dict with ``path``, ``parent``, ``home``, ``exists``,
-        ``folder``, ``dataset``, ``entries``, ``folders``, ``more`` and ``error``.
-        The runner reads names, and opens no file."""
-        ...
-
-    def environment_status(self, packages: Sequence[tuple[str, str]] = ()) -> dict:
-        """Where the tasks of each package run, for a person who manages the task
-        packages: a dict with ``default``, ``packages`` (one entry for each pair of
-        a name and a version, in the order given) and ``found`` (the commands of
-        the place that print the manifest of a task package). The runner starts
-        nothing to find them."""
         ...
 
     def command(self, arguments: Sequence[str], task: Any = None) -> str:

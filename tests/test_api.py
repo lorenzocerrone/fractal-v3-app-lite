@@ -762,24 +762,24 @@ def test_a_failure_of_the_framework_and_a_stop_of_the_user_are_told_apart(client
     assert record["error"] is None and record["error_kind"] is None
 
 
-def test_a_node_opens_in_the_viewer_through_the_runner(client, tmp_path):
+def test_a_node_opens_in_napari_from_the_desktop(client, tmp_path):
     name = client.post("/api/demo", json={"rows": "A", "columns": 1, "fields": 1}).json()["name"]
     client.post(f"/api/datasets/{name}/scan", json={"scans": ["convert_init"]})
     wait(client, client.post(f"/api/datasets/{name}/runs").json()["run"])
     nodes = {
         node["path"]: node["type"] for node in client.get(f"/api/datasets/{name}/nodes").json()
     }
-    runner = client.app.state.application.runner
+    desktop = client.app.state.application.desktop
     view = f"/api/datasets/{name}/view"
     # No environment of the viewer: a refusal that says how to install it.
-    runner.viewer = None
+    desktop.viewer = None
     answer = client.post(view, json={"path": "plate.zarr"})
     assert answer.status_code == 422 and "pixi install -e viewer" in answer.json()["detail"]
     viewer = tmp_path / "viewer"
     viewer.mkdir()
     (viewer / "napari").write_text('#!/bin/sh\necho "$@" > "$(dirname "$0")/args"\n')
     (viewer / "napari").chmod(0o755)
-    runner.viewer = viewer
+    desktop.viewer = viewer
     label = next(path for path, kind in nodes.items() if kind == "label")
     answer = client.post(view, json={"path": label})
     assert answer.status_code == 200 and answer.json()["opened"] == label
@@ -860,7 +860,7 @@ def test_a_viewer_in_the_page_reads_the_files_of_a_dataset(client, tmp_path):
         with pytest.raises(urllib.error.URLError):
             urllib.request.urlopen(f"{base}/{image}/zarr.json", timeout=5)
     finally:
-        client.app.state.application.runner.stop_serving(name)
+        client.app.state.application.data.stop(name)
 
 
 def test_the_runs_come_in_pages(client):
