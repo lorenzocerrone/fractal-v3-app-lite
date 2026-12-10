@@ -152,8 +152,9 @@ def create_app(application: Application | None = None) -> FastAPI:
 
     @api.get("/api/fs")
     def folders(path: str | None = None, hidden: bool = False):
-        """The folders inside a folder of the machine of the runner, for a user who
-        chooses the folder of a dataset. With no ``path``: the home folder."""
+        """The folders inside a folder of the place, for a user who chooses the
+        folder of a dataset: the program ``fractal-system-task folders``, which the
+        runner starts. With no ``path``: the home folder."""
         return core.folders(path, hidden)
 
     @api.get("/api/datasets/{dataset}")
@@ -209,13 +210,13 @@ def create_app(application: Application | None = None) -> FastAPI:
 
     @api.post("/api/datasets/{dataset}/view")
     def view(dataset: str, body: ViewRequest):
-        """Open a node in napari, through the runner, on the machine of the server."""
+        """Open a node in napari, on the machine of the application."""
         return core.view(dataset, body.path)
 
     @api.post("/api/datasets/{dataset}/files")
     def files(dataset: str, request: Request, body: FilesRequest | None = None):
         """Where a viewer in the page reads the files of the dataset: the address of
-        a read-only server that the runner starts, with a token. The page that asks
+        a read-only server that the data service starts, with a token. The page that asks
         is the one that reads its answers: the guard checked its origin."""
         origin = request.headers.get("origin")
         return core.files(dataset, [origin] if origin else [], body.path if body else None)

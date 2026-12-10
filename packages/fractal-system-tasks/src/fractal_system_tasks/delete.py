@@ -6,8 +6,8 @@ with the same input.
 
 from pathlib import Path
 
-from fractal_disk import v05
 from fractal_disk.errors import Refused
+from fractal_disk.layout import Layout, layout_of
 from fractal_disk.ledger import LedgerWriter
 from fractal_hash import provenance_inputs
 from fractal_spec.models.changeset.common import ProbeProvenance
@@ -18,7 +18,7 @@ from fractal_spec.models.node.common import NodeRef
 from fractal_spec.models.node.db import DatasetRecord
 
 
-def _unlist(dataset: Path, exists: dict, line: NodeLine) -> None:
+def _unlist(layout: Layout, dataset: Path, exists: dict, line: NodeLine) -> None:
     """Remove the node from the list of the node that holds it."""
     if line.parent.path == ".":
         parent_role = "dataset"
@@ -26,14 +26,14 @@ def _unlist(dataset: Path, exists: dict, line: NodeLine) -> None:
         parent = exists.get((line.parent.path, line.parent.id))
         parent_role = parent.fractal.role if parent else ""
     role = line.fractal.role or ""
-    v05.unlist_node(dataset, role, parent_role or "", line.parent.path, line.path, line.name)
+    layout.unlist_node(dataset, role, parent_role or "", line.parent.path, line.path, line.name)
 
 
-def _safe_paths(dataset: Path, nodes, what: str) -> list[str]:
+def _safe_paths(layout: Layout, dataset: Path, nodes, what: str) -> list[str]:
     """The safe path of each node of the input. The check of every node comes before
     the first write, so an input that is refused changes nothing."""
     try:
-        paths = [v05.safe(dataset, ref.path) for ref in nodes]
+        paths = [layout.safe(dataset, ref.path) for ref in nodes]
     except ValueError as error:
         raise Refused(str(error)) from None
     if any(path == "." and ref.id is None for path, ref in zip(paths, nodes, strict=True)):
@@ -41,15 +41,16 @@ def _safe_paths(dataset: Path, nodes, what: str) -> list[str]:
     return paths
 
 
-def _version(record: DatasetRecord, what: str) -> None:
-    if record.ome_zarr_version != "0.5":
-        raise Refused(f"this {what} is for OME-Zarr 0.5, not {record.ome_zarr_version}")
+def _layout(record: DatasetRecord, what: str) -> Layout:
+    """The layout of the version of the dataset; ``Refused`` before the first write
+    for a version that the disk side does not read (S5)."""
+    return layout_of(record.ome_zarr_version, what)
 
 
 def delete(delete_input: DeleteInput) -> DeleteResult:
-    _version(delete_input.dataset, "delete")
+    layout = _layout(delete_input.dataset, "delete")
     dataset = Path(delete_input.dataset.folder)
-    paths = _safe_paths(dataset, delete_input.nodes, "delete")
+    paths = _safe_paths(layout, dataset, delete_input.nodes, "delete")
     writer = LedgerWriter(dataset)
     ledger = writer.ledger
     removed: dict[tuple, NodeRef] = {}
@@ -87,17 +88,17 @@ def delete(delete_input: DeleteInput) -> DeleteResult:
             for entry in inside:
                 above = entry.parent.path
                 if entry.id is None and above != path and not above.startswith(f"{path}/"):
-                    _unlist(dataset, exists, entry)
-            v05.unlist_path(dataset, path)
-            v05.remove_folder(dataset, path)
+                    _unlist(layout, dataset, exists, entry)
+            layout.unlist_path(dataset, path)
+            layout.remove_folder(dataset, path)
         elif line.foreign:
             # The folder of a foreign node stays, without what the harness wrote.
-            _unlist(dataset, exists, line)
-            if v05.read_attributes(dataset, path) is not None:
-                v05.write_block(dataset, path, None)
+            _unlist(layout, dataset, exists, line)
+            if layout.read_attributes(dataset, path) is not None:
+                layout.write_block(dataset, path, None)
         else:
-            _unlist(dataset, exists, line)
-            v05.remove_folder(dataset, path)
+            _unlist(layout, dataset, exists, line)
+            layout.remove_folder(dataset, path)
 
     # A job is applied only while each of its nodes exists. A job that created no
     # node ends when a node that its provenance names is gone. A probe stays.
@@ -114,9 +115,9 @@ def delete(delete_input: DeleteInput) -> DeleteResult:
 
 
 def clear(clear_input: ClearInput) -> ClearResult:
-    _version(clear_input.dataset, "clear")
+    layout = _layout(clear_input.dataset, "clear")
     dataset = Path(clear_input.dataset.folder)
-    paths = _safe_paths(dataset, clear_input.nodes, "clear")
+    paths = _safe_paths(layout, dataset, clear_input.nodes, "clear")
     writer = LedgerWriter(dataset)
     ledger = writer.ledger
     cleared: list[NodeRef] = []
@@ -135,6 +136,6 @@ def clear(clear_input: ClearInput) -> ClearResult:
         # 2. List, 3. folder: also for a node that has no data already. A clear that
         #    stopped after its ledger write left them, and both steps change nothing
         #    when the list and the folder are gone.
-        _unlist(dataset, exists, line)
-        v05.remove_folder(dataset, path)
+        _unlist(layout, dataset, exists, line)
+        layout.remove_folder(dataset, path)
     return ClearResult(cleared=tuple(cleared))

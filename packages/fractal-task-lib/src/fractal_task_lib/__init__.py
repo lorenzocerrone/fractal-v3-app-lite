@@ -35,12 +35,23 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from fractal_disk import files, v05
+from fractal_disk import files
+from fractal_disk.layout import Layout, layout_of
 from fractal_spec.models.changeset.v0x import TaskOutput0x
 from fractal_spec.models.task.common import Manifest, ScanTask, TaskDefinition
 from pydantic import ConfigDict, Field, ValidationError, create_model
 
 _KEEP = contextvars.ContextVar("keep", default=False)  # a scan task keeps a node that exists
+# The layout of the version of the package whose task runs: the new nodes follow it.
+_LAYOUT: contextvars.ContextVar[Layout | None] = contextvars.ContextVar("layout", default=None)
+
+
+def _layout() -> Layout:
+    """The layout of the task that runs; the one of 0.5 outside a task, as a
+    package is by default."""
+    return _LAYOUT.get() or layout_of("0.5", "task library")
+
+
 _WARNINGS: contextvars.ContextVar[list[str] | None] = contextvars.ContextVar(
     "warnings", default=None
 )
@@ -128,13 +139,14 @@ def _new(type, holder_role, parent, name, path, output, values=None, written=Fal
     that this call of the task created, with a library that also wrote the list of
     that node. The folder stays, and the name leaves the list: the apply lists it."""
     dataset = Path(parent.dataset_folder)
+    layout = _layout()
     for part in name.split("/") if type == "add_well" and isinstance(name, str) else [name]:
         _checked_name(part)
     below = path != "." if parent.path == "." else path.startswith(f"{parent.path}/")
-    if v05.safe(dataset, path) != path or not below:
+    if layout.safe(dataset, path) != path or not below:
         raise ValueError(f"{path} is not a folder for a new node inside {parent.path}")
-    if holder_role == "dataset" and v05.node_above(dataset, path) is not None:
-        raise ValueError(f"{path} is inside the node {v05.node_above(dataset, path)}")
+    if holder_role == "dataset" and layout.node_above(dataset, path) is not None:
+        raise ValueError(f"{path} is inside the node {layout.node_above(dataset, path)}")
     if written:
         role = {"add_label": "label", "add_table": "table"}.get(type)
         if role is None or not isinstance(parent, New) or parent.exists:
@@ -144,8 +156,8 @@ def _new(type, holder_role, parent, name, path, output, values=None, written=Fal
             )
         if not (dataset / path / "zarr.json").is_file():
             raise ValueError(f"{path} is not on disk: the task did not write it")
-        v05.unlist_node(dataset, role, "", parent.path, path, name)
-    listed = any(one == path for _, _, one in v05.listed_in(dataset, holder_role, parent.path))
+        layout.unlist_node(dataset, role, "", parent.path, path, name)
+    listed = any(one == path for _, _, one in layout.listed_in(dataset, holder_role, parent.path))
     if listed and not _KEEP.get():
         raise NodeExists(f"a node exists at {path}")
     if not listed and not written and (dataset / path).exists():
@@ -319,23 +331,26 @@ class Package:
             arguments[task_input["primary"]["name"]] = node(task_input["primary"]["node"])
             for key in definition.secondary:
                 arguments[key] = node(task_input.get("secondary", {}).get(key))
+        layout = layout_of(self.ome_zarr_version, "task library")
         token, warnings = _KEEP.set(scan), _WARNINGS.set([])
+        layout_token = _LAYOUT.set(layout)
         try:
             returned = task.function(**arguments) or []
             texts = _WARNINGS.get()
         finally:
             _KEEP.reset(token)
             _WARNINGS.reset(warnings)
+            _LAYOUT.reset(layout_token)
         if isinstance(returned, New | dict):
             returned = [returned]
         changesets = [one.changeset if isinstance(one, New) else one for one in returned]
         dataset = task_input["dataset_folder"] if scan else arguments[task.nodes[0]].dataset_folder
-        self._check(name, task.definition, changesets, Path(dataset))
+        self._check(name, task.definition, changesets, Path(dataset), layout)
         output = TaskOutput0x.model_validate({"changesets": changesets, "warnings": texts})
         return json.loads(output.model_dump_json(by_alias=True))
 
     @staticmethod
-    def _check(name: str, definition, changesets: list, dataset: Path) -> None:
+    def _check(name: str, definition, changesets: list, dataset: Path, layout: Layout) -> None:
         """The checks of what a function returned, before the task output is written:
         the harness and the apply would refuse the same, later and with less to read."""
         counts: dict[str | None, int] = {}
@@ -353,7 +368,7 @@ class Package:
                 if path is None:
                     continue
                 try:
-                    safe = isinstance(path, str) and v05.safe(dataset, path) == path
+                    safe = isinstance(path, str) and layout.safe(dataset, path) == path
                 except ValueError:
                     safe = False
                 if not safe:

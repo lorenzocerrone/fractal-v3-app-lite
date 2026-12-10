@@ -952,12 +952,17 @@ the jobs, the system tasks and the log: the folders inside a folder, by name, wi
 mark on a folder that holds a dataset.
 
 **Proposal.** Say in `server.md` that the folders of two datasets do not overlap, and
-who checks it. Say in `runner.md` whether "list the folders of the place" is an action
-of a runner or outside the specification; a cluster runner would list a file system
-that the server does not see.
+who checks it. A server that assigns the folder of each dataset meets it by its
+construction, and the server of Fractal does so (2026-12-10): say that this is the
+way the specification expects, and that a server that takes a folder from its user
+checks it itself. Listing the folders of the place is then outside the specification
+and not an action of a runner: this application, which takes a folder from its user,
+lists them with a program on the side of the disk, as it serves the files, and the
+runner only starts it.
 
-**Risk.** One more action on the runner, see issue 22. And "the folders do not
-overlap" cannot be checked through links without a read of the disk.
+**Risk.** "The folders do not overlap" cannot be checked through links without a read
+of the disk; a server that assigns the folders under one root of its own does not
+meet that case.
 
 ### 32. The group of a node whose step is gone, when it comes from a node that is created again
 

@@ -1,10 +1,11 @@
-"""The environment of each task package is a static map: the application installs
-none. Every file is below ``tmp_path``."""
+"""The environment of each task package is a map of the application, which the runner
+reads: the application installs none yet. Every file is below ``tmp_path``."""
 
 import json
 
 import pytest
-from fractal_app_lite.application import Refused, task_environments
+from fractal_app_lite.environments import task_environments
+from fractal_app_lite.errors import Refused
 
 
 def _bin(folder, *names):

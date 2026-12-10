@@ -35,7 +35,8 @@ class Runner:
 
 @pytest.fixture
 def app(tmp_path):
-    app = Application(tmp_path / "home", Runner())
+    runner = Runner()
+    app = Application(tmp_path / "home", runner, desktop=runner)
     app.register_dataset("screen", str(tmp_path / "screen"))
     return app
 
