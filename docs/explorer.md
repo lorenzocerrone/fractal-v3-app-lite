@@ -93,7 +93,8 @@ Decided on 2026-12-09:
   the first version.
 - **An image viewer in the explorer is a wish, not a need.** A click from a point of a
   plot to its object in the image comes after the tables, and the UI has no mock yet.
-- Fractal v3 only: the old explorer stays as it is for Fractal v2.
+- Fractal v3 only. For Fractal v2, a second app on a shared core is planned
+  (decided with the user on 2026-12-10): `docs/explorer-v2.md`.
 
 ## What it does
 
