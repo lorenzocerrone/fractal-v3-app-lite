@@ -31,10 +31,17 @@ def _complete(application):
     assert record.state == "complete", application.store.run(record.run)["error"]
 
 
-# Each step is a request of a user, or a run to its end. A step that is sent a
-# second time, after a kill, must leave what one sending leaves.
+def _probed(application):
+    # A scan request raises nothing when the process of a probe was killed: it
+    # returns the record of a probe that failed, and the user sends the scan again.
+    for probe in application.scan(NAME):
+        assert probe.state == "done", probe.error
+
+
+# Each step is a request of a user, or a scan or a run to its end. A step that is
+# sent a second time, after a kill, must leave what one sending leaves.
 STEPS = [
-    ("scan", lambda application: application.scan(NAME)),
+    ("scan", _probed),
     ("run", _complete),
     ("threshold", lambda application: _flow(application, _threshold)),
     ("run with deletes", _complete),
