@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "fractal": {
+      "command": "pixi",
+      "args": ["run", "--frozen", "-e", "mcp", "fractal-mcp"]
+    }
+  }
+}

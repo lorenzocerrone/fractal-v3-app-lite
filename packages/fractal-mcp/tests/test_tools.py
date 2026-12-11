@@ -1,0 +1,278 @@
+"""The tools of the agent on a real app: the demo project, through the HTTP API."""
+
+import asyncio
+import copy
+import json
+import sys
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+from fractal_app_lite.api import create_app
+from fractal_app_lite.application import Application
+from fractal_mcp import tools
+from fractal_mcp.client import App, AppError
+from fractal_mcp.server import create_server
+from fractal_runner_local import LocalRunner
+from mcp import Client
+
+URL = "http://127.0.0.1:8765"
+
+
+@pytest.fixture
+def home(tmp_path):
+    return tmp_path / "home"
+
+
+@pytest.fixture
+def server(home):
+    runner = LocalRunner(home / "work", Path(sys.executable).parent)
+    api = create_app(Application(home, runner))
+    with TestClient(api, base_url=URL) as http:
+        yield http
+
+
+@pytest.fixture
+def app(server, home):
+    """The app as the agent sees it: the token from the file of the home folder."""
+    return App(URL, home, http=server)
+
+
+@pytest.fixture
+def demo(server, app):
+    """The demo project with two wells of one image each, scanned."""
+    headers = {"x-fractal-token": app.token()}
+    body = {"rows": "A", "columns": 2, "fields": 1}
+    name = server.post("/api/demo", json=body, headers=headers).json()["name"]
+    server.post(f"/api/datasets/{name}/scan", json={"scans": ["convert_init"]}, headers=headers)
+    return name
+
+
+def application(server) -> Application:
+    return server.app.state.application
+
+
+def test_the_dataset_its_plate_and_the_projects(app, demo):
+    projects = tools.describe_dataset(app)["projects"]
+    assert [(one["dataset"], one["steps"], one["last_run"]) for one in projects] == [
+        ("demo", 4, None)
+    ]
+    found = tools.describe_dataset(app, demo)
+    assert found["dataset"] == "demo" and found["busy"] is None
+    assert found["nodes"]["by_type"]["well"] == 2
+    [plate] = found["plates"]
+    assert plate["path"] == "plate.zarr" and plate["rows"] == ["A"]
+    assert plate["columns"] == ["1", "2"] and plate["wells"] == ["A/1", "A/2"]
+    # Before the first run, the wells have no image: the scan made the plate, its wells
+    # and their units.
+    assert plate["images"] == 0 and found["made_by"] == {"convert_init": 5}
+    with pytest.raises(AppError, match="nothing"):
+        tools.describe_dataset(app, "nothing")
+
+
+def test_the_tasks_and_the_schema_of_their_parameters(app, demo):
+    [package] = tools.list_tasks(app)["packages"]
+    tasks = {task["name"]: task for task in package["tasks"]}
+    assert tasks["convert_init"]["scan"] is True
+    assert tasks["segment"]["primary"] == "image"
+    assert tasks["segment"]["outputs"] == {"label": "label", "roi_table": "table"}
+    assert tasks["segment"]["what"].startswith("Segment the bright objects")
+
+    segment = tools.describe_task(app, "segment")
+    assert segment["task"] == {"package": "example-tasks", "name": "segment", "version": "1.0.0"}
+    assert segment["parameters"]["required"] == ["label_name"]
+    assert segment["parameters"]["properties"]["threshold"]["exclusiveMaximum"] == 1
+    measure = tools.describe_task(app, "measure", package="example-tasks")
+    assert measure["secondary"]["label"]["accepts"] == "label"
+    assert measure["secondary"]["label"]["optional"] is False
+    with pytest.raises(AppError, match="no registered task"):
+        tools.describe_task(app, "segment", version="9")
+
+
+def test_the_preview_says_the_next_run_in_one_sentence(app, demo):
+    found = tools.preview(app, demo)
+    assert found["check"] == []
+    assert found["summary"] == (
+        "Next run: 2 Convert; then 2 Segment nuclei, 2 Measure, 2 Well table."
+        " Creates 10 nodes, deletes nothing. Nothing blocked, nothing refused."
+    )
+    assert found["totals"] == {"jobs": 2, "waiting": 6, "blocked": 0, "refused": 0}
+    assert found["creates"]["by_step"]["segment"] == {"label": 2, "table": 2}
+
+    # A Measure with no label: each image is blocked, with the reason in words.
+    flow = tools.get_workflow(app, demo)["workflow"]
+    draft = copy.deepcopy(flow)
+    del draft["steps"][2]["secondary"]
+    blocked = tools.preview(app, demo, draft)
+    # Each image is blocked in Measure, and so each well in Well table.
+    assert blocked["totals"]["blocked"] == 4
+    assert blocked["blocked"] == [
+        {
+            "step": "measure",
+            "reason": "label gets no node",
+            "count": 2,
+            "examples": ["plate.zarr/A/1/0", "plate.zarr/A/2/0"],
+        },
+        {
+            "step": "well_table",
+            "reason": "tables gets no node",
+            "count": 2,
+            "examples": ["plate.zarr/A/1", "plate.zarr/A/2"],
+        },
+    ]
+    assert "4 blocked, 0 refused: read the reasons." in blocked["summary"]
+    # The preview of a draft changes nothing.
+    assert tools.get_workflow(app, demo)["workflow"] == flow
+
+    bad = tools.preview(app, demo, {"steps": [{}]})
+    assert bad["error"].startswith("the workflow is not valid")
+
+
+def test_a_write_names_its_revision_and_a_stale_one_is_refused(server, app, demo):
+    read = tools.get_workflow(app, demo)
+    flow, revision = read["workflow"], read["revision"]
+    flow["steps"][1]["parameters"]["threshold"] = 0.3
+    written = tools.set_workflow(app, demo, flow, revision)
+    assert written["stored"] and written["check"] == []
+    assert written["revision"] != revision
+    # The app keeps the author of the write.
+    last = application(server).last_write(demo)
+    assert last["revision"] == written["revision"]
+    assert last["author"] == {"kind": "agent", "name": "Claude"}
+
+    # A write on the revision that was read before is refused, and stores nothing.
+    flow["steps"][1]["parameters"]["threshold"] = 0.7
+    with pytest.raises(AppError, match="refused, nothing was stored") as refused:
+        tools.set_workflow(app, demo, flow, revision)
+    assert f"revision {written['revision']} now" in str(refused.value)
+    stored = tools.get_workflow(app, demo)
+    assert stored["workflow"]["steps"][1]["parameters"]["threshold"] == 0.3
+    assert stored["revision"] == written["revision"]
+
+
+def test_a_run_and_its_status_and_a_step_that_goes(app, demo):
+    started = tools.run(app, demo)
+    assert started["number"] == 1
+    done = tools.run_status(app, started["run"], wait=60)
+    assert done["state"] == "complete" and done["failed"] == []
+    assert done["author"] == {"kind": "agent", "name": "Claude"}
+    assert done["jobs"] == {"done": 8} and done["by_step"]["segment"] == {"done": 2}
+    assert tools.run_status(app, dataset=demo)["run"] == started["run"]
+
+    # Nothing to do after the run; without the last step its tables go.
+    found = tools.preview(app, demo)
+    assert found["totals"]["jobs"] == 0 and found["deletes"]["count"] == 0
+    assert "Convert, Segment nuclei, Measure, Well table kept" in found["summary"]
+    read = tools.get_workflow(app, demo)
+    draft = read["workflow"]
+    del draft["steps"][3]
+    gone = tools.preview(app, demo, draft)
+    assert gone["deletes"] == {
+        "count": 2,
+        "examples": ["plate.zarr/A/1/tables/well", "plate.zarr/A/2/tables/well"],
+    }
+    assert "deletes 2 nodes" in gone["summary"]
+
+    # A dataset with no run yet says so.
+    with pytest.raises(AppError, match="name a run"):
+        tools.run_status(app)
+
+
+def test_a_run_that_the_app_refuses_says_why(app, server, home):
+    headers = {"x-fractal-token": app.token()}
+    server.post("/api/demo", json={"rows": "A", "columns": 1, "fields": 1}, headers=headers)
+    with pytest.raises(AppError, match="has not probed") as refused:
+        tools.run(app, "demo")
+    assert refused.value.status == 422
+
+
+def test_the_token_is_read_again_after_a_new_start(server, app, home, demo):
+    app._token = "a token of an old start"
+    assert tools.get_workflow(app, demo)["revision"]  # a read needs no token
+    flow = tools.get_workflow(app, demo)
+    tools.set_workflow(app, demo, flow["workflow"], flow["revision"])
+    assert app._token == (home / "token").read_text()
+
+
+def test_an_app_that_is_not_there(tmp_path):
+    with pytest.raises(AppError, match="no token of the app"):
+        tools.list_tasks(App(URL, tmp_path))
+    (tmp_path / "token").write_text("x")
+    with pytest.raises(AppError, match=r"does not answer at http://127\.0\.0\.1:9"):
+        tools.list_tasks(App("http://127.0.0.1:9", tmp_path))
+
+
+def test_the_server_gives_the_tools_and_a_refusal_as_its_text(app, demo):
+    async def story():
+        async with Client(create_server(app)) as client:
+            listed = await client.list_tools()
+            names = [tool.name for tool in listed.tools]
+            found = await client.call_tool("preview", {"dataset": demo})
+            stale = await client.call_tool(
+                "set_workflow", {"dataset": demo, "workflow": {"steps": []}, "revision": "0"}
+            )
+            return names, found, stale
+
+    names, found, stale = asyncio.run(story())
+    assert names == [
+        "describe_dataset",
+        "list_tasks",
+        "describe_task",
+        "get_workflow",
+        "set_workflow",
+        "preview",
+        "run",
+        "run_status",
+    ]
+    assert not found.is_error
+    assert json.loads(found.content[0].text)["totals"]["jobs"] == 2
+    assert found.structured_content["totals"]["jobs"] == 2
+    assert stale.is_error and "refused, nothing was stored" in stale.content[0].text
+
+
+def test_a_trial_on_one_image_is_a_step_with_a_where_on_its_path(app, demo):
+    """The trial of the skill: a second segmentation, limited to one image, gives one
+    job, and the later steps do not see it."""
+    flow = tools.get_workflow(app, demo)["workflow"]
+    trial = copy.deepcopy(flow["steps"][1])
+    trial["id"], trial["name"] = "segment_trial", "Segment nuclei, trial"
+    trial["parameters"] = {"label_name": "nuclei_trial", "threshold": 0.3}
+    trial["primary"]["where"] = {"type": "equals", "attribute": "path", "value": "plate.zarr/A/1/0"}
+    flow["steps"].insert(2, trial)
+    found = tools.preview(app, demo, flow)
+    assert found["totals"]["blocked"] == 0
+    [step] = [one for one in found["steps"] if one["step"] == "segment_trial"]
+    assert step["waiting"] == 1
+    assert found["creates"]["by_step"]["segment_trial"] == {"label": 1, "table": 1}
+    assert found["creates"]["by_step"]["measure"] == {"table": 2}
+
+
+def test_the_nodes_of_a_removed_trial_are_deleted_and_not_created_again(app, demo):
+    """Step 4 of the demo story: the trials ran, then the workflow from before them
+    comes back with a new threshold. The trial shares the task of the kept step, so
+    the preview has its nodes in "overwrite"; no step creates them again, so the tool
+    counts them as deleted, as the Run button does."""
+    read = tools.get_workflow(app, demo)
+    before = copy.deepcopy(read["workflow"])
+    flow = read["workflow"]
+    trial = copy.deepcopy(flow["steps"][1])
+    trial["id"], trial["name"] = "segment_trial", "Segment nuclei, trial"
+    trial["parameters"] = {"label_name": "nuclei_trial", "threshold": 0.3}
+    trial["primary"]["where"] = {"type": "equals", "attribute": "path", "value": "plate.zarr/A/1/0"}
+    flow["steps"].insert(2, trial)
+    tools.set_workflow(app, demo, flow, read["revision"])
+    assert tools.run_status(app, tools.run(app, demo)["run"], wait=60)["state"] == "complete"
+
+    before["steps"][1]["parameters"]["threshold"] = 0.3
+    found = tools.preview(app, demo, before)
+    trial_nodes = [
+        "plate.zarr/A/1/0/labels/nuclei_trial",
+        "plate.zarr/A/1/0/tables/nuclei_trial_ROI_table",
+    ]
+    assert sorted(found["deletes"]["examples"]) == trial_nodes
+    assert found["deletes"]["count"] == 2
+    again = found["created_again"]
+    assert not set(trial_nodes) & set(again["examples"])
+    # The labels, their ROI tables, the tables of measure and of the wells.
+    assert again["count"] == 2 + 2 + 2 + 2
+    assert "creates 8 again, deletes 2 nodes." in found["summary"]
