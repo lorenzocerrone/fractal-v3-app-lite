@@ -78,9 +78,10 @@
 	//
 	// A run tells of a change at each of its jobs, and each one changes the nodes: a
 	// page that read the nodes each time asked for all of them some hundred times in
-	// one run of a large project. Only a run and a scan change the nodes, and the
-	// dataset is busy for both: the page reads the nodes again when the dataset is
-	// busy no more, and when the server says to read all.
+	// one run of a large project. So the page reads the nodes again when the dataset
+	// is busy no more, when the server says to read all, and at a change that comes
+	// while the dataset is not busy: the server looks at what is busy a few times in
+	// a second, and a delete or a sync can start and end between two looks.
 	$effect(() => {
 		const name = dataset;
 		if (known !== name) return;
@@ -90,7 +91,7 @@
 			const now = message.busy ?? null;
 			const ended = busy !== null && now === null;
 			busy = now;
-			if (message.resync || ended) nodesDue++;
+			if (message.resync || ended || (message.refresh && now === null)) nodesDue++;
 			if (!(message.resync || message.refresh || ended || message.comparisons?.length)) return;
 			clearTimeout(timer);
 			timer = setTimeout(() => read(name, id), AGAIN_AFTER);

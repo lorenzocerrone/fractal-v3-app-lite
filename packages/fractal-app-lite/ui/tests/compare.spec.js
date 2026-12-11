@@ -313,12 +313,14 @@ test('a person opens a comparison from the page, with no agent', async ({ page, 
 	const asked = await ask(request, api, name, { question: 'Claude has a question too' });
 	await expect(row(asked)).toHaveAttribute('data-kind', 'open');
 	await expect(page.getByTestId('comparisons-open').getByTestId('comparison-row')).toHaveCount(2);
+	// The page read the comparisons again for it, and not the nodes of the project.
+	expect(nodeReads).toBe(read);
 	// A choice moves it to the ones that are chosen.
 	await api.post(`/datasets/${name}/comparisons/${asked}/choice`, { choice: 'b' });
 	await expect(page.getByTestId('comparisons-chosen').getByTestId('comparison-row')).toHaveCount(1);
 	await expect(row(asked)).toHaveAttribute('data-kind', 'chosen');
-	// The page read the comparisons again for both, and the nodes of the project for none.
-	expect(nodeReads).toBe(read);
+	// A change of the dataset outside a run: the page reads the nodes one time for it.
+	await expect.poll(() => nodeReads).toBe(read + 1);
 	// The row opens the comparison.
 	await row('c1').getByRole('link', { name: 'Open' }).click();
 	await expect(page).toHaveURL(/\?id=c1$/);
@@ -348,5 +350,12 @@ test('a project with no two labels of one image has nothing to compare, until a 
 	await expect(form).toBeVisible();
 	await expect(page.getByTestId('nothing-to-compare')).toHaveCount(0);
 	await form.getByTestId('new-comparison-image').selectOption(IMAGE);
-	await expect(form.getByTestId('new-comparison-a').locator('option:not([value=""])')).toHaveText(['nuclei', 'trial_a', 'trial_b']);
+	const labels = form.getByTestId('new-comparison-a').locator('option:not([value=""])');
+	await expect(labels).toHaveText(['nuclei', 'trial_a', 'trial_b']);
+
+	// A label is deleted, in less time than the server takes to say that the dataset
+	// is busy: the form has it no more.
+	const gone = (await api.get(`/datasets/${name}/nodes`)).find((node) => node.path === `${IMAGE}/labels/trial_b`);
+	await api.post(`/datasets/${name}/delete`, { nodes: [{ path: gone.path, id: gone.id }] });
+	await expect(labels).toHaveText(['nuclei', 'trial_a']);
 });
