@@ -4,10 +4,17 @@ A body that is not valid is refused with 422 before the application reads it.
 The dataset record and the scan request are models of the specification.
 """
 
-from typing import Annotated, Any
+import unicodedata
+from typing import Annotated, Any, Literal
 
 from fractal_spec.models.node.common import NodeRef
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, model_validator
+
+# The most letters of the name of a version, of the question of a comparison, and
+# of the note on one of its two results: a page shows each of them.
+MAX_NAME = 120
+MAX_QUESTION = 1000
+MAX_NOTE = 200
 
 
 class Body(BaseModel):
@@ -37,6 +44,66 @@ class PreviewRequest(Body):
 
     workflow: dict[str, Any] | None = None
     new: bool = False
+
+
+def _a_text(value: str) -> str:
+    """A text that the database and an answer can hold. JSON can write half of a
+    letter (``\\ud800``, a surrogate with no pair), which is no text: no answer
+    could hold it again, and each read of its record would fail."""
+    try:
+        value.encode()
+    except UnicodeEncodeError as error:
+        raise ValueError("the text holds half of a letter: it is not valid Unicode") from error
+    return value
+
+
+Text = Annotated[str, AfterValidator(_a_text)]
+
+
+def _a_name(value: str) -> str:
+    """A name as a person types it, with no space around it. It is one line: no
+    control character and no end of a line. A space that does not break is a
+    letter of it: a keyboard writes one with the option key. A name shows: a mark
+    with no width is no name by itself."""
+    name = _a_text(value).strip()
+    kinds = [unicodedata.category(letter) for letter in name]
+    lines = any(kind in ("Cc", "Zl", "Zp") for kind in kinds)
+    shows = any(kind[0] not in "CZ" for kind in kinds)
+    if not shows or len(name) > MAX_NAME or lines:
+        raise ValueError(f"a name is one line of at most {MAX_NAME} letters, and not empty")
+    return name
+
+
+class VersionRequest(Body):
+    """A version of the workflow to save under a name: ``workflow``, or with none
+    the workflow of the dataset as it is now."""
+
+    name: Annotated[str, AfterValidator(_a_name)]
+    workflow: dict[str, Any] | None = None
+
+
+class Side(Body):
+    """One of the two results of a comparison: the path of its label node, and a
+    few words on it for the person who compares."""
+
+    node: Text
+    note: Annotated[Text, Field(max_length=MAX_NOTE)] = ""
+
+
+class ComparisonRequest(Body):
+    """A question to a person on two results that no number tells apart: ``image``
+    is the path of an image node, and ``a`` and ``b`` are two labels of it."""
+
+    question: Annotated[Text, Field(max_length=MAX_QUESTION)]
+    image: Text
+    a: Side
+    b: Side
+
+
+class ChoiceRequest(Body):
+    """Which of the two results of a comparison the person chose."""
+
+    choice: Literal["a", "b"]
 
 
 class PackageRequest(Body):

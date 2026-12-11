@@ -391,7 +391,8 @@ def test_the_websocket_says_what_an_agent_previewed(client, app):
 
 
 def test_the_websocket_names_the_comparisons_that_were_opened(client, app):
-    """The server opens no comparison yet: the event is what a later part tells."""
+    """The event that the application tells when it opens a comparison, each id one
+    time in a message: test_comparisons.py opens one through HTTP."""
     with client.websocket_connect(events(client)) as socket:
         socket.receive_json()
         app.events.add(NAME, ("comparison", "c1"))

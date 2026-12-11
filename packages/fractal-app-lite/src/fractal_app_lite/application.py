@@ -99,6 +99,15 @@ def reasons_of(error: ValidationError) -> str:
     return "; ".join(parts)
 
 
+def numbered(letter: str, id: str) -> int | None:
+    """The number of an id as an answer holds it: ``v3`` is the third version that
+    was saved in its dataset, ``c3`` its third comparison. None when the id has no
+    such form: each number has one id."""
+    digits = id[1:]
+    plain = digits.isascii() and digits.isdigit() and digits[0] != "0" and len(digits) <= 18
+    return int(digits) if id[:1] == letter and plain else None
+
+
 class Application:
     def __init__(
         self,
@@ -745,8 +754,9 @@ class Application:
 
     def tell(self, dataset: str, author: str | None, action: str, detail: dict) -> None:
         """Tell the pages that follow a dataset what an agent did there: ``action``
-        is ``write``, ``preview`` or ``run``, and ``detail`` holds its numbers. The
-        request of a person tells nothing: the person did it in a page."""
+        is ``write``, ``preview``, ``version``, ``run`` or ``comparison``, and
+        ``detail`` holds its numbers. The request of a person tells nothing: the
+        person did it in a page."""
         if author is None:
             return
         entry = {
@@ -756,6 +766,183 @@ class Application:
             "detail": detail,
         }
         self.events.add(dataset, ("activity", entry))
+
+    # The versions of the workflow --------------------------------------------------
+
+    @staticmethod
+    def _saved(found: dict) -> dict:
+        """A version that was saved, as an answer holds it."""
+        return {
+            "id": f"v{found['number']}",
+            "name": found["name"],
+            "time": found["time"],
+            "author": authors.author(found["author"]),
+        }
+
+    @staticmethod
+    def _copy_of_run(run: str, number: int, started: datetime | str) -> dict:
+        """The copy of the workflow that a run holds, as a version: its name and its
+        author are the run, and its time is the start of the run."""
+        return {
+            "id": f"run-{run}",
+            "name": f"run {number}",
+            "time": authors.utc(started),
+            "author": authors.of_run(number),
+        }
+
+    def save_version(
+        self, dataset: str, name: str, workflow: dict | None = None, *, author: str | None = None
+    ) -> dict:
+        """Keep a workflow under a name, to come back to it: ``workflow``, or the
+        workflow of the dataset as it is now. It is stored as it is, like a write of
+        the workflow: a run request checks a workflow. The id names the version, and
+        two versions can have one name. To restore a version is to write its
+        workflow.
+
+        ``author``: the name of the agent that saves, or None for a person."""
+        found = self._saved(self.store.save_version(dataset, name, workflow, author))
+        self._changed(dataset)
+        self.tell(dataset, author, "version", {"id": found["id"], "name": found["name"]})
+        return found
+
+    def versions(self, dataset: str) -> list[dict]:
+        """The versions of the workflow of a dataset, the newest first, each with no
+        workflow: the ones that a person or an agent saved, and the copy that each
+        run holds."""
+        self.store.dataset(dataset)
+        found = [self._saved(one) for one in self.store.versions(dataset)]
+        found += [self._copy_of_run(*one) for one in self.store.run_starts(dataset)]
+        return sorted(found, key=lambda one: datetime.fromisoformat(one["time"]), reverse=True)
+
+    def version(self, dataset: str, id: str) -> dict:
+        """One version with its workflow: ``v<number>`` is one that was saved, and
+        ``run-<id of the run>`` the copy of a run, as the record of the run holds
+        it. ``KeyError`` when the dataset has no such version."""
+        self.store.dataset(dataset)
+        if id.startswith("run-"):
+            run = self.store.run(id.removeprefix("run-"))
+            if run is not None and run["record"].dataset == dataset:
+                record = run["record"]
+                copy = self._copy_of_run(str(record.run), run["number"], record.started)
+                return copy | {"workflow": record.workflow.model_dump(mode="json", by_alias=True)}
+        elif (number := numbered("v", id)) is not None:
+            saved = self.store.version(dataset, number)
+            if saved is not None:
+                return self._saved(saved) | {"workflow": saved["workflow"]}
+        raise KeyError(f"the dataset {dataset} has no version {id}")
+
+    # The comparisons ---------------------------------------------------------------
+
+    @staticmethod
+    def _comparison(found: dict) -> dict:
+        """A comparison as an answer holds it."""
+        return {
+            "id": f"c{found['number']}",
+            "question": found["question"],
+            "image": found["image"],
+            "a": found["a"],
+            "b": found["b"],
+            "author": authors.author(found["author"]),
+            "state": found["state"],
+            "choice": found["choice"],
+        }
+
+    def open_comparison(
+        self,
+        dataset: str,
+        question: str,
+        image: str,
+        a: dict,
+        b: dict,
+        *,
+        author: str | None = None,
+    ) -> dict:
+        """Ask a person which of two results is the better one, when no number says
+        it: two labels of one image, which a page shows side by side. ``a`` and
+        ``b`` each hold ``node``, the path of a label of the image, and ``note``, a
+        few words on it for the person. The nodes are records of the dataset: the
+        application opens no file of them.
+
+        ``author``: the name of the agent that asks, or None for a person. The
+        pages that follow the dataset get the id of the comparison."""
+        self.store.dataset(dataset)
+        reasons = []
+        found = self.store.node(dataset, image)
+        if found is None:
+            reasons.append(f"the dataset {dataset} has no node {image}")
+        elif found["type"] != "image":
+            reasons.append(
+                f"a comparison is on an image: the node {image} has the type {found['type']}"
+            )
+        is_image = not reasons
+        for path in (a["node"], b["node"]):
+            found = self.store.node(dataset, path)
+            if found is None:
+                reasons.append(f"the dataset {dataset} has no node {path}")
+            elif found["type"] != "label":
+                reasons.append(
+                    f"a comparison is of two labels: the node {path} has the type {found['type']}"
+                )
+            elif is_image and found["parent"] != image:
+                reasons.append(
+                    f"a comparison is of two labels of one image: {path} is no label of {image}"
+                )
+        if a["node"] == b["node"]:
+            reasons.append("a comparison is of two labels: a and b name the same node")
+        if reasons:
+            reasons = list(dict.fromkeys(reasons))
+            raise Refused(reasons[0], reasons)
+        document = {
+            "question": question,
+            "image": image,
+            "a": {"node": a["node"], "note": a.get("note", "")},
+            "b": {"node": b["node"], "note": b.get("note", "")},
+        }
+        opened = self._comparison(self.store.open_comparison(dataset, document, author))
+        self.events.add(dataset, ("comparison", opened["id"]))
+        self.tell(dataset, author, "comparison", {"id": opened["id"], "question": question})
+        return opened
+
+    def comparisons(self, dataset: str, state: str | None = None) -> list[dict]:
+        """The comparisons of a dataset, in the order in which they were opened. With
+        ``state``, the ones that are ``open`` or the ones that are ``chosen``."""
+        self.store.dataset(dataset)
+        return [self._comparison(one) for one in self.store.comparisons(dataset, state)]
+
+    def comparison(self, dataset: str, id: str) -> dict:
+        """One comparison: what it asks, who asks, its state (``open`` or
+        ``chosen``) and its choice (``a``, ``b`` or None). ``KeyError`` when the
+        dataset has no such comparison."""
+        self.store.dataset(dataset)
+        number = numbered("c", id)
+        found = self.store.comparison(dataset, number) if number is not None else None
+        if found is None:
+            raise KeyError(f"the dataset {dataset} has no comparison {id}")
+        return self._comparison(found)
+
+    def choose(self, dataset: str, id: str, choice: str, *, author: str | None = None) -> dict:
+        """Record which of the two results a person chose: ``a`` or ``b``. The
+        choice is a person's: an agent asks, and waits for it. A comparison is
+        chosen one time, since the one that asked can have read the choice; the
+        same choice again changes nothing."""
+        self.store.dataset(dataset)
+        if author is not None:
+            raise Refused(
+                "the choice of a comparison is a person's: an agent asks, and waits for it"
+            )
+        if choice not in ("a", "b"):
+            raise Refused(f"the choice of a comparison is a or b, and not {choice!r}")
+        number = numbered("c", id)
+        found, changed = (
+            self.store.choose(dataset, number, choice) if number is not None else (None, False)
+        )
+        if found is None:
+            raise KeyError(f"the dataset {dataset} has no comparison {id}")
+        if found["choice"] != choice:
+            raise Refused(f"the comparison {id} has its choice: {found['choice']}")
+        if changed:
+            self._changed(dataset)
+        return self._comparison(found)
 
     def _workflow(self, dataset: str, draft: dict | None = None) -> Workflow:
         try:
