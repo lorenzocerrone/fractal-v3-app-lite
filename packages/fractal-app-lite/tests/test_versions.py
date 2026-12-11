@@ -292,9 +292,11 @@ def events(client) -> str:
     return f"ws://127.0.0.1:8765/api/datasets/{NAME}/events?token={token}"
 
 
-def read(socket, until) -> dict:
-    """The messages of the socket as one, until ``until`` holds for it: the events of
-    one request can come in two messages."""
+def told(client, socket) -> dict:
+    """What the socket said since it was read last, as one message. An agent of the
+    test previews first, and the entry of its preview ends the read: a test of an
+    event that does not come fails, and waits for no message."""
+    client.post(f"/api/datasets/{NAME}/preview", json={}, headers={"x-fractal-author": "test"})
     found = {"workflow": None, "activity": [], "comparisons": [], "refresh": False}
     while True:
         message = socket.receive_json()
@@ -302,7 +304,8 @@ def read(socket, until) -> dict:
         found["refresh"] = found["refresh"] or message["refresh"]
         for key in ("activity", "comparisons"):
             found[key] += message[key]
-        if until(found):
+        if found["activity"] and found["activity"][-1]["author"]["name"] == "test":
+            found["activity"].pop()
             return found
 
 
@@ -311,22 +314,23 @@ def test_the_websocket_says_that_a_version_was_saved(client):
         socket.receive_json()
         # An agent saves: what it did, and the pages read their lists again.
         saved = client.post(VERSIONS, json={"name": "before the trials"}, headers=AS_CLAUDE).json()
-        told = read(socket, lambda found: found["activity"])
-        (entry,) = told["activity"]
+        found = told(client, socket)
+        (entry,) = found["activity"]
         assert set(entry) == {"author", "action", "time", "detail"}
         assert (entry["author"], entry["action"]) == (CLAUDE, "version")
         assert entry["detail"] == {"id": saved["id"], "name": "before the trials"}
         assert in_utc(entry["time"])
         # No write of the workflow: the page keeps its own.
-        assert told["refresh"] and told["workflow"] is None and told["comparisons"] == []
+        assert found["refresh"] and found["workflow"] is None and found["comparisons"] == []
 
         # A person saves in another page: the lists are read again, and no agent did it.
         client.post(VERSIONS, json={"name": "mine"})
-        told = read(socket, lambda found: found["refresh"])
-        assert told["activity"] == [] and told["workflow"] is None
+        found = told(client, socket)
+        assert found["refresh"] and found["activity"] == [] and found["workflow"] is None
 
-        # A version that is refused tells nothing: the preview after it is the next message.
+        # A version that is refused, and a read of the versions, tell nothing.
         client.post(VERSIONS, json={"name": ""}, headers=AS_CLAUDE)
-        client.post(f"/api/datasets/{NAME}/preview", json={}, headers=AS_CLAUDE)
-        told = read(socket, lambda found: found["activity"])
-        assert [one["action"] for one in told["activity"]] == ["preview"]
+        client.get(VERSIONS, headers=AS_CLAUDE)
+        client.get(f"{VERSIONS}/v1", headers=AS_CLAUDE)
+        found = told(client, socket)
+        assert not found["refresh"] and found["activity"] == []

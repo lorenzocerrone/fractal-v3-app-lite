@@ -300,7 +300,7 @@ def test_a_wait_is_of_25_seconds_at_most(client, monkeypatch):
     monkeypatch.setattr(http, "MAX_WAIT", 0.3)
     ask(client)
     start = time.monotonic()
-    answer = client.get(f"{COMPARISONS}/c1", params={"wait": 3600})
+    answer = client.get(f"{COMPARISONS}/c1", params={"wait": 8})
     assert answer.status_code == 200 and answer.json()["state"] == "open"
     assert 0.2 < time.monotonic() - start < 5
 
@@ -321,9 +321,11 @@ def events(client) -> str:
     return f"ws://127.0.0.1:8765/api/datasets/{NAME}/events?token={token}"
 
 
-def read(socket, until) -> dict:
-    """The messages of the socket as one, until ``until`` holds for it: the events of
-    one request can come in two messages."""
+def told(client, socket) -> dict:
+    """What the socket said since it was read last, as one message. An agent of the
+    test previews first, and the entry of its preview ends the read: a test of an
+    event that does not come fails, and waits for no message."""
+    client.post(f"/api/datasets/{NAME}/preview", json={}, headers={"x-fractal-author": "test"})
     found = {"workflow": None, "activity": [], "comparisons": [], "refresh": False}
     while True:
         message = socket.receive_json()
@@ -331,7 +333,8 @@ def read(socket, until) -> dict:
         found["refresh"] = found["refresh"] or message["refresh"]
         for key in ("activity", "comparisons"):
             found[key] += message[key]
-        if until(found):
+        if found["activity"] and found["activity"][-1]["author"]["name"] == "test":
+            found["activity"].pop()
             return found
 
 
@@ -340,33 +343,36 @@ def test_the_websocket_names_a_comparison_that_was_opened(client):
         socket.receive_json()
         # An agent asks: the id for the page to offer the comparison, and what it did.
         first = ask(client, AS_CLAUDE)
-        told = read(socket, lambda found: found["comparisons"] and found["activity"])
-        assert told["comparisons"] == [first]
-        (entry,) = told["activity"]
+        found = told(client, socket)
+        assert found["comparisons"] == [first]
+        (entry,) = found["activity"]
+        assert set(entry) == {"author", "action", "time", "detail"}
         assert (entry["author"], entry["action"]) == (CLAUDE, "comparison")
         assert entry["detail"] == {"id": first, "question": ASKED["question"]}
         # The page reads the comparison by its id, and nothing else again.
-        assert not told["refresh"] and told["workflow"] is None
+        assert not found["refresh"] and found["workflow"] is None
 
         # A person asks from another page: the id, and no agent did it.
         second = ask(client)
-        told = read(socket, lambda found: found["comparisons"])
-        assert told["comparisons"] == [second] and told["activity"] == []
-        assert not told["refresh"]
+        found = told(client, socket)
+        assert found["comparisons"] == [second] and found["activity"] == []
+        assert not found["refresh"]
 
-        # A choice: the pages read the open comparisons again. The same choice
-        # again changes nothing, and tells nothing: the next message is the third
-        # comparison.
+        # A choice: the pages read the open comparisons again.
         client.post(f"{COMPARISONS}/{first}/choice", json={"choice": "a"})
-        told = read(socket, lambda found: found["refresh"])
-        assert told["comparisons"] == [] and told["activity"] == []
+        found = told(client, socket)
+        assert found["refresh"] and found["comparisons"] == [] and found["activity"] == []
+
+        # What changes nothing tells nothing: the same choice again, a choice and a
+        # comparison that are refused, a read and a wait.
         client.post(f"{COMPARISONS}/{first}/choice", json={"choice": "a"})
         client.post(f"{COMPARISONS}/{first}/choice", json={"choice": "b"})
+        client.post(f"{COMPARISONS}/{second}/choice", json={"choice": "a"}, headers=AS_CLAUDE)
         client.post(COMPARISONS, json=ASKED | {"image": "nowhere"}, headers=AS_CLAUDE)
-        third = ask(client)
-        message = socket.receive_json()
-        assert message["comparisons"] == [third] and not message["refresh"]
-        assert message["activity"] == []
+        client.get(COMPARISONS, headers=AS_CLAUDE)
+        client.get(f"{COMPARISONS}/{second}", params={"wait": 0.1}, headers=AS_CLAUDE)
+        found = told(client, socket)
+        assert not found["refresh"] and found["comparisons"] == [] and found["activity"] == []
 
 
 # The story of the demo -------------------------------------------------------------
