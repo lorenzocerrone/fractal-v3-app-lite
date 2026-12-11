@@ -871,13 +871,17 @@ class Application:
         if found is None:
             reasons.append(f"the dataset {dataset} has no node {image}")
         elif found["type"] != "image":
-            reasons.append(f"a comparison is on an image: {image} is a {found['type']}")
+            reasons.append(
+                f"a comparison is on an image: the node {image} has the type {found['type']}"
+            )
         for path in (a["node"], b["node"]):
             found = self.store.node(dataset, path)
             if found is None:
                 reasons.append(f"the dataset {dataset} has no node {path}")
             elif found["type"] != "label":
-                reasons.append(f"a comparison is of two labels: {path} is a {found['type']}")
+                reasons.append(
+                    f"a comparison is of two labels: the node {path} has the type {found['type']}"
+                )
             elif found["parent"] != image:
                 reasons.append(
                     f"a comparison is of two labels of one image: {path} is no label of {image}"
