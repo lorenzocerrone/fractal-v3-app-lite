@@ -76,3 +76,48 @@ export function events(dataset, onMessage) {
 		socket?.close();
 	};
 }
+
+// The workflow of a dataset has a revision, which the server gives in the header
+// `ETag` and takes in `If-Match`: the two requests below read and send it.
+
+/** The revision in the `ETag` of an answer, with no quotes; null when it has none. */
+const revisionOf = (response) => response.headers.get('etag')?.replace(/^W\//, '').replaceAll('"', '') ?? null;
+
+/** The workflow of a dataset as the server holds it, with its revision. */
+export async function readWorkflow(dataset) {
+	const response = await fetch(`/api/datasets/${encodeURIComponent(dataset)}/workflow`, { cache: 'no-store' });
+	if (!response.ok) {
+		const error = new Error((await response.json().catch(() => null))?.detail ?? response.statusText);
+		error.status = response.status;
+		throw error;
+	}
+	return { workflow: await response.json(), revision: revisionOf(response) };
+}
+
+/**
+ * Store the workflow of a dataset, written from `revision`. The answer is the
+ * revision after the write. When another request wrote the workflow since
+ * `revision`, nothing is stored: the error has the status 409 and the last revision.
+ * With no `revision`, the write is on any revision.
+ */
+export async function writeWorkflow(dataset, workflow, revision = null) {
+	const put = async (fresh) => {
+		const headers = { 'content-type': 'application/json', 'x-fractal-token': (await session(fresh)) ?? '' };
+		if (revision !== null) headers['if-match'] = `"${revision}"`;
+		return fetch(`/api/datasets/${encodeURIComponent(dataset)}/workflow`, {
+			method: 'PUT',
+			headers,
+			body: JSON.stringify(workflow)
+		});
+	};
+	let response = await put(false);
+	if (response.status === 401) response = await put(true);
+	if (!response.ok) {
+		const answer = await response.json().catch(() => null);
+		const error = new Error(typeof answer?.detail === 'string' ? answer.detail : response.statusText);
+		error.status = response.status;
+		error.revision = answer?.revision ?? revisionOf(response);
+		throw error;
+	}
+	return { revision: revisionOf(response) };
+}

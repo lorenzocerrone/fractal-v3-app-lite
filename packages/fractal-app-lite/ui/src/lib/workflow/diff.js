@@ -120,3 +120,40 @@ export function diff(before, after) {
 		...mapChanges('source', one.sources, two.sources)
 	];
 }
+
+const KINDS = { scan: 'scan', step: 'step', filter: 'filter', source: 'source' };
+const list = (names) => (names.length < 3 ? names.join(' and ') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`);
+
+/** One change of a step or of a scan as a few words: a parameter with its new
+ * value, anything else by what it is. */
+function changedWords(one) {
+	const kind = KINDS[one.kind] ?? one.kind;
+	if (one.parts.length === 1 && one.parts[0].what.startsWith('parameter ')) {
+		const [part] = one.parts;
+		return `set ${part.what.slice('parameter '.length)} of the ${kind} ${one.name} to ${part.after}`;
+	}
+	const renamed = one.parts.find((part) => part.what === 'name');
+	if (one.parts.length === 1 && renamed) return `renamed the ${kind} ${renamed.before || one.id} to ${renamed.after || one.id}`;
+	return `changed ${list(one.parts.map((part) => `the ${part.what}`))} of the ${kind} ${one.name}`;
+}
+
+/**
+ * The changes of `diff` as short phrases with no subject, for a sentence that names
+ * who made them: "added the step Segment nuclei", "removed the steps A and B", "set
+ * threshold of the step Segment to 0.7". What was added comes first, then what was
+ * removed, then each change.
+ */
+export function changeWords(changes) {
+	const phrases = [];
+	for (const [change, verb] of [
+		['added', 'added'],
+		['removed', 'removed']
+	]) {
+		for (const kind of Object.keys(KINDS)) {
+			const names = changes.filter((one) => one.change === change && one.kind === kind).map((one) => one.name);
+			if (names.length) phrases.push(`${verb} the ${KINDS[kind]}${names.length > 1 ? 's' : ''} ${list(names)}`);
+		}
+	}
+	for (const one of changes) if (one.change === 'changed') phrases.push(changedWords(one));
+	return phrases;
+}

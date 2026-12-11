@@ -1,7 +1,8 @@
 <script>
 	// The workspace of a project, in one page: the outline of the workflow, the
 	// editor of one step, the dataset, and the runs in a drawer at the bottom. What
-	// the user selects in one pane, the others show.
+	// the user selects in one pane, the others show. Above the panes: what an agent
+	// did in the project, and the choice when it wrote while the user was editing.
 	import { untrack } from 'svelte';
 	import { afterNavigate } from '$app/navigation';
 	import { layout, resize, set, view, folded, fold } from '../stores/layout.svelte.js';
@@ -10,6 +11,8 @@
 	import { selection, adopt } from '../stores/selection.svelte.js';
 	import { flow, undo, redo } from '../stores/workflow.svelte.js';
 	import Handle from '../shell/Handle.svelte';
+	import ActivityLine from '../agent/ActivityLine.svelte';
+	import Theirs from '../agent/Theirs.svelte';
 	import DatasetPane from './DatasetPane.svelte';
 	import RunDrawer from '../run/RunDrawer.svelte';
 	import Outline from './Outline.svelte';
@@ -80,6 +83,8 @@
 <svelte:window onkeydown={keys} />
 
 <div class="workspace" bind:clientWidth={width} bind:clientHeight={height} data-testid="workspace">
+	<ActivityLine />
+	<Theirs />
 	{#if !full}
 		<div class="panes">
 			{#if noOutline}
