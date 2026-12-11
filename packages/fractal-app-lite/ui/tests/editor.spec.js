@@ -63,6 +63,15 @@ test('the bindings of a step', async ({ page, request }) => {
 		.toBe('ancestor_of');
 	await settle(page);
 
+	// A new threshold: the outputs say the nodes that the next run creates again.
+	const segment = await openStep(page, 'Segment nuclei');
+	const labels = segment.locator('[data-testid="output"][data-output="label"]');
+	await expect(labels).toHaveAttribute('data-again', '0');
+	await segment.locator('#p-threshold').fill('0.3');
+	await segment.locator('#p-threshold').blur();
+	await expect(labels).toHaveAttribute('data-again', '2');
+	await settle(page);
+
 	// Back to Auto: the step has no override, and the server holds none.
 	await openStep(page, 'Convert');
 	await convert.locator('[data-testid="binding"][data-argument="well"]').getByTestId('override').click();

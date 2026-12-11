@@ -90,11 +90,21 @@
 		}
 		return count;
 	});
+	// The nodes of the next run, by output: new ones, and the ones that it creates
+	// again in place of a node that is there.
 	const coming = $derived.by(() => {
 		const have = new Set(data.nodes.map(nodeKey));
 		const count = {};
 		for (const one of flow.preview?.new || []) {
 			if (one.step === step.id && !have.has(nodeKey(one))) count[one.output] = (count[one.output] || 0) + 1;
+		}
+		return count;
+	});
+	const again = $derived.by(() => {
+		const have = new Set(data.nodes.map(nodeKey));
+		const count = {};
+		for (const one of flow.preview?.new || []) {
+			if (one.step === step.id && have.has(nodeKey(one))) count[one.output] = (count[one.output] || 0) + 1;
 		}
 		return count;
 	});
@@ -134,7 +144,7 @@
 						>{state[one.key]} {one.word}</span
 					>{/if}
 			{/each}
-			{#if state.closed}<span class="chip {STATES.current.tone}" data-state="current" title={STATES.current.title}>{STATES.current.label}</span>{/if}
+			{#if state.closed && !HEAD_COUNTS.some((one) => one.key !== 'exist' && state[one.key])}<span class="chip {STATES.current.tone}" data-state="current" title={STATES.current.title}>{STATES.current.label}</span>{/if}
 		{/if}
 	</header>
 
@@ -355,10 +365,12 @@
 						data-output={name}
 						data-count={made[name] || 0}
 						data-next={coming[name] || 0}
+						data-again={again[name] || 0}
 						onclick={() => look('out')}
 						title="show in the dataset"
 						><NodeIcon type={output.type} /><b>{name}</b>
-						<span class="num">· {made[name] || 0}</span>{#if coming[name]}<span class="more"> · +{coming[name]} next run</span>{/if}</button
+						<span class="num">· {made[name] || 0}</span>{#if coming[name]}<span class="more" title={STATES.new.title}> · +{coming[name]} next run</span
+						>{/if}{#if again[name]}<span class="again" title={STATES.rerun.title}> · {again[name]} {STATES.rerun.word}</span>{/if}</button
 					>
 					{#if output.promise === 'exact' && output.path}
 						<span
@@ -532,6 +544,10 @@
 	}
 	.more {
 		color: var(--state-new);
+		font-weight: var(--weight-medium);
+	}
+	.again {
+		color: var(--state-rerun);
 		font-weight: var(--weight-medium);
 	}
 	.path {
