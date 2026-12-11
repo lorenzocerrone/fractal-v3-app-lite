@@ -197,6 +197,15 @@ test('the changes as phrases with no subject', () => {
 	assert.deepEqual(words({ scans: [], steps: [step('segment', 'Nuclei', { threshold: 0.5 })] }), [
 		'renamed the step Segment to Nuclei'
 	]);
+	// A parameter that is no longer given is removed, not set; a new one is set.
+	assert.deepEqual(words({ scans: [], steps: [step('segment', 'Segment', {})] }), ['removed threshold of the step Segment']);
+	assert.deepEqual(words({ scans: [], steps: [step('segment', 'Segment', { threshold: 0.5, fill: true })] }), [
+		'set fill of the step Segment to true'
+	]);
+	// A filter or a source that changed: its name, with no part.
+	const filtered = (where) => ({ ...before, filters: { bright: { where } }, sources: { raw: { path: where } } });
+	assert.deepEqual(changeWords(diff(filtered('a'), filtered('b'))), ['changed the filter bright', 'changed the source raw']);
+	assert.deepEqual(changeWords(diff(before, filtered('a'))), ['added the filter bright', 'added the source raw']);
 	// What was added comes first, then each change, with what changed in it.
 	assert.deepEqual(
 		words({ scans: [], steps: [step('segment', 'Nuclei', { threshold: 0.7 }), step('measure', 'Measure')] }),

@@ -4,7 +4,8 @@
 	// the user selects in one pane, the others show. Above the panes: what an agent
 	// did in the project, and the choice when it wrote while the user was editing.
 	import { untrack } from 'svelte';
-	import { afterNavigate } from '$app/navigation';
+	import { afterNavigate, beforeNavigate } from '$app/navigation';
+	import { page as route } from '$app/state';
 	import { layout, resize, set, view, folded, fold } from '../stores/layout.svelte.js';
 	import { fail } from '../stores/page.svelte.js';
 	import { history, showRun, noRun } from '../stores/runs.svelte.js';
@@ -27,6 +28,21 @@
 		if (!navigation.to) return;
 		adopt(navigation.to.url);
 		if (navigation.to.url.searchParams.has('run')) set('drawerOpen', true);
+	});
+
+	// While the person has not chosen between the workflow of another and the
+	// draft, the draft is in this page only, and the page saves nothing: leaving the
+	// project would drop it without a word. So the page stays, and the notice says
+	// why. For a reload or a closed window, the browser asks.
+	let held = $state(false);
+	beforeNavigate((navigation) => {
+		if (!flow.theirs) return;
+		if (!navigation.willUnload && navigation.to?.params?.name === route.params.name) return;
+		navigation.cancel();
+		held = true;
+	});
+	$effect(() => {
+		if (!flow.theirs) held = false;
 	});
 
 	// The scan or the step in the editor: the one of the selection, or the first step.
@@ -84,7 +100,7 @@
 
 <div class="workspace" bind:clientWidth={width} bind:clientHeight={height} data-testid="workspace">
 	<ActivityLine />
-	<Theirs />
+	<Theirs {held} />
 	{#if !full}
 		<div class="panes">
 			{#if noOutline}

@@ -160,6 +160,8 @@ async function catchUp(news) {
 	if (!page.name || !flow.draft) return null;
 	const known = flow.theirs?.revision ?? flow.revision;
 	if (news && known !== null && !after(news.revision, known)) {
+		// Theirs was read before its news came, for the news of an earlier write.
+		if (flow.theirs?.revision === news.revision && !flow.theirs.author) flow.theirs.author = news.author ?? null;
 		// The news of a write that the page read before the news came: its author.
 		if (!untold || untold.revision !== news.revision) return null;
 		const told = { ...untold, author: news.author ?? null, time: news.time ?? null };

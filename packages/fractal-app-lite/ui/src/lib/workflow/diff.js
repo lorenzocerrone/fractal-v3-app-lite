@@ -4,6 +4,7 @@
 import { normal, same } from './normal.js';
 
 const text = (value) => (value === undefined ? '' : typeof value === 'string' ? value : JSON.stringify(value));
+const NOT_GIVEN = 'not given'; // a parameter that a workflow does not hold
 const taskText = (task) => (task ? `${task.package} ${task.name} ${task.version}` : '');
 
 /** One entry of `from`, in a few words. */
@@ -29,8 +30,8 @@ function parameterParts(before, after) {
 		if (same(before[name], after[name])) continue;
 		parts.push({
 			what: `parameter ${name}`,
-			before: name in before ? text(before[name]) : 'not given',
-			after: name in after ? text(after[name]) : 'not given'
+			before: name in before ? text(before[name]) : NOT_GIVEN,
+			after: name in after ? text(after[name]) : NOT_GIVEN
 		});
 	}
 	return parts;
@@ -128,9 +129,14 @@ const list = (names) => (names.length < 3 ? names.join(' and ') : `${names.slice
  * value, anything else by what it is. */
 function changedWords(one) {
 	const kind = KINDS[one.kind] ?? one.kind;
+	// A filter and a source have one part, their content: the name says enough.
+	if (one.kind === 'filter' || one.kind === 'source') return `changed the ${kind} ${one.name}`;
 	if (one.parts.length === 1 && one.parts[0].what.startsWith('parameter ')) {
 		const [part] = one.parts;
-		return `set ${part.what.slice('parameter '.length)} of the ${kind} ${one.name} to ${part.after}`;
+		const name = part.what.slice('parameter '.length);
+		// A parameter that the workflow no longer gives has no value to say.
+		if (part.after === NOT_GIVEN) return `removed ${name} of the ${kind} ${one.name}`;
+		return `set ${name} of the ${kind} ${one.name} to ${part.after}`;
 	}
 	const renamed = one.parts.find((part) => part.what === 'name');
 	if (one.parts.length === 1 && renamed) return `renamed the ${kind} ${renamed.before || one.id} to ${renamed.after || one.id}`;

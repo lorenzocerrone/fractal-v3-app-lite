@@ -125,6 +125,8 @@ test('an agent writes while an edit of the page waits: take theirs, or keep mine
 	await expect(theirs(page)).toBeVisible();
 	await expect(theirs(page)).toHaveAttribute('data-author', 'Claude');
 	await expect(line(page)).toHaveText('Claude added the step Trial');
+	// The notice says what they did, and not the edit of the person.
+	await expect(page.getByTestId('theirs-changes')).toHaveText('Theirs: added the step Trial.');
 	// Nothing is saved until the person chooses: the server holds the workflow of
 	// the agent, and the page shows the draft.
 	await page.waitForTimeout(800);
@@ -136,6 +138,18 @@ test('an agent writes while an edit of the page waits: take theirs, or keep mine
 	// A second write of the agent while the person has not chosen: theirs is the last one.
 	await claude.write((workflow) => (workflow.steps.find((one) => one.id === 'trial').name = 'Trial B'));
 	await expect(line(page)).toHaveText('Claude renamed the step Trial to Trial B');
+
+	// The draft is in this page only: the page does not leave the project before
+	// the choice, and the notice says why. A change of the selection is no leave.
+	await expect(theirs(page)).toHaveAttribute('data-held', 'false');
+	await page.locator('a.tab[href="/projects"]').click();
+	await expect(page.getByTestId('theirs-held')).toBeVisible();
+	await expect(page).toHaveURL(new RegExp(`/projects/${name}`));
+	await expect(card.locator('#p-threshold')).toHaveValue('0.6');
+	await outlineRow(page, 'Measure').click();
+	await expect(page).toHaveURL(/step=measure/);
+	await outlineRow(page, 'Segment nuclei').click();
+	await expect(card.locator('#p-threshold')).toHaveValue('0.6');
 
 	// Take theirs: the page shows the workflow of the agent, and saves nothing.
 	await page.getByTestId('take-theirs').click();
@@ -165,4 +179,39 @@ test('an agent writes while an edit of the page waits: take theirs, or keep mine
 	await edit('0.9', null);
 	await expect.poll(async () => threshold(await stored(request, name))).toBe(0.9);
 	await expect(theirs(page)).toHaveCount(0);
+});
+
+test('the news of an agent comes while an edit waits, before any save: the page sends nothing', async ({ page, request }) => {
+	const name = 'follow-news';
+	await demo(request, name, {}, false);
+	const claude = await agent(request, name);
+	await openProject(page, name);
+	const card = await openStep(page, 'Segment nuclei');
+	let puts = 0;
+	page.on('request', (one) => {
+		if (one.method() === 'PUT' && one.url().endsWith(`/datasets/${name}/workflow`)) puts++;
+	});
+
+	// The person goes on editing: each edit puts the save off, so the page has an
+	// edit that waits and no save on its way when the news of the agent comes.
+	const field = card.locator('#p-threshold');
+	await field.fill('0.61');
+	await field.blur();
+	await claude.write(addTrial);
+	for (let value = 62; (await theirs(page).count()) === 0 && value < 99; value++) {
+		await field.fill(`0.${value}`);
+		await field.blur();
+		await page.waitForTimeout(150);
+	}
+	await expect(theirs(page)).toHaveAttribute('data-author', 'Claude');
+	expect(puts).toBe(0);
+	await page.waitForTimeout(800);
+	expect(puts).toBe(0);
+	expect(threshold(await stored(request, name))).toBe(0.5);
+
+	// After the choice the page leaves as before.
+	await page.getByTestId('take-theirs').click();
+	await expect(outlineRow(page, 'Trial')).toHaveCount(1);
+	await page.locator('a.tab[href="/projects"]').click();
+	await expect(page).toHaveURL(/\/projects$/);
 });
