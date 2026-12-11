@@ -45,6 +45,13 @@ create table if not exists jobs (
     document text not null);
 create table if not exists deletes (
     number integer primary key autoincrement, dataset text, document text not null);
+create table if not exists versions (
+    dataset text, number integer, name text not null, time text not null, author text,
+    document text not null, primary key (dataset, number));
+create table if not exists comparisons (
+    dataset text, number integer, state text not null, choice text, author text,
+    time text not null, chosen text, document text not null,
+    primary key (dataset, number));
 create index if not exists jobs_of_run on jobs (run);
 create index if not exists runs_of_dataset on runs (dataset, number);
 """
@@ -194,6 +201,8 @@ class Store:
                 ("runs", "dataset"),
                 ("jobs", "dataset"),
                 ("deletes", "dataset"),
+                ("versions", "dataset"),
+                ("comparisons", "dataset"),
             ]:
                 db.execute(f"delete from {table} where {column} = ?", (name,))
 
@@ -265,6 +274,150 @@ class Store:
             self._emit(dataset, "workflow", revision)
             return revision, True
 
+    # The versions of the workflow --------------------------------------------------
+
+    @staticmethod
+    def _known(db, dataset: str) -> None:
+        """A write for a dataset that the store has: a request can forget the dataset
+        between the check of a request and its write."""
+        if db.execute("select 1 from datasets where name = ?", (dataset,)).fetchone() is None:
+            raise KeyError(f"no dataset {dataset}")
+
+    def save_version(
+        self, dataset: str, name: str, workflow: dict | None = None, author: str | None = None
+    ) -> dict:
+        """Keep a workflow under a name: ``workflow``, or the workflow of the dataset
+        as it is now, read in the same write. Returns the version with no workflow:
+        its number in its dataset, from 1, its name, its time, and its author (the
+        name of an agent, or None for a person). Two versions can have one name."""
+        with self._write() as db:
+            self._known(db, dataset)
+            if workflow is None:
+                row = db.execute(
+                    "select document from workflows where dataset = ?", (dataset,)
+                ).fetchone()
+                text = row[0] if row is not None else json.dumps({"steps": []})
+            else:
+                text = json.dumps(workflow)
+            number = db.execute(
+                "select coalesce(max(number), 0) + 1 from versions where dataset = ?", (dataset,)
+            ).fetchone()[0]
+            time = datetime.now(UTC).isoformat()
+            db.execute(
+                "insert into versions (dataset, number, name, time, author, document)"
+                " values (?, ?, ?, ?, ?, ?)",
+                (dataset, number, name, time, author, text),
+            )
+            return {"number": number, "name": name, "time": time, "author": author}
+
+    def versions(self, dataset: str) -> list[dict]:
+        """The versions that were saved, the newest first, each with no workflow."""
+        rows = self._rows(
+            "select number, name, time, author from versions where dataset = ?"
+            " order by number desc",
+            dataset,
+        )
+        return [
+            {"number": number, "name": name, "time": time, "author": author}
+            for number, name, time, author in rows
+        ]
+
+    def version(self, dataset: str, number: int) -> dict | None:
+        """One version that was saved, with its workflow. None when there is none."""
+        rows = self._rows(
+            "select name, time, author, document from versions where dataset = ? and number = ?",
+            dataset,
+            number,
+        )
+        if not rows:
+            return None
+        name, time, author, document = rows[0]
+        return {
+            "number": number,
+            "name": name,
+            "time": time,
+            "author": author,
+            "workflow": json.loads(document),
+        }
+
+    def run_starts(self, dataset: str) -> list[tuple[str, int, str]]:
+        """The id, the number and the start of each run of a dataset, the newest
+        first. No run record is read whole: a run record holds a copy of its
+        workflow."""
+        return self._rows(
+            "select run, number, json_extract(document, '$.started') from runs"
+            " where dataset = ? order by number desc, rowid desc",
+            dataset,
+        )
+
+    # The comparisons ---------------------------------------------------------------
+
+    @staticmethod
+    def _comparison(row) -> dict:
+        number, state, choice, author, time, chosen, document = row
+        return json.loads(document) | {
+            "number": number,
+            "state": state,
+            "choice": choice,
+            "author": author,
+            "time": time,
+            "chosen": chosen,
+        }
+
+    COMPARISON = "select number, state, choice, author, time, chosen, document from comparisons"
+
+    def open_comparison(self, dataset: str, document: dict, author: str | None = None) -> dict:
+        """A new comparison, open: ``document`` is what it asks, and ``author`` the
+        name of the agent that asks, or None for a person. Returns it as
+        ``comparison`` does, with its number in its dataset, from 1."""
+        with self._write() as db:
+            self._known(db, dataset)
+            number = db.execute(
+                "select coalesce(max(number), 0) + 1 from comparisons where dataset = ?",
+                (dataset,),
+            ).fetchone()[0]
+            time = datetime.now(UTC).isoformat()
+            row = (number, "open", None, author, time, None, json.dumps(document))
+            db.execute(
+                "insert into comparisons"
+                " (dataset, number, state, choice, author, time, chosen, document)"
+                " values (?, ?, ?, ?, ?, ?, ?, ?)",
+                (dataset, *row),
+            )
+            return self._comparison(row)
+
+    def comparisons(self, dataset: str, state: str | None = None) -> list[dict]:
+        """The comparisons of a dataset, in the order in which they were opened. With
+        ``state``, the ones in that state: ``open`` or ``chosen``."""
+        sql, values = self.COMPARISON + " where dataset = ?", [dataset]
+        if state is not None:
+            sql += " and state = ?"
+            values.append(state)
+        return [self._comparison(row) for row in self._rows(sql + " order by number", *values)]
+
+    def comparison(self, dataset: str, number: int) -> dict | None:
+        """One comparison: what it asks, its state (``open`` or ``chosen``), its
+        choice (``a``, ``b`` or None), its author, and the times when it was opened
+        and chosen. None when there is none."""
+        rows = self._rows(self.COMPARISON + " where dataset = ? and number = ?", dataset, number)
+        return self._comparison(rows[0]) if rows else None
+
+    def choose(self, dataset: str, number: int, choice: str) -> tuple[dict | None, bool]:
+        """Record the choice of a comparison that is open. Returns the comparison
+        after the write, and whether the write changed it: a comparison that is
+        chosen keeps its choice. The check and the write are one transaction, so of
+        two choices at once one is recorded. None when there is no such comparison."""
+        where = " where dataset = ? and number = ?"
+        with self._write() as db:
+            found = db.execute(
+                "update comparisons set state = 'chosen', choice = ?, chosen = ?"
+                + where
+                + " and state = 'open'",
+                (choice, datetime.now(UTC).isoformat(), dataset, number),
+            )
+            row = db.execute(self.COMPARISON + where, (dataset, number)).fetchone()
+            return (self._comparison(row) if row is not None else None), found.rowcount > 0
+
     # The projects ------------------------------------------------------------------
 
     def project(self, dataset: str) -> ProjectRecord:
@@ -306,6 +459,17 @@ class Store:
             counts["no_data"] += count if state == "no_data" else 0
             counts["by_type"][kind] = counts["by_type"].get(kind, 0) + count
         return found
+
+    def node(self, dataset: str, path: str) -> dict | None:
+        """The type of the node at a path and the path of its parent, with no node
+        record read whole. None when the dataset has no node there."""
+        rows = self._rows(
+            "select json_extract(document, '$.type'), json_extract(document, '$.parent.path')"
+            " from nodes where dataset = ? and path = ? and id = ''",
+            dataset,
+            path,
+        )
+        return {"type": rows[0][0], "parent": rows[0][1]} if rows else None
 
     def activity(self, limit: int) -> list[dict]:
         """The runs that are active, and the last ``limit`` runs of every dataset,

@@ -4,10 +4,16 @@ A body that is not valid is refused with 422 before the application reads it.
 The dataset record and the scan request are models of the specification.
 """
 
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 from fractal_spec.models.node.common import NodeRef
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, model_validator
+
+# The most letters of the name of a version, of the question of a comparison, and
+# of the note on one of its two results: a page shows each of them.
+MAX_NAME = 120
+MAX_QUESTION = 1000
+MAX_NOTE = 200
 
 
 class Body(BaseModel):
@@ -37,6 +43,45 @@ class PreviewRequest(Body):
 
     workflow: dict[str, Any] | None = None
     new: bool = False
+
+
+def _a_name(value: str) -> str:
+    name = value.strip()
+    if not name or len(name) > MAX_NAME or not name.isprintable():
+        raise ValueError(f"a name is one line of at most {MAX_NAME} letters, and not empty")
+    return name
+
+
+class VersionRequest(Body):
+    """A version of the workflow to save under a name: ``workflow``, or with none
+    the workflow of the dataset as it is now."""
+
+    name: Annotated[str, AfterValidator(_a_name)]
+    workflow: dict[str, Any] | None = None
+
+
+class Side(Body):
+    """One of the two results of a comparison: the path of its label node, and a
+    few words on it for the person who compares."""
+
+    node: str
+    note: Annotated[str, Field(max_length=MAX_NOTE)] = ""
+
+
+class ComparisonRequest(Body):
+    """A question to a person on two results that no number tells apart: ``image``
+    is the path of an image node, and ``a`` and ``b`` are two labels of it."""
+
+    question: Annotated[str, Field(max_length=MAX_QUESTION)]
+    image: str
+    a: Side
+    b: Side
+
+
+class ChoiceRequest(Body):
+    """Which of the two results of a comparison the person chose."""
+
+    choice: Literal["a", "b"]
 
 
 class PackageRequest(Body):

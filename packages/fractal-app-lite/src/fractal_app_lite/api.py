@@ -11,14 +11,30 @@ The workflow of a dataset has a revision, which each answer of ``/workflow`` hol
 its ``ETag``. A write with ``If-Match`` is refused with 409 when another request wrote
 the workflow since that revision. A request of an agent says its name in
 ``X-Fractal-Author``, see ``authors.py``.
+
+A workflow has versions: the ones that a person or an agent saved under a name, and
+the copy that each run holds. To restore one is to write its workflow. A comparison
+asks a person which of two labels of one image is the better one; the one that asks
+waits for the choice with ``?wait=``.
 """
 
 import asyncio
 import os
+import time
 import uuid
 from pathlib import Path
+from typing import Annotated, Literal
 
-from fastapi import Body, FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
+from fastapi import (
+    Body,
+    FastAPI,
+    HTTPException,
+    Query,
+    Request,
+    WebSocket,
+    WebSocketDisconnect,
+)
+from fastapi.concurrency import run_in_threadpool
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
@@ -31,6 +47,8 @@ from fractal_app_lite.application import Application, Busy, Refused, reasons_of
 from fractal_app_lite.errors import Stale
 from fractal_app_lite.guard import Guard, new_token
 from fractal_app_lite.requests import (
+    ChoiceRequest,
+    ComparisonRequest,
     DeleteRequest,
     DemoRequest,
     FilesRequest,
@@ -38,6 +56,7 @@ from fractal_app_lite.requests import (
     PreviewRequest,
     ProjectChange,
     ProjectRequest,
+    VersionRequest,
     ViewRequest,
 )
 
@@ -48,6 +67,10 @@ MAX_JOBS_IN_A_MESSAGE = 500
 # The runs of a dataset come in pages of this size, and at most the second number.
 RUNS_PAGE = 50
 MAX_RUNS_PAGE = 1000
+# A request waits at most so many seconds for the choice of a comparison, and looks
+# for it this often.
+MAX_WAIT = 25.0
+CHOICE_EVERY = 0.2
 
 
 def _json(model, **options):
@@ -374,6 +397,67 @@ def create_app(application: Application | None = None) -> FastAPI:
             "clears": len(analysis.clears),
             "readable": readable,
         }
+
+    # The versions of the workflow -------------------------------------------------
+
+    @api.get("/api/datasets/{dataset}/versions")
+    def versions(dataset: str):
+        """The versions of the workflow, the newest first, each with no workflow:
+        the ones that were saved, and the copy of each run."""
+        return core.versions(dataset)
+
+    @api.post("/api/datasets/{dataset}/versions")
+    def save_version(dataset: str, request: Request, body: VersionRequest):
+        """Save the workflow of the body under a name, or with none the workflow as
+        it is stored now. The answer is the version, with no workflow."""
+        return core.save_version(dataset, body.name, body.workflow, author=author_of(request))
+
+    @api.get("/api/datasets/{dataset}/versions/{version}")
+    def version(dataset: str, version: str):
+        """One version, with its workflow. A write of that workflow restores it."""
+        return core.version(dataset, version)
+
+    # The comparisons --------------------------------------------------------------
+
+    @api.post("/api/datasets/{dataset}/comparisons")
+    def open_comparison(dataset: str, request: Request, body: ComparisonRequest):
+        """Ask a person which of two labels of one image is the better one. The
+        pages that follow the dataset get the id of the answer."""
+        opened = core.open_comparison(
+            dataset,
+            body.question,
+            body.image,
+            body.a.model_dump(),
+            body.b.model_dump(),
+            author=author_of(request),
+        )
+        return {"id": opened["id"]}
+
+    @api.get("/api/datasets/{dataset}/comparisons")
+    def comparisons(dataset: str, state: Literal["open", "chosen"] | None = None):
+        """The comparisons in the order in which they were opened: with ``state``,
+        the ones that are open or the ones that are chosen."""
+        return core.comparisons(dataset, state)
+
+    @api.get("/api/datasets/{dataset}/comparisons/{comparison}")
+    async def comparison(
+        dataset: str, comparison: str, request: Request, wait: Annotated[float, Query(ge=0)] = 0
+    ):
+        """One comparison. With ``wait``, the answer comes when the person chose, or
+        after so many seconds, ``MAX_WAIT`` at most, with the comparison still open:
+        the one that waits asks again. A request that its sender left ends."""
+        end = time.monotonic() + min(wait, MAX_WAIT)
+        while True:
+            found = await run_in_threadpool(core.comparison, dataset, comparison)
+            left = end - time.monotonic()
+            if found["state"] != "open" or left <= 0 or await request.is_disconnected():
+                return found
+            await asyncio.sleep(min(CHOICE_EVERY, left))
+
+    @api.post("/api/datasets/{dataset}/comparisons/{comparison}/choice")
+    def choose(dataset: str, comparison: str, request: Request, body: ChoiceRequest):
+        """The choice of the person: ``a`` or ``b``. The answer is the comparison."""
+        return core.choose(dataset, comparison, body.choice, author=author_of(request))
 
     # The scans --------------------------------------------------------------------
 
