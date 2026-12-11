@@ -338,24 +338,24 @@ graph LR
 
 ### The packages
 
-| id | branch | what | depends on | owns | size |
-| --- | --- | --- | --- | --- | --- |
-| P1 | `demo/p1-styles` | A2: the tokens of colour and type, one scale of states; shared components | none | `ui/src/app.css`, new `ui/src/lib/ui/*` (`StateChip`, `NodeIcon`, `Segmented`, `Menu`) | ½ day |
-| P2 | `demo/p2-words-testids` | The glossary of A1 in a new `lib/words.js`, which takes in `lib/run/words.js`; the words of the states changed once in every pane; each test that reads a text of another pane reads a `data-testid` or a `data-state` instead (list below) | none | `lib/words.js`, `lib/run/words.js`, the lines of the state words and of the test ids in every component, and the assertions of every spec | ½ day |
-| P3 | `demo/p3-server-revision` | The revision of the workflow and the 409; the author of each request; the new fields of the websocket message; the `gone` of the preview by step | none | `src/fractal_app_lite/*.py`, `tests/` of `fractal-app-lite` | ½ day |
-| P4 | `demo/p4-server-versions` | The versions and the comparisons, in the database | P3 | `src/fractal_app_lite/*.py`, `tests/` of `fractal-app-lite` | 1 day |
-| P5 | `demo/p5-mcp` | C1 over the endpoints of today and the revision of P3's contract; C2, the skill | none | new `packages/fractal-mcp/`, new skill folder, `pixi.toml`, `tests/test_boundaries.py`, `README.md`, `.github/workflows/*` | 1 day |
-| P6 | `demo/p6-script` | D: the script, the prompts, the plate, the demo machine | none | new `docs/demo-script.md` | ½ day, a person |
-| P7 | `demo/p7-task-docs` | The descriptions of the parameters of the tasks of the real plate, and a maximum where one is honest; their manifests written again | none | `packages/basic-analysis-tasks/`, `packages/cellvoyager-converter/` | ½ day |
-| P8 | `demo/p8-parameters` | A4: `anyOf [T, null]`, `$ref`, groups, sliders, descriptions, reset, the cost of the next run | P1, P2 | `lib/ParameterForm.svelte`, new `lib/params/*`; `ui/tests/editor.spec.js` for the parameters | 1 day |
-| P9 | `demo/p9-bindings` | A3, A5, and A1 for these files | P1, P2 | `lib/workspace/StepEditor.svelte`, `ScanEditor.svelte`, `Section.svelte`, `lib/Entries`, `Where`, `Glyph`, `Condition`, `Filters`, `Sources`, `RenameId`, `lib/tasks/TaskDoc.svelte`; `ui/tests/editor.spec.js` for the inputs | 1 day |
-| P10 | `demo/p10-plate` | B1, and A1 for the dataset pane | P1, P2 | `lib/workspace/DatasetPane.svelte`, `NodeDot.svelte`, `lens.js`, `rows.js`, new `lib/plate/*`; `ui/tests/lens.spec.js` | 1 day |
-| P11 | `demo/p11-shell-runs` | B2, B3, and A1 for the bar, the outline, the runs and the record of a node | P1, P2 | `lib/shell/TopBar.svelte`, `lib/run/*` but `words.js`, `lib/workspace/WorkflowBar.svelte`, `NodeDetail.svelte`, `EditorPane.svelte`, `Outline.svelte`, `lib/Dag.svelte`, `lib/workflow/layout.js`, `edges.js`, `lib/viewer/window.js`; `ui/tests/workspace.spec.js`, `runs.spec.js`, `history.spec.js`, `demo.spec.js`, `live.spec.js`, `graph.spec.js` | 1 day |
-| P12 | `demo/p12-follow` | C3 in the page: the revision on each save, the news of the websocket, `replace()`, "Take theirs / Keep mine", the activity line | P1, P2, P3 | `lib/stores/live.js`, `lib/stores/workflow.svelte.js`, `lib/workspace/Workspace.svelte`, `lib/workflow/diff.js`, new `lib/agent/*`; new `ui/tests/follow.spec.js` | 1 day |
-| P13 | `demo/p13-versions` | C5 in the page: the panel of versions; the offer to open a comparison | P4, P12 | new `lib/versions/*`, and after P12: `lib/stores/live.js`, `lib/workspace/Workspace.svelte`; new `ui/tests/versions.spec.js` | ¾ day |
-| P14 | `demo/p14-compare` | C4 in the page: two viewers, the cameras together, the choice | P1, P2, P4 | new `routes/compare/[name]/`, new `lib/compare/*`, `lib/viewer/*` but `window.js`; new `ui/tests/compare.spec.js` | 1 day |
-| P15 | `demo/p15-mcp-versions` | C1: the tools of the versions and of the comparison | P4, P5 | `packages/fractal-mcp/` | ½ day |
-| P16 | `demo/p16-sweep` | A1 and A2 on what is left (`lib/tasks/*` but `TaskDoc`, `lib/shell/Activity`, `Notices`, `Dialog`), screenshots, the whole suite | all | what is left | ½ day |
+| id | branch | what | depends on | owns | size | model |
+| --- | --- | --- | --- | --- | --- | --- |
+| P1 | `demo/p1-styles` | A2: the tokens of colour and type, one scale of states; shared components | none | `ui/src/app.css`, new `ui/src/lib/ui/*` (`StateChip`, `NodeIcon`, `Segmented`, `Menu`) | ½ day | Opus 5.5 |
+| P2 | `demo/p2-words-testids` | The glossary of A1 in a new `lib/words.js`, which takes in `lib/run/words.js`; the words of the states changed once in every pane; each test that reads a text of another pane reads a `data-testid` or a `data-state` instead (list below) | none | `lib/words.js`, `lib/run/words.js`, the lines of the state words and of the test ids in every component, and the assertions of every spec | ½ day | Opus 5.5 |
+| P3 | `demo/p3-server-revision` | The revision of the workflow and the 409; the author of each request; the new fields of the websocket message; the `gone` of the preview by step | none | `src/fractal_app_lite/*.py`, `tests/` of `fractal-app-lite` | ½ day | Fable 5.2 |
+| P4 | `demo/p4-server-versions` | The versions and the comparisons, in the database | P3 | `src/fractal_app_lite/*.py`, `tests/` of `fractal-app-lite` | 1 day | Fable 5.2 |
+| P5 | `demo/p5-mcp` | C1 over the endpoints of today and the revision of P3's contract; C2, the skill | none | new `packages/fractal-mcp/`, new skill folder, `pixi.toml`, `tests/test_boundaries.py`, `README.md`, `.github/workflows/*` | 1 day | Opus 5.5 |
+| P6 | `demo/p6-script` | D: the script, the prompts, the plate, the demo machine | none | new `docs/demo-script.md` | ½ day, a person | a person |
+| P7 | `demo/p7-task-docs` | The descriptions of the parameters of the tasks of the real plate, and a maximum where one is honest; their manifests written again | none | `packages/basic-analysis-tasks/`, `packages/cellvoyager-converter/` | ½ day | Sonnet 5.5 |
+| P8 | `demo/p8-parameters` | A4: `anyOf [T, null]`, `$ref`, groups, sliders, descriptions, reset, the cost of the next run | P1, P2 | `lib/ParameterForm.svelte`, new `lib/params/*`; `ui/tests/editor.spec.js` for the parameters | 1 day | Opus 5.5 |
+| P9 | `demo/p9-bindings` | A3, A5, and A1 for these files | P1, P2 | `lib/workspace/StepEditor.svelte`, `ScanEditor.svelte`, `Section.svelte`, `lib/Entries`, `Where`, `Glyph`, `Condition`, `Filters`, `Sources`, `RenameId`, `lib/tasks/TaskDoc.svelte`; `ui/tests/editor.spec.js` for the inputs | 1 day | Opus 5.5 |
+| P10 | `demo/p10-plate` | B1, and A1 for the dataset pane | P1, P2 | `lib/workspace/DatasetPane.svelte`, `NodeDot.svelte`, `lens.js`, `rows.js`, new `lib/plate/*`; `ui/tests/lens.spec.js` | 1 day | Opus 5.5 |
+| P11 | `demo/p11-shell-runs` | B2, B3, and A1 for the bar, the outline, the runs and the record of a node | P1, P2 | `lib/shell/TopBar.svelte`, `lib/run/*` but `words.js`, `lib/workspace/WorkflowBar.svelte`, `NodeDetail.svelte`, `EditorPane.svelte`, `Outline.svelte`, `lib/Dag.svelte`, `lib/workflow/layout.js`, `edges.js`, `lib/viewer/window.js`; `ui/tests/workspace.spec.js`, `runs.spec.js`, `history.spec.js`, `demo.spec.js`, `live.spec.js`, `graph.spec.js` | 1 day | Opus 5.5 |
+| P12 | `demo/p12-follow` | C3 in the page: the revision on each save, the news of the websocket, `replace()`, "Take theirs / Keep mine", the activity line | P1, P2, P3 | `lib/stores/live.js`, `lib/stores/workflow.svelte.js`, `lib/workspace/Workspace.svelte`, `lib/workflow/diff.js`, new `lib/agent/*`; new `ui/tests/follow.spec.js` | 1 day | Fable 5.2 |
+| P13 | `demo/p13-versions` | C5 in the page: the panel of versions; the offer to open a comparison | P4, P12 | new `lib/versions/*`, and after P12: `lib/stores/live.js`, `lib/workspace/Workspace.svelte`; new `ui/tests/versions.spec.js` | ¾ day | Opus 5.5 |
+| P14 | `demo/p14-compare` | C4 in the page: two viewers, the cameras together, the choice | P1, P2, P4 | new `routes/compare/[name]/`, new `lib/compare/*`, `lib/viewer/*` but `window.js`; new `ui/tests/compare.spec.js` | 1 day | Fable 5.2 |
+| P15 | `demo/p15-mcp-versions` | C1: the tools of the versions and of the comparison | P4, P5 | `packages/fractal-mcp/` | ½ day | Sonnet 5.5 |
+| P16 | `demo/p16-sweep` | A1 and A2 on what is left (`lib/tasks/*` but `TaskDoc`, `lib/shell/Activity`, `Notices`, `Dialog`), screenshots, the whole suite | all | what is left | ½ day | Sonnet 5.5 |
 
 The paths of the UI are under `packages/fractal-app-lite/ui/src/` and
 `packages/fractal-app-lite/ui/tests/`. P8 and P9 share `editor.spec.js`: P8 writes
@@ -390,6 +390,32 @@ is late, the comparison uses the window of the viewer that exists (C4, "the way
 back"), and P14 waits for after the demo. The chains of the editor (P1, P2 → P8, P9 →
 P16) take 2 days and have a day of room.
 
+**The models.** Opus 5.5 at effort high is the default. Fable 5.2 runs the packages
+where a quiet mistake costs the most: the contracts of the server (P3, P4), the page
+that follows the agent (P12) and the cameras of the comparison (P14). Sonnet 5.5 runs
+the small and mechanical ones (P7, P15, P16). A session cannot change the model it
+was started with by itself: the person sets it (`/model` in Claude Code) at the stop
+of "Running a session" below.
+
+### Running a session
+
+Every session starts from the same prompt, `docs/demo-session-prompt.md`. Its first
+step finds the package that comes next and stops, so that the person sets the model
+of that package before any work starts:
+
+1. The session reads this page and the state of git (merged pull requests, branches
+   `demo/*` on `origin`, open pull requests).
+2. It takes the first package of the queue whose dependencies are merged and that no
+   branch or pull request claims. The queue, in order of priority:
+   P3, P1, P2, P4, P9, P8, P12, P5, P14, P10, P15, P11, P13, P7, P16 (P6 is a
+   person's).
+3. It says which package, its model in the table above, which packages are waiting
+   and on what, and stops.
+4. The person switches the model if it is not the one of the package, and answers
+   "go" (or names another package).
+
+So the person never has to work out what comes next: a new session says it.
+
 ### The rules of each pull request
 
 - It touches only the files it owns. When a package needs a change in a file that
@@ -407,6 +433,9 @@ P16) take 2 days and have a day of room.
   that was not rebased can turn `main` red with no conflict in git.
 - A package uses the words of `lib/words.js` and the components of `lib/ui/`, and
   adds no colour of its own.
+- Before the merge, a review runs on Fable 5.2, in a session of its own that did not
+  write the package: it reads the diff against the plan and the code it touches, and
+  the person merges after it.
 
 ### The contracts
 
