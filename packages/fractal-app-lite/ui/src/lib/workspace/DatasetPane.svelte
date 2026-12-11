@@ -189,7 +189,7 @@
 			<button class="quiet" title={DATASET.fold} aria-label={DATASET.fold} onclick={() => fold('dataset', true)}>⟩</button>
 		</div>
 		<div class="kinds muted small">
-			{#each kinds as [type, count]}<span><NodeDot {type} />{count} {type}</span>{/each}
+			{#each kinds as [type, count]}<span><NodeDot {type} />{count} {count === 1 || type === 'auxiliary' ? type : `${type}s`}</span>{/each}
 		</div>
 		<div class="row lens">
 			<!-- data-value: the lens, for a test. -->
