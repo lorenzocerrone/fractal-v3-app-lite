@@ -28,7 +28,9 @@ Each boundary between two packages is a JSON document of `fractal_spec.models`.
 | `fractal-task-lib` | task library | `fractal-disk` | done, 0.5 |
 | `example-tasks` | a task package, on synthetic data | `fractal-task-lib` | done |
 | `cellvoyager-converter` | a task package: Yokogawa CellVoyager plates | `fractal-task-lib`, `fractal-uzh-converters`, `ome-zarr-converters-tools` | done, 0.5 |
-| `basic-analysis-tasks` | a task package: a segmentation and a measurement | `fractal-task-lib`, `ngio`, `scikit-image` | done, 0.5 |
+| `basic-analysis-tasks` | a task package: a segmentation, a measurement, a classification | `fractal-task-lib`, `ngio`, `scikit-image` | done, 0.5 |
+| `image-processing-tasks` | a task package: projection, registration, smoothing, quality control | `fractal-task-lib`, `ngio`, `scikit-image`, `scipy` | done, 0.5 |
+| `cellpose-tasks` | a task package: a segmentation with Cellpose-SAM | `fractal-task-lib`, `ngio`, `cellpose` | done, 0.5 |
 | `fractal-app-lite` | the part of the server, HTTP API, UI | `fractal-engine`, `fractal-predictor`, `fractal-runner-local` | done |
 | `fractal-explorer` | not of the spec: a static page that explores the feature tables of a dataset | none (React, Vite) | done, 0.5 |
 | `fractal-roi-viewer` | not of the spec: the regions of a ROI table over its image, on a page of its own | none (`@biongff/vizarr`) | done, 0.5 |
@@ -158,6 +160,8 @@ pixi run -e dev crash     # the story with a kill at one point of seven where a 
 pixi run -e dev crash-100 # 100 rounds with real processes and SIGKILL (CI: each night, Linux)
 pixi run -e basic-analysis-tasks test   # the segmentation and the measurement, on ngio
 pixi run -e cellvoyager-converter test  # the converter
+pixi run -e image-processing-tasks test # projection, registration, smoothing, QC
+pixi run -e cellpose-tasks test         # Cellpose-SAM; a long install, never in CI
 FRACTAL_REAL_DATA=<acquisition folder> pixi run -e dev real
                           # a real plate from raw files to a table of measurements,
                           # with one environment and with one for each task package;
@@ -186,6 +190,8 @@ the others; start a sync after it.
 | `tasks` | the packages that run where the dataset is. No engine, no app. |
 | `cellvoyager-converter` | the converter, the task library and what they need. No harness. |
 | `basic-analysis-tasks` | the analysis tasks, the task library and what they need. No harness. |
+| `image-processing-tasks` | the image processing tasks, the task library and what they need. No harness. |
+| `cellpose-tasks` | the Cellpose task, torch, the task library. No harness. |
 | `dev` | everything, with ruff and pyright. |
 
 ## Milestones
