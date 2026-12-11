@@ -874,6 +874,7 @@ class Application:
             reasons.append(
                 f"a comparison is on an image: the node {image} has the type {found['type']}"
             )
+        is_image = not reasons
         for path in (a["node"], b["node"]):
             found = self.store.node(dataset, path)
             if found is None:
@@ -882,7 +883,7 @@ class Application:
                 reasons.append(
                     f"a comparison is of two labels: the node {path} has the type {found['type']}"
                 )
-            elif found["parent"] != image:
+            elif is_image and found["parent"] != image:
                 reasons.append(
                     f"a comparison is of two labels of one image: {path} is no label of {image}"
                 )

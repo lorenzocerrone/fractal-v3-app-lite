@@ -212,14 +212,15 @@ def test_a_comparison_is_of_two_labels_of_one_image(client, app):
         return answer.json()["reasons"]
 
     nuclei, table = f"{IMAGE}/labels/nuclei", f"{IMAGE}/tables/nuclei"
-    assert refused(image="plate.zarr/A/9/0") == [
-        "the dataset screen has no node plate.zarr/A/9/0",
-        f"a comparison is of two labels of one image: {A} is no label of plate.zarr/A/9/0",
-        f"a comparison is of two labels of one image: {B} is no label of plate.zarr/A/9/0",
-    ]
-    assert refused(image="plate.zarr/A/1")[0] == (
+    assert refused(image="plate.zarr/A/9/0") == ["the dataset screen has no node plate.zarr/A/9/0"]
+    assert refused(image="plate.zarr/A/1") == [
         "a comparison is on an image: the node plate.zarr/A/1 has the type well"
-    )
+    ]
+    # Each reason at once: the one that asks reads them all.
+    assert refused(image=OTHER, a={"node": table, "note": ""}) == [
+        f"a comparison is of two labels: the node {table} has the type table",
+        f"a comparison is of two labels of one image: {B} is no label of {OTHER}",
+    ]
     assert refused(a={"node": f"{IMAGE}/labels/none", "note": ""}) == [
         f"the dataset screen has no node {IMAGE}/labels/none"
     ]
