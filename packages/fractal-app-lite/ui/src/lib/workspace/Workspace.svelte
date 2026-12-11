@@ -37,7 +37,10 @@
 	let held = $state(false);
 	beforeNavigate((navigation) => {
 		if (!flow.theirs) return;
-		if (!navigation.willUnload && navigation.to?.params?.name === route.params.name) return;
+		// The same page of the same project: a change of the selection. Another
+		// page of the project, as its viewer, leaves the workspace too.
+		const here = navigation.to?.route.id === route.route.id && navigation.to.params?.name === route.params.name;
+		if (!navigation.willUnload && here) return;
 		navigation.cancel();
 		held = true;
 	});

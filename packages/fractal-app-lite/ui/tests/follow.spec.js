@@ -185,6 +185,16 @@ test('the news of an agent comes while an edit waits, before any save: the page 
 	const name = 'follow-news';
 	await demo(request, name, {}, false);
 	const claude = await agent(request, name);
+	// The messages of the server wait here while `hold` is on: the agent writes,
+	// the person edits, and then the news comes, with an edit that waits and no
+	// save on its way.
+	let hold = false;
+	let socket = null;
+	const waiting = [];
+	await page.routeWebSocket(new RegExp(`/api/datasets/${name}/events`), (ws) => {
+		socket = ws;
+		ws.connectToServer().onMessage((message) => (hold ? waiting.push(message) : ws.send(message)));
+	});
 	await openProject(page, name);
 	const card = await openStep(page, 'Segment nuclei');
 	let puts = 0;
@@ -192,17 +202,15 @@ test('the news of an agent comes while an edit waits, before any save: the page 
 		if (one.method() === 'PUT' && one.url().endsWith(`/datasets/${name}/workflow`)) puts++;
 	});
 
-	// The person goes on editing: each edit puts the save off, so the page has an
-	// edit that waits and no save on its way when the news of the agent comes.
+	hold = true;
+	await claude.write(addTrial);
+	await expect.poll(() => waiting.length).toBeGreaterThan(0);
 	const field = card.locator('#p-threshold');
 	await field.fill('0.61');
 	await field.blur();
-	await claude.write(addTrial);
-	for (let value = 62; (await theirs(page).count()) === 0 && value < 99; value++) {
-		await field.fill(`0.${value}`);
-		await field.blur();
-		await page.waitForTimeout(150);
-	}
+	hold = false;
+	for (const message of waiting.splice(0)) socket.send(message);
+
 	await expect(theirs(page)).toHaveAttribute('data-author', 'Claude');
 	expect(puts).toBe(0);
 	await page.waitForTimeout(800);
