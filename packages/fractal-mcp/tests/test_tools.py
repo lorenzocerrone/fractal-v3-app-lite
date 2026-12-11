@@ -3,6 +3,7 @@
 import asyncio
 import copy
 import json
+import math
 import sys
 import threading
 import time
@@ -420,12 +421,29 @@ class Polled:
 @pytest.mark.parametrize("early", [False, True])
 @pytest.mark.parametrize("wait", [0, 0.44, 1.04])
 def test_the_wait_for_a_choice_never_spins(wait, early):
-    """One request for the wait, and at most one more: the last read, after the app
-    answered early. A wait that is not 0 is never rounded down to 0."""
+    """An app that waits as asked gets one request, its wait rounded up. An app that
+    answers at once gets the same request, then a wait of the tool, then one last
+    read: a choice made in the meantime is not lost. A wait of 0 is one request."""
     polled = Polled(early)
     started = time.monotonic()
     found = tools.wait_for_choice(polled, "demo", "c1", wait=wait)
+    elapsed = time.monotonic() - started
     assert found["state"] == "open" and found["next"].startswith("still open")
-    assert len(polled.waits) <= 2
-    assert polled.waits[0] >= wait
-    assert time.monotonic() - started < wait + 0.5
+    asked = math.ceil(wait * 10) / 10
+    if early and wait:
+        assert polled.waits == [asked, 0] and elapsed >= wait
+    else:
+        assert polled.waits == [asked]
+    assert elapsed < wait + 1
+
+
+@pytest.mark.parametrize("early", [False, True])
+def test_a_long_wait_for_a_choice_is_several_bounded_requests(monkeypatch, early):
+    monkeypatch.setattr(tools, "CHOICE_POLL", 0.3)
+    polled = Polled(early)
+    started = time.monotonic()
+    tools.wait_for_choice(polled, "demo", "c1", wait=1.0)
+    elapsed = time.monotonic() - started
+    assert polled.waits[:4] == [0.3, 0.3, 0.3, 0.1]
+    assert polled.waits[4:] == ([0] if early else [])
+    assert 1.0 <= elapsed < 2
