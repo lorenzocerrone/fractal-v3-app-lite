@@ -874,9 +874,10 @@ class Application:
         "overwrite": the run deletes it, and no job creates it again. A user must
         know that such a node does not come back.
 
-        A node comes back when a job that the workflow requires names its place as
-        an exact output. When the plan cannot name the place, the answer is by the
-        step: see ``_can_come``."""
+        A node comes back when the workflow requires its job: the run deletes each
+        node of the job, and the job runs again. It comes back too when another job
+        that the workflow requires names its place as an exact output. When the plan
+        cannot name the place, the answer is by the step: see ``_can_come``."""
         starts = {job.hash for job in analysis.jobs}
         there = {(record.path, record.id) for record in analysis.index.all}
         new = []
@@ -925,7 +926,9 @@ class Application:
             record = analysis.index.by_ref[ref]
             if group == 0 or not isinstance(record.provenance, JobProvenance):
                 continue
-            if ref not in again and not self._can_come(analysis, definitions, record):
+            if analysis.index.job_of.get(record.hash) in analysis.required or ref in again:
+                continue
+            if not self._can_come(analysis, definitions, record):
                 gone.append(ref)
         gone.sort(key=lambda ref: (ref[0], ref[1] or ""))
         return {
@@ -944,11 +947,13 @@ class Application:
         - it takes the primary node of the job, and the plan does not know its job
           yet (a selection of the step waits for another step); or
         - it does not take that node now, and can still get it as a candidate; or
-        - it has a job on that node, and the node is of an output that the task
-          promises as ``maybe``, or of no output when the task has other outputs:
-          the task says which nodes when it runs.
+        - it has a job to run on that node, and the node is of an output that the
+          task promises as ``maybe``, or of no output when the task has other
+          outputs: the task says which nodes when it runs.
 
-        A step whose job on that node is blocked or refused creates nothing."""
+        A step whose job on that node is blocked or refused creates nothing. A step
+        whose job on that node is applied has its nodes already, and this node is
+        none of them."""
         provenance = record.provenance
         for work in analysis.steps.values():
             task = work.step.task
@@ -958,7 +963,7 @@ class Application:
             if kind == "blind" or (kind is None and (work.waiting or not work.can_close)):
                 return True
             definition = definitions.get((task.package, task.name, task.version))
-            if kind in ("jobs", "waiting", "exist") and definition is not None:
+            if kind in ("jobs", "waiting") and definition is not None:
                 declared = definition.outputs.get(record.output) if record.output else None
                 if declared is None and definition.other_outputs:
                     return True
