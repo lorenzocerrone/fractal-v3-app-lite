@@ -167,3 +167,21 @@ test('each camera that the page gives is a new object', () => {
 	assert.notEqual(b.taken[0].target, told.target);
 	assert.deepEqual(b.taken[0], b.taken[2]);
 });
+
+test('a viewer that loads again comes back to the camera of all, even the one that led', () => {
+	const { cameras, a, b } = pair();
+	a.move(at(40, 40, 2));
+	a.drag(at(10, 10, 4));
+	b.answer(true);
+	// The two viewers load again: each is gone, comes again, and fits its image.
+	a.leave();
+	b.leave();
+	const taken = { a: [], b: [] };
+	for (const side of ['a', 'b']) cameras.join(side, (camera) => taken[side].push(camera));
+	assert.equal(cameras.leader(), null);
+	cameras.moved('a', at(40, 40, 2));
+	cameras.moved('b', at(40, 40, 2));
+	assert.deepEqual(cameras.camera(), at(10, 10, 4));
+	assert.deepEqual(taken.a, [at(10, 10, 4), at(10, 10, 4)]);
+	assert.deepEqual(taken.b, [at(10, 10, 4), at(10, 10, 4)]);
+});

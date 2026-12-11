@@ -59,12 +59,14 @@ export function together() {
 
 		/**
 		 * The viewer of `side` is there, and `move(camera)` moves it: it is given the
-		 * camera of all, now and at each change. Answers the function that says that
-		 * the viewer is gone.
+		 * camera of all, now and at each change. It does not lead: the person did not
+		 * act in it yet, so a viewer that loads again comes back to the camera of all.
+		 * Answers the function that says that the viewer is gone.
 		 */
 		join(side, move) {
 			moves.set(side, move);
 			given.set(side, []);
+			if (leader === side) leader = null;
 			give(side);
 			return () => {
 				if (moves.get(side) !== move) return;

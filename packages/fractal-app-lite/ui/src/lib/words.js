@@ -194,3 +194,48 @@ export const PLATE = {
 	open: 'Open in the tree',
 	legend: 'The wells by state'
 };
+
+// The words of the comparison: two results that no number tells apart, side by
+// side, and the choice of a person.
+
+/** The page of the comparisons of a project, and of one comparison. */
+export const COMPARE = {
+	title: 'Compare',
+	back: 'Back to the project',
+	all: 'All comparisons',
+	asks: (name) => `${name} asks`,
+	image: 'Image',
+	label: 'Label',
+	show: 'Show',
+	withLabels: 'Labels',
+	withLabelsTitle: 'The image, with the label of each side over it.',
+	imageOnly: 'Image only',
+	imageOnlyTitle: 'The image alone, with no label over it.',
+	together: 'Drag to move, wheel to zoom: the two views move together.',
+	keep: (letter) => `Keep ${letter}`,
+	keepTitle: (letter) => `Choose ${letter} as the better result. The choice is final.`,
+	kept: 'Kept',
+	notKept: 'Not kept',
+	open: 'Waiting for your choice',
+	chosen: (letter) => `You kept ${letter}`,
+	labelMissing: 'The viewer did not find this label on the image.',
+	labelElsewhere: 'The viewer cannot draw this label over the image: it shows the image alone.',
+	starts: 'The viewer starts…',
+	cannotOpen: 'The viewer cannot open this image',
+	loadAgain: 'Load again',
+	loadAgainTitle: 'Ask where the files are again, and load the two viewers again.',
+	none: (id) => `No comparison ${id}`,
+	noneHelp: 'This project has no comparison with this name.',
+	openOnes: 'Waiting for a choice',
+	noneOpen: 'No comparison waits for a choice.',
+	chosenOnes: 'Chosen',
+	openIt: 'Open',
+	fresh: 'New comparison',
+	freshHelp: 'Two labels of one image, side by side. You keep the better one.',
+	nothingToCompare: 'No image has two labels yet: a comparison needs two labels of one image.',
+	labelOf: (letter) => `Label ${letter}`,
+	choose: 'Choose…',
+	question: 'Question',
+	defaultQuestion: 'Which label is better?',
+	start: 'Compare'
+};

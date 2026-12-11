@@ -1,0 +1,146 @@
+<script>
+	// The comparisons of a project. With `id` in the address, one comparison: one
+	// image, its two labels side by side, and the choice of the person. With none,
+	// the list of them, where a person opens a new one with no agent.
+	//
+	// An agent opens a comparison and waits for the choice (`ask_to_compare`,
+	// `wait_for_choice`); the page of the project offers to come here. The server
+	// tells on the websocket of the dataset when a comparison is opened or chosen:
+	// the page then reads again what it shows.
+	import { untrack } from 'svelte';
+	import { goto } from '$app/navigation';
+	import { page as route } from '$app/state';
+	import { api, events } from '$lib/api.js';
+	import { compareAddress } from '$lib/compare/comparison.js';
+	import Comparison from '$lib/compare/Comparison.svelte';
+	import Comparisons from '$lib/compare/Comparisons.svelte';
+	import { catalog } from '$lib/stores/catalog.svelte.js';
+	import { COMPARE } from '$lib/words.js';
+
+	const dataset = $derived(route.params.name);
+	const id = $derived(route.url.searchParams.get('id'));
+	// The title of the project is what a person reads; its name is the name of its dataset.
+	const title = $derived(catalog.datasets.find((one) => one.name === dataset)?.project?.title ?? dataset);
+
+	let one = $state(null); // the comparison of the address
+	let all = $state(null); // the comparisons of the dataset, and its nodes: { comparisons, nodes }
+	let missing = $state(null); // 'project' or 'comparison': what the server does not have
+	let error = $state(null);
+	let known = $state(false); // the server has the dataset: the page listens to it
+	let asked = 0;
+
+	async function read(name, which) {
+		const mine = ++asked;
+		const base = `/datasets/${encodeURIComponent(name)}`;
+		try {
+			const found = which
+				? await api.get(`${base}/comparisons/${encodeURIComponent(which)}`)
+				: await Promise.all([api.get(`${base}/comparisons`), api.get(`${base}/nodes`)]);
+			if (mine !== asked) return;
+			if (which) one = found;
+			else all = { comparisons: found[0], nodes: found[1] };
+			[missing, error, known] = [null, null, true];
+		} catch (reason) {
+			if (mine !== asked) return;
+			if (reason.status === 404) {
+				// The dataset, or the comparison of the address: the list tells which.
+				const there = which ? await api.get(`${base}/comparisons`).then(() => true, () => false) : false;
+				if (mine !== asked) return;
+				[missing, known] = [there ? 'comparison' : 'project', there];
+			} else error = reason?.message || String(reason);
+		}
+	}
+
+	$effect(() => {
+		const [name, which] = [dataset, id];
+		untrack(() => {
+			[one, all, missing, error] = [null, null, null, null];
+			read(name, which);
+		});
+	});
+
+	// A comparison that is opened or chosen, by an agent or in another window: the
+	// page reads again. The first message of the websocket says to read all, too.
+	$effect(() => {
+		const name = dataset;
+		if (!known) return;
+		return events(name, (message) => {
+			if (message.resync || message.refresh || message.comparisons?.length) untrack(() => read(name, id));
+		});
+	});
+	$effect(() => {
+		void dataset;
+		return () => (known = false);
+	});
+</script>
+
+<svelte:head><title>{COMPARE.title} · {title}</title></svelte:head>
+
+<div class="page" class:fill={one !== null}>
+	<nav class="row small">
+		<a href="/projects/{encodeURIComponent(dataset)}" title={COMPARE.back} data-testid="compare-back">← {title}</a>
+		{#if id}
+			<span class="muted">·</span>
+			<a href={compareAddress(dataset)} data-testid="compare-all">{COMPARE.all}</a>
+		{/if}
+	</nav>
+	{#if missing === 'project'}
+		<section class="card" data-testid="no-project">
+			<h2>No project {dataset}</h2>
+			<p class="muted">The application knows no project with this name.</p>
+			<a href="/projects">Go to the projects</a>
+		</section>
+	{:else if missing === 'comparison'}
+		<section class="card" data-testid="no-comparison">
+			<h2>{COMPARE.none(id)}</h2>
+			<p class="muted">{COMPARE.noneHelp}</p>
+			<a href={compareAddress(dataset)}>{COMPARE.all}</a>
+		</section>
+	{:else if error}
+		<p class="notice" data-testid="compare-page-error">{error}</p>
+	{:else if id && one}
+		{#key one.id}
+			<Comparison {dataset} comparison={one} onchosen={(now) => (one = now)} onstale={() => read(dataset, id)} />
+		{/key}
+	{:else if !id && all}
+		<h2 class="text-title-xl">{COMPARE.title}</h2>
+		<Comparisons
+			{dataset}
+			comparisons={all.comparisons}
+			nodes={all.nodes}
+			onopen={(opened) => goto(compareAddress(dataset, opened))}
+		/>
+	{:else}
+		<p class="muted">Loading…</p>
+	{/if}
+</div>
+
+<style>
+	/* The list scrolls with the page; one comparison fills the window, and its two
+	   viewers take what is left under its line. */
+	.page {
+		flex: none;
+		display: flex;
+		flex-direction: column;
+		gap: 10px;
+		width: 100%;
+		max-width: 1100px;
+		margin: 0 auto;
+		padding: 12px 16px 32px;
+	}
+	.page.fill {
+		flex: 1;
+		min-height: 0;
+		max-width: none;
+		padding-bottom: 10px;
+	}
+	.card {
+		display: flex;
+		flex-direction: column;
+		gap: 6px;
+		align-items: flex-start;
+	}
+	.card p {
+		margin: 0;
+	}
+</style>
