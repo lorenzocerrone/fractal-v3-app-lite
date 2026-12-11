@@ -156,7 +156,7 @@ def test_a_database_of_an_older_version_gets_the_revision(tmp_path):
     last = store.last_write(NAME)
     assert (last["revision"], last["author"]) == (2, "Claude")
     assert datetime.fromisoformat(last["time"]).utcoffset().total_seconds() == 0
-    assert store.runs(NAME) == []
+    assert store.runs(NAME) == [] and store.last_write("nothing") is None
     # The database is opened again: the columns are there.
     store.db.close()
     assert Store(file).last_write(NAME) == last

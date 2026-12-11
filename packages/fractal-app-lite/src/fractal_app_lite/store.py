@@ -201,11 +201,14 @@ class Store:
         rows = self._rows("select document, revision from workflows where dataset = ?", dataset)
         return (json.loads(rows[0][0]), rows[0][1]) if rows else ({"steps": []}, 0)
 
-    def last_write(self, dataset: str) -> dict:
+    def last_write(self, dataset: str) -> dict | None:
         """The revision of the workflow, with the author and the time of the write
-        that made it: the name of an agent, or None for a person."""
+        that made it: the name of an agent, or None for a person. None when the
+        store has no workflow of the dataset."""
         rows = self._rows("select revision, author, time from workflows where dataset = ?", dataset)
-        revision, author, time = rows[0] if rows else (0, None, None)
+        if not rows:
+            return None
+        revision, author, time = rows[0]
         return {"revision": revision, "author": author, "time": time}
 
     def write_workflow(

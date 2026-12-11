@@ -728,12 +728,14 @@ class Application:
         self.tell(dataset, author, "write", {"revision": str(revision), "changed": changed})
         return str(revision)
 
-    def last_write(self, dataset: str) -> dict:
+    def last_write(self, dataset: str) -> dict | None:
         """The last write of the workflow, for a page that follows the dataset: the
         revision that it made, its author and its time. The time is None for a
         workflow that no request wrote since a version of the application with no
-        revisions."""
+        revisions. None when the application has no such dataset."""
         found = self.store.last_write(dataset)
+        if found is None:
+            return None
         return {
             "revision": str(found["revision"]),
             "author": authors.author(found["author"]),
