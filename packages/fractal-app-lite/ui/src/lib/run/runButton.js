@@ -9,9 +9,9 @@ import { STATES } from '../words.js';
  * it means, and the state that it says (`lib/words.js`). */
 export const GROUPS = [
 	['deleted', 'deleted', 'The workflow no longer requires these nodes.'],
-	['not_seen', 'deleted', 'They come from a node that the last scan did not return.', 'not seen'],
+	['not_seen', 'deleted', 'They come from a node that the last probe did not return.', 'not seen'],
 	['overwrite', 'rerun', 'The run deletes these nodes and creates them again.'],
-	['maybe_overwrite', 'maybe', 'The answer waits for a step that has not run yet.']
+	['maybe_overwrite', 'maybe', 'The answer waits for a step that is not closed.']
 ].map(([group, state, about, words = STATES[state].word]) => [group, STATES[state].tone, words, about, state]);
 
 /**
@@ -92,8 +92,8 @@ const SCAN = 'has not probed';
 /**
  * The run button: its words, whether it is enabled, and what a click does
  * (`run`, `confirm`: a run that deletes nodes asks first, `stop`, or null). `jobs`,
- * `deletes` and `reasons` are the numbers behind the words, for a test and for a
- * page that says them otherwise.
+ * `deletes`, `blocked` and `reasons` are the numbers behind the words, on every path,
+ * for a test and for a page that says them otherwise.
  */
 export function runButton({
 	answer = null,
@@ -115,6 +115,7 @@ export function runButton({
 		scan: false,
 		jobs: 0,
 		deletes: 0,
+		blocked: 0,
 		...more
 	});
 	if (active) {
@@ -166,6 +167,7 @@ export function runButton({
 		reasons: [],
 		scan: false,
 		jobs: totals.work,
-		deletes: totals.deletes
+		deletes: totals.deletes,
+		blocked: totals.blocked
 	};
 }

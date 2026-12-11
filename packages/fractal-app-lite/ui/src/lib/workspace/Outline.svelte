@@ -150,7 +150,7 @@
 						{#if failed[step.id]}<span class={STATES.failed.tone} data-state="failed" data-count={failed[step.id]} title={STATES.failed.title}
 								>{failed[step.id]} {STATES.failed.word}</span
 							>{/if}
-						{#if step.temporary}<span class="temp" data-state="temporary" title={TEMPORARY.title}>{TEMPORARY.label}</span>{/if}
+						{#if step.temporary}<span class="temp" data-testid="intermediate" title={TEMPORARY.title}>{TEMPORARY.label}</span>{/if}
 					</span>
 				</span>
 			</button>

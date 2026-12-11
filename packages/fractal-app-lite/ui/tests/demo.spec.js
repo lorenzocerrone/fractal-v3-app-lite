@@ -31,7 +31,7 @@ test('the demo story', async ({ page }) => {
 	const runs = page.getByTestId('runs');
 	await expect(runs.locator('tbody tr').first()).toContainText('complete');
 	await drawerTab(page, 'plan');
-	await expect(page.getByTestId('tab-plan')).toHaveAttribute('data-state', 'nothing');
+	await expect(page.getByTestId('tab-plan')).toHaveAttribute('data-kind', 'nothing');
 
 	// A new threshold: the plan shows jobs of the segmentation, and no convert.
 	await showWorkflow(page);
@@ -52,5 +52,5 @@ test('the demo story', async ({ page }) => {
 	await expect(last.locator('td').first()).toHaveText('2');
 	await expect(last).toContainText('complete');
 	await drawerTab(page, 'plan');
-	await expect(page.getByTestId('tab-plan')).toHaveAttribute('data-state', 'nothing');
+	await expect(page.getByTestId('tab-plan')).toHaveAttribute('data-kind', 'nothing');
 });

@@ -15,7 +15,7 @@ test('the workflow of a run, what changed since, and the way back', async ({ pag
 	// The bar of the runs says what the next run does and how the last run ended,
 	// with the drawer folded. Each word is a tab.
 	const bar = page.getByTestId('run-status');
-	await expect(bar.getByTestId('tab-plan')).toHaveAttribute('data-state', 'nothing');
+	await expect(bar.getByTestId('tab-plan')).toHaveAttribute('data-kind', 'nothing');
 	await expect(bar.getByTestId('tab-run')).toContainText('Run 1');
 	await expect(bar.getByTestId('tab-run')).toContainText('complete');
 	await expect(bar.getByTestId('tab-history')).toHaveText('History · 1');
@@ -66,7 +66,7 @@ test('the workflow of a run, what changed since, and the way back', async ({ pag
 			return [flow.steps.length, flow.steps[1].parameters.threshold];
 		})
 		.toEqual([4, 0.5]);
-	await expect(page.getByTestId('tab-plan')).toHaveAttribute('data-state', 'nothing');
+	await expect(page.getByTestId('tab-plan')).toHaveAttribute('data-kind', 'nothing');
 	await page.getByRole('button', { name: 'undo', exact: true }).click();
 	await expect(page.getByTestId('run-workflow-changes')).toContainText('2 changes since');
 	await expect.poll(async () => (await stored(request)).steps.length).toBe(3);

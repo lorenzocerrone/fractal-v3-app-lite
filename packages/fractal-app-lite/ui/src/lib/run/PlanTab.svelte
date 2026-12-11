@@ -7,13 +7,11 @@
 	import { select } from '../stores/selection.svelte.js';
 	import { flow } from '../stores/workflow.svelte.js';
 	import { GROUPS, planTotals, fates } from './runButton.js';
-	import { STATES, STEP_COUNTS, where } from '../words.js';
+	import { STATES, countsOf, where } from '../words.js';
 
 	let shown = $state({}); // the groups of nodes that are open
 	// The columns of the counts, in the order that they had: to run, exist, queued.
-	const PLAN_COUNTS = ['jobs', 'exist', 'waiting', 'blocked', 'refused'].map((key) =>
-		STEP_COUNTS.find((one) => one.key === key)
-	);
+	const PLAN_COUNTS = countsOf('jobs', 'exist', 'waiting', 'blocked', 'refused');
 
 	const preview = $derived(flow.preview?.preview);
 	const groups = $derived(fates(flow.preview)); // the nodes that the run removes, by what happens to them

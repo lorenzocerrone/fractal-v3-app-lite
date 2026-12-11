@@ -21,9 +21,9 @@ const many = (count, word) => `${count} ${word}${count === 1 ? '' : 's'}`;
 // group, the state that it says (`lib/words.js`) and the words of the record.
 const FATES = [
 	['deleted', 'deleted', 'The workflow no longer requires this node: the next run deletes it, and no job creates it again.'],
-	['not_seen', 'deleted', 'The last scan did not return the node that it comes from: the next run deletes it.'],
+	['not_seen', 'deleted', 'The last probe did not return the node that it comes from: the next run deletes it.'],
 	['overwrite', 'rerun', 'The next run deletes this node and creates it again.'],
-	['maybe_overwrite', 'maybe', 'The next run can delete this node: the answer waits for a step that has not run yet.']
+	['maybe_overwrite', 'maybe', 'The next run can delete this node: the answer waits for a step that is not closed.']
 ];
 
 /** A node that does not exist yet, in the shape of a node record. */
@@ -45,8 +45,12 @@ export const ghostOf = (one) => ({
  * preview, the node records, the step in the editor (`scan`: it is a scan) and the
  * run on the page.
  *
- * The answer: `marks`, a map from the key of a node to { tone, text, title, state }
- * (`state`: the key of the state in `lib/words.js`, for the marks of the next run);
+ * The answer: `marks`, a map from the key of a node to { tone, text, title, state }.
+ * `state` is the key of a state in `lib/words.js`, for a mark that says a state: every
+ * mark of the next run, and the nodes to come in the lens of the outputs. The other
+ * marks say a name (an argument, an output, a run) and have no `state`. `counts`, for
+ * the next run only: the marked nodes by state, with `new` for every node to come
+ * (the ones that wait for a job too);
  * `ghosts`, the nodes that do not exist yet and that the lens shows; `words`, one
  * line for the whole; and `notes`, more lines.
  */

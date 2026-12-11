@@ -119,7 +119,7 @@
 				/>
 			{/if}
 			{#if property.default !== undefined && values[name] === undefined}
-				<span class="muted small" data-testid="param-default" data-value={JSON.stringify(property.default)}
+				<span class="muted small" data-testid="param-default" data-name={name} data-value={JSON.stringify(property.default)}
 					>default {JSON.stringify(property.default)}</span
 				>
 			{:else if readonly && required.has(name)}

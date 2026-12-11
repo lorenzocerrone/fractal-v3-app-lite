@@ -17,10 +17,12 @@
 	import TaskDoc from '../tasks/TaskDoc.svelte';
 	import { address } from '../tasks/packages.js';
 	import Section from './Section.svelte';
-	import { STATES, STEP_COUNTS, TEMPORARY } from '../words.js';
+	import { STATES, countsOf, TEMPORARY } from '../words.js';
 
 	let { step, index } = $props();
 
+	// The counts of the head, in the order that they had: to run, exist, queued.
+	const HEAD_COUNTS = countsOf('jobs', 'exist', 'waiting', 'blocked', 'refused');
 	const task = $derived(taskOf(step.task));
 	const state = $derived(stepState(step.id));
 	const counts = $derived(stepCounts(step.id));
@@ -107,12 +109,12 @@
 		<span class="number">{index + 1}</span>
 		<h3>{step.name || step.id}</h3>
 		<span class="chip mono">{step.task.name}</span>
-		{#if step.temporary}<span class="chip temp" data-state="temporary" title={TEMPORARY.title}>{TEMPORARY.label}</span>{/if}
+		{#if step.temporary}<span class="chip temp" data-testid="intermediate" title={TEMPORARY.title}>{TEMPORARY.label}</span>{/if}
 		<span class="grow"></span>
 		{#if !task}
 			<span class="chip refuse">no such task</span>
 		{:else if state}
-			{#each STEP_COUNTS as one (one.key)}
+			{#each HEAD_COUNTS as one (one.key)}
 				{#if state[one.key]}<span class="chip {STATES[one.state].tone}" data-state={one.state} data-count={state[one.key]} title={one.title}
 						>{state[one.key]} {one.word}</span
 					>{/if}
@@ -299,7 +301,7 @@
 						else delete step.temporary;
 						edited();
 					}}
-				/>temporary
+				/>{TEMPORARY.label}
 				<span class="muted small">a run removes the data of these nodes when no later job needs it</span></label
 			>
 		</Section>

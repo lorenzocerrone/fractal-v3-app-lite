@@ -187,6 +187,7 @@
 			{/if}
 		</div>
 		{#if found.words}
+			<!-- data-count: the marked nodes, for a test (the words are the lens's). -->
 			<div class="small words" class:stale={flow.stale} data-testid="lens-words" data-count={found.marks.size}
 				>{found.words}</div
 			>
@@ -226,6 +227,8 @@
 			<div style:height="{shown.before}px"></div>
 			{#each rows.slice(shown.first, shown.last) as row (row.key)}
 				{@const one = row.node}
+				<!-- data-mark: the key of the state of the mark (lib/words.js), or the name
+				     that the lens marks (an argument, an output, a run). -->
 				<!-- svelte-ignore a11y_click_events_have_key_events -->
 				<div
 					class="node {row.mark?.tone ?? ''}"

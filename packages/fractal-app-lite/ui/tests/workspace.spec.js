@@ -20,7 +20,7 @@ test('one page for a project: the selection in the address, and a run button tha
 	await expect(runButton(page)).toBeDisabled();
 	await scanNow(page).click();
 	await expectRun(page, 'ready', { jobs: 28 });
-	await expectCount(outlineRow(page, 'Convert'), 'new', 8);
+	await expectCount(outlineRow(page, 'Convert'), 'torun', 8);
 	await expectCount(outlineRow(page, 'Well table'), 'queued', 4);
 
 	// The first step is in the editor. A step of the outline goes in the editor and in

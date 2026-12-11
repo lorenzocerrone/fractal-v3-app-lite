@@ -62,6 +62,7 @@
 	data-kind={button.kind}
 	data-jobs={button.jobs}
 	data-deletes={button.deletes}
+	data-blocked={button.blocked}
 	data-reasons={button.reasons.length}
 	disabled={button.disabled}
 	title={button.title}

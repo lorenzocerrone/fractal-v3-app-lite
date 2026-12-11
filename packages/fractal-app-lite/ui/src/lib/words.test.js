@@ -1,7 +1,7 @@
 // Run with `node --test` (pixi run -e app ui-unit).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { STATES, STEP_COUNTS, SCAN, counted, where } from './words.js';
+import { STATES, STEP_COUNTS, SCAN, counted, countsOf, where } from './words.js';
 import * as runs from './run/words.js';
 
 test('each state has a label, a word, a tone and a title', () => {
@@ -10,6 +10,17 @@ test('each state has a label, a word, a tone and a title', () => {
 		assert.equal(typeof state.tone, 'string', `${key}.tone`);
 		assert.equal(state.label[0], state.label[0].toUpperCase(), `${key}: a label starts with a capital`);
 	}
+});
+
+test('each state has a colour of the scale of lib/ui/states.js, or none of it', () => {
+	const SCALE = ['exists', 'new', 'rerun', 'queued', 'running', 'blocked', 'failed', 'deleted'];
+	for (const [key, state] of Object.entries(STATES)) {
+		assert.ok(state.scale === null || SCALE.includes(state.scale), `${key}.scale`);
+	}
+	// A state of the scale has its own colour; the others borrow one.
+	for (const key of SCALE) assert.equal(STATES[key].scale, key);
+	assert.equal(STATES.current.scale, 'exists');
+	assert.equal(STATES.refused.scale, 'failed');
 });
 
 test('the words of the states are the ones of the glossary', () => {
@@ -32,8 +43,13 @@ test('the counts of a step name a state each, and the jobs to run say so', () =>
 		['jobs', 'waiting', 'exist', 'blocked', 'refused']
 	);
 	for (const one of STEP_COUNTS) assert.ok(STATES[one.state], one.state);
+	assert.equal(STEP_COUNTS[0].state, 'torun');
 	assert.equal(STEP_COUNTS[0].word, 'to run');
 	assert.equal(STEP_COUNTS[1].word, 'queued');
+	assert.deepEqual(
+		countsOf('jobs', 'exist', 'waiting').map((one) => one.state),
+		['torun', 'exists', 'queued']
+	);
 });
 
 test('the words of the runs are the same functions, from the old place too', () => {

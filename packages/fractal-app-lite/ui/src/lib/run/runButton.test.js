@@ -88,6 +88,10 @@ test('nothing to run, a refused request and a workflow that is not valid', () =>
 	assert.equal(nothing.kind, 'nothing');
 	assert.equal(nothing.blocked, 2);
 	assert.equal(nothing.jobs, 0);
+	// The blocked jobs are on every path: a run that can start, and one that cannot.
+	assert.equal(runButton({ answer: answer([step('a', { jobs: 3, blocked: 1 })]) }).blocked, 1);
+	assert.equal(runButton({ answer: answer([step('a', { jobs: 3 })]) }).blocked, 0);
+	assert.equal(runButton({}).blocked, 0);
 	assert.equal(nothing.disabled, true);
 
 	const scan = runButton({ answer: answer([step('a')], { check: ['the scan s has not probed'] }) });

@@ -77,7 +77,7 @@
 			summary={probe ? `${probe.state}${probe.ended ? ` · ${time(probe.ended)}` : ''}` : 'none yet'}
 		>
 			{#if !probe}
-				<span class="muted small">{SCAN.unscanned.label} yet: "Scan" reads the source.</span>
+				<span class="muted small">{SCAN.unscanned.label}. "Scan" starts a probe.</span>
 			{:else}
 				{#if probe.result}
 					<div class="row counts" data-testid="probe-result">

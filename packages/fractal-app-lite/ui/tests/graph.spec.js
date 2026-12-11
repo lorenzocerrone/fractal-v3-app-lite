@@ -30,8 +30,11 @@ test('the edges of the graph: their type, their argument, their problems, and a 
 	const link = tip.locator('[data-testid="dag-tip-link"][data-read="segment.label"]');
 	await expect(link).toHaveAttribute('data-argument', 'label');
 	await expect(link).toHaveAttribute('data-relation', 'derived_from');
-	// Each image finds one label: a count, and no problem on the edge.
-	await expect(link.getByTestId('dag-tip-count')).toBeVisible();
+	// Each image finds one label: one to one, and no problem on the edge.
+	const count = link.getByTestId('dag-tip-count');
+	await expect(count).toHaveAttribute('data-one', /^[1-9]\d*$/);
+	await expect(count).toHaveAttribute('data-many', '0');
+	await expect(count).toHaveAttribute('data-none', '0');
 	await expect(link.getByTestId('dag-tip-problem')).toHaveCount(0);
 	await expect(label.locator('.badge')).toHaveCount(0);
 	await edge(page, 'convert_init', 'well_table').locator('.head').hover();
@@ -56,7 +59,7 @@ test('the edges of the graph: their type, their argument, their problems, and a 
 		.selectOption('ancestor_of');
 	await expect(label.locator('.badge.warn')).toBeVisible();
 	await label.focus();
-	await expect(tip.getByTestId('dag-tip-problem')).toHaveAttribute('data-state', 'warn');
+	await expect(tip.getByTestId('dag-tip-problem')).toHaveAttribute('data-level', 'warn');
 	await expect(tip.getByTestId('dag-tip-pending')).toBeVisible();
 
 	// Space presses an edge too.
