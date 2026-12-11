@@ -32,6 +32,7 @@ Each boundary between two packages is a JSON document of `fractal_spec.models`.
 | `image-processing-tasks` | a task package: projection, registration, smoothing, quality control | `fractal-task-lib`, `ngio`, `scikit-image`, `scipy` | done, 0.5 |
 | `cellpose-tasks` | a task package: a segmentation with Cellpose-SAM | `fractal-task-lib`, `ngio`, `cellpose` | done, 0.5 |
 | `fractal-app-lite` | the part of the server, HTTP API, UI | `fractal-engine`, `fractal-predictor`, `fractal-runner-local` | done |
+| `fractal-mcp` | not of the spec: an MCP server over the HTTP API, for an agent | none (`httpx`, `mcp`) | the tools of C1 of `docs/demo-plan.md`, without versions and comparisons |
 | `fractal-explorer` | not of the spec: a static page that explores the feature tables of a dataset | none (React, Vite) | done, 0.5 |
 | `fractal-roi-viewer` | not of the spec: the regions of a ROI table over its image, on a page of its own | none (`@biongff/vizarr`) | done, 0.5 |
 
@@ -143,6 +144,22 @@ as its host (`FRACTAL_LITE_HOSTS` adds names), and a request that changes someth
 holds a token of this start of the app. The page gets it by itself. A script reads it
 in `~/.fractal-v3-lite/token` and sends it in the header `X-Fractal-Token`.
 
+An agent such as Claude Code drives the same app through the same API, with the MCP
+server `fractal` of `packages/fractal-mcp`. Claude Code started in this folder finds it
+in `.mcp.json` (`/mcp` lists its tools), and the skill that says how to use it in
+`.claude/skills/fractal-workflow/SKILL.md`. Start the app first; the server reads the
+token in the file `token` of the home folder of the app, and again after each start of
+the app. It sends `X-Fractal-Author: Claude` on each request, so the app keeps who
+wrote the workflow and started a run, and the revision of the workflow on each write,
+so it never writes over a change of the page. The tools: `describe_dataset`,
+`list_tasks`, `describe_task`, `get_workflow`, `set_workflow`, `preview`, `run` and
+`run_status`. `FRACTAL_MCP_URL` (`http://127.0.0.1:8765`), `FRACTAL_LITE_HOME` and
+`FRACTAL_MCP_AUTHOR` (`Claude`) change where and who.
+
+```
+pixi install -e mcp
+```
+
 A job outlives the app: when the app stops, its jobs go on, and the next start finds
 them and ends the run when they have ended. A task has no time limit unless the
 variable `FRACTAL_TASK_TIME_LIMIT` gives one, in seconds, where the tasks run.
@@ -151,7 +168,7 @@ variable `FRACTAL_TASK_TIME_LIMIT` gives one, in seconds, where the tasks run.
 pixi run -e app test      # hash, predictor, engine, runner, the application
 pixi run -e tasks test    # hash, disk, harness, system tasks, task library, example tasks
 pixi run -e dev test      # the boundary test, the story with real processes, the API,
-                          # the restart and the property tests
+                          # the restart and the property tests, the tools of the MCP server
 pixi run -e dev lint
 pixi run -e dev types     # pyright
 pixi run -e dev crash     # the story with a kill at one point of seven where a process
@@ -192,6 +209,7 @@ the others; start a sync after it.
 | `basic-analysis-tasks` | the analysis tasks, the task library and what they need. No harness. |
 | `image-processing-tasks` | the image processing tasks, the task library and what they need. No harness. |
 | `cellpose-tasks` | the Cellpose task, torch, the task library. No harness. |
+| `mcp` | the MCP server, `httpx` and `mcp`. Nothing of the app: it speaks HTTP. |
 | `dev` | everything, with ruff and pyright. |
 
 ## Milestones

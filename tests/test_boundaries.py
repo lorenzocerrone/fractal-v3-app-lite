@@ -65,6 +65,8 @@ FORBIDDEN = {
     "cellpose-tasks": APP_SIDE
     | {"fractal-harness", "fractal-system-tasks"}
     | (TASK_PACKAGES - {"cellpose-tasks"}),
+    # The MCP server speaks to the app through its HTTP API only.
+    "fractal-mcp": DISK_SIDE | APP_SIDE | {"fractal-hash", "fractal-predictor", "fractal-spec"},
 }
 
 

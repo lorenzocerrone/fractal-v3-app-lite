@@ -167,6 +167,9 @@ example-tasks = { path = "packages/example-tasks", editable = true }
 basic-analysis-tasks = { path = "packages/basic-analysis-tasks", editable = true }
 cellvoyager-converter = { path = "packages/cellvoyager-converter", editable = true }
 image-processing-tasks = { path = "packages/image-processing-tasks", editable = true }
+# The MCP server, for its tests against a real app.
+fractal-mcp = { path = "packages/fractal-mcp", editable = true }
+mcp = "*"
 
 # npm and Playwright keep everything in the project: the cache of npm and any
 # browser of Playwright go to .pixi, and node_modules stays in the folder of the UI.
@@ -179,7 +182,7 @@ PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD = "1"
 
 [feature.dev.tasks]
 # The crash tests are not in this suite: they are slow, see the task crash.
-test = "pytest -q tests --ignore=tests/test_crash.py --ignore=tests/test_crash_points.py"
+test = "pytest -q tests packages/fractal-mcp/tests --ignore=tests/test_crash.py --ignore=tests/test_crash_points.py"
 test-all = "pytest -q"
 # The crash tests: the story with a kill at one point of seven in one process, and one
 # round with real processes and SIGKILL. With --every-crash-point at the end, a kill
@@ -260,6 +263,20 @@ pyarrow = "*"
 # The numbers that the explorer must show, computed apart from it (phase 6).
 polars = "*"
 
+# The MCP server of the app, for an agent: it speaks to the app through its HTTP API
+# only, and imports nothing of the app (packages/fractal-mcp). Claude Code starts it
+# from .mcp.json; the app runs apart, with pixi run -e app serve.
+[feature.mcp.dependencies]
+python = "3.13.*"
+
+[feature.mcp.pypi-dependencies]
+httpx = "*"
+mcp = "*"
+fractal-mcp = { path = "packages/fractal-mcp", editable = true }
+
+[feature.mcp.tasks]
+mcp = "fractal-mcp"
+
 [environments]
 app = { features = ["app"], no-default-feature = true }
 tasks = { features = ["tasks"], no-default-feature = true }
@@ -271,3 +288,4 @@ cellpose-tasks = { features = ["cellpose-tasks"], no-default-feature = true }
 viewer = { features = ["viewer"], no-default-feature = true }
 explorer = { features = ["explorer"], no-default-feature = true }
 explorer-fixtures = { features = ["explorer-fixtures"], no-default-feature = true }
+mcp = { features = ["mcp"], no-default-feature = true }

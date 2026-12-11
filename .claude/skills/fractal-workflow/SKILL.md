@@ -1,0 +1,104 @@
+---
+name: fractal-workflow
+description: How to build, check and run an image analysis workflow in fractal-app-lite through its MCP tools (describe_dataset, list_tasks, describe_task, get_workflow, set_workflow, preview, run, run_status). Use it before writing or changing the workflow of a project of the app, and whenever the person asks to segment, measure, or analyse the images of a plate in the app.
+---
+
+# A workflow in fractal-app-lite
+
+The app runs on this machine (`pixi run -e app serve`), and a person has it open in
+a browser. You drive the same app through the tools of the MCP server `fractal`.
+Everything you write shows in their page with your name, and the numbers of your
+preview are the numbers on their Run button. You do not invent the workflow: you
+read the tasks that the app has, write a workflow from them, and let the preview
+check it.
+
+## The model
+
+- **The dataset** is a tree of nodes: a plate, its wells, the images of each well,
+  and the labels and tables of each image. `describe_dataset` gives the types, the
+  plate (rows, columns, images per well) and the names of the labels and tables.
+- **A scan** (`scans`) uses a scan task to list what exists, such as the raw files of
+  a microscope. It has `id`, `task` and `parameters`. A person starts a scan from the
+  page; there is no tool for it.
+- **A step** (`steps`) runs a task once for each node of its **primary** argument:
+  `{"id", "name", "task", "parameters", "primary", "secondary"}`. `task` is the
+  reference that `describe_task` gives: `{"package", "name", "version"}`. The steps are
+  in order: a step reads only scans and earlier steps.
+- **The primary selection** says which nodes: `{"from": [{"step": "convert", "output":
+  "image"}]}`, or `{"scan": ...}` for the nodes of a scan. A `where` narrows it.
+- **A secondary argument** is another node that the job reads, such as the label to
+  measure. With no entry in `secondary`, the task's default binding is used (in
+  `describe_task`, `default` of each argument); an argument with no default and no
+  binding gets no node, and its jobs are blocked. A binding is a walk of relations
+  from the primary node:
+
+  ```json
+  "secondary": {
+    "label": {"related": [{"type": "derived_from", "from": [{"step": "segment", "output": "label"}]}]}
+  }
+  ```
+
+  The relations are `derived_from` (made from the node), `descendant_of`,
+  `ancestor_of` and `sibling_of`; each has `from` and can have a `where`.
+- **A filter** (`where`) is a condition on a node: `{"type": "equals", "attribute":
+  "path", "value": "plate.zarr/B/03/0"}` (a list as `value` means any of them),
+  `{"type": "exists", "attribute": "values.row"}`, joined with `{"all": [...]}`,
+  `{"any": [...]}` and `{"not": ...}`. The attribute is `type`, `name`, `role`, `path`
+  or `values.<key>` (for a well: `values.row`, `values.column`).
+- **The parameters** follow the JSON Schema of the task in `describe_task`. Leave out a
+  parameter to take its default.
+- **A run on a part** of the plate is a workflow whose steps have a `where` on their
+  primary argument. There is no run of a part of the workflow.
+
+## How to read a preview
+
+`preview` checks a workflow, or a draft of it, in seconds and touches no data. Read
+it after every change, before you write:
+
+- `summary`: the next run in one sentence, as the Run button says it.
+- `steps`: for each step, `jobs` that start now, `waiting` jobs that wait for an
+  earlier step, `exist` jobs whose result exists and is kept, and `blocked` and
+  `refused` candidates.
+- `blocked` and `refused`: each case with its step, its reason in words, and examples.
+  "label gets no node" means a secondary argument has no binding that finds a node.
+  A blocked step is a mistake of the workflow: fix it before a run.
+- `creates`, `created_again` and `deletes`: what the run writes, writes again, and
+  deletes for good. Something in `deletes` that the person did not ask to delete is
+  a mistake.
+- `check` and `error`: the workflow is not valid, or names something that is not
+  there. Fix it first.
+
+## The rules
+
+1. Read before you write: `describe_dataset`, `list_tasks`, `describe_task` for each
+   task you use, and `get_workflow` for the workflow and its revision.
+2. Preview the draft after each change, and read the reasons. A workflow with blocked
+   or refused cases, or with a delete nobody asked for, is not done.
+3. Write with `set_workflow` and the revision you read. A refusal means someone,
+   maybe the person in the page, wrote the workflow since: read it again, make your
+   change on their version, and preview again. Never write over their change.
+4. Before an experiment, keep the workflow from before it: save a version with
+   `save_version` when the server has it, or keep the workflow and say so to the
+   person.
+5. Never start a full run, and never write a workflow that deletes results, without
+   the person saying so. Tell them what the preview says, and let them press Run in
+   the page or ask you to.
+6. Say what you did in the words of the page: the names of the steps and the numbers
+   of the preview.
+
+## The real tasks
+
+What the review of the real plate found (`basic-analysis-tasks`,
+`cellvoyager-converter`):
+
+- A Measure with its default label binding is blocked ("8 blocked" in the preview):
+  bind its `label` `derived_from` the segmentation step, as in the example above.
+- The channel is a model, `{"label": "DAPI"}` (or `{"wavelength_id": ...}`, or
+  `{"index": 0}`): give exactly one. A wrong channel label fails only when the job
+  runs, not in the preview: check the names of the channels with the person.
+- The thresholds of the real plate are raw intensities, not fractions of the range.
+- Two trial segmentations of one image: two steps, each with its own `label_name` and
+  threshold, and a `where` on the `path` of the primary argument that keeps one image.
+  They give one job each, and their labels sit on the same image. Measure and the
+  later steps name the chosen segmentation step by its id, so they do not see the
+  trials.
