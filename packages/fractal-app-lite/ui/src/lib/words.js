@@ -96,6 +96,10 @@ export const PARAMS = {
 	outOfRange: 'Out of range',
 	nextRun: 'Next run',
 	nothingToRun: 'nothing to run',
+	cannotRun: 'cannot run',
+	reason: 'reason',
+	reasons: 'reasons',
+	deletes: 'deletes',
 	kept: 'kept',
 	pending: 'Next run: …',
 	readable: 'Output paths can use'

@@ -11,7 +11,7 @@
 	// `values`: the object that holds the value, changed in place. `root`: the schema
 	// that holds `$defs`. `onchange(name)`: after each change. `cost`: the line of the
 	// next run, under the field that changed last.
-	let { name, property, root, values, required = false, readonly = false, id, onchange, cost = '', costJobs = null } = $props();
+	let { name, property, root, values, required = false, readonly = false, id, onchange, cost = '', costTitle = '', costJobs = null } = $props();
 
 	const shaped = $derived(shape(property, root));
 	const widget = $derived(widgetOf(shaped));
@@ -23,7 +23,7 @@
 	const unit = $derived(unitOf(shaped));
 	// What an empty field means: the default, or none.
 	const placeholder = $derived(
-		shaped.default === null || (shaped.nullable && !hasDefault) ? PARAMS.none : hasDefault ? String(shaped.default) : ''
+		value === null || shaped.default === null || (shaped.nullable && !hasDefault) ? PARAMS.none : hasDefault ? String(shaped.default) : ''
 	);
 
 	function put(next) {
@@ -105,6 +105,9 @@
 			values[name] = $state.snapshot(fresh);
 			fresh = {};
 		}
+		// A group with no field left is the default again, not an empty object, which
+		// the schema takes and the task can refuse.
+		if (Object.keys(values[name]).length === 0) delete values[name];
 		onchange?.(name);
 	}
 
@@ -214,7 +217,7 @@
 			>{/if}
 	</div>
 	{#if shaped.description}<div class="about">{shaped.description}</div>{/if}
-	{#if cost}<div class="cost" data-testid="next-run" data-name={name} data-jobs={costJobs}>{cost}</div>{/if}
+	{#if cost}<div class="cost" class:refused={costTitle} data-testid="next-run" data-name={name} data-jobs={costJobs} data-refused={costTitle ? 'true' : null} title={costTitle}>{cost}</div>{/if}
 </div>
 {#if widget === 'group' && open}
 	<div class="group" data-testid="param-group-fields" data-name={name}>
@@ -290,6 +293,9 @@
 		font-size: var(--text-sm);
 		color: var(--accent);
 		font-weight: var(--weight-medium);
+	}
+	.cost.refused {
+		color: var(--refuse);
 	}
 	.unit {
 		color: var(--ink-2);

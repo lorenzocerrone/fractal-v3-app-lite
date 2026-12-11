@@ -190,6 +190,9 @@ test.describe('the parameters', () => {
 		await card.locator('#p-threshold').fill('1.5');
 		await card.locator('#p-threshold').blur();
 		await expect(card.locator('[data-testid="param-invalid"][data-name="threshold"]')).toHaveText('< 1');
+		// The server refuses the run: the line says so, as the Run button does, with no counts.
+		await expect(cost).toHaveAttribute('data-refused', 'true');
+		await expect(cost).not.toHaveAttribute('data-jobs');
 
 		// Reset: back to the default of the task, which the workflow does not hold.
 		await card.locator('[data-testid="param-reset"][data-name="threshold"]').click();
@@ -265,6 +268,15 @@ test.describe('the parameters', () => {
 		await card.locator('#p-channel-label').blur();
 		await expect.poll(async () => (await parametersOf(request, name)).channel).toEqual({ label: 'DAPI' });
 		await expect(group).toContainText('label DAPI');
+
+		// The last field of the group emptied: the default of the task again, not {}.
+		await card.locator('#p-channel-label').fill('');
+		await card.locator('#p-channel-label').blur();
+		await expect.poll(async () => 'channel' in (await parametersOf(request, name))).toBe(false);
+		await expect(group).toContainText('index 0');
+		await card.locator('#p-channel-label').fill('DAPI');
+		await card.locator('#p-channel-label').blur();
+		await expect.poll(async () => (await parametersOf(request, name)).channel).toEqual({ label: 'DAPI' });
 
 		// JSON is the way out, for the whole model.
 		await card.locator('[data-testid="param-group-fields"][data-name="channel"]').getByRole('button', { name: 'JSON' }).click();

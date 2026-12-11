@@ -18,7 +18,7 @@
 
 	// The field that changed last, and the next run of the draft after it.
 	let last = $state(null);
-	const cost = $derived(last ? nextRun(flow.draft?.steps, flow.preview?.preview?.steps) : null);
+	const cost = $derived(last ? nextRun(flow.draft?.steps, flow.preview) : null);
 	const costText = $derived(!last ? '' : flow.stale || !cost ? PARAMS.pending : costLine(cost));
 
 	function changed(name) {
@@ -49,7 +49,8 @@
 			id="{idPrefix}p-{name}"
 			onchange={changed}
 			cost={name === last ? costText : ''}
-			costJobs={name === last && !flow.stale ? (cost?.jobs ?? null) : null}
+			costTitle={name === last ? (cost?.refused || []).join('\n') : ''}
+			costJobs={name === last && !flow.stale ? (cost && !cost.refused ? cost.jobs : null) : null}
 		/>
 	{/each}
 	{#each unknown as name}
