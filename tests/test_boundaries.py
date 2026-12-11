@@ -30,9 +30,17 @@ DISK_SIDE = {
     "example-tasks",
     "basic-analysis-tasks",
     "cellvoyager-converter",
+    "image-processing-tasks",
+    "cellpose-tasks",
 }
 # A task package imports the task library, and no other task package.
-TASK_PACKAGES = {"example-tasks", "basic-analysis-tasks", "cellvoyager-converter"}
+TASK_PACKAGES = {
+    "example-tasks",
+    "basic-analysis-tasks",
+    "cellvoyager-converter",
+    "image-processing-tasks",
+    "cellpose-tasks",
+}
 APP_SIDE = {"fractal-engine", "fractal-runner-local", "fractal-app-lite"}
 FORBIDDEN = {
     "fractal-hash": DISK_SIDE | APP_SIDE | {"fractal-predictor"},
@@ -51,6 +59,12 @@ FORBIDDEN = {
     "cellvoyager-converter": APP_SIDE
     | {"fractal-harness", "fractal-system-tasks"}
     | (TASK_PACKAGES - {"cellvoyager-converter"}),
+    "image-processing-tasks": APP_SIDE
+    | {"fractal-harness", "fractal-system-tasks"}
+    | (TASK_PACKAGES - {"image-processing-tasks"}),
+    "cellpose-tasks": APP_SIDE
+    | {"fractal-harness", "fractal-system-tasks"}
+    | (TASK_PACKAGES - {"cellpose-tasks"}),
 }
 
 
