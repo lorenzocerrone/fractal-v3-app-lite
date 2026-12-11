@@ -723,7 +723,11 @@ def test_a2_the_websocket_is_guarded(client):
     good = events(client, "none")
     with client.websocket_connect(good, headers={"Origin": "http://127.0.0.1:8765"}) as socket:
         first = socket.receive_json()
-        assert first == {"busy": None, "resync": True, "refresh": True, "runs": [], "jobs": []}
+        assert first == {"busy": None, "resync": True, "refresh": True, "runs": [], "jobs": []} | {
+            "workflow": None,
+            "activity": [],
+            "comparisons": [],
+        }
     refused = [
         (good.split("?")[0], {}),
         (good.split("?")[0] + "?token=x", {}),

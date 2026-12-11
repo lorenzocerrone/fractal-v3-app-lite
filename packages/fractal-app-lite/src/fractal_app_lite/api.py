@@ -6,6 +6,11 @@ body or a path that is not valid answers 422 too, before the application reads i
 
 Each request passes the guard first, see ``guard.py``: 403 for a request of another
 page, 401 for a change with no token.
+
+The workflow of a dataset has a revision, which each answer of ``/workflow`` holds as
+its ``ETag``. A write with ``If-Match`` is refused with 409 when another request wrote
+the workflow since that revision. A request of an agent says its name in
+``X-Fractal-Author``, see ``authors.py``.
 """
 
 import asyncio
@@ -21,8 +26,9 @@ from fractal_predictor import readable_names
 from fractal_spec.models.run.common import ScanRequest
 from pydantic import ValidationError
 
-from fractal_app_lite import demo
+from fractal_app_lite import authors, demo
 from fractal_app_lite.application import Application, Busy, Refused, reasons_of
+from fractal_app_lite.errors import Stale
 from fractal_app_lite.guard import Guard, new_token
 from fractal_app_lite.requests import (
     DeleteRequest,
@@ -46,6 +52,28 @@ MAX_RUNS_PAGE = 1000
 
 def _json(model, **options):
     return model.model_dump(mode="json", by_alias=True, **options)
+
+
+def etag(revision: int | str) -> str:
+    """The revision of a workflow as the header ``ETag`` holds it."""
+    return f'"{revision}"'
+
+
+def revisions_of(value: str | None) -> set[str] | None:
+    """The revisions that the header ``If-Match`` of a write names: each one as an
+    ``ETag`` gave it, or with no quotes. None when the write is on any revision: the
+    request has no such header, or the header is ``*``. A tag that something on the
+    way marked as weak (``W/"7"``) names the same revision: the server gives each
+    revision one tag."""
+    if value is None:
+        return None
+    names = {part.strip().removeprefix("W/").strip('"') for part in value.split(",")}
+    return None if "*" in names else names
+
+
+def author_of(request: Request) -> str | None:
+    """The name of the agent that sends the request, or None for a person."""
+    return authors.agent_name(request.headers.get(authors.HEADER))
 
 
 def ui_folder() -> Path:
@@ -74,6 +102,18 @@ def create_app(application: Application | None = None) -> FastAPI:
     async def refused(_, error: Refused):
         code = 409 if isinstance(error, Busy) else 422
         return JSONResponse({"detail": str(error), "reasons": error.reasons}, status_code=code)
+
+    @api.exception_handler(Stale)
+    async def stale(_, error: Stale):
+        """A write on a revision of the workflow that is not the last one. The answer
+        holds the last one, in ``revision`` and as the ``ETag``: the sender reads the
+        workflow again."""
+        revision = str(error.revision)
+        return JSONResponse(
+            {"detail": str(error), "reasons": error.reasons, "revision": revision},
+            status_code=409,
+            headers={"etag": etag(revision)},
+        )
 
     @api.exception_handler(RequestValidationError)
     async def not_valid(_, error: RequestValidationError):
@@ -270,24 +310,50 @@ def create_app(application: Application | None = None) -> FastAPI:
 
     @api.get("/api/datasets/{dataset}/workflow")
     def workflow(dataset: str):
+        """The workflow as it is stored, with its revision as the ``ETag``. A browser
+        asks again each time: the page never reads an old workflow from its cache."""
         core.store.dataset(dataset)
-        return core.store.workflow(dataset)
+        flow, revision = core.store.workflow_revision(dataset)
+        return JSONResponse(flow, headers={"etag": etag(revision), "cache-control": "no-cache"})
 
     @api.put("/api/datasets/{dataset}/workflow")
-    def write_workflow(dataset: str, body: dict = Body(...)):
-        core.write_workflow(dataset, body)
-        return {"check": core.check(dataset)}
+    def write_workflow(dataset: str, request: Request, body: dict = Body(...)):
+        """Store the workflow. With ``If-Match``, only when the revision that it names
+        is the last one: otherwise the answer is 409, see ``stale``, and nothing is
+        stored. A write with no ``If-Match`` is on any revision. The answer holds the
+        revision after the write as its ``ETag``."""
+        revision = core.write_workflow(
+            dataset,
+            body,
+            author=author_of(request),
+            expect=revisions_of(request.headers.get("if-match")),
+        )
+        return JSONResponse({"check": core.check(dataset, body)}, headers={"etag": etag(revision)})
+
+    def previewed(found, draft: bool) -> dict:
+        """The numbers of a preview, for the pages that follow what an agent does:
+        the jobs of every step, as the page counts them for the run button."""
+        totals = {
+            name: sum(getattr(step, name) for step in found.steps)
+            for name in ("jobs", "waiting", "blocked", "refused")
+        }
+        return {"draft": draft} | totals
 
     @api.post("/api/datasets/{dataset}/preview")
-    def preview(dataset: str, body: PreviewRequest | None = None):
+    def preview(dataset: str, request: Request, body: PreviewRequest | None = None):
         """The preview and the selection counts of the workflow, or of a draft that the
         body holds. It changes nothing."""
         record = core.store.dataset(dataset)
+        author = author_of(request)
         draft = body.workflow if body else None
         try:
             analysis = core.analysis(dataset, draft)
         except Refused as reason:
+            detail = {"draft": draft is not None, "error": str(reason)}
+            core.tell(dataset, author, "preview", detail)
             return {"error": str(reason), "check": [str(reason)]}
+        found = analysis.preview()
+        core.tell(dataset, author, "preview", previewed(found, draft is not None))
         definitions = core.store.definitions(record.ome_zarr_version)
         readable = {}
         for step in analysis.workflow.steps:
@@ -296,7 +362,7 @@ def create_app(application: Application | None = None) -> FastAPI:
         effect = core.effect(analysis, record.ome_zarr_version) if body and body.new else {}
         return effect | {
             "check": core.check(dataset, draft),
-            "preview": _json(analysis.preview()),
+            "preview": _json(found),
             "counts": [_json(one) for one in analysis.selection_counts()],
             "selected": {
                 step: {
@@ -332,11 +398,12 @@ def create_app(application: Application | None = None) -> FastAPI:
             "number": found["number"],
             "error": found["error"],
             "error_kind": found.get("error_kind"),
+            "author": authors.author(found.get("author")),
         }
 
     @api.post("/api/datasets/{dataset}/runs")
-    def start_run(dataset: str):
-        record = core.start_run(dataset)
+    def start_run(dataset: str, request: Request):
+        record = core.start_run(dataset, author_of(request))
         return _run(core.store.run(record.run) or {"record": record, "number": None, "error": None})
 
     @api.get("/api/datasets/{dataset}/runs")
@@ -397,10 +464,22 @@ def create_app(application: Application | None = None) -> FastAPI:
 
     def message(dataset: str, events: list[tuple], missed: bool, busy) -> dict:
         """One message of the events of a dataset: the runs and the jobs that changed,
-        as records, and ``refresh`` when the page reads everything again."""
+        as records, and ``refresh`` when the page reads everything again.
+
+        Three more keys, each empty when nothing of it changed. ``workflow``: the
+        last write of the workflow, as its revision, its author and its time, or
+        None; with ``resync`` it is there too, since the page reads the workflow
+        again. ``activity``: what an agent did, in order, each as its author, its
+        action, its time and its detail. ``comparisons``: the ids of the
+        comparisons that were opened."""
         runs = list(dict.fromkeys(event[1] for event in events if event[0] == "run"))
         jobs = list(dict.fromkeys(event[2] for event in events if event[0] == "job"))
-        refresh = missed or any(event[0] not in ("run", "job") for event in events)
+        # What an agent did and a new comparison come whole in the message: the page
+        # reads nothing again for them.
+        told = ("run", "job", "activity", "comparison")
+        refresh = missed or any(event[0] not in told for event in events)
+        wrote = missed or any(event[0] == "workflow" for event in events)
+        opened = [event[1] for event in events if event[0] == "comparison"]
         if len(jobs) > MAX_JOBS_IN_A_MESSAGE:
             jobs, refresh = [], True
         found_runs = [core.store.run(run) for run in runs]
@@ -411,6 +490,9 @@ def create_app(application: Application | None = None) -> FastAPI:
             "refresh": refresh,
             "runs": [_run(one, workflow=False) for one in found_runs if one is not None],
             "jobs": [_json(one, exclude={"to_apply"}) for one in found_jobs if one is not None],
+            "workflow": core.last_write(dataset) if wrote else None,
+            "activity": [event[1] for event in events if event[0] == "activity"],
+            "comparisons": list(dict.fromkeys(opened)),
         }
 
     @api.websocket("/api/datasets/{dataset}/events")

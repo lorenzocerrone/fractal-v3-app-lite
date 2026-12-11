@@ -9,7 +9,7 @@ import shlex
 import threading
 import time
 import uuid
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from datetime import UTC, datetime
 from pathlib import Path, PurePath
 from urllib.parse import quote
@@ -39,12 +39,14 @@ from fractal_spec.models.selection.common import (
     RelatedSelection,
     ScanEntry,
     SourceEntry,
+    StepEntry,
 )
 from fractal_spec.models.sync.common import SyncInput, SyncResult
 from fractal_spec.models.task.common import Manifest, ProbeJob
 from fractal_spec.models.workflow.common import Workflow
 from pydantic import ValidationError
 
+from fractal_app_lite import authors
 from fractal_app_lite.desktop import Desktop
 from fractal_app_lite.environments import LocalEnvironments
 from fractal_app_lite.errors import Busy, Refused
@@ -703,11 +705,57 @@ class Application:
 
     # The workflow -----------------------------------------------------------------
 
-    def write_workflow(self, dataset: str, workflow: dict) -> None:
-        """Store the workflow as the user sends it. A run request checks it."""
+    def write_workflow(
+        self,
+        dataset: str,
+        workflow: dict,
+        *,
+        author: str | None = None,
+        expect: Collection[str] | None = None,
+    ) -> str:
+        """Store the workflow as the user sends it, and return its revision after the
+        write. A run request checks it.
+
+        ``author``: the name of the agent that writes, or None for a person.
+        ``expect``: the revisions that the sender wrote from; when the last revision
+        is none of them, another request wrote the workflow since, and the write is
+        refused as ``Stale`` with nothing stored. With None the write is on any
+        revision."""
         self.store.dataset(dataset)
-        self.store.write_workflow(dataset, workflow, datetime.now(UTC))
+        revision, changed = self.store.write_workflow(
+            dataset, workflow, datetime.now(UTC), author, expect
+        )
         self._changed(dataset)
+        self.tell(dataset, author, "write", {"revision": str(revision), "changed": changed})
+        return str(revision)
+
+    def last_write(self, dataset: str) -> dict | None:
+        """The last write of the workflow, for a page that follows the dataset: the
+        revision that it made, its author and its time. The time is None for a
+        workflow that no request wrote since a version of the application with no
+        revisions. None when the application has no such dataset."""
+        found = self.store.last_write(dataset)
+        if found is None:
+            return None
+        return {
+            "revision": str(found["revision"]),
+            "author": authors.author(found["author"]),
+            "time": found["time"],
+        }
+
+    def tell(self, dataset: str, author: str | None, action: str, detail: dict) -> None:
+        """Tell the pages that follow a dataset what an agent did there: ``action``
+        is ``write``, ``preview`` or ``run``, and ``detail`` holds its numbers. The
+        request of a person tells nothing: the person did it in a page."""
+        if author is None:
+            return
+        entry = {
+            "author": authors.author(author),
+            "action": action,
+            "time": authors.now(),
+            "detail": detail,
+        }
+        self.events.add(dataset, ("activity", entry))
 
     def _workflow(self, dataset: str, draft: dict | None = None) -> Workflow:
         try:
@@ -820,12 +868,19 @@ class Application:
         output that its task promises as ``maybe``: the task says which nodes when
         it runs. ``cleared``: the nodes of a temporary step that the run clears.
 
-        ``gone``: the nodes that the preview names as "overwrite", "maybe overwrite"
-        or "not seen", and that no job can create again, because no step of the
-        workflow has their task. The preview puts a node that a job created from a
-        node of a group in the same group, so the node of a step that the user
-        removed is "overwrite" when a node that it comes from is. A user must know
-        that such a node does not come back."""
+        ``gone``: the nodes of a job that the preview names as "overwrite", "maybe
+        overwrite" or "not seen", and that no step of the workflow can create again.
+        The preview finds the group of a node by its task, and gives a node that a
+        job created from a node of a group the same group. So the node of a step
+        that the user removed is "overwrite" when another step has its task and
+        takes the same primary node, or when a node that it comes from is
+        "overwrite": the run deletes it, and no job creates it again. A user must
+        know that such a node does not come back.
+
+        A node comes back when the workflow requires its job: the run deletes each
+        node of the job, and the job runs again. It comes back too when another job
+        that the workflow requires names its place as an exact output. When the plan
+        cannot name the place, the answer is by the step: see ``_can_come``."""
         starts = {job.hash for job in analysis.jobs}
         there = {(record.path, record.id) for record in analysis.index.all}
         new = []
@@ -860,13 +915,23 @@ class Application:
                     unpredicted.append(
                         {"step": work.step.id, "output": name, "type": output.type, "jobs": jobs}
                     )
-        tasks = {(work.step.task.package, work.step.task.name) for work in analysis.steps.values()}
-        gone = []
+        # The place of each exact output of each job that the workflow requires, as
+        # the predictor names it: the job has run, or runs in the next run.
+        again = set()
+        for outputs in analysis.outputs.values():
+            for name, node in outputs.items():
+                if node.path is None:  # an auxiliary node: its parent and its id
+                    again.add((node.parent.path, f"{name}/{node.name}"))
+                else:
+                    again.add((node.path, None))
+        gone, known = [], {}
         for ref, group in analysis.groups.items():
-            provenance = analysis.index.by_ref[ref].provenance
-            if group == 0 or not isinstance(provenance, JobProvenance):
+            record = analysis.index.by_ref[ref]
+            if group == 0 or not isinstance(record.provenance, JobProvenance):
                 continue
-            if (provenance.task.package, provenance.task.name) not in tasks:
+            if analysis.index.job_of.get(record.hash) in analysis.required or ref in again:
+                continue
+            if not self._can_come(analysis, definitions, record, known):
                 gone.append(ref)
         gone.sort(key=lambda ref: (ref[0], ref[1] or ""))
         return {
@@ -876,6 +941,118 @@ class Application:
             "cleared": [{"path": path, "id": node_id} for path, node_id in analysis.clears],
             "gone": [{"path": path, "id": node_id} for path, node_id in gone],
         }
+
+    def _can_come(self, analysis, definitions: dict, record, known: dict[str, bool]) -> bool:
+        """Whether a step of the workflow can create the node of a job again, at a
+        place that the plan does not name. Such a step has the task of the job, and:
+
+        - it takes the primary node of the job, and the plan does not know its job
+          yet (a selection of the step waits for another step); or
+        - it does not take that node, and the plan does not know each job that the
+          step still gets, see ``_jobs_known``; or
+        - it has a job to run, on that node or on another one, and the node is of an
+          output that the task promises as ``maybe``, or of no output when the task
+          has other outputs: the task says which nodes when it runs.
+
+        A step whose job on that node is blocked or refused creates nothing. A step
+        whose job on that node is applied has its nodes already, and this node is
+        none of them. A step whose jobs to come the plan knows creates their exact
+        outputs at the places that the caller has. So the node of a trial is gone
+        when the step before it runs again: the segmentation waits for the new
+        images, and the plan names its labels.
+
+        ``known`` keeps the answer of ``_jobs_known`` for each step, for one preview."""
+        provenance = record.provenance
+        for work in analysis.steps.values():
+            task = work.step.task
+            if (task.package, task.name) != (provenance.task.package, provenance.task.name):
+                continue
+            kind = work.outcome.get(provenance.primary.node)
+            if kind == "blind":
+                return True
+            if kind is None:
+                if not self._jobs_known(analysis, definitions, work.step.id, known):
+                    return True
+                runs = bool(work.jobs or work.waiting)
+            else:
+                runs = kind in ("jobs", "waiting")
+            definition = definitions.get((task.package, task.name, task.version))
+            if runs and definition is not None:
+                declared = definition.outputs.get(record.output) if record.output else None
+                if declared is None and definition.other_outputs:
+                    return True
+                if declared is not None and declared.promise == "maybe":
+                    return True
+        return False
+
+    def _jobs_known(self, analysis, definitions: dict, step: str, known: dict[str, bool]) -> bool:
+        """Whether the plan knows each job that a step still gets. Then each exact
+        output of its jobs to come is a predicted node of the plan.
+
+        The engine has this answer for a whole step, and only for a task whose
+        outputs are all exact (``Resolver.known``, set in ``Analysis._step``). Here
+        it is by output: a step that takes the exact output of a task with other
+        outputs gets only candidates that the plan names. A real converter is such
+        a task.
+
+        The plan knows the jobs of a step that is closed, and of a step with no
+        registered task: none comes. Else it knows them when:
+
+        - no candidate of the step waits for an answer that is not final, and no
+          ``has_derived`` of its primary selection names a step that is not closed;
+        - no condition of its primary selection or of its task reads a free value
+          while a step that it names is not closed: a node to come has none yet;
+        - each entry of its primary selection gives only nodes that exist or that
+          the plan predicts: the dataset, a scan, a step that is closed, or a step
+          whose jobs the plan knows, for an output that its task promises as
+          ``exact`` (with no output in the entry: for every output, and no other).
+
+        A case that this does not name counts as not known: the node "can come"."""
+        if step in known:
+            return known[step]
+        known[step] = False  # an entry names an earlier step: this ends a workflow that does not
+        work = analysis.steps.get(step)
+        if work is not None:
+            known[step] = self._knows_jobs(analysis, definitions, work, known)
+        return known[step]
+
+    def _knows_jobs(self, analysis, definitions: dict, work, known: dict[str, bool]) -> bool:
+        def definition_of(one):
+            task = one.step.task
+            return definitions.get((task.package, task.name, task.version))
+
+        resolver, definition = analysis.resolver, definition_of(work)
+        if work.closed or definition is None:
+            return True
+        if work.blind or work.primary_waits:
+            return False
+        primary = work.step.primary
+        free = resolver.reads_free(primary.where) or any(
+            resolver.reads_free(argument.accepts.where)
+            for argument in [definition.primary, *definition.secondary.values()]
+        )
+        if free and not work.can_close:
+            return False
+        for entry in resolver.expand(primary.from_):
+            if not isinstance(entry, StepEntry):
+                continue  # the dataset, or a scan: a run starts no probe
+            before = analysis.steps.get(entry.step)
+            if before is None:
+                return False
+            source = definition_of(before)
+            if before.closed or source is None:
+                continue  # no node of it comes
+            if entry.output is None:
+                exact = not source.other_outputs and all(
+                    output.promise == "exact" for output in source.outputs.values()
+                )
+            else:
+                # An output that the task does not declare gives no node.
+                declared = source.outputs.get(entry.output)
+                exact = declared is None or declared.promise == "exact"
+            if not exact or not self._jobs_known(analysis, definitions, entry.step, known):
+                return False
+        return True
 
     # The scan request -------------------------------------------------------------
 
@@ -1037,7 +1214,9 @@ class Application:
 
     # The run ----------------------------------------------------------------------
 
-    def start_run(self, dataset: str) -> RunRecord:
+    def start_run(self, dataset: str, author: str | None = None) -> RunRecord:
+        """``author``: the name of the agent that starts the run, or None for a
+        person."""
         self.store.dataset(dataset)
         reasons = self.check(dataset)
         if reasons:
@@ -1058,10 +1237,11 @@ class Application:
                 state="active",
                 started=datetime.now(UTC),
             )
-            self.store.start_run(record)
+            number = self.store.start_run(record, author)
         except BaseException:
             self._release(dataset)
             raise
+        self.tell(dataset, author, "run", {"run": str(record.run), "number": number})
         stop = self._stops[record.run] = threading.Event()
         # Each write of the loop is an event of the store: the loop tells no more.
         loop = Loop(self.store, self.runner, record, stop.is_set)
