@@ -19,16 +19,16 @@ test('the tree shows what the next run does, and a node leads to its step and it
 	// Before the first run: the nodes that the run creates are in the tree, each
 	// with its step. An image is of a job that starts now; a label waits for it.
 	await expect(page.getByTestId('lens')).toHaveValue('next');
-	await expect(words(page)).toHaveText('The next run: 10 new.');
+	await expect(words(page)).toHaveAttribute('data-count', '10');
 	await expect(tree(page).locator('.node.ghost')).toHaveCount(10);
 	const image = row(page, 'plate.zarr/A/1/0|');
 	await expect(image).toHaveAttribute('data-mark', 'new');
 	await expect(image).toContainText('convert');
-	await expect(row(page, 'plate.zarr/A/1/0/labels/nuclei|')).toHaveAttribute('data-mark', 'new · waits');
+	await expect(row(page, 'plate.zarr/A/1/0/labels/nuclei|')).toHaveAttribute('data-mark', 'queued');
 
 	// A node that does not exist yet has a record: what creates it, as a link.
 	await image.click();
-	await expect(page.getByTestId('node-coming')).toContainText('does not exist yet');
+	await expect(page.getByTestId('node-coming')).toBeVisible();
 	await detail(page).getByTestId('node-step').click();
 	await expect(page).toHaveURL(/step=convert/);
 	await expect(page.getByTestId('step-editor').getByRole('heading', { name: 'Convert' })).toBeVisible();
@@ -36,17 +36,17 @@ test('the tree shows what the next run does, and a node leads to its step and it
 	// The run creates them: the same rows are nodes now, and the selection stays.
 	await runButton(page).click();
 	await expect(page.getByTestId('run-state')).toHaveText('complete');
-	await expect(words(page)).toHaveText('The next run changes no node.');
+	await expect(words(page)).toHaveAttribute('data-count', '0');
 	await expect(tree(page).locator('.node.ghost')).toHaveCount(0);
 	await expect(image).not.toHaveAttribute('data-mark');
 	await expect(detail(page).getByTestId('node-coming')).toHaveCount(0);
-	await expect(detail(page)).toContainText('taken by');
+	await expect(detail(page).getByTestId('node-takers')).toBeVisible();
 
 	// The record of a node of a job: its step, its run with the log of its job, and
 	// the node that it was made from.
 	await row(page, 'plate.zarr/A/1/0/labels/nuclei|').click();
 	await expect(detail(page).getByTestId('node-step')).toHaveText('segment');
-	await expect(detail(page)).toContainText('made from');
+	await expect(detail(page).getByTestId('node-from')).toBeVisible();
 	await detail(page).getByRole('button', { name: 'plate.zarr/A/1/0', exact: true }).click();
 	await expect(page).toHaveURL(/node=plate\.zarr\/A\/1\/0%7C/);
 	await page.goBack();
@@ -62,7 +62,7 @@ test('the tree shows what the next run does, and a node leads to its step and it
 	// server holds the new threshold, no job of the workflow made these nodes.
 	const editor = await openStep(page, 'Segment nuclei');
 	await page.getByTestId('lens').selectOption('out');
-	await expect(words(page)).toHaveText('4 nodes of segment.');
+	await expect(words(page)).toHaveAttribute('data-count', '4');
 	await expect(row(page, 'plate.zarr/A/1/0/labels/nuclei|')).toHaveAttribute('data-mark', 'label');
 	await expect(row(page, 'plate.zarr/A/1/0/tables/nuclei_ROI_table|')).toHaveAttribute('data-mark', 'roi_table');
 	await page.getByTestId('lens').selectOption('next');
@@ -70,14 +70,15 @@ test('the tree shows what the next run does, and a node leads to its step and it
 	// A new threshold: the labels and what comes from them are created again.
 	await editor.locator('#p-threshold').fill('0.3');
 	await editor.locator('#p-threshold').blur();
-	await expect(words(page)).toHaveText('The next run: 8 created again.');
-	await expect(tree(page).locator('[data-mark="created again"]')).toHaveCount(8);
-	await expect(detail(page).getByTestId('node-mark')).toContainText('deletes this node and creates it again');
+	await expect(words(page)).toHaveAttribute('data-count', '8');
+	await expect(tree(page).locator('[data-mark="rerun"]')).toHaveCount(8);
+	await expect(detail(page).getByTestId('node-mark')).toHaveAttribute('data-state', 'rerun');
 
 	// A count of the editor shows its nodes in the tree: the inputs of the step.
-	await editor.getByRole('button', { name: '2 candidates', exact: true }).click();
+	await expect(editor.getByTestId('primary-count')).toHaveAttribute('data-count', '2');
+	await editor.getByTestId('primary-count').click();
 	await expect(page.getByTestId('lens')).toHaveValue('in');
-	await expect(words(page)).toHaveText(/^2 nodes: the \w+ of segment\.$/);
+	await expect(words(page)).toHaveAttribute('data-count', '2');
 	await expect(tree(page).locator('.node.marked')).toHaveCount(2);
 	await expect(row(page, 'plate.zarr/A/2/0|')).toHaveClass(/marked/);
 
@@ -89,7 +90,7 @@ test('the tree shows what the next run does, and a node leads to its step and it
 
 	// What the run made.
 	await page.getByTestId('lens').selectOption('run');
-	await expect(words(page)).toHaveText('10 nodes of the run 1.');
+	await expect(words(page)).toHaveAttribute('data-count', '10');
 	await page.getByTestId('lens').selectOption('all');
 	await expect(tree(page).locator('.node.marked')).toHaveCount(0);
 
@@ -124,8 +125,8 @@ test('a long tree draws the rows of its window, and a node of the address is in 
 	await expect(chosen).toBeInViewport();
 	await expect(chosen).toContainText(last.id);
 	await expect(page.getByTestId('node-detail')).toContainText(last.path);
-	await expect(words(page)).toHaveText('The next run: 864 new.');
-	await expect(rows(page).filter({ hasText: 'new' }).first()).toBeVisible();
+	await expect(words(page)).toHaveAttribute('data-count', '864');
+	await expect(rows(page).and(page.locator('[data-mark="new"]')).first()).toBeVisible();
 	await expect(chosen).toBeInViewport();
 	await page.unroute('**/preview');
 	// The user scrolls away: the tree is theirs, and a change of its rows does not
@@ -134,14 +135,14 @@ test('a long tree draws the rows of its window, and a node of the address is in 
 	await page.mouse.wheel(0, -600);
 	await expect(chosen).not.toBeInViewport();
 	await page.getByTestId('lens').selectOption('all');
-	await expect(rows(page).filter({ hasText: 'new' })).toHaveCount(0);
+	await expect(page.locator('[data-testid="tree-row"][data-mark="new"]')).toHaveCount(0);
 	await expect(chosen).not.toBeInViewport();
 	await page.getByTestId('lens').selectOption('next');
 
 	// With every well open, the tree has many more rows than the page draws.
 	await page.getByTestId('lens-only').check();
 	// An image, a label and a table for each of the 192 units, and a table for each well.
-	await expect(page.getByTestId('lens-words')).toHaveText('The next run: 864 new.');
+	await expect(page.getByTestId('lens-words')).toHaveAttribute('data-count', '864');
 	const drawn = await page.getByTestId('tree-row').count();
 	expect(drawn).toBeGreaterThan(10);
 	expect(drawn).toBeLessThan(120);

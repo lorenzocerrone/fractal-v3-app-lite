@@ -17,6 +17,7 @@
 	import TaskDoc from '../tasks/TaskDoc.svelte';
 	import { address } from '../tasks/packages.js';
 	import Section from './Section.svelte';
+	import { STATES, STEP_COUNTS, TEMPORARY } from '../words.js';
 
 	let { step, index } = $props();
 
@@ -106,17 +107,17 @@
 		<span class="number">{index + 1}</span>
 		<h3>{step.name || step.id}</h3>
 		<span class="chip mono">{step.task.name}</span>
-		{#if step.temporary}<span class="chip temp">temporary</span>{/if}
+		{#if step.temporary}<span class="chip temp" data-state="temporary" title={TEMPORARY.title}>{TEMPORARY.label}</span>{/if}
 		<span class="grow"></span>
 		{#if !task}
 			<span class="chip refuse">no such task</span>
 		{:else if state}
-			{#if state.jobs}<span class="chip accent" title="jobs that a run starts now">{state.jobs} to run</span>{/if}
-			{#if state.exist}<span class="chip ok" title="applied jobs">{state.exist} exist</span>{/if}
-			{#if state.waiting}<span class="chip" title="candidates that wait for another job">{state.waiting} waiting</span>{/if}
-			{#if state.blocked}<span class="chip warn" title="candidates with no node for an argument">{state.blocked} blocked</span>{/if}
-			{#if state.refused}<span class="chip refuse">{state.refused} refused</span>{/if}
-			{#if state.closed}<span class="chip ok">closed</span>{/if}
+			{#each STEP_COUNTS as one (one.key)}
+				{#if state[one.key]}<span class="chip {STATES[one.state].tone}" data-state={one.state} data-count={state[one.key]} title={one.title}
+						>{state[one.key]} {one.word}</span
+					>{/if}
+			{/each}
+			{#if state.closed}<span class="chip {STATES.current.tone}" data-state="current" title={STATES.current.title}>{STATES.current.label}</span>{/if}
 		{/if}
 	</header>
 
@@ -145,8 +146,12 @@
 					<Where holder={step.primary} />
 				</div>
 				<div class="count">
-					<button class="chip" onclick={() => highlight(task.primary.name)} title="show in the dataset"
-						>{counts?.primary ?? '…'} candidates</button
+					<button
+						class="chip"
+						data-testid="primary-count"
+						data-count={counts?.primary ?? null}
+						onclick={() => highlight(task.primary.name)}
+						title="show in the dataset">{counts?.primary ?? '…'} candidates</button
 					>
 				</div>
 
@@ -234,7 +239,7 @@
 				{/each}
 			</div>
 			{#if counts && !counts.final}
-				<div class="muted small">The counts are not final: a step that a selection names is not closed.</div>
+				<div class="muted small" data-testid="counts-pending">The counts are not final: a step that a selection names is not closed.</div>
 			{/if}
 			{#each reasons.slice(0, 4) as reason}
 				<div class="notice {reason.kind === 'blocked' ? 'warn' : ''} small" data-testid="not-made">

@@ -15,7 +15,7 @@ test('the workflow of a run, what changed since, and the way back', async ({ pag
 	// The bar of the runs says what the next run does and how the last run ended,
 	// with the drawer folded. Each word is a tab.
 	const bar = page.getByTestId('run-status');
-	await expect(bar.getByTestId('tab-plan')).toContainText('nothing to run');
+	await expect(bar.getByTestId('tab-plan')).toHaveAttribute('data-state', 'nothing');
 	await expect(bar.getByTestId('tab-run')).toContainText('Run 1');
 	await expect(bar.getByTestId('tab-run')).toContainText('complete');
 	await expect(bar.getByTestId('tab-history')).toHaveText('History · 1');
@@ -34,14 +34,17 @@ test('the workflow of a run, what changed since, and the way back', async ({ pag
 	await (await openStep(page, 'Well table')).getByRole('button', { name: 'remove', exact: true }).click();
 	await drawerTab(page, 'plan');
 	await expect(planRow(page, 'segment').locator('td').nth(1)).toHaveText('2');
-	await expect(page.getByTestId('plan')).toContainText('2 nodes deleted');
-	await expect(page.getByTestId('plan')).toContainText('6 nodes created again');
+	const group = (name) => page.getByTestId('plan').locator(`[data-testid="plan-group"][data-group="${name}"]`);
+	await expect(group('deleted')).toHaveAttribute('data-count', '2');
+	await expect(group('overwrite')).toHaveAttribute('data-count', '6');
 	await planRow(page, 'segment').click();
 	await expect(page).toHaveURL(/step=segment/);
 	await page.getByTestId('plan').getByRole('button', { name: 'show these nodes in the dataset' }).click();
 	await expect(page.getByTestId('lens')).toHaveValue('next');
 	await expect(page.getByTestId('lens-only')).toBeChecked();
-	await expect(page.getByTestId('lens-words')).toHaveText('The next run: 6 created again · 2 deleted.');
+	await expect(page.getByTestId('lens-words')).toHaveAttribute('data-count', '8');
+	await expect(page.getByTestId('tree').locator('.node[data-mark="rerun"]')).toHaveCount(6);
+	await expect(page.getByTestId('tree').locator('.node[data-mark="deleted"]')).toHaveCount(2);
 
 	// The run of before: its workflow has two changes since, in words.
 	await drawerTab(page, 'run');
@@ -63,7 +66,7 @@ test('the workflow of a run, what changed since, and the way back', async ({ pag
 			return [flow.steps.length, flow.steps[1].parameters.threshold];
 		})
 		.toEqual([4, 0.5]);
-	await expect(page.getByTestId('tab-plan')).toContainText('nothing to run');
+	await expect(page.getByTestId('tab-plan')).toHaveAttribute('data-state', 'nothing');
 	await page.getByRole('button', { name: 'undo', exact: true }).click();
 	await expect(page.getByTestId('run-workflow-changes')).toContainText('2 changes since');
 	await expect.poll(async () => (await stored(request)).steps.length).toBe(3);

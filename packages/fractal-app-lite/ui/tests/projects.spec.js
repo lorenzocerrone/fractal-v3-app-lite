@@ -5,7 +5,7 @@ import { test, expect } from '@playwright/test';
 import { mkdtempSync, mkdirSync, writeFileSync, existsSync, readFileSync, realpathSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { demo, finishRun, newProject, outlineRow, runDetail, runButton } from './helpers.js';
+import { demo, finishRun, newProject, outlineRow, runDetail, expectRun } from './helpers.js';
 
 const row = (page, name) => page.locator(`[data-testid=project-row][data-name="${name}"]`);
 
@@ -61,7 +61,7 @@ test('a project from a folder to its removal', async ({ page, request }, info) =
 	await expect(page.getByTestId('project-title')).toHaveText('Plate 12, DAPI');
 	await expect(page.getByTestId('project-name')).toHaveText('Plate-12-DAPI');
 	await expect(outlineRow(page, 'Well table')).toBeVisible();
-	await expect(runButton(page)).toHaveText(/Cannot run/);
+	await expectRun(page, 'refused');
 	expect(existsSync(join(place, 'Plate-12-DAPI', 'fractal_dataset.json'))).toBe(true);
 	expect(existsSync(join(place, 'used', 'fractal_dataset.json'))).toBe(false);
 

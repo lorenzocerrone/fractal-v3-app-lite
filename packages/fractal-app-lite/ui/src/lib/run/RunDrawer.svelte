@@ -26,6 +26,18 @@
 		if (check.length) return `refused: ${check.length === 1 ? check[0] : `${check.length} reasons`}`;
 		return planLine(planTotals(flow.preview));
 	});
+	// The state of the next run, for a test: its words are the line above.
+	const plan = $derived(
+		!flow.preview
+			? 'loading'
+			: flow.preview.error
+				? 'invalid'
+				: check.length
+					? 'refused'
+					: planTotals(flow.preview)?.nothing
+						? 'nothing'
+						: 'ready'
+	);
 	const run = $derived(history.run);
 
 	// The selection leads: a job shows its log, and another run shows its jobs. A
@@ -60,7 +72,7 @@
 			<b>Runs</b>
 		</button>
 		<div class="tabs" role="tablist" aria-label="the runs of the project">
-			<button role="tab" class="tab" class:on={on('plan')} aria-selected={on('plan')} data-testid="tab-plan" onclick={() => show('plan')}>
+			<button role="tab" class="tab" class:on={on('plan')} aria-selected={on('plan')} data-testid="tab-plan" data-state={plan} onclick={() => show('plan')}>
 				<span>Next run</span>
 				<span class="next" class:warn={check.length > 0 || Boolean(flow.preview?.error)} class:stale={flow.stale}>{next}</span>
 			</button>

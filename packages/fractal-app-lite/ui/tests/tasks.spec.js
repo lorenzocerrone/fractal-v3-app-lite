@@ -42,8 +42,10 @@ test('a task package: where it runs, its tasks, and it goes and comes back', asy
 	const threshold = task('segment').getByLabel('threshold', { exact: true });
 	await expect(threshold).toBeDisabled();
 	await expect(threshold).toHaveAttribute('placeholder', '0.5');
-	await expect(task('segment')).toContainText('default 0.5');
-	await expect(task('segment')).toContainText('> 0 · < 1');
+	await expect(task('segment').getByTestId('param-default').first()).toHaveAttribute('data-value', '0.5');
+	const limits = task('segment').locator('[data-testid="param-limits"][data-name="threshold"]');
+	await expect(limits).toHaveAttribute('data-exclusive-minimum', '0');
+	await expect(limits).toHaveAttribute('data-exclusive-maximum', '1');
 	// The address holds the task: a reload keeps it, and a click folds it.
 	await page.reload();
 	await expect(task('segment')).toHaveAttribute('data-open', 'true');

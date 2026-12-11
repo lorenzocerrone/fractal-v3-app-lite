@@ -28,6 +28,14 @@
 		LIMITS.filter(([key]) => typeof property[key] === 'number')
 			.map(([key, sign]) => `${sign} ${property[key]}`)
 			.join(' · ');
+	// The limits as attributes, for a test: `data-exclusive-maximum="1"`.
+	const limitKeys = (property) =>
+		Object.fromEntries(
+			LIMITS.filter(([key]) => typeof property[key] === 'number').map(([key]) => [
+				`data-${key.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`)}`,
+				property[key]
+			])
+		);
 
 	function set(name, value) {
 		if (readonly) return;
@@ -111,11 +119,15 @@
 				/>
 			{/if}
 			{#if property.default !== undefined && values[name] === undefined}
-				<span class="muted small">default {JSON.stringify(property.default)}</span>
+				<span class="muted small" data-testid="param-default" data-value={JSON.stringify(property.default)}
+					>default {JSON.stringify(property.default)}</span
+				>
 			{:else if readonly && required.has(name)}
 				<span class="muted small">required</span>
 			{/if}
-			{#if readonly}<span class="muted small">{limits(property)}</span>{/if}
+			{#if readonly}<span class="muted small" data-testid="param-limits" data-name={name} {...limitKeys(property)}
+					>{limits(property)}</span
+				>{/if}
 		</div>
 		{#if readonly && property.description}
 			<span></span>

@@ -4,6 +4,7 @@
 // `node --test`.
 import { fates } from '../run/runButton.js';
 import { nodeKey } from '../stores/query.js';
+import { STATES } from '../words.js';
 
 /** The lenses, in the order of the menu: key and words. */
 export const LENSES = [
@@ -16,12 +17,13 @@ export const LENSES = [
 
 const many = (count, word) => `${count} ${word}${count === 1 ? '' : 's'}`;
 
-// What the next run does to a node that exists, by the group of the preview.
+// What the next run does to a node that exists, by the group of the preview: the
+// group, the state that it says (`lib/words.js`) and the words of the record.
 const FATES = [
-	['deleted', 'refuse', 'deleted', 'The workflow no longer requires this node: the next run deletes it, and no job creates it again.'],
-	['not_seen', 'refuse', 'deleted', 'The last probe did not return the node that it comes from: the next run deletes it.'],
-	['overwrite', 'warn', 'created again', 'The next run deletes this node and creates it again.'],
-	['maybe_overwrite', 'warn', 'maybe deleted', 'The next run can delete this node: the answer waits for a step that is not closed.']
+	['deleted', 'deleted', 'The workflow no longer requires this node: the next run deletes it, and no job creates it again.'],
+	['not_seen', 'deleted', 'The last scan did not return the node that it comes from: the next run deletes it.'],
+	['overwrite', 'rerun', 'The next run deletes this node and creates it again.'],
+	['maybe_overwrite', 'maybe', 'The next run can delete this node: the answer waits for a step that has not run yet.']
 ];
 
 /** A node that does not exist yet, in the shape of a node record. */
@@ -43,7 +45,8 @@ export const ghostOf = (one) => ({
  * preview, the node records, the step in the editor (`scan`: it is a scan) and the
  * run on the page.
  *
- * The answer: `marks`, a map from the key of a node to { tone, text, title };
+ * The answer: `marks`, a map from the key of a node to { tone, text, title, state }
+ * (`state`: the key of the state in `lib/words.js`, for the marks of the next run);
  * `ghosts`, the nodes that do not exist yet and that the lens shows; `words`, one
  * line for the whole; and `notes`, more lines.
  */
@@ -57,24 +60,26 @@ export function lensOf(lens, { answer = null, nodes = [], step = null, scan = fa
 	if (lens.kind === 'next') {
 		const groups = fates(answer);
 		const counts = {};
-		for (const [group, tone, text, title] of FATES) {
+		for (const [group, state, title] of FATES) {
 			for (const ref of groups?.[group] || []) {
-				marks.set(nodeKey(ref), { tone, text, title });
-				counts[text] = (counts[text] || 0) + 1;
+				marks.set(nodeKey(ref), { tone: STATES[state].tone, text: STATES[state].word, title, state });
+				counts[state] = (counts[state] || 0) + 1;
 			}
 		}
 		for (const ref of answer?.cleared || []) {
 			marks.set(nodeKey(ref), {
-				tone: 'temp',
-				text: 'data removed',
-				title: 'A node of a temporary step: the next run removes its data when no later job needs it.'
+				tone: STATES.cleared.tone,
+				text: STATES.cleared.label.toLowerCase(),
+				title: STATES.cleared.title,
+				state: 'cleared'
 			});
 		}
 		for (const one of fresh) {
 			ghosts.push(ghostOf(one));
 			marks.set(nodeKey(one), {
-				tone: 'accent',
-				text: one.ready ? 'new' : 'new · waits',
+				tone: STATES.new.tone,
+				text: one.ready ? STATES.new.word : `${STATES.new.word} · ${STATES.queued.word}`,
+				state: one.ready ? 'new' : 'queued',
 				title: one.ready
 					? `The step ${one.step} creates this node in the next run.`
 					: `The step ${one.step} creates this node in the next run, after the job that it waits for.`
@@ -87,19 +92,17 @@ export function lensOf(lens, { answer = null, nodes = [], step = null, scan = fa
 		}
 		if (answer?.new_more) notes.push(`${answer.new_more} more new nodes are not in the tree.`);
 		const cleared = (answer?.cleared || []).length;
-		const parts = [
-			fresh.length ? `${fresh.length} new` : '',
-			counts['created again'] ? `${counts['created again']} created again` : '',
-			counts['deleted'] ? `${counts['deleted']} deleted` : '',
-			counts['maybe deleted'] ? `${counts['maybe deleted']} maybe deleted` : '',
-			cleared ? `${cleared} with their data removed` : ''
-		].filter(Boolean);
+		counts.new = fresh.length;
+		counts.cleared = cleared;
+		const parts = ['new', 'rerun', 'deleted', 'maybe', 'cleared']
+			.filter((state) => counts[state])
+			.map((state) => `${counts[state]} ${STATES[state].word}`);
 		const words = !answer?.preview
 			? ''
 			: parts.length
 				? `The next run: ${parts.join(' · ')}.`
 				: 'The next run changes no node.';
-		return { marks, ghosts, words, notes };
+		return { marks, ghosts, words, notes, counts };
 	}
 
 	if (lens.kind === 'in') {
@@ -143,8 +146,9 @@ export function lensOf(lens, { answer = null, nodes = [], step = null, scan = fa
 			if (one.step !== step || !step) continue;
 			ghosts.push(ghostOf(one));
 			marks.set(nodeKey(one), {
-				tone: 'accent',
-				text: one.ready ? 'new' : 'new · waits',
+				tone: STATES.new.tone,
+				text: one.ready ? STATES.new.word : `${STATES.new.word} · ${STATES.queued.word}`,
+				state: one.ready ? 'new' : 'queued',
 				title: `The step ${step} creates this node in the next run.`
 			});
 		}

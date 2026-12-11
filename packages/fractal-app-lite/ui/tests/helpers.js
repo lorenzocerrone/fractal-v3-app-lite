@@ -188,3 +188,23 @@ export const runState = (page) => page.getByTestId('run-state');
 export const runRow = (page, step) =>
 	runDetail(page).locator('tbody tr', { has: page.getByRole('cell', { name: step, exact: true }) });
 export const jobs = (page) => page.getByTestId('jobs');
+
+/** The element that says a state (`data-state`, the keys of `lib/words.js`) inside
+ * a row, a chip or a pane: a test reads its state and its count, not its words. */
+export const stateIn = (holder, state) => holder.locator(`[data-state="${state}"]`);
+
+/** The count of a state inside a row: `data-count` of the element of the state. */
+export const expectCount = (holder, state, count) => expect(stateIn(holder, state)).toHaveAttribute('data-count', String(count));
+
+/** The Run button by what it does, not by its words: its kind (`ready`, `nothing`,
+ * `refused`, …) and, when given, its jobs, the nodes that it deletes and its reasons. */
+export async function expectRun(page, kind, { jobs, deletes, reasons } = {}) {
+	const button = runButton(page);
+	await expect(button).toHaveAttribute('data-kind', kind);
+	if (jobs !== undefined) await expect(button).toHaveAttribute('data-jobs', String(jobs));
+	if (deletes !== undefined) await expect(button).toHaveAttribute('data-deletes', String(deletes));
+	if (reasons !== undefined) await expect(button).toHaveAttribute('data-reasons', String(reasons));
+}
+
+/** The button beside the Run button that scans the raw data. */
+export const scanNow = (page) => page.getByTestId('scan-now');

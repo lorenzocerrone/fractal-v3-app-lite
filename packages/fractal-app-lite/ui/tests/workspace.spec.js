@@ -2,7 +2,7 @@
 // The address holds what the user selected, and the run button says what the next
 // run does before it starts.
 import { test, expect } from '@playwright/test';
-import { demo, openProject, openStep, outlineRow, runButton } from './helpers.js';
+import { demo, openProject, openStep, outlineRow, runButton, expectCount, expectRun, scanNow } from './helpers.js';
 
 const editorOf = (page, name) => page.getByTestId('step-editor').getByRole('heading', { name });
 const tree = (page) => page.getByTestId('tree');
@@ -16,12 +16,12 @@ test('one page for a project: the selection in the address, and a run button tha
 	await openProject(page, name);
 
 	// No scan has probed: no run can start, and the way to go on is beside the button.
-	await expect(runButton(page)).toHaveText(/Cannot run · 1 reason/);
+	await expectRun(page, 'refused', { reasons: 1 });
 	await expect(runButton(page)).toBeDisabled();
-	await page.getByRole('button', { name: 'scan now' }).click();
-	await expect(runButton(page)).toHaveText(/Run · 28 jobs/);
-	await expect(outlineRow(page, 'Convert')).toContainText('8 to run');
-	await expect(outlineRow(page, 'Well table')).toContainText('4 waiting');
+	await scanNow(page).click();
+	await expectRun(page, 'ready', { jobs: 28 });
+	await expectCount(outlineRow(page, 'Convert'), 'new', 8);
+	await expectCount(outlineRow(page, 'Well table'), 'queued', 4);
 
 	// The first step is in the editor. A step of the outline goes in the editor and in
 	// the address: back and a reload keep it.
@@ -62,9 +62,9 @@ test('one page for a project: the selection in the address, and a run button tha
 	await runButton(page).click();
 	await expect(page.getByTestId('drawer')).toHaveAttribute('data-open', 'true');
 	await expect(page.getByTestId('run-state')).toHaveText('complete');
-	await expect(runButton(page)).toHaveText(/Nothing to run/);
+	await expectRun(page, 'nothing');
 	await expect(runButton(page)).toBeDisabled();
-	await expect(outlineRow(page, 'Measure')).toContainText('8 exist');
+	await expectCount(outlineRow(page, 'Measure'), 'exists', 8);
 	await expect(page.getByTestId('run-status')).toBeInViewport();
 	await expect(page.getByTestId('node-detail')).toBeInViewport();
 
@@ -85,12 +85,12 @@ test('one page for a project: the selection in the address, and a run button tha
 	const wellTables = tree(page).locator('.node[data-mark="deleted"]');
 	const editor = await openStep(page, 'Well table');
 	await lens.selectOption('out');
-	await expect(words).toHaveText('4 nodes of well_table.');
+	await expect(words).toHaveAttribute('data-count', '4');
 	await editor.getByRole('button', { name: 'remove', exact: true }).click();
-	await expect(runButton(page)).toHaveText(/Run · deletes 4/);
+	await expectRun(page, 'ready', { jobs: 0, deletes: 4 });
 	await lens.selectOption('next');
 	await page.getByTestId('lens-only').check();
-	await expect(words).toHaveText('The next run: 4 deleted.');
+	await expect(words).toHaveAttribute('data-count', '4');
 	await expect(wellTables).toHaveCount(4);
 	await runButton(page).click();
 	const question = page.getByTestId('run-confirm');
@@ -101,8 +101,8 @@ test('one page for a project: the selection in the address, and a run button tha
 
 	await runButton(page).click();
 	await page.getByTestId('run-confirm').getByRole('button', { name: /Run, and delete 4 nodes/ }).click();
-	await expect(runButton(page)).toHaveText(/Nothing to run/);
-	await expect(words).toHaveText('The next run changes no node.');
+	await expectRun(page, 'nothing');
+	await expect(words).toHaveAttribute('data-count', '0');
 	await expect(wellTables).toHaveCount(0);
 	await expect(tree(page).locator('.node', { hasText: 'well_table' })).toHaveCount(0);
 });

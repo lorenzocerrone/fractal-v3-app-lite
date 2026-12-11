@@ -13,6 +13,7 @@
 	import TaskDoc from '../tasks/TaskDoc.svelte';
 	import { address } from '../tasks/packages.js';
 	import Section from './Section.svelte';
+	import { SCAN } from '../words.js';
 
 	let { scan, index } = $props();
 
@@ -49,9 +50,9 @@
 		<span class="chip mono">{scan.task.name}</span>
 		<span class="grow"></span>
 		{#if notProbed}
-			<span class="chip warn">has not probed</span>
+			<span class="chip {SCAN.unscanned.tone}" data-state="unscanned" title={SCAN.unscanned.title}>{SCAN.unscanned.label}</span>
 		{:else}
-			<span class="chip ok">probed</span>
+			<span class="chip {SCAN.scanned.tone}" data-state="scanned" title={SCAN.scanned.title}>{SCAN.scanned.label}</span>
 		{/if}
 		<button class="primary" disabled={Boolean(page.busy) || Boolean(page.working)} onclick={() => startScan([scan.id])}
 			>{page.working === 'scan' ? 'Scanning…' : 'Scan'}</button
@@ -76,7 +77,7 @@
 			summary={probe ? `${probe.state}${probe.ended ? ` · ${time(probe.ended)}` : ''}` : 'none yet'}
 		>
 			{#if !probe}
-				<span class="muted small">The scan has not probed. "Scan" starts a probe.</span>
+				<span class="muted small">{SCAN.unscanned.label} yet: "Scan" reads the source.</span>
 			{:else}
 				{#if probe.result}
 					<div class="row counts" data-testid="probe-result">

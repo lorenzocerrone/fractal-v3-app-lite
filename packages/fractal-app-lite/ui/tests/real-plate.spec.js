@@ -85,7 +85,7 @@ test('a real plate from raw files to a table of measurements, in the page', asyn
 
 	// The scan finds the wells, and the run converts, segments and measures each image.
 	await showRuns(page);
-	await page.getByRole('button', { name: 'scan now' }).click();
+	await page.getByTestId('scan-now').click();
 	await expect(runButton(page)).toBeEnabled({ timeout: 5 * 60_000 });
 	const nodes = await (await request.get(`/api/datasets/${name}/nodes`)).json();
 	const wells = nodes.filter((node) => node.type === 'well').length;

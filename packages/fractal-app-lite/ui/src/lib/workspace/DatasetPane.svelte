@@ -187,7 +187,9 @@
 			{/if}
 		</div>
 		{#if found.words}
-			<div class="small words" class:stale={flow.stale} data-testid="lens-words">{found.words}</div>
+			<div class="small words" class:stale={flow.stale} data-testid="lens-words" data-count={found.marks.size}
+				>{found.words}</div
+			>
 		{/if}
 		{#each found.notes as note}
 			<div class="small muted">{note}</div>
@@ -238,7 +240,7 @@
 					aria-level={row.depth + 1}
 					data-testid="tree-row"
 					data-key={row.key}
-					data-mark={row.mark?.text ?? null}
+					data-mark={row.mark ? (row.mark.state ?? row.mark.text) : null}
 					style:padding-left="{row.depth * 14 + 4}px"
 					onclick={() => (select({ node: row.key }), box.focus())}
 				>
