@@ -187,7 +187,11 @@ def create_server(app: App | None = None) -> MCPServer:
         comparison: Annotated[str, Field(description="The id that ask_to_compare gave.")],
         wait: Annotated[
             float,
-            Field(description="Seconds to wait for the choice, up to 120."),
+            Field(
+                description="Seconds to wait for the choice, up to 120.",
+                ge=0,
+                le=tools.MAX_CHOICE_WAIT,
+            ),
         ] = tools.MAX_CHOICE_WAIT,
     ) -> dict[str, Any]:
         """The choice of the person on a comparison: "a" or "b", and the chosen node.

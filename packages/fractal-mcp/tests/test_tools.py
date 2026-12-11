@@ -363,18 +363,23 @@ def test_a_comparison_waits_for_the_choice_of_the_person(server, app, trials):
     assert found["state"] == "open" and found["choice"] is None and found["chosen"] is None
     assert found["next"].startswith("still open")
     assert found["a"] == {"node": NUCLEI, "note": "0.5"}
+    assert found["author"] == {"kind": "agent", "name": "Claude"}
 
     # The agent cannot choose: the choice is the person's, from the page.
     with pytest.raises(AppError, match="is a person's"):
         app.post(f"/api/datasets/{trials}/comparisons/{id}/choice", {"choice": "a"})
 
     # The person chooses while the agent waits.
+    answers = []
+
     def person():
         time.sleep(0.5)
-        server.post(
-            f"/api/datasets/{trials}/comparisons/{id}/choice",
-            json={"choice": "b"},
-            headers={"x-fractal-token": app.token()},
+        answers.append(
+            server.post(
+                f"/api/datasets/{trials}/comparisons/{id}/choice",
+                json={"choice": "b"},
+                headers={"x-fractal-token": app.token()},
+            )
         )
 
     chooses = threading.Thread(target=person)
@@ -382,7 +387,9 @@ def test_a_comparison_waits_for_the_choice_of_the_person(server, app, trials):
     started = time.monotonic()
     found = tools.wait_for_choice(app, trials, id, wait=20)
     chooses.join()
-    assert time.monotonic() - started < 10
+    [answer] = answers
+    assert answer.status_code == 200, answer.text
+    assert time.monotonic() - started < 5
     assert found["state"] == "chosen" and found["choice"] == "b" and found["chosen"] == TRIAL
 
 
@@ -391,3 +398,34 @@ def test_a_comparison_that_the_app_refuses_says_why(app, trials):
         tools.ask_to_compare(app, trials, "?", IMAGE, NUCLEI, "plate.zarr/A/2/0/labels/nuclei")
     with pytest.raises(AppError, match="no comparison c9"):
         tools.wait_for_choice(app, trials, "c9", wait=0)
+
+
+class Polled:
+    """An app that is never chosen, and counts the requests of the waits for a choice.
+    ``early``: it answers at once, as the app does when the sender left; otherwise it
+    waits as long as it is asked, as the app does."""
+
+    def __init__(self, early: bool):
+        self.early, self.waits = early, []
+
+    def get(self, path, **params):
+        self.waits.append(params["wait"])
+        if not self.early:
+            time.sleep(params["wait"])
+        found = {"id": "c1", "question": "?", "image": IMAGE, "author": None}
+        found |= {"a": {"node": NUCLEI}, "b": {"node": TRIAL}, "state": "open", "choice": None}
+        return type("Answer", (), {"json": lambda self: found})()
+
+
+@pytest.mark.parametrize("early", [False, True])
+@pytest.mark.parametrize("wait", [0, 0.44, 1.04])
+def test_the_wait_for_a_choice_never_spins(wait, early):
+    """One request for the wait, and at most one more: the last read, after the app
+    answered early. A wait that is not 0 is never rounded down to 0."""
+    polled = Polled(early)
+    started = time.monotonic()
+    found = tools.wait_for_choice(polled, "demo", "c1", wait=wait)
+    assert found["state"] == "open" and found["next"].startswith("still open")
+    assert len(polled.waits) <= 2
+    assert polled.waits[0] >= wait
+    assert time.monotonic() - started < wait + 0.5

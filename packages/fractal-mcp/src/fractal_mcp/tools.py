@@ -6,6 +6,7 @@ names, a few paths as examples, and the reasons in words. Each answer is a dict;
 refused request is an ``AppError`` with the text of the app.
 """
 
+import math
 import time
 from collections import Counter
 from urllib.parse import quote
@@ -277,7 +278,8 @@ def save_version(app: App, dataset: str, name: str, workflow: dict | None = None
     saved = app.post(_path(dataset) + "/versions", body).json()
     return {
         "version": _version(saved),
-        "next": f"restore_version with {saved['id']} brings this workflow back",
+        "next": f"restore_version with {saved['id']} and the revision of get_workflow "
+        "brings this workflow back",
     }
 
 
@@ -287,7 +289,8 @@ def list_versions(app: App, dataset: str) -> dict:
     found = app.get(_path(dataset) + "/versions").json()
     return {
         "versions": [_version(one) for one in found],
-        "next": "restore_version with an id writes its workflow back",
+        "next": "restore_version with an id and the revision of get_workflow writes its "
+        "workflow back",
     }
 
 
@@ -331,6 +334,7 @@ def _comparison(found: dict) -> dict:
         "image": found["image"],
         "a": found["a"],
         "b": found["b"],
+        "author": found.get("author"),
         "state": found["state"],
         "choice": choice,
         "chosen": found[choice]["node"] if choice in ("a", "b") else None,
@@ -371,10 +375,17 @@ def wait_for_choice(app: App, dataset: str, comparison: str, wait: float = MAX_C
     path = f"{_path(dataset)}/comparisons/{quote(comparison, safe='')}"
     end = time.monotonic() + min(max(wait, 0), MAX_CHOICE_WAIT)
     while True:
+        sent = time.monotonic()
+        ask = min(max(end - sent, 0), CHOICE_POLL)
+        # Rounded up: a wait rounded down to 0 would answer at once, again and again.
+        found = app.get(path, wait=math.ceil(ask * 10) / 10).json()
         left = end - time.monotonic()
-        found = app.get(path, wait=round(min(max(left, 0), CHOICE_POLL), 1)).json()
-        if found["state"] != "open" or time.monotonic() >= end:
+        if found["state"] != "open" or left <= 0:
             break
+        # An answer sooner than asked, still open: wait the rest of the slice here.
+        rest = sent + ask - time.monotonic()
+        if rest > 0:
+            time.sleep(min(rest, left))
     answer = _comparison(found)
     if answer["state"] == "open":
         answer["next"] = (
