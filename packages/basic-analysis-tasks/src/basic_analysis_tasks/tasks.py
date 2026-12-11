@@ -107,8 +107,8 @@ def threshold_segmentation(
     channel: Annotated[
         Channel,
         Field(
-            description='The channel to segment: by its name, {"label": "DAPI"}, by its '
-            'wavelength id, or by its place, {"index": 0} for the first.'
+            description="The channel to segment, by one of the three: its name, its wavelength "
+            "id or its place in the image."
         ),
     ] = Channel(index=0),
     threshold: Annotated[

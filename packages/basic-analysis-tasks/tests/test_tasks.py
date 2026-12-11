@@ -108,7 +108,7 @@ def test_each_parameter_has_a_description():
     segmentation = package.manifest().tasks[0].parameters["properties"]
     assert segmentation["min_size"]["unit"] == "pixels"
     # A description beside a $ref and beside an anyOf with null, where the page reads it.
-    assert segmentation["channel"]["$ref"] and "label" in segmentation["channel"]["description"]
+    assert segmentation["channel"]["$ref"] and "name" in segmentation["channel"]["description"]
     assert segmentation["threshold"]["anyOf"] and "Otsu" in segmentation["threshold"]["description"]
 
 
