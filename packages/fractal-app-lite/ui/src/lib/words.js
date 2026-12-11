@@ -169,6 +169,13 @@ export const DATASET = {
 	missing: 'Not in the dataset',
 	empty: 'The dataset is empty.',
 	noPlate: 'No plate yet: the scan of the raw data creates it.',
+	nodeArgument: 'The input that the marks show',
+	syncRead: (count) => `The sync read ${count} nodes.`,
+	syncMissing: 'Missing on disk',
+	syncUnlisted: 'On disk, but in no list of the dataset',
+	dismiss: 'Dismiss',
+	/** The name of a type with a count: "1 well", "12 wells"; "auxiliary" stays. */
+	typeCount: (count, type) => `${count} ${count === 1 || type === 'auxiliary' ? type : `${type}s`}`,
 	noData: 'No data',
 	noDataTitle: 'An intermediate node: a run removed its data.',
 	inside: 'inside',
@@ -182,10 +189,8 @@ export const DATASET = {
 /** The words of the plate view. */
 export const PLATE = {
 	well: 'Well',
-	wells: 'wells',
 	empty: 'Empty',
-	emptyTitle: 'No image in this well yet.',
-	marked: 'Marked',
+	marked: 'marked',
 	open: 'Open in the tree',
 	legend: 'The wells by state'
 };

@@ -7,15 +7,16 @@
 	//
 	// `tree`: the tree of `workspace/rows.js`. `marks`: the marks of the lens. `jobs`:
 	// the jobs of the run to show, or none. `chosen`: the key of the node of the
-	// selection. `onopen(key)`: a well to open in the tree.
+	// selection. `blame`: a failed job of the run is to blame (false when the
+	// framework failed). `onopen(key)`: a well to open in the tree.
 	import { StateChip, NodeIcon } from '../ui/index.js';
 	import { DATASET, PLATE, STATES, counted } from '../words.js';
 	import { platesOf, wellOf, wellStates, legendOf } from './plate.js';
 
-	let { tree, marks, jobs = [], chosen = null, onopen } = $props();
+	let { tree, marks, jobs = [], blame = true, chosen = null, onopen } = $props();
 
 	const plates = $derived(platesOf(tree));
-	const states = $derived(wellStates(tree, plates, { marks, jobs }));
+	const states = $derived(wellStates(tree, plates, { marks, jobs, blame }));
 	const legend = $derived(legendOf(states));
 	const here = $derived(chosen ? wellOf(tree, chosen) : null);
 
@@ -25,7 +26,7 @@
 		for (const [state, count] of Object.entries(at.jobs)) parts.push(counted(count, state));
 		for (const [state, count] of Object.entries(at.counts)) parts.push(counted(count, state));
 		const named = at.marked - Object.values(at.counts).reduce((sum, count) => sum + count, 0);
-		if (named > 0) parts.push(`${named} ${DATASET.marked}`);
+		if (named > 0) parts.push(`${named} ${PLATE.marked}`);
 		if (!at.state) parts.push(PLATE.empty);
 		else if (at.state === 'exists' && parts.length === 1) parts.push(STATES.exists.label);
 		return `${parts.join(' · ')}\n${PLATE.open}`;
@@ -76,7 +77,7 @@
 		<div class="legend" aria-label={PLATE.legend} data-testid="plate-legend">
 			{#each legend as { state, count }}
 				<StateChip {state} {count} title={STATES[state].title} data-testid="plate-legend-state" data-count={count}
-					>{PLATE.wells}</StateChip
+					>{STATES[state].label}</StateChip
 				>
 			{/each}
 		</div>

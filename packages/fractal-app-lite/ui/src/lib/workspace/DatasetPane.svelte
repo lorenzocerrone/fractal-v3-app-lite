@@ -86,6 +86,8 @@
 	);
 	// The jobs that the plate shows: of the run on the page, when it is the last run.
 	const jobs = $derived(history.run && history.runs[0]?.run === history.run.run ? history.run.jobs || [] : []);
+	// A failure of the framework: no job of the run is to blame, and no well is red.
+	const blame = $derived(history.run?.error_kind !== 'framework');
 
 	// A well of the plate opens in the tree: the well is the selection, and open.
 	function openWell(key) {
@@ -189,7 +191,7 @@
 			<button class="quiet" title={DATASET.fold} aria-label={DATASET.fold} onclick={() => fold('dataset', true)}>⟩</button>
 		</div>
 		<div class="kinds muted small">
-			{#each kinds as [type, count]}<span><NodeDot {type} />{count} {count === 1 || type === 'auxiliary' ? type : `${type}s`}</span>{/each}
+			{#each kinds as [type, count]}<span><NodeDot {type} />{DATASET.typeCount(count, type)}</span>{/each}
 		</div>
 		<div class="row lens">
 			<!-- data-value: the lens, for a test. -->
@@ -208,7 +210,7 @@
 			{#if lens.kind === 'in' && names.length > 1}
 				<select
 					class="small"
-					aria-label="the node argument"
+					aria-label={DATASET.nodeArgument}
 					data-testid="lens-argument"
 					value={argument ?? ''}
 					onchange={(event) => (lens.argument = event.target.value || null)}
@@ -234,19 +236,19 @@
 		{/each}
 		{#if synced}
 			<div class="notice {synced.missing.length || synced.unlisted.length ? 'warn' : 'ok'} small">
-				The sync read {synced.records} nodes.
+				{DATASET.syncRead(synced.records)}
 				{#if synced.missing.length}
-					Missing on disk: {synced.missing.map((ref) => ref.path).join(', ')}.{/if}
+					{DATASET.syncMissing}: {synced.missing.map((ref) => ref.path).join(', ')}.{/if}
 				{#if synced.unlisted.length}
-					Data that no list names: {synced.unlisted.join(', ')}.{/if}
-				<button class="quiet" onclick={() => (synced = null)}>×</button>
+					{DATASET.syncUnlisted}: {synced.unlisted.join(', ')}.{/if}
+				<button class="quiet" title={DATASET.dismiss} aria-label={DATASET.dismiss} onclick={() => (synced = null)}>×</button>
 			</div>
 		{/if}
 	</section>
 
 	{#if view === 'plate'}
 		<div class="plate-box">
-			<PlateView {tree} marks={found.marks} {jobs} {chosen} onopen={openWell} />
+			<PlateView {tree} marks={found.marks} {jobs} {blame} {chosen} onopen={openWell} />
 		</div>
 	{:else}
 	<!-- svelte-ignore a11y_no_noninteractive_tabindex -->

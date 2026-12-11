@@ -72,13 +72,15 @@ const scaleOf = (state) => (state ? (STATES[state]?.scale ?? null) : null);
 /**
  * The state of each well, by its key: `{ state, counts, marked, exists }`.
  * `marks`: the marks of the lens. `jobs`: the jobs of the run on the page, with
- * their `primary` node and their `state`, when that run is the one to show.
+ * their `primary` node and their `state`, when that run is the one to show. A job
+ * counts as failed only when it is to blame: not when the user stopped it (the
+ * runner says `cancelled`), and not with `blame` false, when the framework failed.
  * `counts`: the marked nodes inside the well, by the state of their mark (the keys
  * of `lib/words.js`). `marked`: every marked node inside it. `exists`: it holds an
  * image with its data. `state`: the state of the scale that the well shows, or null
  * for a well with nothing to say.
  */
-export function wellStates(tree, plates, { marks = new Map(), jobs = [] } = {}) {
+export function wellStates(tree, plates, { marks = new Map(), jobs = [], blame = true } = {}) {
 	const found = new Map();
 	for (const plate of plates) {
 		for (const well of plate.wells.values()) found.set(well.key, { state: null, counts: {}, marked: 0, exists: false, jobs: {} });
@@ -98,7 +100,8 @@ export function wellStates(tree, plates, { marks = new Map(), jobs = [] } = {}) 
 	for (const job of jobs) {
 		if (!job.primary) continue;
 		const at = found.get(wellOf(tree, nodeKey(job.primary)));
-		const state = job.state === 'running' ? 'running' : job.state === 'failed' ? 'failed' : null;
+		const failed = job.state === 'failed' && blame && job.error !== 'cancelled';
+		const state = job.state === 'running' ? 'running' : failed ? 'failed' : null;
 		if (at && state) at.jobs[state] = (at.jobs[state] || 0) + 1;
 	}
 	for (const at of found.values()) {

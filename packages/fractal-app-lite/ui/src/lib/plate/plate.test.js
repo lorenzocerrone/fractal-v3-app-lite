@@ -101,6 +101,12 @@ test('the state of a well: what the marks inside it say, the jobs of the run fir
 	assert.equal(live.get('plate.zarr/B/10|').state, 'running');
 	assert.equal(live.get('plate.zarr/A/2|').state, 'failed');
 	assert.equal(live.get('plate.zarr/A/10|').state, 'rerun');
+	// A job that the user stopped, or a failure of the framework, is no failure of
+	// a well: the well says what the next run does.
+	const stopped = [{ primary: { path: 'plate.zarr/A/2/0', id: null }, state: 'failed', error: 'cancelled' }];
+	assert.equal(wellStates(tree, plates, { marks, jobs: stopped }).get('plate.zarr/A/2|').state, 'deleted');
+	assert.equal(wellStates(tree, plates, { marks, jobs, blame: false }).get('plate.zarr/A/2|').state, 'deleted');
+	assert.equal(wellStates(tree, plates, { marks, jobs, blame: false }).get('plate.zarr/B/10|').state, 'running');
 	assert.deepEqual(
 		legendOf(live),
 		[
