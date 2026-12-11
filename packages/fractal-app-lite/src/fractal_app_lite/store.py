@@ -411,9 +411,9 @@ class Store:
 
     # What the loop writes ---------------------------------------------------------
 
-    def start_run(self, record: RunRecord, author: str | None = None) -> None:
-        """``author``: the name of the agent that started the run, or None for a
-        person."""
+    def start_run(self, record: RunRecord, author: str | None = None) -> int:
+        """Store a new run, and return its number in its dataset. ``author``: the
+        name of the agent that started the run, or None for a person."""
         with self._write() as db:
             number = db.execute(
                 "select count(*) from runs where dataset = ?", (record.dataset,)
@@ -432,6 +432,7 @@ class Store:
                 ),
             )
             self._emit(record.dataset, "run", str(record.run))
+            return number + 1
 
     def _change_run(self, db, run, **change) -> None:
         row = db.execute("select document, dataset from runs where run = ?", (str(run),)).fetchone()

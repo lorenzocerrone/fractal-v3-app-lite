@@ -1156,14 +1156,11 @@ class Application:
                 state="active",
                 started=datetime.now(UTC),
             )
-            self.store.start_run(record, author)
+            number = self.store.start_run(record, author)
         except BaseException:
             self._release(dataset)
             raise
-        if author is not None:
-            found = self.store.run(record.run)
-            number = found["number"] if found else None
-            self.tell(dataset, author, "run", {"run": str(record.run), "number": number})
+        self.tell(dataset, author, "run", {"run": str(record.run), "number": number})
         stop = self._stops[record.run] = threading.Event()
         # Each write of the loop is an event of the store: the loop tells no more.
         loop = Loop(self.store, self.runner, record, stop.is_set)
