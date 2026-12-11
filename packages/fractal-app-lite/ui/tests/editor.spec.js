@@ -150,3 +150,131 @@ test('rename, conditions, undo, filters and a file', async ({ page, request }, i
 	await expect(page.getByTestId('import')).toContainText('not JSON');
 	await expect(page.getByRole('button', { name: 'Use it' })).toHaveCount(0);
 });
+
+// P8: the parameters. A widget for each parameter from the JSON Schema of the task,
+// the description in view, a dot and "reset" on a value that is not the default, and
+// under the field that changed last the cost of the next run.
+test.describe('the parameters', () => {
+	const parametersOf = async (request, name, step = 'segment') =>
+		(await (await request.get(`/api/datasets/${name}/workflow`)).json()).steps.find((one) => one.id === step).parameters;
+	const field = (card, name) => card.locator(`[data-testid="param"][data-name="${name}"]`);
+
+	test('a slider, a value out of range, reset, and the cost of the next run', async ({ page, request }) => {
+		const name = 'params-a';
+		await demo(request, name);
+		await openProject(page, name);
+		const card = await openStep(page, 'Segment nuclei');
+
+		// The threshold of the demo has two ends: a slider with a field.
+		await expect(field(card, 'threshold')).toHaveAttribute('data-widget', 'slider');
+		await expect(field(card, 'min_size')).toHaveAttribute('data-widget', 'number');
+		await expect(field(card, 'label_name')).toHaveAttribute('data-widget', 'string');
+		await expect(card.locator('[data-testid="param-changed"][data-name="threshold"]')).toHaveCount(0);
+		await expect(card.getByTestId('next-run')).toHaveCount(0);
+
+		// The field: the value is stored, the field has a dot, and the next run is said
+		// under it, from the preview of the draft.
+		await card.locator('#p-threshold').fill('0.3');
+		await card.locator('#p-threshold').blur();
+		await expect.poll(async () => (await parametersOf(request, name)).threshold).toBe(0.3);
+		await expect(card.locator('[data-testid="param-changed"][data-name="threshold"]')).toBeVisible();
+		const cost = card.locator('[data-testid="next-run"][data-name="threshold"]');
+		await expect(cost).toHaveAttribute('data-jobs', /^[1-9]\d*$/);
+
+		// The slider moves the same value.
+		await card.locator('[data-testid="param-slider"][data-name="threshold"]').fill('0.7');
+		await expect.poll(async () => (await parametersOf(request, name)).threshold).toBe(0.7);
+		await expect(card.locator('#p-threshold')).toHaveValue('0.7');
+
+		// A value out of the limits is said beside the field.
+		await card.locator('#p-threshold').fill('1.5');
+		await card.locator('#p-threshold').blur();
+		await expect(card.locator('[data-testid="param-invalid"][data-name="threshold"]')).toHaveText('< 1');
+
+		// Reset: back to the default of the task, which the workflow does not hold.
+		await card.locator('[data-testid="param-reset"][data-name="threshold"]').click();
+		await expect.poll(async () => 'threshold' in (await parametersOf(request, name))).toBe(false);
+		await expect(card.locator('[data-testid="param-changed"][data-name="threshold"]')).toHaveCount(0);
+		await expect(card.locator('[data-testid="param-default"][data-name="threshold"]')).toHaveAttribute('data-value', '0.5');
+		await expect(card.locator('#p-threshold')).toHaveValue('');
+	});
+
+	test('none, a short enum and a nested model, as the real segmentation has them', async ({ page, request }) => {
+		// The schema of threshold_segmentation of basic-analysis-tasks, put on the
+		// segment task of the demo: only the page reads it.
+		const CHANNEL = {
+			description: 'One channel of an image: by its label, by its wavelength id, or by its index.',
+			properties: {
+				label: { anyOf: [{ type: 'string' }, { type: 'null' }], default: null },
+				wavelength_id: { anyOf: [{ type: 'string' }, { type: 'null' }], default: null },
+				index: { anyOf: [{ minimum: 0, type: 'integer' }, { type: 'null' }], default: null }
+			},
+			type: 'object'
+		};
+		const SCHEMA = {
+			$defs: { Channel: CHANNEL },
+			properties: {
+				label_name: { type: 'string', description: 'The name of the new label.' },
+				channel: { $ref: '#/$defs/Channel', default: { label: null, wavelength_id: null, index: 0 } },
+				threshold: {
+					anyOf: [{ minimum: 0, type: 'number' }, { type: 'null' }],
+					default: null,
+					description: 'The intensity above which a pixel is of an object; none: Otsu.'
+				},
+				connectivity: { default: 1, enum: [1, 2, 3], type: 'integer' }
+			},
+			required: ['label_name'],
+			type: 'object'
+		};
+		await page.route('**/api/packages', async (route) => {
+			const response = await route.fetch();
+			const packages = await response.json();
+			for (const one of packages) for (const task of one.tasks || []) if (task.name === 'segment') task.parameters = SCHEMA;
+			await route.fulfill({ response, json: packages });
+		});
+		const name = 'params-b';
+		await demo(request, name);
+		await openProject(page, name);
+		const card = await openStep(page, 'Segment nuclei');
+
+		// anyOf [number, null]: a number field, empty for none, with its description.
+		await expect(field(card, 'threshold')).toHaveAttribute('data-widget', 'number');
+		await expect(card.locator('#p-threshold')).toHaveAttribute('placeholder', 'none');
+		await expect(field(card, 'threshold')).toContainText('none: Otsu');
+		await card.locator('#p-threshold').fill('120');
+		await card.locator('#p-threshold').blur();
+		await expect.poll(async () => (await parametersOf(request, name)).threshold).toBe(120);
+		await card.locator('#p-threshold').fill('');
+		await card.locator('#p-threshold').blur();
+		await expect.poll(async () => 'threshold' in (await parametersOf(request, name))).toBe(false);
+
+		// A short enum: a segmented control, and the number stays a number.
+		await expect(field(card, 'connectivity')).toHaveAttribute('data-widget', 'segmented');
+		await card.locator('[data-testid="param-choice"][data-name="connectivity"] [data-value="2"]').click();
+		await expect.poll(async () => (await parametersOf(request, name)).connectivity).toBe(2);
+		await expect(card.locator('[data-testid="param-changed"][data-name="connectivity"]')).toBeVisible();
+
+		// A nested model through $ref: a group that folds, with the default in its head.
+		await expect(field(card, 'channel')).toHaveAttribute('data-widget', 'group');
+		const group = card.locator('[data-testid="param-group"][data-name="channel"]');
+		await expect(group).toContainText('index 0');
+		await expect(card.locator('#p-channel-label')).toHaveCount(0);
+		await group.click();
+		await expect(card.locator('#p-channel-index')).toHaveAttribute('placeholder', '0');
+		await card.locator('#p-channel-label').fill('DAPI');
+		await card.locator('#p-channel-label').blur();
+		await expect.poll(async () => (await parametersOf(request, name)).channel).toEqual({ label: 'DAPI' });
+		await expect(group).toContainText('label DAPI');
+
+		// JSON is the way out, for the whole model.
+		await card.locator('[data-testid="param-group-fields"][data-name="channel"]').getByRole('button', { name: 'JSON' }).click();
+		await expect(card.locator('#p-channel-json')).toHaveValue('{"label":"DAPI"}');
+		await card.locator('#p-channel-json').fill('{"wavelength_id": "A01_C01"}');
+		await card.locator('#p-channel-json').blur();
+		await expect.poll(async () => (await parametersOf(request, name)).channel).toEqual({ wavelength_id: 'A01_C01' });
+
+		// Reset the group: the default of the task again.
+		await card.locator('[data-testid="param-reset"][data-name="channel"]').click();
+		await expect.poll(async () => 'channel' in (await parametersOf(request, name))).toBe(false);
+	});
+});
