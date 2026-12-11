@@ -13,8 +13,7 @@
 {#if found}
 	<div class="notice row offer" role="status" data-testid="compare-offer" data-ids={found.ids.join(' ')}>
 		<span class="grow">
-			<b>{found.text}</b>
-			{#if found.question}<span data-testid="compare-question">: {found.question}</span>{/if}
+			<b>{found.text}</b>{#if found.question}<span data-testid="compare-question">: {found.question}</span>{/if}
 		</span>
 		<a class="button" href={found.href} data-testid="compare-open" title={found.title || null}>{ASKS.open}</a>
 		<button class="quiet" title={ASKS.laterTitle} data-testid="compare-later" onclick={() => putAside(found.ids)}
