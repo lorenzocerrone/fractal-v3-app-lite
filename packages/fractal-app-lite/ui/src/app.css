@@ -21,6 +21,63 @@
 	--type-table: #13806f;
 	--type-other: #8b909a;
 	--mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+
+	/* The type. Three steps of ink: the titles and the values (--ink), the text that
+	   explains them (--ink-2), and the text that can be skipped (--muted). */
+	--ink-2: #424a53;
+	--text-xs: 11px;
+	--text-sm: 12px;
+	--text-md: 13px;
+	--text-lg: 15px;
+	--text-xl: 18px;
+	--weight-normal: 400;
+	--weight-medium: 500;
+	--weight-bold: 600;
+	--radius-sm: 5px;
+	--radius: 6px;
+	--radius-lg: 8px;
+
+	/* The states of a node, a job and a step: one scale, the same in the chips, the
+	   tree, the graph and the plate. The strong colour is for a dot, a line and a
+	   text; the soft one for a fill. Each strong colour reads at 4.5:1 on its soft
+	   one, on the card and on the page; failed and deleted differ in hue, not only in
+	   the dot, since a well of the plate or a box of the graph has no dot.
+	   `lib/ui/states.js` lists them. */
+	--state-exists: #2a7347;
+	--state-exists-soft: #e6f3ea;
+	--state-new: #2f64b0;
+	--state-new-soft: #e7eef9;
+	--state-rerun: #8f5f00;
+	--state-rerun-soft: #fbf0d6;
+	--state-queued: #5c6573;
+	--state-queued-soft: #eef0f3;
+	--state-running: #0f7490;
+	--state-running-soft: #e2f3f7;
+	--state-blocked: #8a3f9e;
+	--state-blocked-soft: #f4e9f7;
+	--state-failed: #b3372f;
+	--state-failed-soft: #fbe9e7;
+	--state-deleted: #a8235f;
+	--state-deleted-soft: #fbe8f1;
+
+	/* The types of the nodes, for their icons: plate and well are the frame, the
+	   other three keep the colours of the edges of the graph. The well is brown, not
+	   the grey of a queued state. */
+	--type-plate: #1f2328;
+	--type-well: #7a6248;
+	--type-collection: #1f2328;
+
+	/* The colours of the steps of a workflow, by their order: a step keeps its
+	   colour in the tree, the graph and the editor. Quiet, so that the states stay
+	   the loud colours of the page. `lib/ui/steps.js` picks one. */
+	--step-1: #4e79a7;
+	--step-2: #e08a3c;
+	--step-3: #59a14f;
+	--step-4: #b6577a;
+	--step-5: #4a9a95;
+	--step-6: #9c755f;
+	--step-7: #8a6fb3;
+	--step-8: #b8a03a;
 }
 * {
 	box-sizing: border-box;
@@ -38,10 +95,25 @@ h3 {
 	font-weight: 600;
 }
 h2 {
-	font-size: 14px;
+	font-size: var(--text-lg);
 }
 h3 {
-	font-size: 13px;
+	font-size: var(--text-md);
+}
+/* The hierarchy: a title is big and dark, the text under it one step quieter. A
+   pane opts in: the names are long so that no class of a component meets them. */
+.text-title {
+	font-size: var(--text-lg);
+	font-weight: var(--weight-bold);
+	color: var(--ink);
+}
+.text-title-xl {
+	font-size: var(--text-xl);
+	font-weight: var(--weight-bold);
+	color: var(--ink);
+}
+.text-secondary {
+	color: var(--ink-2);
 }
 button,
 select,
@@ -84,6 +156,13 @@ button.primary {
 	border-color: var(--accent);
 	color: #fff;
 }
+/* The one button of a pane that does the most: Run. */
+button.run-big {
+	font-size: var(--text-lg);
+	font-weight: var(--weight-bold);
+	padding: 5px 16px;
+	border-radius: var(--radius-lg);
+}
 button.danger {
 	color: var(--refuse);
 }
@@ -123,11 +202,11 @@ textarea {
 	border-radius: 8px;
 	padding: 10px 12px;
 }
+/* A label over a group: quiet and small, but in plain letters, not small capitals. */
 .cap {
-	font-size: 11px;
-	text-transform: uppercase;
-	letter-spacing: 0.04em;
-	color: var(--muted);
+	font-size: var(--text-sm);
+	font-weight: var(--weight-medium);
+	color: var(--ink-2);
 }
 .muted {
 	color: var(--muted);
@@ -196,11 +275,9 @@ table {
 }
 th {
 	text-align: left;
-	font-weight: 500;
-	color: var(--muted);
-	font-size: 11px;
-	text-transform: uppercase;
-	letter-spacing: 0.04em;
+	font-weight: var(--weight-medium);
+	color: var(--ink-2);
+	font-size: var(--text-sm);
 }
 th,
 td {
