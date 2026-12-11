@@ -3,7 +3,7 @@
 // next run creates is in the tree before it exists, and each name in the record of
 // a node is a link to its pane.
 import { test, expect } from '@playwright/test';
-import { demo, openProject, openStep, runButton } from './helpers.js';
+import { demo, openProject, openStep, runButton, chooseLens, expectLens, datasetView } from './helpers.js';
 
 const tree = (page) => page.getByTestId('tree');
 const rows = (page) => page.getByTestId('tree-row');
@@ -18,7 +18,7 @@ test('the tree shows what the next run does, and a node leads to its step and it
 
 	// Before the first run: the nodes that the run creates are in the tree, each
 	// with its step. An image is of a job that starts now; a label waits for it.
-	await expect(page.getByTestId('lens')).toHaveValue('next');
+	await expectLens(page, 'next');
 	await expect(words(page)).toHaveAttribute('data-count', '10');
 	await expect(tree(page).locator('.node.ghost')).toHaveCount(10);
 	const image = row(page, 'plate.zarr/A/1/0|');
@@ -61,11 +61,11 @@ test('the tree shows what the next run does, and a node leads to its step and it
 	// from the workflow on the server, so this is before the edit below: once the
 	// server holds the new threshold, no job of the workflow made these nodes.
 	const editor = await openStep(page, 'Segment nuclei');
-	await page.getByTestId('lens').selectOption('out');
+	await chooseLens(page, 'out');
 	await expect(words(page)).toHaveAttribute('data-count', '4');
 	await expect(row(page, 'plate.zarr/A/1/0/labels/nuclei|')).toHaveAttribute('data-mark', 'label');
 	await expect(row(page, 'plate.zarr/A/1/0/tables/nuclei_ROI_table|')).toHaveAttribute('data-mark', 'roi_table');
-	await page.getByTestId('lens').selectOption('next');
+	await chooseLens(page, 'next');
 
 	// A new threshold: the labels and what comes from them are created again.
 	await editor.locator('#p-threshold').fill('0.3');
@@ -77,7 +77,7 @@ test('the tree shows what the next run does, and a node leads to its step and it
 	// A count of the editor shows its nodes in the tree: the inputs of the step.
 	await expect(editor.getByTestId('primary-count')).toHaveAttribute('data-count', '2');
 	await editor.getByTestId('primary-count').click();
-	await expect(page.getByTestId('lens')).toHaveValue('in');
+	await expectLens(page, 'in');
 	await expect(words(page)).toHaveAttribute('data-count', '2');
 	await expect(tree(page).locator('.node.marked')).toHaveCount(2);
 	await expect(row(page, 'plate.zarr/A/2/0|')).toHaveClass(/marked/);
@@ -89,9 +89,9 @@ test('the tree shows what the next run does, and a node leads to its step and it
 	await page.getByTestId('lens-only').uncheck();
 
 	// What the run made.
-	await page.getByTestId('lens').selectOption('run');
+	await chooseLens(page, 'run');
 	await expect(words(page)).toHaveAttribute('data-count', '10');
-	await page.getByTestId('lens').selectOption('all');
+	await chooseLens(page, 'all');
 	await expect(tree(page).locator('.node.marked')).toHaveCount(0);
 
 	// The arrow keys move in the tree, and close and open a node.
@@ -103,6 +103,53 @@ test('the tree shows what the next run does, and a node leads to its step and it
 	await page.keyboard.press('ArrowLeft');
 	await expect(row(page, 'plate.zarr/A/1|')).toHaveAttribute('aria-selected', 'true');
 	await expect(page).toHaveURL(/node=plate\.zarr\/A\/1%7C/);
+});
+
+test('the plate shows each well in the colour of its state, and a well opens in the tree', async ({ page, request }) => {
+	const name = 'plate-view';
+	await demo(request, name, { rows: 'AB', columns: 2, fields: 1 });
+	await openProject(page, name);
+	const wells = page.getByTestId('plate-well');
+	const well = (place) => page.locator(`[data-testid="plate-well"][data-well="${place}"]`);
+
+	// The grid of the plate, placed by the row and the column of each well. Before
+	// the first run, every well holds what the next run creates.
+	await datasetView(page, 'plate');
+	await expect(page.getByTestId('dataset-view')).toHaveAttribute('data-value', 'plate');
+	await expect(wells).toHaveCount(4);
+	for (const place of ['A/1', 'A/2', 'B/1', 'B/2']) await expect(well(place)).toHaveAttribute('data-state', 'new');
+	await expect(well('A/1')).not.toHaveAttribute('data-count', '0');
+	await expect(page.getByTestId('plate-legend-state')).toHaveAttribute('data-count', '4');
+
+	// The run fills the wells: their nodes exist, and nothing of them is marked.
+	await runButton(page).click();
+	await expect(page.getByTestId('run-state')).toHaveText('complete');
+	for (const place of ['A/1', 'A/2', 'B/1', 'B/2']) await expect(well(place)).toHaveAttribute('data-state', 'exists');
+	await expect(well('B/2')).toHaveAttribute('data-count', '0');
+
+	// The same lens as the tree: what a step made, well by well.
+	await openStep(page, 'Segment nuclei');
+	await chooseLens(page, 'out');
+	await expect(well('A/1')).not.toHaveAttribute('data-count', '0');
+	await expect(well('A/1')).toHaveAttribute('data-state', 'exists');
+
+	// A new threshold: the next run creates the labels of every well again.
+	await chooseLens(page, 'next');
+	const editor = page.getByTestId('step-editor');
+	await editor.locator('#p-threshold').fill('0.3');
+	await editor.locator('#p-threshold').blur();
+	for (const place of ['A/1', 'A/2', 'B/1', 'B/2']) await expect(well(place)).toHaveAttribute('data-state', 'rerun');
+
+	// A well opens in the tree, as the selection.
+	await well('B/2').click();
+	await expect(page.getByTestId('dataset-view')).toHaveAttribute('data-value', 'tree');
+	await expect(row(page, 'plate.zarr/B/2|')).toHaveAttribute('aria-selected', 'true');
+	await expect(row(page, 'plate.zarr/B/2/0|')).toBeVisible();
+	await expect(page).toHaveURL(/node=plate\.zarr\/B\/2%7C/);
+
+	// Back to the plate: the well of the selection is the chosen one.
+	await datasetView(page, 'plate');
+	await expect(well('B/2')).toHaveAttribute('aria-pressed', 'true');
 });
 
 test('a long tree draws the rows of its window, and a node of the address is in view', async ({ page, request }) => {
@@ -134,10 +181,10 @@ test('a long tree draws the rows of its window, and a node of the address is in 
 	await tree(page).hover();
 	await page.mouse.wheel(0, -600);
 	await expect(chosen).not.toBeInViewport();
-	await page.getByTestId('lens').selectOption('all');
+	await chooseLens(page, 'all');
 	await expect(page.locator('[data-testid="tree-row"][data-mark="new"]')).toHaveCount(0);
 	await expect(chosen).not.toBeInViewport();
-	await page.getByTestId('lens').selectOption('next');
+	await chooseLens(page, 'next');
 
 	// With every well open, the tree has many more rows than the page draws.
 	await page.getByTestId('lens-only').check();

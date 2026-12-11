@@ -2,7 +2,7 @@
 // jobs, the log of a job, and every run. A run keeps the workflow that it used: the
 // page says what changed since, and brings it back.
 import { test, expect } from '@playwright/test';
-import { demo, finishRun, openProject, openStep, drawerTab, planRow, runDetail, runState, jobs } from './helpers.js';
+import { demo, finishRun, openProject, openStep, drawerTab, planRow, runDetail, runState, jobs, expectLens } from './helpers.js';
 
 const NAME = 'history';
 const stored = async (request) => (await request.get(`/api/datasets/${NAME}/workflow`)).json();
@@ -40,7 +40,7 @@ test('the workflow of a run, what changed since, and the way back', async ({ pag
 	await planRow(page, 'segment').click();
 	await expect(page).toHaveURL(/step=segment/);
 	await page.getByTestId('plan').getByRole('button', { name: 'show these nodes in the dataset' }).click();
-	await expect(page.getByTestId('lens')).toHaveValue('next');
+	await expectLens(page, 'next');
 	await expect(page.getByTestId('lens-only')).toBeChecked();
 	await expect(page.getByTestId('lens-words')).toHaveAttribute('data-count', '8');
 	await expect(page.getByTestId('tree').locator('.node[data-mark="rerun"]')).toHaveCount(6);

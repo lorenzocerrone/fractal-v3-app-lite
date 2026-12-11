@@ -2,7 +2,7 @@
 // The address holds what the user selected, and the run button says what the next
 // run does before it starts.
 import { test, expect } from '@playwright/test';
-import { demo, openProject, openStep, outlineRow, runButton, expectCount, expectRun, scanNow } from './helpers.js';
+import { demo, openProject, openStep, outlineRow, runButton, expectCount, expectRun, scanNow, chooseLens } from './helpers.js';
 
 const editorOf = (page, name) => page.getByTestId('step-editor').getByRole('heading', { name });
 const tree = (page) => page.getByTestId('tree');
@@ -80,15 +80,14 @@ test('one page for a project: the selection in the address, and a run button tha
 	// button says that the run deletes them, the tree marks them, and the run asks
 	// first. The tree draws the rows of its window: with "only these" it holds the
 	// marked nodes, and the nodes above them.
-	const lens = page.getByTestId('lens');
 	const words = page.getByTestId('lens-words');
 	const wellTables = tree(page).locator('.node[data-mark="deleted"]');
 	const editor = await openStep(page, 'Well table');
-	await lens.selectOption('out');
+	await chooseLens(page, 'out');
 	await expect(words).toHaveAttribute('data-count', '4');
 	await editor.getByRole('button', { name: 'remove', exact: true }).click();
 	await expectRun(page, 'ready', { jobs: 0, deletes: 4 });
-	await lens.selectOption('next');
+	await chooseLens(page, 'next');
 	await page.getByTestId('lens-only').check();
 	await expect(words).toHaveAttribute('data-count', '4');
 	await expect(wellTables).toHaveCount(4);

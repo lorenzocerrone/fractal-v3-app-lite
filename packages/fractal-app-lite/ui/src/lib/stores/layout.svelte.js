@@ -7,6 +7,7 @@ const first = {
 	outlineView: 'list', // 'list' or 'graph'
 	dataset: 400, // the width of the dataset pane
 	datasetFolded: false,
+	datasetView: 'tree', // 'tree' or 'plate': how the dataset pane shows the nodes
 	outlineFolded: false,
 	drawer: 300, // the height of the run drawer when it is open
 	drawerOpen: false,

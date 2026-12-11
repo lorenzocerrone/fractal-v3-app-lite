@@ -4,16 +4,10 @@
 // `node --test`.
 import { fates } from '../run/runButton.js';
 import { nodeKey } from '../stores/query.js';
-import { STATES } from '../words.js';
+import { STATES, DATASET } from '../words.js';
 
-/** The lenses, in the order of the menu: key and words. */
-export const LENSES = [
-	['next', 'what the next run changes'],
-	['in', 'the inputs of the step'],
-	['out', 'the outputs of the step'],
-	['run', 'the nodes of the run'],
-	['all', 'no mark']
-];
+/** The lenses, in the order of the control: key and words. */
+export const LENSES = ['next', 'in', 'out', 'run', 'all'].map((key) => [key, DATASET.lenses[key].label]);
 
 const many = (count, word) => `${count} ${word}${count === 1 ? '' : 's'}`;
 
@@ -21,9 +15,9 @@ const many = (count, word) => `${count} ${word}${count === 1 ? '' : 's'}`;
 // group, the state that it says (`lib/words.js`) and the words of the record.
 const FATES = [
 	['deleted', 'deleted', 'The workflow no longer requires this node: the next run deletes it, and no job creates it again.'],
-	['not_seen', 'deleted', 'The last probe did not return the node that it comes from: the next run deletes it.'],
+	['not_seen', 'deleted', 'The last scan did not find the node that it comes from: the next run deletes it.'],
 	['overwrite', 'rerun', 'The next run deletes this node and creates it again.'],
-	['maybe_overwrite', 'maybe', 'The next run can delete this node: the answer waits for a step that is not closed.']
+	['maybe_overwrite', 'maybe', STATES.maybe.title]
 ];
 
 /** A node that does not exist yet, in the shape of a node record. */
@@ -91,10 +85,10 @@ export function lensOf(lens, { answer = null, nodes = [], step = null, scan = fa
 		}
 		for (const one of answer?.unpredicted || []) {
 			notes.push(
-				`${one.step} · ${one.output}: the task says which ${one.type} nodes it creates when it runs (${many(one.jobs, 'job')}).`
+				`${one.step} · ${one.output}: the ${one.type} nodes are known when ${one.jobs === 1 ? 'its job runs' : `its ${one.jobs} jobs run`}.`
 			);
 		}
-		if (answer?.new_more) notes.push(`${answer.new_more} more new nodes are not in the tree.`);
+		if (answer?.new_more) notes.push(`${answer.new_more} more new nodes are not shown.`);
 		const cleared = (answer?.cleared || []).length;
 		counts.new = fresh.length;
 		counts.cleared = cleared;
@@ -129,9 +123,9 @@ export function lensOf(lens, { answer = null, nodes = [], step = null, scan = fa
 		for (const one of fresh) if (shown.has(nodeKey(one))) ghosts.push(ghostOf(one));
 		const what = lens.argument ? `${lens.argument} of ${step}` : `inputs of ${step}`;
 		const words = !step
-			? 'No step is in the editor.'
+			? 'Select a step to see its nodes.'
 			: scan
-				? `${step} is a scan: it takes no node, it reads its source.`
+				? `${step} is a scan: it reads raw data, and takes no node.`
 				: `${many(marks.size, 'node')}: the ${what}.`;
 		return { marks, ghosts, words, notes };
 	}
@@ -157,7 +151,7 @@ export function lensOf(lens, { answer = null, nodes = [], step = null, scan = fa
 			});
 		}
 		const words = !step
-			? 'No step is in the editor.'
+			? 'Select a step to see its nodes.'
 			: [`${many(made, 'node')} of ${step}`, ghosts.length ? `${ghosts.length} more after the next run` : '']
 					.filter(Boolean)
 					.join(' · ') + '.';
@@ -173,7 +167,7 @@ export function lensOf(lens, { answer = null, nodes = [], step = null, scan = fa
 				title: `A job of the run ${run.number ?? run.run} created this node.`
 			});
 		}
-		const words = !run ? 'No run is selected.' : `${many(marks.size, 'node')} of the run ${run.number ?? ''}.`.replace(' .', '.');
+		const words = !run ? 'Select a run to see its nodes.' : `${many(marks.size, 'node')} of the run ${run.number ?? ''}.`.replace(' .', '.');
 		return { marks, ghosts, words, notes };
 	}
 

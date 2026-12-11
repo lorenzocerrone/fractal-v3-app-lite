@@ -143,3 +143,54 @@ export const BINDING = {
 /** The button that reads the raw data: the same words in the bar and in the editor
  * of a scan. */
 export const SCAN_ACTION = { label: 'Scan raw data', working: 'Scanning…' };
+
+/** The words of the dataset pane: its views, its lenses, and its empty states. */
+export const DATASET = {
+	title: 'Dataset',
+	nodes: 'nodes',
+	views: {
+		tree: { label: 'Tree', title: 'The nodes of the dataset as a tree' },
+		plate: { label: 'Plate', title: 'The wells of each plate, in the colour of their state' }
+	},
+	viewsLabel: 'How the dataset is shown',
+	lensesLabel: 'What the marks show',
+	lenses: {
+		next: { label: 'Next run', title: 'What the next run changes' },
+		in: { label: 'Inputs', title: 'The nodes that the step in the editor takes' },
+		out: { label: 'Outputs', title: 'The nodes that the step in the editor made, and the ones it makes next' },
+		run: { label: 'Run', title: 'The nodes that the run on the page made' },
+		all: { label: 'None', title: 'No mark' }
+	},
+	argument: 'Each input',
+	only: 'Only these',
+	onlyTitle: 'Show only the marked nodes, and the nodes that hold them',
+	selectItem: 'Select an item',
+	selectHint: 'The arrow keys move in the tree.',
+	missing: 'Not in the dataset',
+	empty: 'The dataset is empty.',
+	noPlate: 'No plate yet: the scan of the raw data creates it.',
+	nodeArgument: 'The input that the marks show',
+	syncRead: (count) => `The sync read ${count} nodes.`,
+	syncMissing: 'Missing on disk',
+	syncUnlisted: 'On disk, but in no list of the dataset',
+	dismiss: 'Dismiss',
+	/** The name of a type with a count: "1 well", "12 wells"; "auxiliary" stays. */
+	typeCount: (count, type) => `${count} ${count === 1 || type === 'auxiliary' ? type : `${type}s`}`,
+	noData: 'No data',
+	noDataTitle: 'An intermediate node: a run removed its data.',
+	inside: 'inside',
+	marked: 'marked',
+	sync: 'Sync',
+	syncing: 'Syncing…',
+	syncTitle: 'Read the dataset on disk again: the disk is authoritative',
+	fold: 'Fold the dataset pane'
+};
+
+/** The words of the plate view. */
+export const PLATE = {
+	well: 'Well',
+	empty: 'Empty',
+	marked: 'marked',
+	open: 'Open in the tree',
+	legend: 'The wells by state'
+};

@@ -212,3 +212,11 @@ export async function expectRun(page, kind, { jobs, deletes, blocked, reasons } 
 
 /** The button beside the Run button that scans the raw data. */
 export const scanNow = (page) => page.getByTestId('scan-now');
+
+/** The lens of the dataset pane, a segmented control: choose one by its key
+ * ('next', 'in', 'out', 'run' or 'all'), and read the one that is on. */
+export const chooseLens = (page, kind) => page.getByTestId('lens').locator(`[data-value="${kind}"]`).click();
+export const expectLens = (page, kind) => expect(page.getByTestId('lens')).toHaveAttribute('data-value', kind);
+
+/** The view of the dataset pane: 'tree' or 'plate'. */
+export const datasetView = (page, view) => page.getByTestId('dataset-view').locator(`[data-value="${view}"]`).click();

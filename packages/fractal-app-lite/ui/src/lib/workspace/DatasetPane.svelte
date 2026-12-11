@@ -1,13 +1,13 @@
 <script>
-	// The dataset of the project: its nodes as a tree, a lens that marks the nodes of
-	// one question, and the record of one node. The tree holds each node that exists
-	// and, with a lens, the nodes that the next run creates. A filled dot is a node
-	// with its data, a hollow dot a node whose data a clear removed, a dashed dot a
-	// node that does not exist yet.
+	// The dataset of the project: its nodes as a tree or as the wells of a plate, a
+	// lens that marks the nodes of one question, and the record of one node. The tree
+	// holds each node that exists and, with a lens, the nodes that the next run
+	// creates. The icon of a node says its type: faint for a node whose data a clear
+	// removed, dashed for a node that does not exist yet.
 	import { untrack } from 'svelte';
 	import { sync } from '../stores/actions.js';
 	import { data } from '../stores/data.svelte.js';
-	import { fold } from '../stores/layout.svelte.js';
+	import { fold, layout, set } from '../stores/layout.svelte.js';
 	import { lens } from '../stores/lens.svelte.js';
 	import { page } from '../stores/page.svelte.js';
 	import { nodeKey } from '../stores/query.js';
@@ -18,6 +18,9 @@
 	import { treeOf, rowsOf, above, windowOf } from './rows.js';
 	import NodeDetail from './NodeDetail.svelte';
 	import NodeDot from './NodeDot.svelte';
+	import PlateView from '../plate/PlateView.svelte';
+	import { Segmented, NodeIcon } from '../ui/index.js';
+	import { DATASET } from '../words.js';
 
 	let { selected = null } = $props(); // the step or the scan in the editor
 
@@ -60,13 +63,38 @@
 		return Object.entries(count);
 	});
 
-	const options = $derived([
-		['next', 'what the next run changes'],
-		['in', selected ? `the inputs of ${selected}` : 'the inputs of the step'],
-		['out', selected ? `the outputs of ${selected}` : 'the outputs of the step'],
-		['run', history.run ? `the nodes of run ${history.run.number}` : 'the nodes of the run'],
-		['all', 'no mark']
-	]);
+	// The lenses: a segmented control. "Run" says the number of the run on the page.
+	const options = $derived(
+		['next', 'in', 'out', 'run', 'all'].map((value) => ({
+			value,
+			label: value === 'run' && history.run?.number ? `${DATASET.lenses.run.label} ${history.run.number}` : DATASET.lenses[value].label,
+			title: DATASET.lenses[value].title
+		}))
+	);
+
+	// The view: the tree, or the wells of the plates. The plate is there when the
+	// dataset has one.
+	const hasPlate = $derived(tree.root ? [...tree.byKey.values()].some((one) => one.type === 'plate') : false);
+	const view = $derived(layout.datasetView === 'plate' && hasPlate ? 'plate' : 'tree');
+	const views = $derived(
+		['tree', 'plate'].map((value) => ({
+			value,
+			label: DATASET.views[value].label,
+			title: DATASET.views[value].title,
+			disabled: value === 'plate' && !hasPlate
+		}))
+	);
+	// The jobs that the plate shows: of the run on the page, when it is the last run.
+	const jobs = $derived(history.run && history.runs[0]?.run === history.run.run ? history.run.jobs || [] : []);
+	// A failure of the framework: no job of the run is to blame, and no well is red.
+	const blame = $derived(history.run?.error_kind !== 'framework');
+
+	// A well of the plate opens in the tree: the well is the selection, and open.
+	function openWell(key) {
+		if (collapsed.has(key)) collapsed = new Set([...collapsed].filter((one) => one !== key));
+		set('datasetView', 'tree');
+		select({ node: key });
+	}
 
 	// A large dataset opens with its wells closed, one time.
 	let closedOnce = false;
@@ -141,48 +169,59 @@
 <div class="layout" data-testid="dataset">
 	<section class="top-part">
 		<div class="row top">
-			<span class="cap">dataset</span>
-			<span class="muted small">{data.nodes.length} nodes</span>
+			<h2 class="title">{DATASET.title}</h2>
+			<span class="muted small" data-testid="dataset-count" data-count={data.nodes.length}
+				>{data.nodes.length} {DATASET.nodes}</span
+			>
 			<span class="grow"></span>
+			<Segmented
+				options={views}
+				value={view}
+				size="sm"
+				label={DATASET.viewsLabel}
+				data-testid="dataset-view"
+				data-value={view}
+				onchange={(value) => set('datasetView', value)}
+			/>
 			<button
 				disabled={Boolean(page.busy) || Boolean(page.working)}
-				title="Read the dataset on disk again: the disk is authoritative"
-				onclick={async () => (synced = await sync())}>{page.working === 'sync' ? 'Syncing…' : 'Sync'}</button
+				title={DATASET.syncTitle}
+				onclick={async () => (synced = await sync())}>{page.working === 'sync' ? DATASET.syncing : DATASET.sync}</button
 			>
-			<button class="quiet" title="fold the dataset pane" onclick={() => fold('dataset', true)}>⟩</button>
+			<button class="quiet" title={DATASET.fold} aria-label={DATASET.fold} onclick={() => fold('dataset', true)}>⟩</button>
 		</div>
 		<div class="kinds muted small">
-			{#each kinds as [type, count]}<span><NodeDot {type} />{count} {type}</span>{/each}
+			{#each kinds as [type, count]}<span><NodeDot {type} />{DATASET.typeCount(count, type)}</span>{/each}
 		</div>
 		<div class="row lens">
-			<label class="row small"
-				><span class="muted">show</span>
-				<select
-					data-testid="lens"
-					value={lens.kind}
-					onchange={(event) => {
-						lens.kind = event.target.value;
-						lens.argument = null;
-					}}
-				>
-					{#each options as [kind, words]}<option value={kind}>{words}</option>{/each}
-				</select></label
-			>
+			<!-- data-value: the lens, for a test. -->
+			<Segmented
+				{options}
+				value={lens.kind}
+				size="sm"
+				label={DATASET.lensesLabel}
+				data-testid="lens"
+				data-value={lens.kind}
+				onchange={(value) => {
+					lens.kind = value;
+					lens.argument = null;
+				}}
+			/>
 			{#if lens.kind === 'in' && names.length > 1}
 				<select
 					class="small"
-					aria-label="the node argument"
+					aria-label={DATASET.nodeArgument}
 					data-testid="lens-argument"
 					value={argument ?? ''}
 					onchange={(event) => (lens.argument = event.target.value || null)}
 				>
-					<option value="">each argument</option>
+					<option value="">{DATASET.argument}</option>
 					{#each names as name}<option>{name}</option>{/each}
 				</select>
 			{/if}
-			{#if lens.kind !== 'all'}
-				<label class="row small" title="The tree holds the marked nodes and the nodes above them"
-					><input type="checkbox" bind:checked={lens.only} data-testid="lens-only" />only these</label
+			{#if lens.kind !== 'all' && view === 'tree'}
+				<label class="row small" title={DATASET.onlyTitle}
+					><input type="checkbox" bind:checked={lens.only} data-testid="lens-only" />{DATASET.only}</label
 				>
 			{/if}
 		</div>
@@ -197,16 +236,21 @@
 		{/each}
 		{#if synced}
 			<div class="notice {synced.missing.length || synced.unlisted.length ? 'warn' : 'ok'} small">
-				The sync read {synced.records} nodes.
+				{DATASET.syncRead(synced.records)}
 				{#if synced.missing.length}
-					Missing on disk: {synced.missing.map((ref) => ref.path).join(', ')}.{/if}
+					{DATASET.syncMissing}: {synced.missing.map((ref) => ref.path).join(', ')}.{/if}
 				{#if synced.unlisted.length}
-					Data that no list names: {synced.unlisted.join(', ')}.{/if}
-				<button class="quiet" onclick={() => (synced = null)}>×</button>
+					{DATASET.syncUnlisted}: {synced.unlisted.join(', ')}.{/if}
+				<button class="quiet" title={DATASET.dismiss} aria-label={DATASET.dismiss} onclick={() => (synced = null)}>×</button>
 			</div>
 		{/if}
 	</section>
 
+	{#if view === 'plate'}
+		<div class="plate-box">
+			<PlateView {tree} marks={found.marks} {jobs} {blame} {chosen} onopen={openWell} />
+		</div>
+	{:else}
 	<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 	<div
 		class="tree"
@@ -257,12 +301,12 @@
 					<NodeDot type={one.type} hollow={one.state === 'no_data'} dashed={one.ghost} />
 					<span class="name" title={one.id ?? one.name}>{one.id ?? one.name}</span>
 					<span class="muted small kind">{one.fractal?.role || one.type}</span>
-					{#if one.state === 'no_data'}<span class="chip temp">no data</span>{/if}
+					{#if one.state === 'no_data'}<span class="chip temp" title={DATASET.noDataTitle}>{DATASET.noData}</span>{/if}
 					{#if row.mark}<span class="chip {row.mark.tone}" title={row.mark.title}>{row.mark.text}</span>{/if}
 					<span class="grow"></span>
 					{#if row.closed}
 						<span class="muted small count"
-							>{row.below} inside{#if row.marked}<b class="inside"> · {row.marked} marked</b>{/if}</span
+							>{row.below} {DATASET.inside}{#if row.marked}<b class="inside"> · {row.marked} {DATASET.marked}</b>{/if}</span
 						>
 					{/if}
 					{#if one.owner}<span class="muted small owner">{one.owner}</span>{/if}
@@ -270,9 +314,10 @@
 			{/each}
 			<div style:height="{shown.after}px"></div>
 		{:else}
-			<div class="muted">The dataset has no node record.</div>
+			<div class="muted empty">{DATASET.empty}</div>
 		{/if}
 	</div>
+	{/if}
 
 	<aside class="side" data-testid="node-detail">
 		{#if node}
@@ -280,9 +325,12 @@
 				<NodeDetail {node} mark={found.marks.get(chosen) ?? null} has={(key) => tree.byKey.has(key)} />
 			{/key}
 		{:else if chosen}
-			<p class="empty">The dataset has no node {chosen.replace(/\|$/, '').replace('|', ' · ')}.</p>
+			<p class="empty">{DATASET.missing}: {chosen.replace(/\|$/, '').replace('|', ' · ')}</p>
 		{:else}
-			<p class="empty">Select a node to read its record. The arrow keys move in the tree.</p>
+			<div class="empty pick" title={DATASET.selectHint}>
+				<NodeIcon type="other" size={18} />
+				<span>{DATASET.selectItem}</span>
+			</div>
 		{/if}
 	</aside>
 </div>
@@ -316,8 +364,18 @@
 		flex-wrap: wrap;
 		gap: 6px 10px;
 	}
+	.title {
+		margin: 0;
+		font-size: var(--text-lg);
+		font-weight: var(--weight-bold);
+	}
 	.lens select {
 		max-width: 230px;
+	}
+	.plate-box {
+		flex: 1;
+		min-height: 60px;
+		overflow: auto;
 	}
 	.words.stale {
 		opacity: 0.55;
@@ -430,5 +488,11 @@
 		text-wrap: balance;
 		color: var(--muted);
 		font-size: 12px;
+	}
+	.empty.pick {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		gap: 6px;
 	}
 </style>
