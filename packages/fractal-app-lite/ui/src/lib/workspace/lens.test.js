@@ -66,7 +66,7 @@ test('what the next run changes: the fate of a node that exists, and the nodes t
 	assert.equal(found.marks.get('plate/A/0|').text, STATES.rerun.word);
 	assert.equal(found.words, `The next run: 2 new · 1 ${STATES.rerun.word} · 1 deleted.`);
 	assert.deepEqual(found.notes, [
-		'measure · tables: the task says which table nodes it creates when it runs (2 jobs).'
+		'measure · tables: the table nodes are known when its 2 jobs run.'
 	]);
 });
 
@@ -89,7 +89,7 @@ test('a run that changes nothing, a temporary step, and no answer yet', () => {
 	const found = lensOf({ kind: 'next' }, { answer: cleared, nodes: NODES });
 	assert.equal(found.marks.get('plate/A/0/label|').state, 'cleared');
 	assert.equal(found.words, 'The next run: 1 with their data removed.');
-	assert.deepEqual(found.notes, ['3 more new nodes are not in the tree.']);
+	assert.deepEqual(found.notes, ['3 more new nodes are not shown.']);
 	const none = lensOf({ kind: 'next' }, { answer: null, nodes: NODES });
 	assert.equal(none.words, '');
 	assert.equal(none.marks.size, 0);
@@ -107,10 +107,10 @@ test('the inputs of the step: each node argument, or one', () => {
 	assert.equal(one.words, '1 node: the well of segment.');
 	const unit = lensOf({ kind: 'in' }, { answer: ANSWER, nodes: NODES, step: 'convert' });
 	assert.deepEqual([...unit.marks.keys()], ['plate/B|unit/0']);
-	assert.equal(lensOf({ kind: 'in' }, { answer: ANSWER, nodes: NODES }).words, 'No step is in the editor.');
+	assert.equal(lensOf({ kind: 'in' }, { answer: ANSWER, nodes: NODES }).words, 'Select a step to see its nodes.');
 	assert.equal(
 		lensOf({ kind: 'in' }, { answer: ANSWER, nodes: NODES, step: 'scan_1', scan: true }).words,
-		'scan_1 is a scan: it takes no node, it reads its source.'
+		'scan_1 is a scan: it reads raw data, and takes no node.'
 	);
 });
 
@@ -128,7 +128,7 @@ test('the nodes of a run, and no mark', () => {
 	assert.deepEqual([...found.marks.keys()], ['plate/A/0/label|']);
 	assert.equal(found.marks.get('plate/A/0/label|').text, 'run 2');
 	assert.equal(found.words, '1 node of the run 2.');
-	assert.equal(lensOf({ kind: 'run' }, { nodes: NODES }).words, 'No run is selected.');
+	assert.equal(lensOf({ kind: 'run' }, { nodes: NODES }).words, 'Select a run to see its nodes.');
 	const plain = lensOf({ kind: 'all' }, { answer: ANSWER, nodes: NODES });
 	assert.equal(plain.marks.size, 0);
 	assert.deepEqual(plain.ghosts, []);

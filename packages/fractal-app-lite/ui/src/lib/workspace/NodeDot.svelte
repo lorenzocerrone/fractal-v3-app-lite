@@ -1,48 +1,20 @@
 <script>
-	// The dot of a node, in the tree and in the record of the node: a colour for each
-	// type. A filled dot is a node with its data, a hollow dot a node whose data a
-	// clear removed, a dashed dot a node that does not exist yet.
+	// The mark of a node, in the tree and in the record of the node: the icon of its
+	// type (`lib/ui/NodeIcon`), the same as in the graph and the editor. A node whose
+	// data a clear removed is faint, a node that does not exist yet is dashed.
+	import { NodeIcon } from '../ui/index.js';
+
 	let { type, hollow = false, dashed = false } = $props();
 </script>
 
-<span class="dot {type}" class:hollow class:dashed></span>
+<span class="dot {type}" class:hollow><NodeIcon {type} ghost={dashed} /></span>
 
 <style>
 	.dot {
-		width: 9px;
-		height: 9px;
-		border-radius: 50%;
-		background: var(--muted);
-		border: 1.5px solid var(--muted);
+		display: inline-flex;
 		flex: none;
 	}
-	.dot.plate,
-	.dot.collection {
-		background: var(--ink);
-		border-color: var(--ink);
-	}
-	.dot.image {
-		background: var(--accent);
-		border-color: var(--accent);
-	}
-	.dot.label {
-		background: var(--ok);
-		border-color: var(--ok);
-	}
-	.dot.table {
-		background: var(--temp);
-		border-color: var(--temp);
-	}
-	.dot.auxiliary {
-		border-radius: 2px;
-		background: var(--offer);
-		border-color: var(--offer);
-	}
 	.dot.hollow {
-		background: none;
-	}
-	.dot.dashed {
-		background: none;
-		border-style: dashed;
+		opacity: 0.45;
 	}
 </style>
