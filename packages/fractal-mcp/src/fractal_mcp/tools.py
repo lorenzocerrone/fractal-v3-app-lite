@@ -268,6 +268,23 @@ def _refs(refs: list[dict]) -> dict:
     return {"count": len(refs), "examples": [ref["path"] for ref in refs[:EXAMPLES]]}
 
 
+GROUPS = ("deleted", "not_seen", "overwrite", "maybe_overwrite")
+
+
+def _fates(result: dict, gone: list[dict]) -> dict[str, list[dict]]:
+    """The nodes that the next run removes, by group, as the Run button of the page
+    counts them (``fates`` of ``ui/src/lib/run/runButton.js``): the groups of the
+    preview, but a node that no job can create again (``gone``) is deleted, in
+    whatever group the preview has it. The preview gives a node the group of the node
+    that it comes from, so the node of a removed step can be "overwrite" there."""
+    keys = {(ref["path"], ref["id"]) for ref in gone}
+    found: dict[str, list[dict]] = {group: [] for group in GROUPS}
+    for group in GROUPS:
+        for ref in result.get(group, []):
+            found["deleted" if (ref["path"], ref["id"]) in keys else group].append(ref)
+    return found
+
+
 def _plural(count: int, word: str) -> str:
     return f"{count} {word}" if count == 1 else f"{count} {word}s"
 
@@ -284,7 +301,7 @@ def _sentence(steps: list[dict], creates: int, again: int, deletes: int, totals:
     ]
     text = "; ".join(part for part in parts if part) + "."
     text += f" Creates {_plural(creates, 'node')}"
-    text += f" ({again} again)" if again else ""
+    text += f", creates {again} again" if again else ""
     text += f", deletes {_plural(deletes, 'node')}." if deletes else ", deletes nothing."
     blocked, refused = totals["blocked"], totals["refused"]
     if blocked or refused:
@@ -327,27 +344,24 @@ def preview(app: App, dataset: str, workflow: dict | None = None) -> dict:
     created: dict[str, Counter] = {}
     for node in new:
         created.setdefault(node["step"], Counter())[node["type"]] += 1
-    again = sum(1 for node in new if node["replaces"])
-    # A run deletes for good what no job creates again: the nodes that the preview
-    # deletes, and the nodes of a step that is no longer in the workflow (gone).
-    deleted = {(ref["path"], ref["id"]): ref for ref in result["deleted"]}
-    deleted |= {(ref["path"], ref["id"]): ref for ref in found.get("gone", [])}
+    groups = _fates(result, found.get("gone", []))
+    deletes = groups["deleted"] + groups["not_seen"]
     creates = len(new) + found.get("new_more", 0)
+    again = len(groups["overwrite"])
     return {
-        "summary": _sentence(steps, creates, again, len(deleted), totals),
+        "summary": _sentence(steps, creates, again, len(deletes), totals),
         "check": found["check"],
         "steps": steps,
         "totals": totals,
         "creates": {
             "count": creates,
-            "again": again,
             "by_step": {step: dict(types) for step, types in created.items()},
             "examples": [node["path"] for node in new[:EXAMPLES]],
         },
-        "deletes": _refs(list(deleted.values())),
-        "created_again": _refs(result["overwrite"]),
-        "maybe_created_again": _refs(result["maybe_overwrite"]),
-        "not_seen": _refs(result["not_seen"]),
+        "deletes": _refs(deletes),
+        "created_again": _refs(groups["overwrite"]),
+        "maybe_created_again": _refs(groups["maybe_overwrite"]),
+        "not_seen": _refs(groups["not_seen"]),
         "cleared": _refs(found.get("cleared", [])),
         "blocked": _cases(result["blocked"]),
         "refused": _cases(result["refused"]),

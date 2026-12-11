@@ -245,3 +245,34 @@ def test_a_trial_on_one_image_is_a_step_with_a_where_on_its_path(app, demo):
     assert step["waiting"] == 1
     assert found["creates"]["by_step"]["segment_trial"] == {"label": 1, "table": 1}
     assert found["creates"]["by_step"]["measure"] == {"table": 2}
+
+
+def test_the_nodes_of_a_removed_trial_are_deleted_and_not_created_again(app, demo):
+    """Step 4 of the demo story: the trials ran, then the workflow from before them
+    comes back with a new threshold. The trial shares the task of the kept step, so
+    the preview has its nodes in "overwrite"; no step creates them again, so the tool
+    counts them as deleted, as the Run button does."""
+    read = tools.get_workflow(app, demo)
+    before = copy.deepcopy(read["workflow"])
+    flow = read["workflow"]
+    trial = copy.deepcopy(flow["steps"][1])
+    trial["id"], trial["name"] = "segment_trial", "Segment nuclei, trial"
+    trial["parameters"] = {"label_name": "nuclei_trial", "threshold": 0.3}
+    trial["primary"]["where"] = {"type": "equals", "attribute": "path", "value": "plate.zarr/A/1/0"}
+    flow["steps"].insert(2, trial)
+    tools.set_workflow(app, demo, flow, read["revision"])
+    assert tools.run_status(app, tools.run(app, demo)["run"], wait=60)["state"] == "complete"
+
+    before["steps"][1]["parameters"]["threshold"] = 0.3
+    found = tools.preview(app, demo, before)
+    trial_nodes = [
+        "plate.zarr/A/1/0/labels/nuclei_trial",
+        "plate.zarr/A/1/0/tables/nuclei_trial_ROI_table",
+    ]
+    assert sorted(found["deletes"]["examples"]) == trial_nodes
+    assert found["deletes"]["count"] == 2
+    again = found["created_again"]
+    assert not set(trial_nodes) & set(again["examples"])
+    # The labels, their ROI tables, the tables of measure and of the wells.
+    assert again["count"] == 2 + 2 + 2 + 2
+    assert "creates 8 again, deletes 2 nodes." in found["summary"]

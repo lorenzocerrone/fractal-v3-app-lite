@@ -12157,7 +12157,7 @@ packages:
   name: fractal-mcp
   requires_dist:
   - httpx
-  - mcp
+  - mcp>=2
   - pydantic
   requires_python: '>=3.12'
 - pypi: ./packages/fractal-predictor

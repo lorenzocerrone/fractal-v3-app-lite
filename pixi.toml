@@ -169,7 +169,7 @@ cellvoyager-converter = { path = "packages/cellvoyager-converter", editable = tr
 image-processing-tasks = { path = "packages/image-processing-tasks", editable = true }
 # The MCP server, for its tests against a real app.
 fractal-mcp = { path = "packages/fractal-mcp", editable = true }
-mcp = "*"
+mcp = ">=2"
 
 # npm and Playwright keep everything in the project: the cache of npm and any
 # browser of Playwright go to .pixi, and node_modules stays in the folder of the UI.
@@ -271,7 +271,7 @@ python = "3.13.*"
 
 [feature.mcp.pypi-dependencies]
 httpx = "*"
-mcp = "*"
+mcp = ">=2"
 fractal-mcp = { path = "packages/fractal-mcp", editable = true }
 
 [feature.mcp.tasks]

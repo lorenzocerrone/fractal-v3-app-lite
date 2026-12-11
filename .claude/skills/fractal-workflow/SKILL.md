@@ -25,7 +25,8 @@ check it.
   reference that `describe_task` gives: `{"package", "name", "version"}`. The steps are
   in order: a step reads only scans and earlier steps.
 - **The primary selection** says which nodes: `{"from": [{"step": "convert", "output":
-  "image"}]}`, or `{"scan": ...}` for the nodes of a scan. A `where` narrows it.
+  "image"}]}`, or `{"from": [{"scan": "<id>", "output": "unit"}]}` for the nodes of a
+  scan. A `where` beside `from` narrows it.
 - **A secondary argument** is another node that the job reads, such as the label to
   measure. With no entry in `secondary`, the task's default binding is used (in
   `describe_task`, `default` of each argument); an argument with no default and no
@@ -63,10 +64,12 @@ it after every change, before you write:
   "label gets no node" means a secondary argument has no binding that finds a node.
   A blocked step is a mistake of the workflow: fix it before a run.
 - `creates`, `created_again` and `deletes`: what the run writes, writes again, and
-  deletes for good. Something in `deletes` that the person did not ask to delete is
-  a mistake.
+  deletes for good, counted as the Run button counts them. `deletes` holds the
+  `not_seen` nodes too: they come from a node that the last scan did not find.
+  Something in `deletes` that the person did not ask to delete is a mistake.
 - `check` and `error`: the workflow is not valid, or names something that is not
-  there. Fix it first.
+  there. Fix it first. "has not probed" is not yours to fix: ask the person to scan
+  from the page.
 
 ## The rules
 
@@ -91,8 +94,9 @@ it after every change, before you write:
 What the review of the real plate found (`basic-analysis-tasks`,
 `cellvoyager-converter`):
 
-- A Measure with its default label binding is blocked ("8 blocked" in the preview):
-  bind its `label` `derived_from` the segmentation step, as in the example above.
+- A Measure with no label binding is blocked ("8 blocked" in the preview): its
+  `label` has no default. Bind it `derived_from` the segmentation step, as in the
+  example above.
 - The channel is a model, `{"label": "DAPI"}` (or `{"wavelength_id": ...}`, or
   `{"index": 0}`): give exactly one. A wrong channel label fails only when the job
   runs, not in the preview: check the names of the channels with the person.
