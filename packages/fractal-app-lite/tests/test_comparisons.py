@@ -6,14 +6,18 @@ The disk is the ``World`` of the tests of the engine: records only. Two trials o
 segmentation ran on one image, as in the story of the demo. The runner of the
 application reads the records with a sync, and starts no process."""
 
+import http.client
 import importlib.util
+import json
+import socket
 import threading
 import time
 from pathlib import Path
 
 import pytest
+import uvicorn
 from fastapi.testclient import TestClient
-from fractal_app_lite import api as http
+from fractal_app_lite import api as routes
 from fractal_app_lite.api import create_app
 from fractal_app_lite.application import Application
 from fractal_app_lite.errors import Refused
@@ -297,8 +301,8 @@ def test_the_one_that_asks_waits_for_the_choice(client, app):
 
 
 def test_a_wait_is_of_25_seconds_at_most(client, monkeypatch):
-    assert http.MAX_WAIT == 25
-    monkeypatch.setattr(http, "MAX_WAIT", 0.3)
+    assert routes.MAX_WAIT == 25
+    monkeypatch.setattr(routes, "MAX_WAIT", 0.3)
     ask(client)
     start = time.monotonic()
     answer = client.get(f"{COMPARISONS}/c1", params={"wait": 8})
@@ -311,6 +315,79 @@ def test_a_wait_ends_when_the_dataset_is_forgotten(client, app):
     threading.Timer(0.3, app.forget_dataset, (NAME,)).start()
     start = time.monotonic()
     assert client.get(f"{COMPARISONS}/c1", params={"wait": 20}).status_code == 404
+    assert time.monotonic() - start < 10
+
+
+# The wait on a real server ---------------------------------------------------------
+
+
+def until(holds, seconds: float = 10) -> None:
+    end = time.monotonic() + seconds
+    while not holds():
+        assert time.monotonic() < end, "it did not come"
+        time.sleep(0.02)
+
+
+@pytest.fixture
+def served(app):
+    """The application behind a real server, on a free port of this machine: a
+    client here can leave in the middle of a request, and many can wait at once,
+    which the test client cannot do. With the port, the times of the reads of a
+    comparison: a request that waits reads it again and again."""
+    reads, read = [], app.comparison
+    app.comparison = lambda *given: (reads.append(time.monotonic()), read(*given))[1]
+    with socket.socket() as free:
+        free.bind(("127.0.0.1", 0))
+        port = free.getsockname()[1]
+    config = uvicorn.Config(create_app(app), host="127.0.0.1", port=port, log_level="error")
+    server = uvicorn.Server(config)
+    thread = threading.Thread(target=server.run, daemon=True)
+    thread.start()
+    until(lambda: server.started)
+    yield port, reads
+    server.should_exit = True
+    thread.join(10)
+    assert not thread.is_alive()
+
+
+def waiting(port: int, seconds: float) -> http.client.HTTPConnection:
+    """A client that asked for the first comparison, and has not read the answer."""
+    client = http.client.HTTPConnection("127.0.0.1", port, timeout=30)
+    client.request("GET", f"{COMPARISONS}/c1?wait={seconds}")
+    return client
+
+
+def test_a_wait_ends_when_its_client_leaves(served, app):
+    port, reads = served
+    app.open_comparison(NAME, **ASKED)
+    client = waiting(port, 20)
+    until(lambda: len(reads) >= 2)
+    client.close()
+    # The server sees it at its next look, and reads the comparison no more. A
+    # wait that went on would read it five times a second, for twenty seconds.
+    until(lambda: time.monotonic() - reads[-1] > 0.8)
+    assert app.store.comparison(NAME, 1)["state"] == "open"
+
+
+def test_the_requests_that_wait_keep_no_thread(served, app):
+    """More waits than the threads that answer the other requests: a wait that
+    kept one would leave none for a request that changes something."""
+    port, reads = served
+    app.open_comparison(NAME, **ASKED)
+    clients = [waiting(port, 20) for _ in range(60)]
+    until(lambda: len(reads) >= 60)
+    start = time.monotonic()
+    other = http.client.HTTPConnection("127.0.0.1", port, timeout=30)
+    other.request("GET", f"{COMPARISONS}?state=open")
+    assert len(json.loads(other.getresponse().read())) == 1
+    other.close()
+    assert time.monotonic() - start < 2
+    # The person chooses: each one that waits has the choice soon after.
+    app.choose(NAME, "c1", "b")
+    for client in clients:
+        answer = client.getresponse()
+        assert answer.status == 200 and json.loads(answer.read())["choice"] == "b"
+        client.close()
     assert time.monotonic() - start < 10
 
 

@@ -4,6 +4,7 @@ A body that is not valid is refused with 422 before the application reads it.
 The dataset record and the scan request are models of the specification.
 """
 
+import unicodedata
 from typing import Annotated, Any, Literal
 
 from fractal_spec.models.node.common import NodeRef
@@ -46,8 +47,12 @@ class PreviewRequest(Body):
 
 
 def _a_name(value: str) -> str:
+    """A name as a person types it, with no space around it. It is one line: no
+    control character and no end of a line. A space that does not break is a
+    letter of it: a keyboard writes one with the option key."""
     name = value.strip()
-    if not name or len(name) > MAX_NAME or not name.isprintable():
+    lines = any(unicodedata.category(letter) in ("Cc", "Zl", "Zp") for letter in name)
+    if not name or len(name) > MAX_NAME or lines:
         raise ValueError(f"a name is one line of at most {MAX_NAME} letters, and not empty")
     return name
 

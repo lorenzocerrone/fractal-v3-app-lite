@@ -211,6 +211,8 @@ def test_a_version_needs_a_name(client, app):
         {"name": "   "},
         {"name": "x" * 121},
         {"name": "two\nlines"},
+        {"name": "two\u2028lines"},
+        {"name": "a\ttab"},
         {"name": 3},
         {"name": "one", "workflow": []},
         {"name": "one", "restore": True},
@@ -223,10 +225,13 @@ def test_a_version_needs_a_name(client, app):
     assert bad.status_code == 422 and "the name of an author" in bad.json()["detail"]
     assert app.versions(NAME) == []
     assert client.post(VERSIONS, json={"name": "x" * 120}).status_code == 200
+    # A space that does not break, as the option key writes it, is a letter of a name.
+    spaced = client.post(VERSIONS, json={"name": "avant\u00a0les essais\u202f!"})
+    assert spaced.status_code == 200 and spaced.json()["name"] == "avant\u00a0les essais\u202f!"
     # A change needs the token of the application, and a read does not.
     with TestClient(client.app, base_url="http://127.0.0.1:8765") as other:
         assert other.post(VERSIONS, json={"name": "one"}).status_code == 401
-        assert len(other.get(VERSIONS).json()) == 1
+        assert len(other.get(VERSIONS).json()) == 2
 
 
 def test_to_restore_a_version_is_to_write_its_workflow(client, app):
