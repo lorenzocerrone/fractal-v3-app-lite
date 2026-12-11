@@ -5,10 +5,14 @@
 import { Vizarr } from '@biongff/vizarr';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
+import { cameraOnAll } from '../geometry.js';
 import { labelSwitch } from '../window.js';
 import { plugins } from './plugins.js';
 
 const LABEL_WAIT = 8000; // a label that vizarr did not list by then is not there
+// The text that vizarr gives to the button that folds its menu. As for the box of a
+// label (`labelSwitch`), vizarr has no word to start with the menu folded.
+const FOLD_MENU = 'Collapse spatial controls';
 
 /** The list of the last render while its parts are the same: vizarr then draws nothing again. */
 function useSame(list) {
@@ -19,10 +23,60 @@ function useSame(list) {
 	return kept.current;
 }
 
-function Window({ box, context, label, onLabel, onSource }) {
+/** The last of two values to change: the camera that the window asked for, or the one that the page gave. */
+function useLast(one, other) {
+	const kept = useRef({ one, other, last: other ?? one });
+	const now = kept.current;
+	if (one !== now.one) Object.assign(now, { one, last: one });
+	if (other !== now.other) Object.assign(now, { other, last: other });
+	return now.last;
+}
+
+/**
+ * Look in `box` for a part that vizarr puts there when it is ready: `find()` answers
+ * it, or nothing. `then(part)` is called with it, one time; `late()` when it is not
+ * there after `LABEL_WAIT`. Answers the function that stops looking.
+ */
+function whenThere(box, find, then, late = null) {
+	let done = false;
+	const stop = () => {
+		done = true;
+		watch.disconnect();
+		clearTimeout(timer);
+	};
+	const look = () => {
+		if (done) return;
+		const found = find();
+		if (!found) return;
+		stop();
+		then(found);
+	};
+	const watch = new MutationObserver(look);
+	watch.observe(box, { childList: true, subtree: true });
+	const timer = setTimeout(() => {
+		if (done) return;
+		stop();
+		late?.();
+	}, LABEL_WAIT);
+	look();
+	return stop;
+}
+
+function Window({
+	box,
+	context,
+	label = null,
+	labelOn = true,
+	menu = true,
+	view: given = undefined,
+	onView = null,
+	onLabel = null,
+	onSource = null
+}) {
 	const [info, setInfo] = useState(null); // what vizarr says of itself
 	const [view, setView] = useState(null); // the camera, as vizarr reports it
 	const [wanted, setWanted] = useState(undefined); // the camera that a plugin asked for
+	const camera = useLast(wanted, given);
 
 	const full = useMemo(() => ({ ...context, info, view, setView: setWanted }), [context, info, view]);
 	// Each plugin is a hook, called in the order of the list on each render.
@@ -43,41 +97,62 @@ function Window({ box, context, label, onLabel, onSource }) {
 
 	// vizarr starts with each label off, and has no word for another start. The box
 	// that turns a label on is in its menu, with a text that names the label: the
-	// window clicks it, one time, when vizarr has put it there.
+	// window clicks it when vizarr has put it there, and again when the page asks
+	// for the label off or on.
 	useEffect(() => {
 		if (!label) return;
-		let done = false;
-		const find = () => {
-			if (done) return;
-			const found = [...box.querySelectorAll('input[type="checkbox"]')].find(
-				(one) => one.getAttribute('aria-label') === labelSwitch(label)
-			);
-			if (!found) return;
-			finish('on');
-			if (!found.checked) found.click();
-		};
-		const finish = (state) => {
-			done = true;
-			watch.disconnect();
-			clearTimeout(late);
-			onLabel?.(state);
-		};
-		const watch = new MutationObserver(find);
-		watch.observe(box, { childList: true, subtree: true });
-		const late = setTimeout(() => !done && finish('missing'), LABEL_WAIT);
-		find();
-		return () => {
-			done = true;
-			watch.disconnect();
-			clearTimeout(late);
-		};
-	}, [box, label, onLabel]);
+		return whenThere(
+			box,
+			() =>
+				[...box.querySelectorAll('input[type="checkbox"]')].find(
+					(one) => one.getAttribute('aria-label') === labelSwitch(label)
+				),
+			(found) => {
+				onLabel?.(labelOn ? 'on' : 'off');
+				if (found.checked !== labelOn) found.click();
+			},
+			() => onLabel?.('missing')
+		);
+	}, [box, label, labelOn, onLabel]);
+
+	// The menu of vizarr starts open, over a third of a viewer that has half of a
+	// page. With `menu` false the window folds it, with the button of vizarr.
+	useEffect(() => {
+		if (menu) return;
+		return whenThere(
+			box,
+			() => box.querySelector(`button[aria-label="${FOLD_MENU}"]`),
+			(found) => found.click()
+		);
+	}, [box, menu]);
+
+	// vizarr fits the image to the part of the viewer beside its menu, when the
+	// image is there. With the menu folded, the window fits it to the whole viewer,
+	// one time, after vizarr did. The page hears of no camera before that one: the
+	// first camera of a viewer with `menu` false is this fit.
+	const fitted = useRef(menu);
+	const bounds = info?.imageBounds ?? null;
+	const size = info?.viewport ?? null;
+	const ready = bounds !== null && size !== null && info?.isLoading === false;
+	useEffect(() => {
+		if (fitted.current || !ready) return;
+		fitted.current = true;
+		const all = cameraOnAll(bounds, size);
+		if (all) setWanted(all);
+	}, [ready, bounds, size]);
+
+	const tell = useRef(onView);
+	tell.current = onView;
+	const told = useCallback((now) => {
+		setView(now);
+		if (fitted.current) tell.current?.(now);
+	}, []);
 
 	return (
 		<Vizarr
 			sources={context.sources}
-			viewState={wanted}
-			onViewStateChange={setView}
+			viewState={camera}
+			onViewStateChange={told}
 			onViewerStateChange={setInfo}
 			additionalLayers={layers}
 			onPluginClick={onClick}
@@ -90,21 +165,44 @@ function Window({ box, context, label, onLabel, onSource }) {
 }
 
 /**
- * Show vizarr in `box`, on the node at the address `source`.
+ * Show vizarr in `box`, on the node at the address `source`, for a page that goes on
+ * talking to it: two viewers of one page, whose cameras move together
+ * (`lib/compare`).
  * `label`: the name of a label of the image to show from the start.
- * `onLabel('on' | 'missing')`: what came of it.
+ * `labelOn`: false turns that label off; true, as at the start, on.
+ * `onLabel('on' | 'off' | 'missing')`: what came of it.
  * `onSource(address)`: what vizarr shows, which changes when the user goes into a
  * well of a plate.
- * `setQuery({ key: value or null })`: change words of the address of the window, with
- * no new load of the viewer.
- * Answers the function that takes vizarr away again.
+ * `query`, `setQuery({ key: value or null })`: the words of the address of the page
+ * that the plugins read, and how they change them with no new load of the viewer.
+ * `menu`: false folds the menu of vizarr at the start, and fits the image to the
+ * whole viewer.
+ * `view`: a camera `{ target: [x, y], zoom }` to move to. vizarr takes a camera when
+ * it is another object than the one before, whatever its numbers.
+ * `onView(camera)`: the camera, each time vizarr comes to another one: after a move
+ * of the person, and after a `view` of the page, which it tells back.
+ * Answers `{ update, unmount }`: `update({ view, labelOn })` changes these two, and
+ * `unmount()` takes vizarr away again.
  */
-export function mount(
-	box,
-	{ dataset, node, source, files, query, setQuery = () => {}, label = null, onLabel = null, onSource = null }
-) {
+export function viewer(box, { dataset, node, source, files, query = new URLSearchParams(), setQuery = () => {}, ...rest }) {
 	const context = { dataset, node, source, files, query, setQuery, sources: [source] };
 	const root = createRoot(box);
-	root.render(<Window box={box} context={context} label={label} onLabel={onLabel} onSource={onSource} />);
-	return () => root.unmount();
+	let more = rest;
+	const draw = () => root.render(<Window box={box} context={context} {...more} />);
+	draw();
+	return {
+		update(changes) {
+			more = { ...more, ...changes };
+			draw();
+		},
+		unmount: () => root.unmount()
+	};
+}
+
+/**
+ * Show vizarr in `box`, as `viewer` does, for a page that only shows it: the window
+ * of the viewer. Answers the function that takes vizarr away again.
+ */
+export function mount(box, options) {
+	return viewer(box, options).unmount;
 }

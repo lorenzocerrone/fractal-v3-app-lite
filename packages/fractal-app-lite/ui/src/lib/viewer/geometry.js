@@ -36,6 +36,20 @@ export function cameraOn({ x, y, lenX, lenY }, { width, height }) {
 	return { target: [x + lenX / 2, y + lenY / 2], zoom };
 }
 
+/**
+ * The camera on the whole image: its middle at the middle of the viewer, and
+ * `padding` pixels of room on each side of it. `bounds` is the `imageBounds` that
+ * vizarr tells (`xMin`, `yMin`, `xMax`, `yMax`, in the unit of the view), and `size`
+ * the viewer's `{ width, height }`. Null for an image or a viewer with no size.
+ */
+export function cameraOnAll({ xMin, yMin, xMax, yMax }, { width, height }, padding = 48) {
+	const [wide, high] = [xMax - xMin, yMax - yMin];
+	if (!(wide > 0 && high > 0 && width > 0 && height > 0)) return null;
+	const room = (pixels) => Math.max(1, pixels - 2 * padding);
+	const zoom = Math.log2(Math.min(room(width) / wide, room(height) / high));
+	return { target: [(xMin + xMax) / 2, (yMin + yMax) / 2], zoom };
+}
+
 /** The camera in the address, `x,y,zoom`, short; `numbers(text, 3)` of `window.js` reads it. */
 export function cameraText({ target, zoom }) {
 	return [target[0].toFixed(2), target[1].toFixed(2), zoom.toFixed(3)].join(',');
