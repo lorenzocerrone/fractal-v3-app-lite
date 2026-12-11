@@ -77,3 +77,30 @@ export const clock = (text) => (text ? new Date(text).toLocaleTimeString() : '')
 export const seconds = (from, to) => (from && to ? `${((new Date(to) - new Date(from)) / 1000).toFixed(1)} s` : '');
 
 export const where = (ref) => `${ref.path}${ref.id ? ` · ${ref.id}` : ''}`;
+
+/** The words of the form of the parameters of a task. */
+export const PARAMS = {
+	none: 'none',
+	noneTitle: 'No value: the task decides.',
+	noParameters: 'No parameters.',
+	required: 'required',
+	default: 'default',
+	changed: 'Not the default',
+	reset: 'reset',
+	resetTitle: 'Back to the default of the task',
+	asJson: 'JSON',
+	asJsonTitle: 'Edit the value as JSON',
+	asFields: 'Fields',
+	notInSchema: 'Not in the schema',
+	remove: 'Remove',
+	outOfRange: 'Out of range',
+	nextRun: 'Next run',
+	nothingToRun: 'nothing to run',
+	cannotRun: 'cannot run',
+	reason: 'reason',
+	reasons: 'reasons',
+	deletes: 'deletes',
+	kept: 'kept',
+	pending: 'Next run: …',
+	readable: 'Output paths can use'
+};
