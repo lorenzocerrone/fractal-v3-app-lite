@@ -26,8 +26,9 @@ test('each type of node has an icon, and an unknown type the diamond', async ({ 
 test('a step keeps its colour by its place, again after the eighth', async ({ page }) => {
 	const swatch = (name) =>
 		page.locator(`[data-step="${name}"]`).evaluate((chip) => getComputedStyle(chip.firstElementChild).backgroundColor);
-	expect(await swatch('Convert')).toBe(await swatch('QC'));
-	expect(await swatch('Convert')).not.toBe(await swatch('Measure'));
+	expect(await swatch('convert')).toBe(await swatch('qc'));
+	expect(await swatch('convert')).not.toBe(await swatch('measure'));
+	await expect(page.locator('[data-step="nuclei"]')).toHaveText('Segment nuclei');
 });
 
 test('a segmented control: a click and the arrows choose, a disabled option is skipped', async ({ page }) => {
@@ -59,6 +60,14 @@ test('a menu opens, chooses, and closes with Escape or a click elsewhere', async
 	await expect(page.getByRole('menu')).toHaveCount(0);
 	await expect(trigger).toBeFocused();
 
+	// Tab closes the menu, and the focus goes on from its button, not to the page:
+	// back with Shift, to the control before it.
+	await trigger.press('ArrowDown');
+	await expect(page.getByRole('menuitem', { name: 'Export…' })).toBeFocused();
+	await page.keyboard.press('Shift+Tab');
+	await expect(page.getByRole('menu')).toHaveCount(0);
+	await expect(page.getByTestId('ui-segmented-none').getByRole('radio', { name: 'one' })).toBeFocused();
+
 	await trigger.click();
 	await page.getByTestId('ui-menu-export').click();
 	await expect(page.getByTestId('ui-menu-chosen')).toHaveText('export');
@@ -74,4 +83,24 @@ test('a menu near the left edge opens to the right, inside the window', async ({
 	await page.getByTestId('ui-menu').click();
 	const box = await page.getByRole('menu').boundingBox();
 	expect(box.x).toBeGreaterThanOrEqual(0);
+});
+
+test('the helpers of the type are opt in: a class "title" of a component keeps its own size', async ({ page }) => {
+	const size = await page.evaluate(() => {
+		const probe = document.createElement('span');
+		probe.className = 'title secondary';
+		document.body.append(probe);
+		const { fontSize, fontWeight } = getComputedStyle(probe);
+		probe.remove();
+		return { fontSize, fontWeight };
+	});
+	expect(size).toEqual({ fontSize: '13px', fontWeight: '400' });
+});
+
+test('a segmented control with no option on: the arrows start from the ends', async ({ page }) => {
+	const none = page.getByTestId('ui-segmented-none');
+	await expect(none.locator('[aria-checked="true"]')).toHaveCount(0);
+	await none.getByRole('radio', { name: 'one' }).focus();
+	await page.keyboard.press('ArrowLeft');
+	await expect(none.getByRole('radio', { name: 'three' })).toHaveAttribute('aria-checked', 'true');
 });

@@ -59,8 +59,11 @@
 		else if (event.key === 'Home') all[0]?.focus();
 		else if (event.key === 'End') all.at(-1)?.focus();
 		else if (event.key === 'Escape') hide();
-		else if (event.key === 'Tab') hide(false);
-		else return;
+		else if (event.key === 'Tab') {
+			// The focus goes back to the button, and Tab moves on from there.
+			hide();
+			return;
+		} else return;
 		event.preventDefault?.();
 	}
 

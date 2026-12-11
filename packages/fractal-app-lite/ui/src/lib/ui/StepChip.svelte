@@ -1,13 +1,14 @@
 <script>
 	// A step, as a small chip in its colour: the column of steps beside the tree, and
-	// wherever a node says which step made it. `index`: the place of the step in the
-	// workflow (`steps.js`); `name`: the words on the chip.
+	// wherever a node says which step made it. `id`: the id of the step, in
+	// `data-step` as the outline has it; `index`: its place in the workflow
+	// (`steps.js`); `name`: the words on the chip, the id when there are none.
 	import { stepColour } from './steps.js';
 
-	let { name, index, title = undefined, ...rest } = $props();
+	let { id, name = id, index, title = undefined, ...rest } = $props();
 </script>
 
-<span class="step-chip" style:--step={stepColour(index)} {title} data-step={name} {...rest}>
+<span class="step-chip" style:--step={stepColour(index)} {title} data-step={id} {...rest}>
 	<span class="swatch" aria-hidden="true"></span>{name}
 </span>
 

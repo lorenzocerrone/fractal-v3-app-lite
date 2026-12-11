@@ -25,10 +25,11 @@
 		if (!open.length) return;
 		event.preventDefault();
 		const at = open.findIndex((option) => option.value === value);
+		// With no option on, the arrows start from the first or the last.
 		const next =
-			event.key === 'Home'
+			event.key === 'Home' || (at < 0 && step > 0)
 				? open[0]
-				: event.key === 'End'
+				: event.key === 'End' || at < 0
 					? open.at(-1)
 					: open[(at + step + open.length) % open.length];
 		choose(next);
