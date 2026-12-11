@@ -90,7 +90,7 @@ test('a value that is not the default is changed', () => {
 	assert.equal(changed(undefined, { default: 1 }), false);
 	assert.equal(changed(1, { default: 1 }), false);
 	assert.equal(changed(2, { default: 1 }), true);
-	assert.equal(changed('x', {}), true);
+	assert.equal(changed('x', {}), false);
 	assert.equal(changed(null, { default: null }), false);
 	assert.equal(changed({ index: 0 }, { default: { index: 0 } }), false);
 	assert.equal(changed({ label: 'DAPI' }, { default: { label: null, index: 0 } }), true);

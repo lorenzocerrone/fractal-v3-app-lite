@@ -144,7 +144,8 @@ export function same(a, b) {
 
 /**
  * A value that the user gave and that is not the default: the field has a dot and
- * "reset". A value that is not given is the default.
+ * "reset". A value that is not given is the default; a parameter with no default
+ * (a required one) has nothing to go back to.
  */
 export const changed = (value, property) =>
-	value !== undefined && !(Object.hasOwn(property, 'default') && same(value, property.default));
+	value !== undefined && Object.hasOwn(property, 'default') && !same(value, property.default);
