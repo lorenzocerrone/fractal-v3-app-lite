@@ -4,12 +4,88 @@
 import { test, expect } from '@playwright/test';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { demo, openProject, openStep, openScan, outlineRow, dropFocus } from './helpers.js';
+import { demo, finishRun, openProject, openStep, openScan, outlineRow, dropFocus } from './helpers.js';
 
 const NAME = 'editor';
 
-const stored = async (request) => (await request.get(`/api/datasets/${NAME}/workflow`)).json();
+const stored = async (request, name = NAME) => (await request.get(`/api/datasets/${name}/workflow`)).json();
 const settle = (page) => page.waitForTimeout(700); // one change of the undo, and saved
+
+// The inputs of a step read as sentences: the primary first with its jobs, a
+// default as what it gives, a relation in words, what it finds for each job, and
+// one real pair of inputs.
+test('the bindings of a step', async ({ page, request }) => {
+	const api = await demo(request, 'bindings', { rows: 'AB', columns: 1 });
+	await openProject(page, 'bindings');
+
+	// The primary says how many jobs, and the default of a secondary says its node.
+	const convert = await openStep(page, 'Convert');
+	await expect(convert.getByTestId('binding-primary')).toContainText('Runs once per unit from');
+	await expect(convert.getByTestId('primary-count')).toHaveAttribute('data-count', '2');
+	const well = convert.locator('[data-testid="binding"][data-argument="well"]');
+	await expect(well).toHaveAttribute('data-mode', 'default');
+	await expect(well.getByTestId('auto')).toHaveText('Auto: the well that holds it');
+	await expect(well.getByTestId('relation-count')).toHaveAttribute('data-level', 'ok');
+	await expect(well.getByTestId('mode')).toHaveCount(0);
+	await well.getByTestId('override').click();
+	await expect(well.getByTestId('mode')).toHaveValue('default');
+	await well.getByTestId('back-to-auto').click();
+	await expect(well.getByTestId('mode')).toHaveCount(0);
+	await expect(well.getByTestId('auto')).toBeVisible();
+	// No job ran: the example is the first input of the next run.
+	await expect(convert.getByTestId('binding-example')).toHaveAttribute('data-kind', 'candidate');
+
+	// A relation in words, and what it gives for each image; no filter in view.
+	const measure = await openStep(page, 'Measure');
+	const label = measure.locator('[data-testid="binding"][data-argument="label"]');
+	await expect(label).toHaveAttribute('data-mode', 'related');
+	await expect(label.getByLabel('relation')).toHaveValue('derived_from');
+	await expect(label.getByLabel('relation').locator('option:checked')).toHaveText('made from it');
+	await expect(label.getByTestId('entry')).toContainText('Segment nuclei · label');
+	await expect(label.locator('.where')).toHaveCount(0);
+	await expect(label.getByTestId('advanced-filter')).toBeVisible();
+	const found = label.getByTestId('relation-count');
+	await expect(found).toHaveAttribute('data-level', 'ok');
+	await expect(found).toHaveAttribute('data-one', '2');
+
+	// After a run, the example is a job that ran: an image and its label.
+	await finishRun(api, 'bindings');
+	await page.reload();
+	const example = measure.getByTestId('binding-example');
+	await expect(example).toHaveAttribute('data-kind', 'job');
+	await expect(example).toContainText('labels/nuclei');
+	await expect(measure.locator('[data-testid="output"][data-output="table"]')).toHaveAttribute('data-count', '2');
+
+	// A relation that finds no label: a warning, and the example goes.
+	await label.getByLabel('relation').selectOption('ancestor_of');
+	await expect(found).toHaveAttribute('data-level', 'warn');
+	await expect(found).toHaveAttribute('data-none', '2');
+	await expect(example).toHaveAttribute('data-kind', 'candidate');
+	await expect
+		.poll(async () => (await stored(request, 'bindings')).steps[2].secondary.label.related[0].type)
+		.toBe('ancestor_of');
+	await settle(page);
+
+	// A new threshold: the outputs say the nodes that the next run creates again.
+	const segment = await openStep(page, 'Segment nuclei');
+	const labels = segment.locator('[data-testid="output"][data-output="label"]');
+	await expect(labels).toHaveAttribute('data-again', '0');
+	await segment.locator('#p-threshold').fill('0.3');
+	await segment.locator('#p-threshold').blur();
+	await expect(labels).toHaveAttribute('data-again', '2');
+	// The labels are there until the run: the count keeps them.
+	await expect(labels).toHaveAttribute('data-count', '2');
+	await settle(page);
+
+	// Back to Auto: the step has no override, and the server holds none.
+	await openStep(page, 'Convert');
+	await convert.locator('[data-testid="binding"][data-argument="well"]').getByTestId('override').click();
+	await convert.getByTestId('mode').selectOption('from');
+	await expect.poll(async () => (await stored(request, 'bindings')).steps[0].secondary?.well).toEqual({ from: [] });
+	await convert.getByTestId('mode').selectOption('default');
+	await expect.poll(async () => (await stored(request, 'bindings')).steps[0].secondary?.well).toBeUndefined();
+	await expect(convert.locator('[data-testid="binding"][data-argument="well"]').getByTestId('auto')).toBeVisible();
+});
 
 test('rename, conditions, undo, filters and a file', async ({ page, request }, info) => {
 	await demo(request, NAME, {}, false);
@@ -24,7 +100,7 @@ test('rename, conditions, undo, filters and a file', async ({ page, request }, i
 	// The editor of a step is one scroll with parts that fold: its inputs, its
 	// parameters, its outputs, and what the task package says, folded at first. The
 	// browser keeps what the user folded.
-	await expect(card.getByTestId('section-inputs')).toContainText('primary · image');
+	await expect(card.getByTestId('binding-primary')).toContainText('Runs once per image');
 	await expect(card.getByTestId('section-outputs')).toContainText('labels/{label_name}');
 	const docs = card.getByTestId('section-docs');
 	await expect(docs.getByTestId('task-doc')).toHaveCount(0);
@@ -55,7 +131,10 @@ test('rename, conditions, undo, filters and a file', async ({ page, request }, i
 		.toEqual(['nuclei', 'nuclei']);
 	await settle(page);
 
-	// A nested condition: any of two lines, then a group inside.
+	// A nested condition: any of two lines, then a group inside. The condition of the
+	// input is behind "Advanced filter" while it has none.
+	await expect(card.locator('.where')).toHaveCount(0);
+	await card.getByTestId('binding-primary').getByTestId('advanced-filter').click();
 	const primary = card.locator('.where').first();
 	await primary.getByRole('button', { name: '+ any of' }).click();
 	await settle(page);

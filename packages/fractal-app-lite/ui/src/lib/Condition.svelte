@@ -140,7 +140,7 @@
 		<div class="row line">
 			<span class="chip warn">not</span>
 			<span class="grow"></span>
-			<button class="quiet small" onclick={() => onchange(plain().not)} title="remove the not">un-not</button>
+			<button class="quiet small" onclick={() => onchange(plain().not)} title="remove the not">remove not</button>
 			<button class="quiet" onclick={() => onchange(null)} title="remove the condition">×</button>
 		</div>
 		<div class="children">

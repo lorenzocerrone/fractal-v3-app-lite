@@ -1,36 +1,29 @@
 <script>
-	// What one relation gives for each candidate: no node, one node, or many nodes.
-	let { counts, many = false, optional = false } = $props();
+	// What one relation gives for the jobs of a step, in words: "✓ 1 label each", or
+	// "⚠ 3 images have no label" in the colour of a warning. `data-level` says which,
+	// and `data-one`, `data-many` and `data-none` hold the counts of the engine.
+	import { countWords } from './workspace/bindings.js';
+
+	// `type`: the noun of the argument; `per`: the noun of the primary argument.
+	let { counts, many = false, optional = false, type = 'node', per = 'input' } = $props();
+
+	const words = $derived(countWords(counts, { type, per, many, optional }));
 </script>
 
-{#if counts}
-	<span class="row glyphs">
-		{#if counts.one}
-			<span class="chip ok" title="{counts.one} candidates get one node">1 → 1 ×{counts.one}</span>
-		{/if}
-		{#if counts.many}
-			<span
-				class="chip {many ? 'ok' : 'refuse'}"
-				title="{counts.many} candidates get many nodes{many ? '' : ': the argument takes one'}"
-				>1 → n ×{counts.many}</span
-			>
-		{/if}
-		{#if counts.none}
-			<span
-				class="chip {optional ? '' : 'warn'}"
-				title="{counts.none} candidates get no node{optional ? '' : ': their job is blocked'}"
-				>1 → 0 ×{counts.none}</span
-			>
-		{/if}
-		{#if !counts.one && !counts.many && !counts.none}
-			<span class="chip">no candidate</span>
-		{/if}
-	</span>
+{#if words}
+	<span
+		class="chip glyph {words.level === 'quiet' ? '' : words.level}"
+		data-testid="relation-count"
+		data-level={words.level}
+		data-one={counts.one ?? 0}
+		data-many={counts.many ?? 0}
+		data-none={counts.none ?? 0}
+		title={words.title}>{words.text}</span
+	>
 {/if}
 
 <style>
-	.glyphs {
-		gap: 4px;
-		font-family: var(--mono);
+	.glyph {
+		font-variant-numeric: tabular-nums;
 	}
 </style>

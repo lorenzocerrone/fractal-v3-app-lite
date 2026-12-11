@@ -26,10 +26,10 @@
 </script>
 
 {#if renaming === null}
-	<span class="muted mono">id {id}</span>
+	<span class="muted">ID <span class="mono">{id}</span></span>
 	<button class="quiet small" onclick={() => (renaming = id)}>rename</button>
 {:else}
-	<label class="row">id <input class="mono" aria-label="new id" bind:value={renaming} size="14" /></label>
+	<label class="row">ID <input class="mono" aria-label="new id" bind:value={renaming} size="14" /></label>
 	<button class="small" disabled={Boolean(rename.error) || renaming.trim() === id} onclick={apply}>Rename</button>
 	<button class="quiet small" onclick={() => (renaming = null)}>cancel</button>
 	{#if renaming.trim() !== id}

@@ -13,7 +13,7 @@
 	import TaskDoc from '../tasks/TaskDoc.svelte';
 	import { address } from '../tasks/packages.js';
 	import Section from './Section.svelte';
-	import { SCAN } from '../words.js';
+	import { SCAN, SCAN_ACTION } from '../words.js';
 
 	let { scan, index } = $props();
 
@@ -45,9 +45,8 @@
 <section class="scan" data-testid="scan-editor">
 	<div class="row head">
 		<span class="mark" title="a scan">⟳</span>
-		<h3>{scan.id}</h3>
-		<span class="chip offer">scan</span>
-		<span class="chip mono">{scan.task.name}</span>
+		<h3 class="text-title">{scan.id}</h3>
+		<span class="chip offer">Scan of raw data</span>
 		<span class="grow"></span>
 		{#if notProbed}
 			<span class="chip {SCAN.unscanned.tone}" data-state="unscanned" title={SCAN.unscanned.title}>{SCAN.unscanned.label}</span>
@@ -55,7 +54,7 @@
 			<span class="chip {SCAN.scanned.tone}" data-state="scanned" title={SCAN.scanned.title}>{SCAN.scanned.label}</span>
 		{/if}
 		<button class="primary" disabled={Boolean(page.busy) || Boolean(page.working)} onclick={() => startScan([scan.id])}
-			>{page.working === 'scan' ? 'Scanning…' : 'Scan'}</button
+			>{page.working === 'scan' ? SCAN_ACTION.working : SCAN_ACTION.label}</button
 		>
 	</div>
 	<div class="row meta">
@@ -63,55 +62,63 @@
 		<span class="grow"></span>
 		<button class="quiet danger" onclick={remove}>remove</button>
 	</div>
-	<p class="muted small about">
-		A scan reads a source outside the dataset and returns the nodes to start from. It runs when you ask: a run
-		never starts it.
+	<p class="text-secondary small about">
+		A scan reads the raw data outside the dataset, and finds the nodes that the first step starts from. It runs
+		when you ask: a run never starts it.
 	</p>
 	{#if task}
-		<Section name="parameters" title="parameters" summary={values ? `${values} given` : 'the defaults'}>
+		<div class="task card" data-testid="task-card">
+			<div class="row">
+				<b class="task-name">{task.name}</b>
+				<span class="muted small">{scan.task.package} {scan.task.version}</span>
+			</div>
+			<Section name="docs" title="Docs" summary="what the task package says" folded>
+				<TaskDoc {task} reference={scan.task} link />
+			</Section>
+		</div>
+		<Section name="parameters" title="Parameters" summary={values ? `${values} set` : 'Defaults'}>
 			<ParameterForm schema={task.parameters} values={scan.parameters} />
 		</Section>
 		<Section
 			name="probe"
-			title="the last probe"
-			summary={probe ? `${probe.state}${probe.ended ? ` · ${time(probe.ended)}` : ''}` : 'none yet'}
+			title="Last scan"
+			summary={probe ? `${probe.state}${probe.ended ? ` · ${time(probe.ended)}` : ''}` : 'None yet'}
 		>
 			{#if !probe}
-				<span class="muted small">{SCAN.unscanned.label}. "Scan" starts a probe.</span>
+				<span class="muted small">{SCAN.unscanned.label}. "{SCAN_ACTION.label}" reads it.</span>
 			{:else}
 				{#if probe.result}
 					<div class="row counts" data-testid="probe-result">
 						<span class="chip accent">{probe.result.new.length} new</span>
 						<span class="chip warn">{probe.result.changed.length} changed</span>
 						<span class="chip">{probe.result.same} same</span>
-						<span class="chip {probe.result.not_seen.length ? 'refuse' : ''}">{probe.result.not_seen.length} not seen</span>
+						<span class="chip {probe.result.not_seen.length ? 'refuse' : ''}" title="Nodes of the last scan that this one did not find"
+							>{probe.result.not_seen.length} missing</span
+						>
 					</div>
 					{#if probe.result.not_seen.length}
 						<div class="muted small">
-							A node that the probe did not see is deleted by the next run, with what was made from it.
+							The next run deletes a missing node, with what was made from it.
 						</div>
 					{/if}
 				{/if}
 				{#if probe.error}<pre class="error">{probe.error}</pre>{/if}
 				{#if notProbed && probe.state === 'done'}
-					<div class="muted small">The scan changed after this probe: scan again.</div>
+					<div class="muted small">The scan changed after it last read the raw data: scan again.</div>
 				{/if}
 			{/if}
 		</Section>
-		<Section name="outputs" title="outputs" summary="{total} nodes">
+		<Section name="outputs" title="Outputs" summary="{total} nodes">
 			{#if made.length === 0}
 				<span class="muted small">The dataset has no node of this scan.</span>
 			{/if}
 			<div class="row">
 				{#each made as [output, count]}
-					<button class="chip pick" onclick={() => look('out')} title="show in the dataset"
-						>{count} {output || 'nodes'}</button
+					<button class="chip pick" data-testid="output" data-output={output} data-count={count} onclick={() => look('out')} title="show in the dataset"
+						>{output || 'nodes'} · {count}</button
 					>
 				{/each}
 			</div>
-		</Section>
-		<Section name="docs" title="docs" summary="{scan.task.package} {scan.task.version}" folded>
-			<TaskDoc {task} reference={scan.task} link />
 		</Section>
 	{:else}
 		<div class="notice">
@@ -152,5 +159,14 @@
 	}
 	.pick {
 		cursor: pointer;
+	}
+	.task {
+		display: flex;
+		flex-direction: column;
+		gap: 4px;
+	}
+	.task-name {
+		font-family: var(--mono);
+		font-size: var(--text-md);
 	}
 </style>
