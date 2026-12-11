@@ -8,11 +8,16 @@
 	// `link`: that line leads to the task in the Tasks page.
 	let { task, reference = null, link = false } = $props();
 
+	// What an argument takes, in words: the primary says that the task runs once per
+	// node of it ("runs once per unit"), a secondary says its type.
 	const accepts = (argument) =>
 		[
-			argument.accepts.type,
-			argument.accepts.role && argument.accepts.role !== argument.accepts.type ? `role ${argument.accepts.role}` : '',
-			argument.many ? 'many' : '',
+			argument.primary
+				? `runs once per ${argument.accepts.role || argument.accepts.type}`
+				: argument.accepts.role && argument.accepts.role !== argument.accepts.type
+					? `${argument.accepts.type}, role ${argument.accepts.role}`
+					: argument.accepts.type,
+			argument.many ? 'one or more' : '',
 			argument.optional ? 'optional' : ''
 		]
 			.filter(Boolean)
@@ -21,6 +26,7 @@
 		...(task.primary ? [[task.primary.name, { ...task.primary, primary: true }]] : []),
 		...Object.entries(task.secondary || {})
 	]);
+	const article = (word) => `${'aeiou'.includes(word[0]) ? 'an' : 'a'} ${word}`;
 	const outputs = $derived(Object.entries(task.outputs || {}));
 	const made = (output) =>
 		output.promise === 'exact'
@@ -35,7 +41,7 @@
 	{#if args.length}
 		<dl>
 			{#each args as [name, argument]}
-				<dt><b>{name}</b> <span class="muted small">{argument.primary ? 'primary · ' : ''}{accepts(argument)}</span></dt>
+				<dt><b>{name}</b> <span class="muted small">{accepts(argument)}</span></dt>
 				<dd>{#if argument.description}<Markdown text={argument.description} />{/if}</dd>
 			{/each}
 		</dl>
@@ -43,7 +49,7 @@
 	{#if outputs.length}
 		<dl>
 			{#each outputs as [name, output]}
-				<dt><b>{name}</b> <span class="muted small">output · {output.type}</span></dt>
+				<dt><b>{name}</b> <span class="muted small">creates {article(output.type)}</span></dt>
 				<dd>{output.description || ''} <span class="muted">{made(output)}</span></dd>
 			{/each}
 		</dl>

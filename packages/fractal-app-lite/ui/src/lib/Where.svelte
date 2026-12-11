@@ -5,12 +5,16 @@
 	import { flow, edited } from './stores/workflow.svelte.js';
 
 	// `holder.where` is the condition. A filter names no filter: `filters` is false.
-	let { holder, filters = true } = $props();
+	// `advanced`: the condition of a binding, behind "Advanced filter" while it has
+	// no line.
+	let { holder, filters = true, advanced = false } = $props();
 
 	const lines = $derived(
 		holder.where === undefined ? [] : Array.isArray(holder.where) ? holder.where : [holder.where]
 	);
 	const plain = () => lines.map((line) => $state.snapshot(line));
+	let opened = $state(false);
+	const shown = $derived(!advanced || opened || lines.length > 0);
 
 	function write(next) {
 		holder.where = next.length === 0 ? undefined : next.length === 1 ? next[0] : next;
@@ -28,22 +32,35 @@
 	const add = (one) => write([...plain(), one]);
 </script>
 
-<div class="where">
-	{#each lines as line, index}
-		<Condition value={line} {filters} onchange={(next) => change(index, next)} />
-	{/each}
-	<div class="row">
-		<button class="quiet small" onclick={() => add(LINE)}>+ where</button>
-		<button class="quiet small" onclick={() => add({ any: [LINE, LINE] })}>+ any of</button>
-		{#if filters}
-			{#each Object.keys(flow.draft.filters || {}) as name}
-				{#if !lines.some((line) => line.filter === name)}
-					<button class="quiet small" onclick={() => add({ filter: name })}>+ filter {name}</button>
+{#if !shown}
+	<button class="link small advanced" data-testid="advanced-filter" onclick={() => (opened = true)}>Advanced filter</button>
+{:else}
+	<div class="where" class:boxed={advanced}>
+		{#if advanced}
+			<div class="row head">
+				<span class="cap">Only the nodes where</span>
+				<span class="grow"></span>
+				{#if lines.length === 0}
+					<button class="quiet" onclick={() => (opened = false)} title="close the filter" aria-label="close the filter">×</button>
 				{/if}
-			{/each}
+			</div>
 		{/if}
+		{#each lines as line, index}
+			<Condition value={line} {filters} onchange={(next) => change(index, next)} />
+		{/each}
+		<div class="row">
+			<button class="quiet small" onclick={() => add(LINE)}>+ condition</button>
+			<button class="quiet small" onclick={() => add({ any: [LINE, LINE] })}>+ any of</button>
+			{#if filters}
+				{#each Object.keys(flow.draft.filters || {}) as name}
+					{#if !lines.some((line) => line.filter === name)}
+						<button class="quiet small" onclick={() => add({ filter: name })}>+ filter {name}</button>
+					{/if}
+				{/each}
+			{/if}
+		</div>
 	</div>
-</div>
+{/if}
 
 <style>
 	.where {
@@ -52,5 +69,25 @@
 		align-items: flex-start;
 		gap: 3px;
 		width: 100%;
+	}
+	.where.boxed {
+		border-left: 2px solid var(--line);
+		padding-left: 8px;
+	}
+	.head {
+		width: 100%;
+	}
+	.advanced {
+		align-self: flex-start;
+	}
+	.link {
+		border: none;
+		background: none;
+		padding: 0;
+		color: var(--accent);
+		cursor: pointer;
+	}
+	.link:hover {
+		text-decoration: underline;
 	}
 </style>

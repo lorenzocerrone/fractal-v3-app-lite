@@ -17,7 +17,9 @@
 	import TaskDoc from '../tasks/TaskDoc.svelte';
 	import { address } from '../tasks/packages.js';
 	import Section from './Section.svelte';
-	import { STATES, countsOf, TEMPORARY } from '../words.js';
+	import { NodeIcon, stepColour } from '../ui/index.js';
+	import { STATES, countsOf, TEMPORARY, RELATIONS, BINDING_MODES, INTERMEDIATE_TOGGLE } from '../words.js';
+	import { autoText, noDefaultText, noun, plural, examplePair, firstCandidate, refText } from './bindings.js';
 
 	let { step, index } = $props();
 
@@ -42,24 +44,21 @@
 		return [...byText.values()];
 	});
 
-	const RELATIONS = ['derived_from', 'descendant_of', 'ancestor_of', 'sibling_of'];
+	const RELATION_TYPES = Object.keys(RELATIONS);
 	const modeOf = (name) => {
 		const selection = step.secondary?.[name];
 		return !selection ? 'default' : selection.related ? 'related' : 'from';
 	};
-	const defaultText = (argument) => {
-		const rule = argument.default;
-		if (!rule) return argument.optional ? 'no node' : 'no default: bind a node';
-		if (rule.same_as) return `the same node as ${rule.same_as}`;
-		if (rule.parent_of) return `the parent of ${rule.parent_of}`;
-		return `the nearest ${rule.role} above ${rule.ancestor_of}`;
-	};
+	// The arguments whose way to take a node the user opened with "Override".
+	let overridden = $state({});
+	const showsMode = (name, argument) => modeOf(name) !== 'default' || overridden[name] || !argument.default;
 
 	function setMode(name, wanted) {
 		step.secondary ??= {};
 		if (wanted === 'default') delete step.secondary[name];
 		else if (wanted === 'from') step.secondary[name] = { from: [] };
 		else step.secondary[name] = { related: [{ type: 'derived_from', from: [] }] };
+		overridden[name] = wanted !== 'default';
 		edited();
 	}
 
@@ -100,19 +99,35 @@
 		return count;
 	});
 
+	// One real pair of inputs of a job, or the first input of the next run.
+	const example = $derived.by(() => {
+		if (!task) return null;
+		const selected = flow.preview?.selected?.[step.id];
+		const pair = examplePair(data.nodes, step.id, selected, task.primary.name);
+		if (pair) return { ...pair, ran: true };
+		const first = firstCandidate(selected, task.primary.name);
+		return first ? { primary: first, secondary: [], ran: false } : null;
+	});
+	const per = $derived(task ? noun(task.primary) : 'input');
+	// The first sentence of what the task does, for its card.
+	const about = $derived.by(() => {
+		const text = (task?.description || '').split(/\n\s*\n/)[0].replace(/\s+/g, ' ').replace(/`+/g, '').trim();
+		const end = text.search(/\.(\s|$)/);
+		return end < 0 ? text : text.slice(0, end + 1);
+	});
+
 	const values = $derived(Object.keys(step.parameters || {}).length);
 	const outputs = $derived(Object.entries(task?.outputs || {}));
 </script>
 
-<section class="step" class:temporary={step.temporary} data-testid="step-editor">
-	<header class="row">
-		<span class="number">{index + 1}</span>
-		<h3>{step.name || step.id}</h3>
-		<span class="chip mono">{step.task.name}</span>
+<section class="step" class:temporary={step.temporary} data-testid="step-editor" style:--step={stepColour(index)}>
+	<header class="row head">
+		<span class="number" aria-hidden="true">{index + 1}</span>
+		<h3 class="text-title">{step.name || step.id}</h3>
 		{#if step.temporary}<span class="chip temp" data-testid="intermediate" title={TEMPORARY.title}>{TEMPORARY.label}</span>{/if}
 		<span class="grow"></span>
 		{#if !task}
-			<span class="chip refuse">no such task</span>
+			<span class="chip refuse">No such task</span>
 		{:else if state}
 			{#each HEAD_COUNTS as one (one.key)}
 				{#if state[one.key]}<span class="chip {STATES[one.state].tone}" data-state={one.state} data-count={state[one.key]} title={one.title}
@@ -123,8 +138,8 @@
 		{/if}
 	</header>
 
-	<div class="row meta">
-		<label class="row">name <input bind:value={step.name} oninput={edited} /></label>
+	<div class="row meta text-secondary">
+		<label class="row">Name <input bind:value={step.name} oninput={edited} /></label>
 		<RenameId kind="step" id={step.id} onrenamed={(id) => select({ step: id }, { replace: true })} />
 		<span class="grow"></span>
 		<button class="quiet" disabled={Boolean(refused(-1))} onclick={() => move(-1)} title={refused(-1) || 'move up'}
@@ -137,80 +152,119 @@
 	</div>
 
 	{#if task}
-		<Section name="inputs" title="inputs" summary={counts ? `${counts.primary} candidates` : ''}>
-			<div class="inputs">
-				<div class="keyword" data-argument={task.primary.name} data-of={step.id}>
-					<b>{task.primary.name}</b>
-					<span class="muted small">primary · {task.primary.accepts.type}</span>
-				</div>
-				<div class="control">
+		<Section name="inputs" title="Inputs" summary={counts ? `${counts.final ? '' : '≈ '}${counts.primary} ${counts.primary === 1 ? 'job' : 'jobs'}` : ''}>
+			<!-- The primary argument first: it says how many jobs the step has. -->
+			<div class="band primary" data-argument={task.primary.name} data-of={step.id} data-testid="binding-primary">
+				<div class="sentence">
+					<span class="words">Runs once per</span>
+					<span class="token" title="{task.primary.name}: {task.primary.description || ''}"
+						><NodeIcon type={task.primary.accepts.type} />{per}</span
+					>
+					<span class="words">from</span>
 					<Entries entries={step.primary.from} before={index} />
-					<Where holder={step.primary} />
-				</div>
-				<div class="count">
+					<span class="grow"></span>
 					<button
-						class="chip"
+						class="jobs"
 						data-testid="primary-count"
 						data-count={counts?.primary ?? null}
 						onclick={() => highlight(task.primary.name)}
-						title="show in the dataset">{counts?.primary ?? '…'} candidates</button
+						title="One job for each {per}: show them in the dataset"
+						>{#if counts && !counts.final}<span
+								data-testid="counts-pending"
+								title="Not final: a step that this one selects from has not run, so the count can change.">≈</span
+							>{/if}<b>{counts?.primary ?? '…'}</b> {counts?.primary === 1 ? 'job' : 'jobs'}</button
 					>
 				</div>
+				<Where holder={step.primary} advanced />
+			</div>
 
-				{#each Object.entries(task.secondary || {}) as [name, argument]}
-					{@const mode = modeOf(name)}
-					{@const relationCounts = counts?.secondary?.[name] || []}
-					<div class="keyword" data-argument={name} data-of={step.id}>
-						<b>{name}</b>
-						<span class="muted small"
-							>{argument.accepts.type}{argument.many ? ' · many' : ''}{argument.optional
-								? ' · optional'
-								: ''}</span
+			{#each Object.entries(task.secondary || {}) as [name, argument]}
+				{@const mode = modeOf(name)}
+				{@const relationCounts = counts?.secondary?.[name] || []}
+				{@const type = noun(argument)}
+				<div class="band" data-argument={name} data-of={step.id} data-testid="binding" data-mode={mode}>
+					<div class="sentence">
+						<span class="name" title={argument.description || ''}><NodeIcon type={argument.accepts.type} /><b>{name}</b></span>
+						{#if argument.many || argument.optional}
+							<span class="muted small">{[argument.many ? 'one or more' : '', argument.optional ? 'optional' : ''].filter(Boolean).join(', ')}</span>
+						{/if}
+						{#if showsMode(name, argument)}
+							<select
+								aria-label="how {name} takes its node"
+								data-testid="mode"
+								value={mode}
+								onchange={(event) => setMode(name, event.target.value)}
+								title={BINDING_MODES[mode].title}
+							>
+								{#each Object.entries(BINDING_MODES) as [value, words]}
+									<option {value}>{value === 'default' && !argument.default ? noDefaultText(argument) : words.label}</option>
+								{/each}
+							</select>
+						{/if}
+						<span class="grow"></span>
+						{#if mode !== 'related'}
+							<Glyph counts={relationCounts[0]} many={argument.many} optional={argument.optional} {type} {per} />
+						{/if}
+						<button class="quiet small" onclick={() => highlight(name)} title="show in the dataset"
+							>{selected(name)} {selected(name) === 1 ? type : plural(type)}</button
 						>
 					</div>
-					<div class="control">
-						<div class="row">
-							<select value={mode} onchange={(event) => setMode(name, event.target.value)}>
-								<option value="default">default</option>
-								<option value="related">related to</option>
-								<option value="from">from</option>
-							</select>
-							{#if mode === 'default'}
-								<span class="muted">{defaultText(argument)}</span>
-							{:else if mode === 'from'}
-								<Entries entries={step.secondary[name].from} before={index} />
-							{:else}
-								<select
-									value={step.secondary[name].anchor ?? ''}
-									onchange={(event) => {
-										if (event.target.value) step.secondary[name].anchor = event.target.value;
-										else delete step.secondary[name].anchor;
-										edited();
-									}}
-									title="the node that the first relation starts from"
-								>
-									<option value="">{task.primary.name}</option>
-									{#each Object.keys(task.secondary).filter((other) => other !== name) as other}
-										<option>{other}</option>
-									{/each}
-								</select>
-							{/if}
+					{#if !showsMode(name, argument)}
+						<div class="sentence">
+							<span class="auto" data-testid="auto">{autoText(argument, task.primary.name)}</span>
+							<button class="link small" data-testid="override" onclick={() => (overridden[name] = true)}>Override</button>
 						</div>
+					{:else}
+						{#if mode === 'default'}
+							<div class="sentence"><span class="auto">{autoText(argument, task.primary.name) ?? noDefaultText(argument)}</span></div>
+						{:else if mode === 'from'}
+							<div class="sentence"><Entries entries={step.secondary[name].from} before={index} /></div>
+						{/if}
 						{#if mode === 'from'}
-							<Where holder={step.secondary[name]} />
+							<Where holder={step.secondary[name]} advanced />
 						{:else if mode === 'related'}
 							{#each step.secondary[name].related as relation, at}
 								<div class="relation">
-									<div class="row">
-										<select bind:value={relation.type} onchange={edited}>
-											{#each RELATIONS as type}<option value={type}>{type.replace('_', ' ')}</option>{/each}
+									<div class="sentence">
+										<span class="words">{at === 0 ? `the ${type}` : 'then'}</span>
+										<select
+											aria-label="relation"
+											value={relation.type}
+											onchange={(event) => {
+												relation.type = event.target.value;
+												edited();
+											}}
+											title={RELATIONS[relation.type]?.title}
+										>
+											{#each RELATION_TYPES as value}<option {value}>{RELATIONS[value].label}</option>{/each}
 										</select>
+										{#if at === 0 && Object.keys(task.secondary).length > 1}
+											<span class="words">· it is</span>
+											<select
+												aria-label="the node that the first relation starts from"
+												value={step.secondary[name].anchor ?? ''}
+												onchange={(event) => {
+													if (event.target.value) step.secondary[name].anchor = event.target.value;
+													else delete step.secondary[name].anchor;
+													edited();
+												}}
+												title="the node that the first relation starts from"
+											>
+												<option value="">{task.primary.name}</option>
+												{#each Object.keys(task.secondary).filter((other) => other !== name) as other}
+													<option>{other}</option>
+												{/each}
+											</select>
+										{/if}
+										<span class="words">in</span>
 										<Entries entries={relation.from} before={index} />
 										<span class="grow"></span>
-										<Glyph counts={relationCounts[at]} many={argument.many} optional={argument.optional} />
+										<Glyph counts={relationCounts[at]} many={argument.many} optional={argument.optional} {type} {per} />
 										{#if step.secondary[name].related.length > 1}
 											<button
 												class="quiet"
+												aria-label="remove the relation"
+												title="remove the relation"
 												onclick={() => {
 													step.secondary[name].related.splice(at, 1);
 													edited();
@@ -218,34 +272,48 @@
 											>
 										{/if}
 									</div>
-									<Where holder={relation} />
+									<Where holder={relation} advanced />
 								</div>
 							{/each}
 							<button
-								class="quiet small"
+								class="quiet small add-relation"
 								onclick={() => {
 									step.secondary[name].related.push({ type: 'descendant_of', from: [] });
 									edited();
 								}}>+ relation</button
 							>
 						{/if}
-					</div>
-					<div class="count">
-						{#if mode !== 'related'}
-							<Glyph counts={relationCounts[0]} many={argument.many} optional={argument.optional} />
-						{/if}
-						<button class="chip" onclick={() => highlight(name)} title="show in the dataset"
-							>{selected(name)} nodes</button
-						>
-					</div>
-				{/each}
-			</div>
-			{#if counts && !counts.final}
-				<div class="muted small" data-testid="counts-pending">The counts are not final: a step that a selection names is not closed.</div>
+					{/if}
+				</div>
+			{/each}
+
+			{#if example}
+				<div
+					class="example small"
+					data-testid="binding-example"
+					data-kind={example.ran ? 'job' : 'candidate'}
+					title={example.ran
+						? 'The inputs of one job of this step that ran, which the step still selects.'
+						: 'The first input of the next run: no job of this step ran yet.'}
+				>
+					<span class="muted">{example.ran ? 'Example' : 'First input'}</span>
+					<button class="node" onclick={() => select({ node: nodeKey(example.primary) }, { link: true })}
+						><NodeIcon type={task.primary.accepts.type} />{refText(example.primary)}</button
+					>
+					{#each example.secondary as one}
+						{#each one.refs as ref}
+							<span class="muted">+</span>
+							<button class="node" title={one.name} onclick={() => select({ node: nodeKey(ref) }, { link: true })}
+								><NodeIcon type={task.secondary?.[one.name]?.accepts?.type} />{refText(ref, example.primary.path)}</button
+							>
+						{/each}
+					{/each}
+				</div>
 			{/if}
 			{#each reasons.slice(0, 4) as reason}
-				<div class="notice {reason.kind === 'blocked' ? 'warn' : ''} small" data-testid="not-made">
-					{reason.kind} ×{reason.count}: {reason.text}
+				<div class="notice {reason.kind === 'blocked' ? 'warn' : ''} small" data-testid="not-made" data-kind={reason.kind}>
+					{reason.count}
+					{STATES[reason.kind].word}: {reason.text}
 					<button
 						class="link mono"
 						title="show the node in the dataset"
@@ -256,7 +324,18 @@
 			{/each}
 		</Section>
 
-		<Section name="parameters" title="parameters" summary={values ? `${values} given` : 'the defaults'}>
+		<div class="task card" data-testid="task-card">
+			<div class="row">
+				<b class="task-name">{task.name}</b>
+				<span class="muted small">{step.task.package} {step.task.version}</span>
+			</div>
+			{#if about}<div class="text-secondary small">{about}</div>{/if}
+			<Section name="docs" title="Docs" summary="what the task package says" folded>
+				<TaskDoc {task} reference={step.task} link />
+			</Section>
+		</div>
+
+		<Section name="parameters" title="Parameters" summary={values ? `${values} set` : 'Defaults'}>
 			<ParameterForm
 				schema={task.parameters}
 				values={step.parameters}
@@ -264,50 +343,51 @@
 			/>
 		</Section>
 
-		<Section name="outputs" title="outputs" summary={outputs.map(([name]) => name).join(' · ')}>
+		<Section name="outputs" title="Outputs" summary={outputs.map(([name]) => name).join(' · ')}>
 			{#if outputs.length === 0 && !task.other_outputs}
 				<span class="muted small">The task creates no node.</span>
 			{/if}
 			<div class="outputs">
 				{#each outputs as [name, output]}
-					<div class="keyword">
-						<b>{name}</b>
-						<span class="muted small">{output.type}{output.promise === 'maybe' ? ' · maybe' : ''}</span>
-					</div>
-					<div class="muted small place">
-						{#if output.promise === 'exact'}
-							one for a job{#if output.path}, at <span class="mono">{output.path}</span>{:else}: a value{/if}
-						{:else}
-							the task says which nodes when it runs
-						{/if}
-					</div>
-					<div class="count">
-						<button class="chip" onclick={() => look('out')} title="show in the dataset"
-							>{made[name] || 0} nodes{#if coming[name]}<span class="more"> · {coming[name]} more in the next run</span
-								>{/if}</button
+					<button
+						class="output"
+						data-testid="output"
+						data-output={name}
+						data-count={made[name] || 0}
+						data-next={coming[name] || 0}
+						onclick={() => look('out')}
+						title="show in the dataset"
+						><NodeIcon type={output.type} /><b>{name}</b>
+						<span class="num">· {made[name] || 0}</span>{#if coming[name]}<span class="more"> · +{coming[name]} next run</span>{/if}</button
+					>
+					{#if output.promise === 'exact' && output.path}
+						<span
+							class="mono muted path"
+							title="The path of the node of each job, inside the {output.in || 'node'} of the job. A part in braces reads a parameter or the name of an input: {'{unit.name}'}, {'{label_name}'}."
+							>{output.path}</span
 						>
-					</div>
+					{:else if output.promise === 'exact'}
+						<span class="muted small path">a value of each job</span>
+					{:else}
+						<span class="muted small path">maybe: the task says which nodes when it runs</span>
+					{/if}
 				{/each}
 			</div>
 			{#if task.other_outputs}
 				<div class="muted small">The task can create nodes that its manifest does not name.</div>
 			{/if}
-			<label class="row" title="The run removes the data of the nodes of a temporary step when no later job needs it"
+			<label class="row toggle" title={INTERMEDIATE_TOGGLE.title}
 				><input
 					type="checkbox"
+					data-testid="intermediate-toggle"
 					checked={step.temporary || false}
 					onchange={(event) => {
 						if (event.target.checked) step.temporary = true;
 						else delete step.temporary;
 						edited();
 					}}
-				/>{TEMPORARY.label}
-				<span class="muted small">a run removes the data of these nodes when no later job needs it</span></label
+				/>{INTERMEDIATE_TOGGLE.label}</label
 			>
-		</Section>
-
-		<Section name="docs" title="docs" summary="{step.task.package} {step.task.version}" folded>
-			<TaskDoc {task} reference={step.task} link />
 		</Section>
 	{:else}
 		<div class="notice">
@@ -323,62 +403,79 @@
 	.step {
 		display: flex;
 		flex-direction: column;
+		gap: 10px;
+	}
+	.head {
 		gap: 8px;
 	}
-	.step.temporary header {
+	.step.temporary .head {
 		border-left: 3px solid var(--temp);
 		padding-left: 8px;
 	}
 	.number {
 		flex: none;
-		width: 20px;
-		height: 20px;
+		width: 22px;
+		height: 22px;
 		border-radius: 50%;
-		background: var(--accent);
+		background: var(--step);
 		color: #fff;
-		font-size: 11px;
+		font-size: var(--text-sm);
+		font-weight: var(--weight-bold);
 		display: flex;
 		align-items: center;
 		justify-content: center;
 	}
 	.meta {
 		gap: 12px;
+		font-size: var(--text-sm);
 	}
-	.inputs,
-	.outputs {
-		display: grid;
-		grid-template-columns: 130px 1fr max-content;
-		gap: 8px 12px;
-		align-items: start;
+	/* A binding: a sentence of tokens, a band of its own. */
+	.band {
+		display: flex;
+		flex-direction: column;
+		gap: 6px;
+		padding: 8px 10px;
+		border: 1px solid var(--line);
+		border-radius: var(--radius-lg);
+		background: var(--card);
 	}
-	.outputs {
+	.band.primary {
+		border-left: 3px solid var(--step);
+	}
+	.sentence {
+		display: flex;
 		align-items: center;
-	}
-	.keyword {
-		display: flex;
-		flex-direction: column;
-	}
-	.control {
-		display: flex;
-		flex-direction: column;
-		gap: 4px;
+		flex-wrap: wrap;
+		gap: 6px;
 		min-width: 0;
 	}
-	.place {
-		min-width: 0;
-		overflow-wrap: anywhere;
+	.words {
+		color: var(--ink-2);
 	}
-	.count {
-		display: flex;
-		flex-direction: column;
-		align-items: flex-end;
+	.primary .sentence {
+		font-size: var(--text-lg);
+	}
+	.token {
+		display: inline-flex;
+		align-items: center;
+		gap: 4px;
+		font-weight: var(--weight-bold);
+		color: var(--ink);
+	}
+	.name {
+		display: inline-flex;
+		align-items: center;
 		gap: 4px;
 	}
-	.count button.chip {
-		cursor: pointer;
+	.jobs {
+		font-size: var(--text-md);
+		white-space: nowrap;
 	}
-	.more {
-		color: var(--accent);
+	.jobs b {
+		font-variant-numeric: tabular-nums;
+	}
+	.auto {
+		color: var(--ink-2);
 	}
 	.relation {
 		border-left: 2px solid var(--line);
@@ -387,12 +484,75 @@
 		flex-direction: column;
 		gap: 3px;
 	}
+	.add-relation {
+		align-self: flex-start;
+	}
+	.example {
+		display: flex;
+		align-items: center;
+		flex-wrap: wrap;
+		gap: 6px;
+		padding: 2px 2px;
+	}
+	.node {
+		display: inline-flex;
+		align-items: center;
+		gap: 4px;
+		font-family: var(--mono);
+		font-size: var(--text-sm);
+		padding: 1px 6px;
+		border-radius: var(--radius-sm);
+	}
+	.task {
+		display: flex;
+		flex-direction: column;
+		gap: 4px;
+	}
+	.task-name {
+		font-family: var(--mono);
+		font-size: var(--text-md);
+	}
+	.outputs {
+		display: grid;
+		grid-template-columns: max-content 1fr;
+		gap: 6px 12px;
+		align-items: center;
+	}
+	.output {
+		display: inline-flex;
+		align-items: center;
+		gap: 5px;
+		border-radius: 999px;
+		padding: 1px 10px 1px 8px;
+		justify-self: start;
+	}
+	.output .num {
+		font-variant-numeric: tabular-nums;
+		color: var(--ink-2);
+	}
+	.more {
+		color: var(--state-new);
+		font-weight: var(--weight-medium);
+	}
+	.path {
+		min-width: 0;
+		overflow-wrap: anywhere;
+	}
+	.toggle {
+		color: var(--ink-2);
+	}
 	.link {
 		border: none;
 		background: none;
 		padding: 0;
+		color: var(--accent);
+		cursor: pointer;
+	}
+	.link:hover {
+		text-decoration: underline;
+	}
+	.notice .link {
 		color: inherit;
 		text-decoration: underline;
-		cursor: pointer;
 	}
 </style>

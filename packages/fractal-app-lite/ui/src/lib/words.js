@@ -104,3 +104,28 @@ export const PARAMS = {
 	pending: 'Next run: …',
 	readable: 'Output paths can use'
 };
+
+// The words of the bindings of a step: how a node argument takes its nodes.
+
+/** A relation of a selection, in words: the node that it gives, to the node that it
+ * starts from ("it"). `title` says the name of the specification, for a tooltip. */
+export const RELATIONS = {
+	derived_from: { label: 'made from it', title: 'derived_from: a node that a job made from it' },
+	descendant_of: { label: 'inside it', title: 'descendant_of: a node inside it in the dataset' },
+	ancestor_of: { label: 'that holds it', title: 'ancestor_of: a node that holds it in the dataset' },
+	sibling_of: { label: 'next to it', title: 'sibling_of: a node with the same parent' }
+};
+
+/** The ways a secondary argument takes its node: by the rule of the task, by a
+ * relation, or from a list of entries. */
+export const BINDING_MODES = {
+	default: { label: 'Auto', title: 'The rule of the task picks the node.' },
+	related: { label: 'Related to', title: 'A node related to the input, through one relation or more.' },
+	from: { label: 'From', title: 'A node of the outputs that you name.' }
+};
+
+/** The toggle of an intermediate step, in the editor of a step. */
+export const INTERMEDIATE_TOGGLE = {
+	label: 'Intermediate (cleaned up)',
+	title: TEMPORARY.title
+};

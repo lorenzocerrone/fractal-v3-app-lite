@@ -14,7 +14,7 @@
 <section class="part" data-testid="section-{name}">
 	<button class="head" aria-expanded={!closed} onclick={toggle}>
 		<span class="caret">{closed ? '▸' : '▾'}</span>
-		<span class="cap">{title}</span>
+		<span class="title">{title}</span>
 		{#if summary}<span class="muted small summary">{summary}</span>{/if}
 	</button>
 	{#if !closed}
@@ -40,7 +40,12 @@
 		text-align: left;
 		border-radius: 4px;
 	}
-	.head:hover .cap {
+	.title {
+		font-size: var(--text-md);
+		font-weight: var(--weight-bold);
+		color: var(--ink-2);
+	}
+	.head:hover .title {
 		color: var(--ink);
 	}
 	.caret {
