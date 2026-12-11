@@ -96,6 +96,22 @@ def test_the_manifest_holds_a_nested_parameter():
     assert schema["required"] == ["label_name"]
 
 
+def test_each_parameter_has_a_description():
+    """The page shows the description under the field of each parameter, and an agent
+    reads it in the manifest: each parameter has one, and each field of a model too."""
+    for task in package.manifest().tasks:
+        schema = task.parameters
+        models = schema.get("$defs", {}).values()
+        for properties in [schema["properties"], *(model["properties"] for model in models)]:
+            for name, one in properties.items():
+                assert one.get("description"), f"{task.name}: {name} has no description"
+    segmentation = package.manifest().tasks[0].parameters["properties"]
+    assert segmentation["min_size"]["unit"] == "pixels"
+    # A description beside a $ref and beside an anyOf with null, where the page reads it.
+    assert segmentation["channel"]["$ref"] and "label" in segmentation["channel"]["description"]
+    assert segmentation["threshold"]["anyOf"] and "Otsu" in segmentation["threshold"]["description"]
+
+
 def test_a_segmentation_and_a_measurement(dataset):
     image = dataset / "image.zarr"
     before = (image / "zarr.json").read_text()

@@ -124,11 +124,32 @@ def _file(path: str) -> dict:
 )
 def convert_cellvoyager_init(
     dataset: Node,
-    acquisition_path: str,
-    plate_name: str,
-    acquisition_id: Annotated[int, Field(ge=0)] = 0,
-    image_extension: Literal[".tif", ".png"] = ".tif",
-    condition_table_path: str | None = None,
+    acquisition_path: Annotated[
+        str,
+        Field(description="The folder of the acquisition: the one that holds MeasurementData.mlf."),
+    ],
+    plate_name: Annotated[
+        str, Field(description="The name of the plate: its folder is <name>.zarr in the dataset.")
+    ],
+    acquisition_id: Annotated[
+        int,
+        Field(
+            ge=0,
+            description="The number of this acquisition, for a plate that was imaged more than "
+            "once: 0 for the first.",
+        ),
+    ] = 0,
+    image_extension: Annotated[
+        Literal[".tif", ".png"],
+        Field(description="The type of the files of the images in the folder of the acquisition."),
+    ] = ".tif",
+    condition_table_path: Annotated[
+        str | None,
+        Field(
+            description="A CSV file of the conditions of the wells: the columns row (B) and "
+            "column (3), then one column for each condition. None: no conditions."
+        ),
+    ] = None,
 ):
     """Read the folder of one CellVoyager acquisition, and return the plate, its wells
     and one unit for each image. ``acquisition_path`` holds ``MeasurementData.mlf``.
@@ -203,7 +224,17 @@ def convert_cellvoyager_init(
     other_outputs=True,
 )
 def convert_cellvoyager_compute(
-    unit: Node, well: Node, levels: Annotated[int, Field(ge=1, le=10)] = 5
+    unit: Node,
+    well: Node,
+    levels: Annotated[
+        int,
+        Field(
+            ge=1,
+            le=10,
+            description="The number of levels of resolution of the image: the first at full "
+            "size, and each next one half as wide and half as high.",
+        ),
+    ] = 5,
 ):
     """Write the image of one unit in its well: each field of view at its place, each
     channel and each z plane, with ``levels`` levels of resolution."""

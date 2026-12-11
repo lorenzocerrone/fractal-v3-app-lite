@@ -32,9 +32,20 @@ class Channel(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    label: str | None = None
-    wavelength_id: str | None = None
-    index: Annotated[int, Field(ge=0)] | None = None
+    label: Annotated[
+        str | None, Field(description="The name of the channel in the image, such as DAPI or 488.")
+    ] = None
+    wavelength_id: Annotated[
+        str | None,
+        Field(
+            description="The wavelength id of the channel, as the microscope names it, such as "
+            "A01_C01."
+        ),
+    ] = None
+    index: Annotated[
+        Annotated[int, Field(ge=0)] | None,
+        Field(description="The place of the channel in the image: 0 is the first."),
+    ] = None
 
     @model_validator(mode="after")
     def _one_is_given(self):
@@ -86,11 +97,45 @@ def _space(image: ngio.Image) -> tuple[str, ...]:
 )
 def threshold_segmentation(
     image: Node,
-    label_name: str,
-    channel: Channel = Channel(index=0),
-    threshold: Annotated[float, Field(ge=0)] | None = None,
-    min_size: Annotated[int, Field(ge=0)] = 16,
-    connectivity: Literal[1, 2, 3] = 1,
+    label_name: Annotated[
+        str,
+        Field(
+            description="The name of the new label, at labels/<name> of the image. Two "
+            "segmentations of one image need two names."
+        ),
+    ],
+    channel: Annotated[
+        Channel,
+        Field(
+            description='The channel to segment: by its name, {"label": "DAPI"}, by its '
+            'wavelength id, or by its place, {"index": 0} for the first.'
+        ),
+    ] = Channel(index=0),
+    threshold: Annotated[
+        Annotated[float, Field(ge=0)] | None,
+        Field(
+            description="The intensity above which a pixel is part of an object, in the raw "
+            "values of the image and not a fraction: from 0 to 65535 for an image of 16 bits. "
+            "None: the method of Otsu chooses one for each image."
+        ),
+    ] = None,
+    min_size: Annotated[
+        int,
+        Field(
+            ge=0,
+            description="The smallest object that is kept, in pixels (voxels in 3D): a smaller "
+            "one is removed. 0 keeps every object.",
+            json_schema_extra={"unit": "pixels"},
+        ),
+    ] = 16,
+    connectivity: Annotated[
+        Literal[1, 2, 3],
+        Field(
+            description="How two pixels above the threshold touch to be one object: 1, by a "
+            "side; 2, also by a corner in 2D, or by an edge in 3D; 3, also by a corner in 3D "
+            "(in 2D, the same as 2)."
+        ),
+    ] = 1,
 ):
     """Segment the bright objects of one channel of an image, in 2D or in 3D. An
     object is a connected group of pixels above ``threshold``; with no threshold, the
@@ -146,7 +191,13 @@ PROPERTIES = ("area", "centroid", "intensity_mean", "intensity_max", "intensity_
         }
     },
 )
-def measure_features(image: Node, label: Node, table_name: str):
+def measure_features(
+    image: Node,
+    label: Node,
+    table_name: Annotated[
+        str, Field(description="The name of the new feature table, at tables/<name> of the image.")
+    ],
+):
     """Measure each object of a label: its size and its place, in the units of the
     image, and the mean, the largest and the smallest intensity in each channel. The
     result is a feature table with one row for each object."""
@@ -212,7 +263,13 @@ def _place(plate: Node, table: Node) -> tuple[str, int, str]:
         }
     },
 )
-def plate_table(plate: Node, tables: list[Node], table_name: str):
+def plate_table(
+    plate: Node,
+    tables: list[Node],
+    table_name: Annotated[
+        str, Field(description="The name of the new table, at tables/<name> of the plate.")
+    ],
+):
     """Join the feature tables of the images of a plate in one feature table of the
     plate, in Parquet: one row for each object, with the columns ``row``, ``column`` and
     ``path_in_well`` of the ngio table specification first, then ``label`` and the
@@ -270,7 +327,27 @@ def plate_table(plate: Node, tables: list[Node], table_name: str):
         }
     },
 )
-def classify(image: Node, table: Node, column: str, threshold: float, table_name: str):
+def classify(
+    image: Node,
+    table: Node,
+    column: Annotated[
+        str,
+        Field(
+            description="The feature that gives the class: a column of the table, such as area "
+            "or DAPI_intensity_mean."
+        ),
+    ],
+    threshold: Annotated[
+        float,
+        Field(
+            description="The value of the column above which an object is high; at or below "
+            "it, low. In the units of the column."
+        ),
+    ],
+    table_name: Annotated[
+        str, Field(description="The name of the new feature table, at tables/<name> of the image.")
+    ],
+):
     """Classify each object by one feature: the class is ``high`` when ``column`` is
     above ``threshold``, else ``low``. The result is a new feature table: the features
     of ``table`` and the column ``class``. A task creates nodes only: ``table`` stays as
