@@ -28,19 +28,30 @@
 	let error = $state(null);
 	let known = $state(null); // the dataset that the server has: the page listens to it
 	let asked = 0;
+	// The nodes are the heavy part of the list, and feed only the form of a new
+	// comparison: a read asks for them when the ones of the page are older than what
+	// changed them last. `nodesDue` counts these changes, and `nodesRead` is the
+	// count that the nodes of the page answer.
+	let nodesDue = 1;
+	let nodesRead = 0;
 
 	const AGAIN_AFTER = 150; // ms: a run tells of many changes in a row, and the page reads one time for them
 
 	async function read(name, which) {
 		const mine = ++asked;
 		const base = `/datasets/${encodeURIComponent(name)}`;
+		const due = nodesDue;
+		const held = all !== null && nodesRead === due; // the nodes of the page are the last ones
 		try {
 			const found = which
 				? await api.get(`${base}/comparisons/${encodeURIComponent(which)}`)
-				: await Promise.all([api.get(`${base}/comparisons`), api.get(`${base}/nodes`)]);
+				: await Promise.all([api.get(`${base}/comparisons`), held ? null : api.get(`${base}/nodes`)]);
 			if (mine !== asked) return;
 			if (which) one = found;
-			else all = { comparisons: found[0], nodes: found[1] };
+			else {
+				all = { comparisons: found[0], nodes: found[1] ?? all.nodes };
+				if (found[1]) nodesRead = due;
+			}
 			[missing, error, known] = [null, null, name];
 		} catch (reason) {
 			if (mine !== asked) return;
@@ -57,18 +68,30 @@
 		const [name, which] = [dataset, id];
 		untrack(() => {
 			[one, all, missing, error] = [null, null, null, null];
+			nodesRead = 0;
 			read(name, which);
 		});
 	});
 
 	// A comparison that is opened or chosen, by an agent or in another window: the
 	// page reads again. The first message of the websocket says to read all, too.
+	//
+	// A run tells of a change at each of its jobs, and each one changes the nodes: a
+	// page that read the nodes each time asked for all of them some hundred times in
+	// one run of a large project. Only a run and a scan change the nodes, and the
+	// dataset is busy for both: the page reads the nodes again when the dataset is
+	// busy no more, and when the server says to read all.
 	$effect(() => {
 		const name = dataset;
 		if (known !== name) return;
 		let timer = null;
+		let busy = null; // what changes the dataset now, as the server said it last
 		const stop = events(name, (message) => {
-			if (!(message.resync || message.refresh || message.comparisons?.length)) return;
+			const now = message.busy ?? null;
+			const ended = busy !== null && now === null;
+			busy = now;
+			if (message.resync || ended) nodesDue++;
+			if (!(message.resync || message.refresh || ended || message.comparisons?.length)) return;
 			clearTimeout(timer);
 			timer = setTimeout(() => read(name, id), AGAIN_AFTER);
 		});

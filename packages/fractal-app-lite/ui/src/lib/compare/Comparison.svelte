@@ -213,8 +213,9 @@
 	}
 	.side > header {
 		flex: none;
-		flex-wrap: nowrap;
-		gap: 8px;
+		/* In a narrow window the note and the button go under the name, and are not cut. */
+		flex-wrap: wrap;
+		gap: 4px 8px;
 		padding: 6px 10px;
 		min-height: 40px;
 	}
@@ -243,6 +244,7 @@
 		white-space: nowrap;
 	}
 	.note {
+		max-width: 100%;
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;

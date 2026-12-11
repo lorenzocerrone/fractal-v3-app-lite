@@ -12,12 +12,18 @@
 //
 // The rules:
 // 1. A camera that the page gave to a viewer, and that the viewer tells back, is no
-//    move: it goes to no other viewer.
+//    move: it goes to no other viewer. The page waits for that answer only until
+//    the person moves the viewer: a viewer does not tell back each camera, and a
+//    camera that the page still waited for would hide a true move to the same
+//    place, so that the other viewer stays behind.
 // 2. The first camera that a viewer tells is the camera of all.
 // 3. After it, the camera of all is the one of the viewer that the person acts in
 //    (`lead`): each other viewer is given it.
 // 4. A viewer that does not lead and comes to a camera of its own, as when its
 //    image is there after the others, is given the camera of all again.
+// 5. The first camera that a viewer tells after it came (`join`) is the one that it
+//    picks for its image, and no move of the person, even when the person pressed
+//    in it while it loaded: the viewer is given the camera of all again.
 
 const NEAR = 1e-9;
 const MOST_WAITING = 64; // the cameras that a viewer was given and did not tell back yet
@@ -38,6 +44,7 @@ export function sameCamera(one, other) {
 export function together() {
 	const moves = new Map(); // by side: the function that moves its viewer
 	const given = new Map(); // by side: the cameras that it was given and did not tell back yet
+	const fresh = new Set(); // the sides that came and told no camera yet
 	let camera = null; // the camera of all
 	let leader = null; // the side that the person acts in
 
@@ -66,12 +73,14 @@ export function together() {
 		join(side, move) {
 			moves.set(side, move);
 			given.set(side, []);
+			fresh.add(side);
 			if (leader === side) leader = null;
 			give(side);
 			return () => {
 				if (moves.get(side) !== move) return;
 				moves.delete(side);
 				given.delete(side);
+				fresh.delete(side);
 			};
 		},
 
@@ -84,7 +93,10 @@ export function together() {
 		moved(side, view) {
 			const told = copy(view);
 			const waits = given.get(side) ?? [];
-			const at = waits.findIndex((one) => sameCamera(one, told));
+			const first = fresh.delete(side);
+			// The last one that is the same: a viewer that was given one camera two
+			// times tells it one time.
+			const at = waits.findLastIndex((one) => sameCamera(one, told));
 			if (at >= 0) {
 				// The answer to a camera of the page, and to each one before it: a viewer
 				// that was given three cameras in one breath tells only the last one.
@@ -92,10 +104,13 @@ export function together() {
 				return;
 			}
 			if (sameCamera(told, camera)) return;
-			if (camera && side !== leader) {
+			if (camera && (first || side !== leader)) {
 				give(side);
 				return;
 			}
+			// A move of the person, or the first camera of all. The viewer moved on from
+			// each camera that it was given before: the page waits for none of them.
+			waits.length = 0;
 			camera = told;
 			for (const other of moves.keys()) if (other !== side) give(other);
 		}

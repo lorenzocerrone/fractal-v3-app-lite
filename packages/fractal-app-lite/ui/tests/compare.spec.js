@@ -13,6 +13,12 @@ const AS_CLAUDE = { 'x-fractal-author': 'Claude' };
 /** A demo dataset whose image holds two more labels: two trials of the segmentation. */
 async function trials(request, name) {
 	const api = await demo(request, name);
+	await runTrials(api, name);
+	return api;
+}
+
+/** Two trials of the segmentation in the workflow of a dataset, and a run of it. */
+async function runTrials(api, name) {
 	const workflow = await api.get(`/datasets/${name}/workflow`);
 	const segment = workflow.steps.find((step) => step.id === 'segment');
 	const trial = (letter, threshold) => ({
@@ -24,7 +30,6 @@ async function trials(request, name) {
 	workflow.steps.push(trial('a', 0.3), trial('b', 0.7));
 	await api.put(`/datasets/${name}/workflow`, workflow);
 	await finishRun(api, name);
-	return api;
 }
 
 /** Open a comparison of the two trials, as an agent or as a person. */
@@ -47,6 +52,20 @@ const sideOf = (page, side) => page.locator(`[data-testid="compare-side"][data-s
 
 /** The camera that the viewer of a side told last, or null. */
 const cameraOf = async (page, side) => JSON.parse((await viewerOf(page, side).getAttribute('data-camera')) ?? 'null');
+
+/** The camera of the two viewers, when both are on the same one and stay on it. */
+async function settled(page) {
+	let before = null;
+	await expect
+		.poll(async () => {
+			const [a, b] = [JSON.stringify(await cameraOf(page, 'a')), JSON.stringify(await cameraOf(page, 'b'))];
+			const still = a !== 'null' && a === b && a === before;
+			before = a;
+			return still;
+		})
+		.toBe(true);
+	return cameraOf(page, 'a');
+}
 
 /**
  * What the viewer of a side drew, from a picture of it: how many pixels are not
@@ -169,6 +188,33 @@ test('two labels of one image side by side, the cameras together, and the choice
 	for (const side of ['a', 'b']) await expect(viewerOf(page, side)).toHaveAttribute('data-label', 'on');
 	await expect.poll(async () => (await drawn(page, 'a')).coloured).toBeGreaterThan(100);
 
+	// After the load, a zoom in A and a zoom back to the very camera of before, with
+	// the buttons of vizarr: B follows both, and stays on no camera of its own.
+	const zoom = (name) => viewerOf(page, 'a').getByRole('button', { name, exact: true });
+	await zoom('Zoom in').click();
+	await expect.poll(async () => (await cameraOf(page, 'a')).zoom).toBeGreaterThan(dragged.zoom + 0.1);
+	const closer = await settled(page);
+	await zoom('Zoom out').click();
+	await expect.poll(async () => (await cameraOf(page, 'a')).zoom).toBeLessThan(closer.zoom - 0.1);
+	const back = await settled(page);
+	expect(back.zoom).toBeCloseTo(dragged.zoom, 6);
+	expect(back.target[0]).toBeCloseTo(dragged.target[0], 6);
+
+	// The person presses in A while the viewers load again, slowly, as on files that
+	// are far: the fit of A is no move of the person, and both come back as before.
+	const files = await api.post(`/datasets/${name}/files`, { path: IMAGE });
+	const slow = (url) => url.href.startsWith(files.url);
+	await page.route(slow, async (route) => {
+		await new Promise((done) => setTimeout(done, 250));
+		await route.continue();
+	});
+	await page.getByRole('button', { name: 'Load again' }).click();
+	await expect.poll(() => cameraOf(page, 'a')).toBeNull();
+	await page.mouse.click(a.x + a.width / 2, a.y + a.height / 2);
+	await expect(viewerOf(page, 'a')).toHaveAttribute('data-label', 'on');
+	expect(await settled(page)).toEqual(back);
+	await page.unroute(slow);
+
 	// The choice: the person keeps A, and the server has it for the one that asked.
 	await expect(page.getByTestId('compare-open')).toBeVisible();
 	await page.getByTestId('keep-a').click();
@@ -182,7 +228,7 @@ test('two labels of one image side by side, the cameras together, and the choice
 	const chosen = await api.get(`/datasets/${name}/comparisons/${id}`);
 	expect([chosen.state, chosen.choice, chosen.author]).toEqual(['chosen', 'a', { kind: 'agent', name: 'Claude' }]);
 	// The viewers stay where they are, and a reload shows the choice.
-	expect(await cameraOf(page, 'b')).toEqual(dragged);
+	expect(await cameraOf(page, 'b')).toEqual(back);
 	await expect(viewerOf(page, 'b')).toHaveAttribute('data-label', 'on');
 	await page.reload();
 	await expect(comparison).toHaveAttribute('data-choice', 'a');
@@ -254,9 +300,16 @@ test('a person opens a comparison from the page, with no agent', async ({ page, 
 	expect((await api.get(`/datasets/${name}/comparisons/c1`)).author).toEqual({ kind: 'person' });
 
 	// Back in the list, it waits for a choice; one that an agent opens comes there too.
+	let nodeReads = 0;
+	page.on('request', (one) => {
+		if (new URL(one.url()).pathname === `/api/datasets/${name}/nodes`) nodeReads++;
+	});
 	await page.getByTestId('compare-all').click();
 	const row = (id) => page.locator(`[data-testid="comparison-row"][data-id="${id}"]`);
 	await expect(row('c1')).toHaveAttribute('data-kind', 'open');
+	await expect(form).toBeVisible();
+	const read = nodeReads;
+	expect(read).toBeGreaterThan(0);
 	const asked = await ask(request, api, name, { question: 'Claude has a question too' });
 	await expect(row(asked)).toHaveAttribute('data-kind', 'open');
 	await expect(page.getByTestId('comparisons-open').getByTestId('comparison-row')).toHaveCount(2);
@@ -264,6 +317,8 @@ test('a person opens a comparison from the page, with no agent', async ({ page, 
 	await api.post(`/datasets/${name}/comparisons/${asked}/choice`, { choice: 'b' });
 	await expect(page.getByTestId('comparisons-chosen').getByTestId('comparison-row')).toHaveCount(1);
 	await expect(row(asked)).toHaveAttribute('data-kind', 'chosen');
+	// The page read the comparisons again for both, and the nodes of the project for none.
+	expect(nodeReads).toBe(read);
 	// The row opens the comparison.
 	await row('c1').getByRole('link', { name: 'Open' }).click();
 	await expect(page).toHaveURL(/\?id=c1$/);
@@ -277,7 +332,7 @@ test('a person opens a comparison from the page, with no agent', async ({ page, 
 	await request.delete(`/api/datasets/${name}/files`, { headers: api.headers });
 });
 
-test('a project with no two labels of one image has nothing to compare', async ({ page, request }) => {
+test('a project with no two labels of one image has nothing to compare, until a run makes them', async ({ page, request }) => {
 	// The demo as it is: one label on each image.
 	const name = 'compare-one-label';
 	const api = await demo(request, name);
@@ -286,4 +341,12 @@ test('a project with no two labels of one image has nothing to compare', async (
 	await expect(page.getByTestId('nothing-to-compare')).toBeVisible();
 	await expect(page.getByTestId('new-comparison')).toHaveCount(0);
 	await expect(page.getByTestId('comparisons-none')).toBeVisible();
+
+	// A run makes two more labels: when it ends, the page has them, with no reload.
+	await runTrials(api, name);
+	const form = page.getByTestId('new-comparison');
+	await expect(form).toBeVisible();
+	await expect(page.getByTestId('nothing-to-compare')).toHaveCount(0);
+	await form.getByTestId('new-comparison-image').selectOption(IMAGE);
+	await expect(form.getByTestId('new-comparison-a').locator('option:not([value=""])')).toHaveText(['nuclei', 'trial_a', 'trial_b']);
 });

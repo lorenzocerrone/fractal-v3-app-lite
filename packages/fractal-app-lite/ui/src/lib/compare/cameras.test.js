@@ -190,3 +190,86 @@ test('a viewer that loads again comes back to the camera of all, even the one th
 	assert.deepEqual(taken.a, [at(10, 10, 4), at(10, 10, 4)]);
 	assert.deepEqual(taken.b, [at(10, 10, 4), at(10, 10, 4)]);
 });
+
+/** The two viewers of `pair` load again: each is gone, comes again, and is given the camera of all. */
+function loadAgain({ cameras, a, b }) {
+	for (const one of [a, b]) {
+		one.leave();
+		one.late.length = 0;
+		one.leave = cameras.join(one.side, (camera) => {
+			one.camera = camera;
+			one.taken.push(camera);
+			one.late.push(camera);
+		});
+	}
+}
+
+test('a camera given two times and told back one time hides no later move to it', () => {
+	const both = pair();
+	const { cameras, a, b } = both;
+	a.move(at(40, 40, 2));
+	a.drag(at(10, 10, 4));
+	b.answer(true);
+	loadAgain(both);
+	// Each viewer fits its image, is given the camera of all a second time, and tells
+	// it back one time: it took the first one before its image was there.
+	for (const one of [a, b]) {
+		one.move(at(40, 40, 2));
+		one.late.shift();
+		one.answer(true);
+	}
+	assert.deepEqual(a.camera, at(10, 10, 4));
+	assert.deepEqual(b.camera, at(10, 10, 4));
+	// Zoom in, and zoom out to the very camera of before: the other one follows both.
+	a.drag(at(10, 10, 4.5));
+	a.drag(at(10, 10, 4));
+	assert.deepEqual(cameras.camera(), at(10, 10, 4));
+	assert.deepEqual(b.camera, at(10, 10, 4));
+});
+
+test('a viewer that tells back no camera hides no move of the person', () => {
+	const { cameras, a, b } = pair();
+	a.move(at(40, 40, 2));
+	b.move(at(40, 40, 2));
+	// B follows A, and tells nothing back: the page waits for each camera.
+	a.drag(at(41, 40, 2));
+	a.drag(at(42, 40, 2));
+	a.drag(at(43, 40, 2));
+	// The person moves B, and then goes back to a place that B was given before.
+	b.drag(at(50, 40, 2));
+	b.drag(at(42, 40, 2));
+	assert.deepEqual(cameras.camera(), at(42, 40, 2));
+	assert.deepEqual(a.camera, at(42, 40, 2));
+});
+
+test('a late answer of the viewer that leads now is still no move', () => {
+	const { cameras, a, b } = pair();
+	a.move(at(40, 40, 2));
+	a.drag(at(41, 40, 2));
+	// The person acts in B before B told back the camera of A: the answer comes then.
+	cameras.lead('b');
+	b.answer(true);
+	assert.deepEqual(a.taken, []);
+	assert.deepEqual(cameras.camera(), at(41, 40, 2));
+});
+
+test('a viewer that the person presses while it loads again does not lead with its fit', () => {
+	const both = pair();
+	const { cameras, a, b } = both;
+	a.move(at(40, 40, 2));
+	a.drag(at(10, 10, 4));
+	b.answer(true);
+	loadAgain(both);
+	// The person presses in A before its image is there; A then fits its image.
+	cameras.lead('a');
+	a.move(at(40, 40, 2));
+	b.move(at(40, 40, 2));
+	assert.deepEqual(cameras.camera(), at(10, 10, 4));
+	assert.deepEqual(a.camera, at(10, 10, 4));
+	assert.deepEqual(b.camera, at(10, 10, 4));
+	// The fit was the first camera of A. Its next one is a move of the person: A leads.
+	a.answer(true);
+	a.move(at(12, 10, 4));
+	assert.deepEqual(cameras.camera(), at(12, 10, 4));
+	assert.deepEqual(b.camera, at(12, 10, 4));
+});
