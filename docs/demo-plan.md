@@ -23,6 +23,10 @@ first, and the spec words stay out of the page.
   the workflow up as it goes.
 - When no number says which result is better, the expert decides: the app shows two
   results side by side, and the person picks one.
+- A workflow has named versions that the user can browse, and each version says
+  whether a person or an agent made it (C5). Added on the same day.
+- Two vizarr viewers on one page are fast enough on a laptop, and can be shown on
+  site.
 
 ## What the brainstorm found
 
@@ -62,7 +66,9 @@ Everything below serves this story. What the story does not show waits.
    segmentations, limited to one well, runs only those, and asks the person to
    compare. The app opens the comparison: the same image, the two labels side by
    side. The person picks one. Claude removes the other trial step (the preview says
-   which nodes go), and runs the plate with the chosen value.
+   which nodes go), and runs the plate with the chosen value. The versions of the
+   workflow show what happened: "before the trials" and "trial: threshold 0.4 or
+   0.6" by Claude, "chosen: 0.6" by the person.
 
 ## The work
 
@@ -169,6 +175,8 @@ scan, runs, stop, logs. The tools:
 - `run`, `run_status`: a run, also one limited to a subset by a condition.
 - `read_table`: a table of results, as rows, for a measure of quality when there is
   one.
+- `save_version`, `list_versions`: the named versions of C5, with Claude as the
+  author.
 - `ask_to_compare`: opens the comparison in the page (C4) and waits for the choice of
   the person.
 
@@ -203,6 +211,25 @@ writes is not in the page, and the draft of the page can save over it. So:
 - If there is time: a grid of small images (several fields, both labels) instead of
   two viewers.
 
+**C5. Named versions of the workflow.** For people and for agents alike.
+
+- What is there: the server keeps one workflow for each project, and a copy with each
+  run. The page has the diff of two workflows in words (`ui/src/lib/workflow/diff.js`)
+  and "Restore this workflow" (`ui/src/lib/run/RunWorkflowDiff.svelte`). Undo lives in
+  the page only, and nothing of it stays after a reload.
+- New: a table of versions on the server: a name, the time, the workflow, and who
+  made it, a person or an agent (with the name of the agent). "Save version…" in the
+  page, and `save_version` in the MCP server.
+- In the page: a list of the versions, each with a mark for a person or for an agent,
+  the diff in words against the workflow of now, and "Restore". The copy of a run is
+  in the same list, as a version that the run made.
+- The agent saves a version before it changes a workflow, so that each experiment of
+  an agent has a way back. The trials of C4 are two versions of this kind, so the
+  question of how to clean them up has an answer: restore the version before the
+  trials, with the chosen value.
+- If there is time: the diff of any two versions, not only against the workflow of
+  now.
+
 **Showing that Claude is not making it up.** `/mcp` in Claude Code lists the tools
 of the app. The skill is a file that the audience can read. Each call of Claude shows
 in the activity line of the page, and the numbers of its preview are the numbers on
@@ -219,13 +246,14 @@ the Run button.
 
 - **Day 1.** The editor of a step (A3, A4, A5) and the words (A1). The most visible
   part of the page.
-- **Day 2.** The MCP server, the skill and the page that follows the agent (C1, C2,
-  C3). The plate view (B1).
+- **Day 2.** The MCP server, the skill, the page that follows the agent and the
+  named versions (C1, C2, C3, C5): the three share who wrote a workflow. The plate
+  view (B1).
 - **Day 3.** The comparison (C4), the explorer links (B3), the progress in the graph
   (B2), the visual system and the home (A2, A6), and two rehearsals (D).
 
 If a day runs late, what goes first: the home (A6), then the progress in the graph
-(B2), then the grid of small images of C4.
+(B2), then the grid of small images of C4, then the diff of any two versions in C5.
 
 ## Not in these three days
 
@@ -235,11 +263,9 @@ If a day runs late, what goes first: the home (A6), then the progress in the gra
 - A planned failure in the demo, unless a day has room.
 - Dark mode, installing task packages from the page, Slurm, several users.
 
-## Open questions
+## Answered
 
-- Which channel names does the page know? A parameter "channel" is better as a choice
-  of the channels of the image than as a text, but the app opens no file of a
-  dataset. Whether the values of the nodes can hold the channels is to check.
-- How the trials of C4 are named and cleaned up, so that a workflow after a
-  comparison reads as if it was written by hand.
-- Whether two vizarr viewers on one page are fast enough on the laptop of the demo.
+- The names of the channels: the page cannot know them yet, since nothing gives the
+  app the channels of an image without opening a file. Not in these three days.
+- How the trials are named and cleaned up: through the named versions of C5.
+- Two vizarr viewers on one page: fast enough on a laptop.
