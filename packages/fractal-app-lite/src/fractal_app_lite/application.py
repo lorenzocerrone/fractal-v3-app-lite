@@ -39,6 +39,7 @@ from fractal_spec.models.selection.common import (
     RelatedSelection,
     ScanEntry,
     SourceEntry,
+    StepEntry,
 )
 from fractal_spec.models.sync.common import SyncInput, SyncResult
 from fractal_spec.models.task.common import Manifest, ProbeJob
@@ -923,14 +924,14 @@ class Application:
                     again.add((node.parent.path, f"{name}/{node.name}"))
                 else:
                     again.add((node.path, None))
-        gone = []
+        gone, known = [], {}
         for ref, group in analysis.groups.items():
             record = analysis.index.by_ref[ref]
             if group == 0 or not isinstance(record.provenance, JobProvenance):
                 continue
             if analysis.index.job_of.get(record.hash) in analysis.required or ref in again:
                 continue
-            if not self._can_come(analysis, definitions, record):
+            if not self._can_come(analysis, definitions, record, known):
                 gone.append(ref)
         gone.sort(key=lambda ref: (ref[0], ref[1] or ""))
         return {
@@ -941,26 +942,26 @@ class Application:
             "gone": [{"path": path, "id": node_id} for path, node_id in gone],
         }
 
-    @staticmethod
-    def _can_come(analysis, definitions: dict, record) -> bool:
+    def _can_come(self, analysis, definitions: dict, record, known: dict[str, bool]) -> bool:
         """Whether a step of the workflow can create the node of a job again, at a
         place that the plan does not name. Such a step has the task of the job, and:
 
         - it takes the primary node of the job, and the plan does not know its job
           yet (a selection of the step waits for another step); or
-        - it does not take that node, and the plan does not know each node that the
-          step still creates: the step can get a candidate that no one predicts, or
-          its task has an output that no one predicts; or
-        - it has a job to run on that node, and the node is of an output that the
-          task promises as ``maybe``, or of no output when the task has other
-          outputs: the task says which nodes when it runs.
+        - it does not take that node, and the plan does not know each job that the
+          step still gets, see ``_jobs_known``; or
+        - it has a job to run, on that node or on another one, and the node is of an
+          output that the task promises as ``maybe``, or of no output when the task
+          has other outputs: the task says which nodes when it runs.
 
         A step whose job on that node is blocked or refused creates nothing. A step
         whose job on that node is applied has its nodes already, and this node is
-        none of them. A step that does not take that node, and whose nodes to come
-        the plan knows, creates only those: the caller has their places. So the
-        node of a trial is gone when the step before it runs again: the
-        segmentation waits for the new images, and the plan names its labels."""
+        none of them. A step whose jobs to come the plan knows creates their exact
+        outputs at the places that the caller has. So the node of a trial is gone
+        when the step before it runs again: the segmentation waits for the new
+        images, and the plan names its labels.
+
+        ``known`` keeps the answer of ``_jobs_known`` for each step, for one preview."""
         provenance = record.provenance
         for work in analysis.steps.values():
             task = work.step.task
@@ -969,18 +970,89 @@ class Application:
             kind = work.outcome.get(provenance.primary.node)
             if kind == "blind":
                 return True
-            # The engine says when the nodes of a step are known: the step is closed,
-            # or the predictor names each node that it still creates.
-            if kind is None and not analysis.resolver.known.get(work.step.id, False):
-                return True
+            if kind is None:
+                if not self._jobs_known(analysis, definitions, work.step.id, known):
+                    return True
+                runs = bool(work.jobs or work.waiting)
+            else:
+                runs = kind in ("jobs", "waiting")
             definition = definitions.get((task.package, task.name, task.version))
-            if kind in ("jobs", "waiting") and definition is not None:
+            if runs and definition is not None:
                 declared = definition.outputs.get(record.output) if record.output else None
                 if declared is None and definition.other_outputs:
                     return True
                 if declared is not None and declared.promise == "maybe":
                     return True
         return False
+
+    def _jobs_known(self, analysis, definitions: dict, step: str, known: dict[str, bool]) -> bool:
+        """Whether the plan knows each job that a step still gets. Then each exact
+        output of its jobs to come is a predicted node of the plan.
+
+        The engine has this answer for a whole step, and only for a task whose
+        outputs are all exact (``Resolver.known``, set in ``Analysis._step``). Here
+        it is by output: a step that takes the exact output of a task with other
+        outputs gets only candidates that the plan names. A real converter is such
+        a task.
+
+        The plan knows the jobs of a step that is closed, and of a step with no
+        registered task: none comes. Else it knows them when:
+
+        - no candidate of the step waits for an answer that is not final, and no
+          ``has_derived`` of its primary selection names a step that is not closed;
+        - no condition of its primary selection or of its task reads a free value
+          while a step that it names is not closed: a node to come has none yet;
+        - each entry of its primary selection gives only nodes that exist or that
+          the plan predicts: the dataset, a scan, a step that is closed, or a step
+          whose jobs the plan knows, for an output that its task promises as
+          ``exact`` (with no output in the entry: for every output, and no other).
+
+        A case that this does not name counts as not known: the node "can come"."""
+        if step in known:
+            return known[step]
+        known[step] = False  # an entry names an earlier step: this ends a workflow that does not
+        work = analysis.steps.get(step)
+        if work is not None:
+            known[step] = self._knows_jobs(analysis, definitions, work, known)
+        return known[step]
+
+    def _knows_jobs(self, analysis, definitions: dict, work, known: dict[str, bool]) -> bool:
+        def definition_of(one):
+            task = one.step.task
+            return definitions.get((task.package, task.name, task.version))
+
+        resolver, definition = analysis.resolver, definition_of(work)
+        if work.closed or definition is None:
+            return True
+        if work.blind or work.primary_waits:
+            return False
+        primary = work.step.primary
+        free = resolver.reads_free(primary.where) or any(
+            resolver.reads_free(argument.accepts.where)
+            for argument in [definition.primary, *definition.secondary.values()]
+        )
+        if free and not work.can_close:
+            return False
+        for entry in resolver.expand(primary.from_):
+            if not isinstance(entry, StepEntry):
+                continue  # the dataset, or a scan: a run starts no probe
+            before = analysis.steps.get(entry.step)
+            if before is None:
+                return False
+            source = definition_of(before)
+            if before.closed or source is None:
+                continue  # no node of it comes
+            if entry.output is None:
+                exact = not source.other_outputs and all(
+                    output.promise == "exact" for output in source.outputs.values()
+                )
+            else:
+                # An output that the task does not declare gives no node.
+                declared = source.outputs.get(entry.output)
+                exact = declared is None or declared.promise == "exact"
+            if not exact or not self._jobs_known(analysis, definitions, entry.step, known):
+                return False
+        return True
 
     # The scan request -------------------------------------------------------------
 

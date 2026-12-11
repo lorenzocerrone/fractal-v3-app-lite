@@ -44,6 +44,11 @@ world.DEFINITIONS[("example-tasks", "count", "1.0.0")] = world.definition(
     {"image": {"accepts": {"type": "image"}, "writable": True, "default": {"parent_of": "spot"}}},
     required=["table_name"],
 )
+# The converter of a real plate can create nodes that it does not declare: the same
+# task as ``convert_compute``, with other outputs.
+world.DEFINITIONS[("example-tasks", "convert_other", "1.0.0")] = world.DEFINITIONS[
+    ("example-tasks", "convert_compute", "1.0.0")
+].model_copy(update={"name": "convert_other", "other_outputs": True})
 NAME = "screen"
 IMAGE = "plate.zarr/A/1/0"
 ONE_IMAGE = {"type": "equals", "attribute": "path", "value": IMAGE}
@@ -316,3 +321,48 @@ def test_a_step_on_nodes_that_no_one_predicts_can_create_its_nodes_again(client,
     deleted = found["preview"]["overwrite"] + found["preview"]["maybe_overwrite"]
     assert set(counts) <= set(paths(deleted)) and found["gone"] == []
     assert set(counts) <= run(disk, draft)
+
+
+def test_a_step_that_takes_an_exact_output_knows_its_jobs(client, app, disk):
+    """The converter has other outputs, and runs again while the trials leave. The
+    segmentation takes its output ``image``, which is exact: the plan names each image
+    to come and each label on it, and the labels of the trials are none of them."""
+    labels = [f"{IMAGE}/labels/trial_a", f"{IMAGE}/labels/trial_b"]
+    convert = {"task": world.task("convert_other")}
+    run(disk, document(world.workflow(extra=[trial("a", 0.3), trial("b", 0.7)]), convert=convert))
+    again = convert | {"parameters": {"compression": "zstd"}}
+    draft = document(world.workflow(), convert=again)
+    found = preview(client, app, draft)
+    steps = {step["step"]: step for step in found["preview"]["steps"]}
+    assert steps["convert"]["jobs"] == 8 and steps["segment"]["waiting"] == 8
+    deleted = paths(found["preview"]["overwrite"] + found["preview"]["maybe_overwrite"])
+    assert len(deleted) == 8 + 8 + 8 + 4 + 2
+    assert paths(found["gone"]) == labels
+    after = run(disk, draft)
+    assert set(deleted) - set(labels) <= after and not set(labels) & after
+
+
+def test_an_exact_output_of_a_task_with_other_outputs_is_gone_with_its_step(client, app, disk):
+    """Two steps of one task that has other outputs; one leaves, and Convert runs
+    again. The step that stays writes its own label on each new image, and never the
+    label of the step that left."""
+
+    def other(name: str) -> dict:
+        return {
+            "id": name,
+            "name": name.title(),
+            "task": world.task("segment_other"),
+            "parameters": {"label_name": name},
+            "primary": world.IMAGES,
+        }
+
+    run(disk, document(world.workflow(extra=[other("s1"), other("s2")])))
+    left = sorted(path for path, _ in disk.records if path.endswith("labels/s2"))
+    assert len(left) == 8
+    draft = document(
+        world.workflow(extra=[other("s1")]), convert={"parameters": {"compression": "zstd"}}
+    )
+    found = preview(client, app, draft)
+    assert paths(found["gone"]) == left
+    after = run(disk, draft)
+    assert not set(left) & after and f"{IMAGE}/labels/s1" in after
