@@ -8,7 +8,7 @@
 	import { history, failure } from '../stores/runs.svelte.js';
 	import { selection } from '../stores/selection.svelte.js';
 	import { flow } from '../stores/workflow.svelte.js';
-	import { planTotals, planLine } from './runButton.js';
+	import { planTotals, planLine, onlyScan } from './runButton.js';
 	import { TONE } from './words.js';
 	import { RUNS } from '../words.js';
 	import PlanTab from './PlanTab.svelte';
@@ -24,7 +24,7 @@
 	const next = $derived.by(() => {
 		if (!flow.preview) return '…';
 		if (flow.preview.error) return RUNS.invalid;
-		if (check.length && check.every((reason) => reason.includes('has not probed'))) return RUNS.scanFirst;
+		if (onlyScan(check)) return RUNS.scanFirst;
 		if (check.length) return RUNS.cannotRun(check.length);
 		return planLine(planTotals(flow.preview));
 	});

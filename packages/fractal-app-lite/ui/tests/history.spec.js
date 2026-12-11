@@ -35,6 +35,10 @@ test('the workflow of a run, what changed since, and the way back', async ({ pag
 	const explore = page.getByTestId('node-detail').getByTestId('open-explorer');
 	await expect(explore).toHaveAttribute('data-table', 'images:nuclei');
 	await expect(explore).toHaveAttribute('href', '/explorer/#app=history&node=plate.zarr%2FA%2F1%2F0&table=images%3Anuclei');
+	// A table of regions is not one that the explorer reads: its record has no link.
+	await page.goto(`/projects/${NAME}?node=${encodeURIComponent('plate.zarr/A/1/0/tables/nuclei_ROI_table|')}`);
+	await expect(page.getByTestId('node-detail')).toContainText('nuclei_ROI_table');
+	await expect(page.getByTestId('node-detail').getByTestId('open-explorer')).toHaveCount(0);
 
 	// A new threshold and a step less. The plan says what the next run does, and a
 	// row of the plan leads to its step.

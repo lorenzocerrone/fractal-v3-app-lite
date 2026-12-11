@@ -9,8 +9,15 @@
 	import { newStep, newScan } from '../workflow/newStep.js';
 	import { tick } from 'svelte';
 	import Dag from '../Dag.svelte';
-	import { Segmented, StateChip, stepColour } from '../ui/index.js';
+	import { Segmented, StateChip, stepColour, stateColours } from '../ui/index.js';
 	import { STATES, STEP_COUNTS, SCAN, TEMPORARY, OUTLINE } from '../words.js';
+
+	// The `data-state` of a count is the key that the tests read ("jobs", "refused"),
+	// and it takes the place of the chip's own: the colours of the scale go inline.
+	const chipColours = (scale) => {
+		const { strong, soft } = stateColours(scale);
+		return `--strong: ${strong}; --soft: ${soft}`;
+	};
 
 	const VIEWS = Object.entries(OUTLINE.views).map(([value, one]) => ({ value, ...one }));
 
@@ -146,7 +153,7 @@
 							<span class="refuse" title={OUTLINE.noTaskTitle}>{OUTLINE.noTask}</span>
 						{:else if state}
 							{#each STEP_COUNTS as one (one.key)}
-								{#if state[one.key]}<StateChip state={STATES[one.state].scale} quiet count={state[one.key]} title={one.title} data-state={one.state} data-count={state[one.key]}
+								{#if state[one.key]}<StateChip state={STATES[one.state].scale} quiet count={state[one.key]} title={one.title} data-state={one.state} data-count={state[one.key]} style={chipColours(STATES[one.state].scale)}
 										>{one.word}</StateChip
 									>{/if}
 							{/each}

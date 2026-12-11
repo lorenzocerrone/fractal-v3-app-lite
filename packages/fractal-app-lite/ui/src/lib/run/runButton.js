@@ -89,6 +89,10 @@ export function runProgress(run, jobs = null) {
 
 const SCAN = 'has not probed';
 
+/** Whether the only reasons that a run cannot start are scans of the raw data that
+ * have not read their source yet: the page offers the scan, not the reasons. */
+export const onlyScan = (reasons) => reasons.length > 0 && reasons.every((reason) => reason.includes(SCAN));
+
 /**
  * The run button: its words, whether it is enabled, and what a click does
  * (`run`, `confirm`: a run that deletes nodes asks first, `stop`, or null). `jobs`,
@@ -137,7 +141,7 @@ export function runButton({
 	if (reasons.length) {
 		return off('refused', `Cannot run · ${many(reasons.length, 'reason')}`, reasons.join('\n'), {
 			reasons,
-			scan: reasons.every((reason) => reason.includes(SCAN))
+			scan: onlyScan(reasons)
 		});
 	}
 	const totals = planTotals(answer);

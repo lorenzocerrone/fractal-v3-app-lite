@@ -12,6 +12,18 @@ test('the edges of the graph: their type, their argument, their problems, and a 
 	const name = 'graph';
 	await demo(request, name);
 	await openProject(page, name);
+	// The count "to run" of a step in the outline is in the colour of new nodes.
+	const toRun = page.locator('[data-testid="outline-row"][data-step="convert"] [data-state="torun"]');
+	await expect(toRun).toBeVisible();
+	const colours = await toRun.evaluate((chip) => {
+		const probe = document.createElement('span');
+		probe.style.color = 'var(--state-new)';
+		document.body.append(probe);
+		const want = getComputedStyle(probe).color;
+		probe.remove();
+		return { want, have: getComputedStyle(chip).color };
+	});
+	expect(colours.have).toBe(colours.want);
 	await page.getByTestId('outline-view').locator('[data-value="graph"]').click();
 
 	// The demo reads the image of convert twice, and the label of segment and the

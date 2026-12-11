@@ -1,7 +1,7 @@
 // Run with `node --test` (pixi run -e app ui-unit).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { viewTarget, viewAddress, canView, labelSwitch, numbers, corners, onScreen, canExplore, explorerAddress, explorerTable, explorerResults } from './window.js';
+import { viewTarget, viewAddress, canView, labelSwitch, numbers, corners, onScreen, canExplore, explorerAddress, explorerTable, explorerResults, isRoiTable } from './window.js';
 
 test('what the viewer opens for a node', () => {
 	const image = { type: 'image', path: 'plate.zarr/A/1/0', name: '0' };
@@ -110,6 +110,10 @@ test('the explorer opens a table: the tables of its name in its image, or the ta
 	assert.equal(explorerTable({ type: 'table', path: 'plate.zarr/A/1/0/tables/nuclei', ghost: true }, image), null);
 	assert.equal(explorerTable({ type: 'table', path: 'plate.zarr/A/1/0/tables/nuclei' }, null), null);
 	assert.equal(explorerTable({ type: 'image', path: 'plate.zarr/A/1/0' }, plate), null);
+	// A table of regions: the explorer reads feature tables only.
+	assert.equal(explorerTable({ type: 'table', path: 'plate.zarr/A/1/0/tables/nuclei_ROI_table' }, image), null);
+	assert.equal(explorerTable({ type: 'table', path: 'plate.zarr/A/1/0/tables/FOV_ROI_table' }, image), null);
+	assert.ok(isRoiTable('well_ROI_table') && !isRoiTable('nuclei') && !isRoiTable('roi_tables_measured'));
 });
 
 test('the results of a run: the plate, on a table that the run made, or on the list of its tables', () => {
@@ -127,4 +131,24 @@ test('the results of a run: the plate, on a table that the run made, or on the l
 	// No table with data, or no plate: nothing to explore.
 	assert.equal(explorerResults([plate, image, { ...nuclei, state: 'no_data' }], 'r2'), null);
 	assert.equal(explorerResults([image, nuclei], 'r2'), null);
+});
+
+test('the results of a run: the table it made last, before a table of the same run made earlier', () => {
+	const plate = { type: 'plate', path: 'plate.zarr' };
+	const image = { type: 'image', path: 'plate.zarr/A/1/0', parent: { path: 'plate.zarr/A/1' } };
+	const mark = { run: 'r', job: 'j' };
+	const from = (primary, secondary = {}) => ({ primary: { path: primary }, secondary });
+	const label = { type: 'label', path: 'plate.zarr/A/1/0/labels/nuclei', parent: { path: image.path }, job_mark: mark, provenance: from(image.path) };
+	const table = (name, provenance) => ({ type: 'table', path: `plate.zarr/A/1/0/tables/${name}`, parent: { path: image.path }, job_mark: mark, provenance });
+	// A segmentation writes the label and a table of regions; a measurement reads the label.
+	const regions = table('nuclei_ROI_table', from(image.path));
+	const measured = table('measured', from(image.path, { label: { path: label.path } }));
+	// "a" sorts first, and is a feature table made with the label, at the depth of the regions.
+	const early = table('a_counts', from(image.path));
+	assert.deepEqual(explorerResults([plate, image, label, early, regions, measured], 'r'), { path: 'plate.zarr', table: 'images:measured' });
+	// Two tables at the last depth, of two names: the list.
+	const other = table('b_measured', from(image.path, { labels: [{ path: label.path }] }));
+	assert.deepEqual(explorerResults([plate, image, label, regions, measured, other], 'r'), { path: 'plate.zarr', table: null });
+	// Only a table of regions: the list, not a table the explorer cannot read.
+	assert.deepEqual(explorerResults([plate, image, label, regions], 'r'), { path: 'plate.zarr', table: null });
 });

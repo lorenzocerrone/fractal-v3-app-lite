@@ -12,6 +12,7 @@
 	import { flow, stepState, stepCounts } from './stores/workflow.svelte.js';
 	import { stepProgress, filled } from './run/progress.js';
 	import { GRAPH, STATES } from './words.js';
+	import { stateColours } from './ui/index.js';
 	import { layout } from './workflow/layout.js';
 	import { graphEdges, edgeKind, mainLink, linkProblem, worst, linkWords, lineage } from './workflow/edges.js';
 
@@ -129,23 +130,26 @@
 		return last ? stepProgress(last, history.run?.run === last.run ? history.run.jobs || null : null) : {};
 	});
 
-	/** The state of a step for its box, a key of the scale of colours: what the next
-	 * run does for it; during a run, `running` while jobs of it run, and `queued` while
-	 * its jobs wait for others. */
+	/** The state of a step for its box, a key of `STATES`: during a run, `running`
+	 * while jobs of it run, and `queued` while its jobs wait for others; `failed` when
+	 * jobs of it failed in the run on the page; otherwise what the next run does for
+	 * it. Its colours are those of the scale of the state. */
 	function stateOf(node) {
 		if (node.scan) return null;
 		const now = progress[node.id];
 		if (active && now?.running) return 'running';
 		if (active && now?.total && now.done + now.failed < now.total) return 'queued';
+		if (now?.failed) return 'failed';
 		const state = stepState(node.id);
 		if (!state) return null;
-		if (state.refused) return 'failed';
-		if (state.jobs) return 'new';
+		if (state.refused) return 'refused';
+		if (state.jobs) return 'torun';
 		if (state.waiting) return 'queued';
 		if (state.blocked) return 'blocked';
 		if (state.closed || state.exist) return 'exists';
 		return null;
 	}
+	const scaleOf = (state) => (state ? STATES[state]?.scale : null) ?? null;
 	const titleOf = (node, state) => {
 		const now = progress[node.id];
 		return [
@@ -201,12 +205,12 @@
 			class:scan={node.scan}
 			data-testid="dag-node"
 			data-step={node.id}
-			data-state={state}
+			data-state={scaleOf(state)}
 			data-done={running ? now.done + now.failed : null}
 			data-total={running ? now.total : null}
 			data-failed={now?.failed || null}
-			style:--strong={state ? `var(--state-${state})` : null}
-			style:--soft={state ? `var(--state-${state}-soft)` : null}
+			style:--strong={state ? stateColours(scaleOf(state)).strong : null}
+			style:--soft={state ? stateColours(scaleOf(state)).soft : null}
 			class:open={selected === node.id}
 			class:temporary={node.temporary}
 			class:dim={dimNode(node.id)}
@@ -386,7 +390,7 @@
 	.node .failed text {
 		font-size: var(--text-xs);
 		font-weight: var(--weight-bold);
-		fill: #fff;
+		fill: var(--card);
 		pointer-events: none;
 	}
 	.legend {

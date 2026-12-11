@@ -111,37 +111,75 @@ export function explorerAddress(dataset, path, table = null) {
 	return `/explorer/#${query}`;
 }
 
+/** Whether a table is a table of regions by its name (`FOV_ROI_table`,
+ * `nuclei_ROI_table`, `well_ROI_table`): the explorer reads feature tables only,
+ * and the node record does not say the type of a table, so its name is the hint. */
+export const isRoiTable = (name) => /(^|_)roi_table$/i.test(name ?? '');
+
 /**
  * Where the explorer opens a table node: `{ path, table }` for `explorerAddress`, or
  * null. A table of an image opens its image, with the tables of that name
  * (`images:<name>`); a table of a plate opens the plate, with the table. The explorer
- * shows no table of a well, and a table that is not in the folder `tables` of what
- * holds it is not one that it finds. `parent` is the node record that holds it.
+ * shows no table of a well, nor a table of regions, and a table that is not in the
+ * folder `tables` of what holds it is not one that it finds. `parent` is the node
+ * record that holds it.
  */
 export function explorerTable(node, parent = null) {
 	if (node?.type !== 'table' || node.ghost || node.state === 'no_data') return null;
 	if (!parent || parent.state === 'no_data' || !['image', 'plate'].includes(parent.type)) return null;
 	const start = `${parent.path}/tables/`;
 	const name = node.path.startsWith(start) ? node.path.slice(start.length) : '';
-	if (!name || name.includes('/')) return null;
+	if (!name || name.includes('/') || isRoiTable(name)) return null;
 	return { path: parent.path, table: parent.type === 'image' ? `images:${name}` : node.path };
 }
 
+/** The paths of the nodes a job read, from the provenance of a node it made. */
+function inputsOf(node) {
+	const provenance = node.provenance ?? {};
+	const paths = [provenance.primary?.path];
+	for (const bound of Object.values(provenance.secondary ?? {})) {
+		for (const one of Array.isArray(bound) ? bound : [bound]) paths.push(one?.path);
+	}
+	return paths.filter(Boolean);
+}
+
 /**
- * Where "Explore results" opens the explorer at the end of a run: the plate, on a
- * table that the run made (`images:<name>` joins the tables of that name in every
- * image of the plate), or on the list of its tables when the run made none. Null when
- * the dataset has no plate, or no table with data. `nodes` are the node records of
- * the dataset, `run` the id of the run.
+ * Where "Explore results" opens the explorer at the end of a run: the plate, on the
+ * table that the run made last (`images:<name>` joins the tables of that name in every
+ * image of the plate), or on the list of its tables when the run made none, or made
+ * last tables of more than one name. "Last" is the depth of a node in the run: a node
+ * that the run made from nodes it made earlier is deeper than they are; a measurement
+ * of a label is deeper than the table of regions made with the label. Null when the
+ * dataset has no plate, or no table with data. `nodes` are the node records of the
+ * dataset, `run` the id of the run.
  */
 export function explorerResults(nodes, run) {
 	const plate = nodes.find((one) => one.type === 'plate' && !one.ghost && one.state !== 'no_data');
 	if (!plate) return null;
 	const holders = new Map(nodes.filter((one) => !one.id).map((one) => [one.path, one]));
 	const tables = nodes.filter((one) => one.type === 'table' && !one.ghost && one.state !== 'no_data');
-	for (const node of tables.filter((one) => run && one.job_mark?.run === run)) {
-		const found = explorerTable(node, holders.get(node.parent?.path) ?? null);
-		if (found) return { path: plate.path, table: found.table };
+	const made = new Map(nodes.filter((one) => run && one.job_mark?.run === run && !one.id).map((one) => [one.path, one]));
+	const depths = new Map();
+	const depth = (node, seen = new Set()) => {
+		if (depths.has(node.path)) return depths.get(node.path);
+		seen.add(node.path);
+		let deepest = 0;
+		for (const path of inputsOf(node)) {
+			const input = made.get(path);
+			if (input && !seen.has(path)) deepest = Math.max(deepest, depth(input, seen) + 1);
+		}
+		depths.set(node.path, deepest);
+		return deepest;
+	};
+	const found = [];
+	for (const node of tables.filter((one) => made.has(one.path))) {
+		const where = explorerTable(node, holders.get(node.parent?.path) ?? null);
+		if (where) found.push({ ...where, depth: depth(node) });
+	}
+	if (found.length) {
+		const most = Math.max(...found.map((one) => one.depth));
+		const last = new Set(found.filter((one) => one.depth === most).map((one) => one.table));
+		return { path: plate.path, table: last.size === 1 ? [...last][0] : null };
 	}
 	return tables.length ? { path: plate.path, table: null } : null;
 }
