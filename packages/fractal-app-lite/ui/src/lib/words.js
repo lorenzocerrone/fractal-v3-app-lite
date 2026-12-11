@@ -244,3 +244,40 @@ export const COMPARE = {
 	defaultQuestion: 'Which label is better?',
 	start: 'Compare'
 };
+
+/** The words of the named versions of the workflow: the panel, and who made each. */
+export const VERSIONS = {
+	title: 'Versions',
+	rail: 'versions',
+	railTitle: 'The named versions of the workflow',
+	close: 'Close the versions',
+	save: 'Save version…',
+	saveTitle: 'Keep the workflow as it is now under a name, to come back to it',
+	name: 'Name',
+	namePlaceholder: 'Before the trials',
+	saveIt: 'Save',
+	cancel: 'Cancel',
+	empty: 'No version yet. Save one before an experiment: to restore it is the way back.',
+	person: 'Person',
+	personTitle: 'A person saved it.',
+	agent: 'Agent',
+	agentTitle: (name) => `${name}, an agent, saved it.`,
+	run: 'Run',
+	runTitle: 'The workflow that this run used.',
+	same: 'The same as now',
+	changes: (count) => `${count} ${count === 1 ? 'change' : 'changes'} since`,
+	since: 'Since this version:',
+	restore: 'Restore',
+	restoreTitle: 'This version takes the place of the workflow. Undo brings yours back.',
+	restoreHeld: 'Take theirs or keep yours first.',
+	reading: 'Reading…'
+};
+
+/** The words of the offer to open a comparison that waits for the person. */
+export const ASKS = {
+	one: (agent) => (agent ? `${agent} asks you to compare two results` : 'A comparison waits for your choice'),
+	many: (count) => `${count} comparisons wait for your choice`,
+	open: 'Open',
+	later: 'Later',
+	laterTitle: 'Hide this until another comparison is opened'
+};

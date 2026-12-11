@@ -9,12 +9,18 @@
 // did (``activity``). The page follows a write that is not its own, see
 // ``workflow.svelte.js``, and says what the agent did in the activity line of
 // ``lib/agent``.
+//
+// The page reads the comparisons that wait for the person when a message says that
+// one was opened, and on each refresh: one can be chosen in another window. The
+// panel of the versions, when it is open, reads its list again on each refresh: a
+// version that was saved and a run that started are news of the dataset.
 import { api, events, readWorkflow } from '../api.js';
 import { page, path, fail } from './page.svelte.js';
 import { catalog } from './catalog.svelte.js';
 import { data } from './data.svelte.js';
 import { load, clear, flush, readPreview, follow } from './workflow.svelte.js';
 import { record, forget } from '../agent/activity.svelte.js';
+import { forgetVersions, versionsChanged, readComparisons } from '../versions/store.svelte.js';
 import { history, putRun, putJob, newestRuns, noRun, readRunAgain } from './runs.svelte.js';
 
 let stopEvents = null;
@@ -52,6 +58,7 @@ export function leave() {
 	left = left.then(() => saved);
 	clear();
 	forget();
+	forgetVersions();
 	noRun();
 	history.runs = [];
 	history.more = false;
@@ -100,6 +107,7 @@ export function receive(message) {
 	for (const summary of message.runs || []) putRun(summary);
 	for (const job of message.jobs || []) putJob(job);
 	if (message.workflow || message.activity?.length) told(message);
+	if (message.comparisons?.length) readComparisons();
 	if (message.refresh || message.resync) {
 		clearTimeout(refreshTimer);
 		refreshTimer = setTimeout(refresh, 150);
@@ -144,6 +152,8 @@ export async function refresh() {
 		data.probes = probes;
 		await readRunAgain();
 		if (gone()) return;
+		versionsChanged();
+		readComparisons();
 		await readPreview();
 	} catch (error) {
 		if (!gone()) fail(error);
