@@ -46,13 +46,30 @@ class PreviewRequest(Body):
     new: bool = False
 
 
+def _a_text(value: str) -> str:
+    """A text that the database and an answer can hold. JSON can write half of a
+    letter (``\\ud800``, a surrogate with no pair), which is no text: no answer
+    could hold it again, and each read of its record would fail."""
+    try:
+        value.encode()
+    except UnicodeEncodeError as error:
+        raise ValueError("the text holds half of a letter: it is not valid Unicode") from error
+    return value
+
+
+Text = Annotated[str, AfterValidator(_a_text)]
+
+
 def _a_name(value: str) -> str:
     """A name as a person types it, with no space around it. It is one line: no
     control character and no end of a line. A space that does not break is a
-    letter of it: a keyboard writes one with the option key."""
-    name = value.strip()
-    lines = any(unicodedata.category(letter) in ("Cc", "Zl", "Zp") for letter in name)
-    if not name or len(name) > MAX_NAME or lines:
+    letter of it: a keyboard writes one with the option key. A name shows: a mark
+    with no width is no name by itself."""
+    name = _a_text(value).strip()
+    kinds = [unicodedata.category(letter) for letter in name]
+    lines = any(kind in ("Cc", "Zl", "Zp") for kind in kinds)
+    shows = any(kind[0] not in "CZ" for kind in kinds)
+    if not shows or len(name) > MAX_NAME or lines:
         raise ValueError(f"a name is one line of at most {MAX_NAME} letters, and not empty")
     return name
 
@@ -69,16 +86,16 @@ class Side(Body):
     """One of the two results of a comparison: the path of its label node, and a
     few words on it for the person who compares."""
 
-    node: str
-    note: Annotated[str, Field(max_length=MAX_NOTE)] = ""
+    node: Text
+    note: Annotated[Text, Field(max_length=MAX_NOTE)] = ""
 
 
 class ComparisonRequest(Body):
     """A question to a person on two results that no number tells apart: ``image``
     is the path of an image node, and ``a`` and ``b`` are two labels of it."""
 
-    question: Annotated[str, Field(max_length=MAX_QUESTION)]
-    image: str
+    question: Annotated[Text, Field(max_length=MAX_QUESTION)]
+    image: Text
     a: Side
     b: Side
 

@@ -21,6 +21,7 @@ VERSIONS = f"/api/datasets/{NAME}/versions"
 PERSON = {"kind": "person"}
 CLAUDE = {"kind": "agent", "name": "Claude"}
 AS_CLAUDE = {"x-fractal-author": "Claude"}
+JSON = {"content-type": "application/json"}
 
 
 class Runner:
@@ -225,6 +226,12 @@ def test_a_version_needs_a_name(client, app):
     assert bad.status_code == 422 and "the name of an author" in bad.json()["detail"]
     assert app.versions(NAME) == []
     assert client.post(VERSIONS, json={"name": "x" * 120}).status_code == 200
+    # A mark with no width is no name by itself. Half of a letter, as JSON can
+    # write it, is no text: the body is sent as it is, since no client writes it.
+    for raw in ('{"name": "\u200b"}', '{"name": "\u00a0"}', r'{"name": "a\ud800b"}'):
+        refused = client.post(VERSIONS, content=raw.encode(), headers=JSON)
+        assert refused.status_code == 422 and refused.json()["detail"], raw
+    assert [one["name"] for one in app.versions(NAME)] == ["x" * 120]
     # A space that does not break, as the option key writes it, is a letter of a name.
     spaced = client.post(VERSIONS, json={"name": "avant\u00a0les essais\u202f!"})
     assert spaced.status_code == 200 and spaced.json()["name"] == "avant\u00a0les essais\u202f!"

@@ -256,6 +256,18 @@ def test_a_comparison_is_of_two_labels_of_one_image(client, app):
     ):
         answer = client.post(COMPARISONS, json=body)
         assert answer.status_code == 422 and answer.json()["detail"], body
+    # Half of a letter, as JSON can write it, is no text in any place of the body:
+    # an answer could not hold the comparison again. The body is sent as it is.
+    half = "\ud800"
+    for body in (
+        ASKED | {"question": f"which{half}?"},
+        ASKED | {"image": IMAGE + half},
+        ASKED | {"a": {"node": A + half, "note": ""}},
+        ASKED | {"b": {"node": B, "note": half}},
+    ):
+        raw = json.dumps(body).encode()
+        answer = client.post(COMPARISONS, content=raw, headers={"content-type": "application/json"})
+        assert answer.status_code == 422 and "not valid Unicode" in answer.json()["detail"], body
     assert client.get(COMPARISONS, params={"state": "closed"}).status_code == 422
     assert [one["id"] for one in client.get(COMPARISONS).json()] == ["c1"]
 
