@@ -1,15 +1,19 @@
 <script>
 	// The workspace of a project, in one page: the outline of the workflow, the
 	// editor of one step, the dataset, and the runs in a drawer at the bottom. What
-	// the user selects in one pane, the others show.
+	// the user selects in one pane, the others show. Above the panes: what an agent
+	// did in the project, and the choice when it wrote while the user was editing.
 	import { untrack } from 'svelte';
-	import { afterNavigate } from '$app/navigation';
+	import { afterNavigate, beforeNavigate } from '$app/navigation';
+	import { page as route } from '$app/state';
 	import { layout, resize, set, view, folded, fold } from '../stores/layout.svelte.js';
 	import { fail } from '../stores/page.svelte.js';
 	import { history, showRun, noRun } from '../stores/runs.svelte.js';
 	import { selection, adopt } from '../stores/selection.svelte.js';
 	import { flow, undo, redo } from '../stores/workflow.svelte.js';
 	import Handle from '../shell/Handle.svelte';
+	import ActivityLine from '../agent/ActivityLine.svelte';
+	import Theirs from '../agent/Theirs.svelte';
 	import DatasetPane from './DatasetPane.svelte';
 	import RunDrawer from '../run/RunDrawer.svelte';
 	import Outline from './Outline.svelte';
@@ -24,6 +28,24 @@
 		if (!navigation.to) return;
 		adopt(navigation.to.url);
 		if (navigation.to.url.searchParams.has('run')) set('drawerOpen', true);
+	});
+
+	// While the person has not chosen between the workflow of another and the
+	// draft, the draft is in this page only, and the page saves nothing: leaving the
+	// project would drop it without a word. So the page stays, and the notice says
+	// why. For a reload or a closed window, the browser asks.
+	let held = $state(false);
+	beforeNavigate((navigation) => {
+		if (!flow.theirs) return;
+		// The same page of the same project: a change of the selection. Another
+		// page of the project, as its viewer, leaves the workspace too.
+		const here = navigation.to?.route.id === route.route.id && navigation.to.params?.name === route.params.name;
+		if (!navigation.willUnload && here) return;
+		navigation.cancel();
+		held = true;
+	});
+	$effect(() => {
+		if (!flow.theirs) held = false;
 	});
 
 	// The scan or the step in the editor: the one of the selection, or the first step.
@@ -80,6 +102,8 @@
 <svelte:window onkeydown={keys} />
 
 <div class="workspace" bind:clientWidth={width} bind:clientHeight={height} data-testid="workspace">
+	<ActivityLine />
+	<Theirs {held} />
 	{#if !full}
 		<div class="panes">
 			{#if noOutline}

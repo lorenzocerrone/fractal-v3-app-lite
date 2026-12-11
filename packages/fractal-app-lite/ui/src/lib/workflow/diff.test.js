@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { normal, same, sameWorkflow } from './normal.js';
-import { diff, selectionText } from './diff.js';
+import { diff, selectionText, changeWords } from './diff.js';
 
 const task = (name) => ({ package: 'example-tasks', name, version: '1.0.0' });
 // The draft of the page, and the same workflow as a run stores its copy.
@@ -177,5 +177,38 @@ test('a selection in a few words', () => {
 	assert.equal(
 		selectionText({ related: [{ type: 'descendant_of', from: [{ step: 'measure', output: 'table' }] }], anchor: 'well' }),
 		'descendant of measure · table; from well'
+	);
+});
+
+test('the changes as phrases with no subject', () => {
+	const step = (id, name, parameters = {}) => ({ id, name, task: task(id), parameters, primary: { from: [] } });
+	const before = { scans: [], steps: [step('segment', 'Segment', { threshold: 0.5 })] };
+	const words = (after) => changeWords(diff(before, after));
+	assert.deepEqual(words(before), []);
+	assert.deepEqual(words({ scans: [], steps: [...before.steps, step('measure', 'Measure')] }), ['added the step Measure']);
+	assert.deepEqual(
+		words({ scans: [], steps: [...before.steps, step('a', 'A'), step('b', 'B'), step('c', 'C')] }),
+		['added the steps A, B and C']
+	);
+	assert.deepEqual(words({ scans: [], steps: [] }), ['removed the step Segment']);
+	assert.deepEqual(words({ scans: [], steps: [step('segment', 'Segment', { threshold: 0.7 })] }), [
+		'set threshold of the step Segment to 0.7'
+	]);
+	assert.deepEqual(words({ scans: [], steps: [step('segment', 'Nuclei', { threshold: 0.5 })] }), [
+		'renamed the step Segment to Nuclei'
+	]);
+	// A parameter that is no longer given is removed, not set; a new one is set.
+	assert.deepEqual(words({ scans: [], steps: [step('segment', 'Segment', {})] }), ['removed threshold of the step Segment']);
+	assert.deepEqual(words({ scans: [], steps: [step('segment', 'Segment', { threshold: 0.5, fill: true })] }), [
+		'set fill of the step Segment to true'
+	]);
+	// A filter or a source that changed: its name, with no part.
+	const filtered = (where) => ({ ...before, filters: { bright: { where } }, sources: { raw: { path: where } } });
+	assert.deepEqual(changeWords(diff(filtered('a'), filtered('b'))), ['changed the filter bright', 'changed the source raw']);
+	assert.deepEqual(changeWords(diff(before, filtered('a'))), ['added the filter bright', 'added the source raw']);
+	// What was added comes first, then each change, with what changed in it.
+	assert.deepEqual(
+		words({ scans: [], steps: [step('segment', 'Nuclei', { threshold: 0.7 }), step('measure', 'Measure')] }),
+		['added the step Measure', 'changed the name and the parameter threshold of the step Nuclei']
 	);
 });

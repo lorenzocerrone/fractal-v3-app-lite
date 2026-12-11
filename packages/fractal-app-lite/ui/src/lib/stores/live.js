@@ -4,11 +4,17 @@
 // jobs that changed, as records, which the page puts in place; and ``refresh`` when
 // the nodes, the probes or anything else changed, for which the page reads again what
 // the server holds. ``resync`` is a refresh too: the page missed events.
-import { api, events } from '../api.js';
+//
+// A message also says the last write of the workflow (``workflow``) and what an agent
+// did (``activity``). The page follows a write that is not its own, see
+// ``workflow.svelte.js``, and says what the agent did in the activity line of
+// ``lib/agent``.
+import { api, events, readWorkflow } from '../api.js';
 import { page, path, fail } from './page.svelte.js';
 import { catalog } from './catalog.svelte.js';
 import { data } from './data.svelte.js';
-import { load, clear, flush, readPreview } from './workflow.svelte.js';
+import { load, clear, flush, readPreview, follow } from './workflow.svelte.js';
+import { record, forget } from '../agent/activity.svelte.js';
 import { history, putRun, putJob, newestRuns, noRun, readRunAgain } from './runs.svelte.js';
 
 let stopEvents = null;
@@ -19,6 +25,9 @@ let refreshTimer = null;
 let entry = 0;
 // The save of the draft of the dataset that the page left.
 let left = Promise.resolve();
+// The news of the workflow and of an agent are read one message after the other: the
+// activity line says them in the order of the server.
+let news = Promise.resolve();
 
 /** What every page reads at its start: the projects and the task packages. */
 export async function start() {
@@ -42,6 +51,7 @@ export function leave() {
 	const saved = flush();
 	left = left.then(() => saved);
 	clear();
+	forget();
 	noRun();
 	history.runs = [];
 	history.more = false;
@@ -63,9 +73,9 @@ export async function enter(name) {
 	// The draft of the dataset before is on the server first: it can be this dataset.
 	await left;
 	if (mine !== entry) return false;
-	let workflow;
+	let found;
 	try {
-		workflow = await api.get(`/datasets/${encodeURIComponent(name)}/workflow`);
+		found = await readWorkflow(name);
 	} catch (error) {
 		if (mine !== entry) return false;
 		if (error.status === 404) page.missing = name;
@@ -74,7 +84,7 @@ export async function enter(name) {
 	}
 	if (mine !== entry) return false;
 	page.name = name;
-	load(workflow);
+	load(found.workflow, found.revision);
 	// The list of the projects shows the one that the user opened last first.
 	api.post(`/datasets/${encodeURIComponent(name)}/open`).catch(() => {});
 	await refresh();
@@ -89,10 +99,27 @@ export function receive(message) {
 	page.busy = message.busy ?? null;
 	for (const summary of message.runs || []) putRun(summary);
 	for (const job of message.jobs || []) putJob(job);
+	if (message.workflow || message.activity?.length) told(message);
 	if (message.refresh || message.resync) {
 		clearTimeout(refreshTimer);
 		refreshTimer = setTimeout(refresh, 150);
 	}
+}
+
+/** The workflow was written, or an agent did something: the page follows the write
+ * when it is not its own, and then says what the agent did. */
+function told(message) {
+	const mine = entry;
+	news = news
+		.then(async () => {
+			if (mine !== entry) return;
+			const change = message.workflow ? await follow(message.workflow) : null;
+			if (mine !== entry) return;
+			record(message.activity || [], change);
+		})
+		.catch((error) => {
+			if (mine === entry) fail(error);
+		});
 }
 
 /** Read again what the server holds for the dataset. */
