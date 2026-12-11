@@ -5,6 +5,7 @@
 	import { selection, select } from '../stores/selection.svelte.js';
 	import { TONE, seconds, where } from './words.js';
 	import RunDetail from './RunDetail.svelte';
+	import { STATES, RUNS } from '../words.js';
 
 	let onlyFailed = $state(false);
 	const run = $derived(history.run);
@@ -18,18 +19,20 @@
 		<RunDetail {run} />
 		<section class="jobs" data-testid="jobs">
 			<div class="row">
-				<h2>Jobs</h2>
+				<h2>{RUNS.jobs}</h2>
 				<span class="muted small">{all.length}</span>
-				{#if failed}<span class="chip refuse">{failed} failed</span>{/if}
+				{#if failed}<span class="chip refuse" data-state="failed" data-count={failed}>{failed} {STATES.failed.word}</span>{/if}
 				<span class="grow"></span>
-				<label class="row small"><input type="checkbox" bind:checked={onlyFailed} />failed only</label>
+				<label class="row small"><input type="checkbox" bind:checked={onlyFailed} />{RUNS.failedOnly}</label>
 			</div>
 			{#if all.length === 0}
 				<div class="muted small">The run started no job.</div>
 			{:else}
 				<div class="list">
 					<table>
-						<thead><tr><th>step</th><th>primary node</th><th>state</th><th class="num">time</th><th></th></tr></thead>
+						<thead
+							><tr><th>{RUNS.step}</th><th>{RUNS.node}</th><th>{RUNS.state}</th><th class="num">{RUNS.time}</th><th></th></tr></thead
+						>
 						<tbody>
 							{#each jobs.slice(0, 400) as job (job.job)}
 								<tr class:chosen={selection.job === job.job}>
@@ -43,7 +46,7 @@
 									>
 									<td><span class="chip {TONE[job.state]}">{job.state}</span></td>
 									<td class="num">{seconds(job.started, job.ended)}</td>
-									<td><button class="quiet" onclick={() => select({ run: run.run, job: job.job })}>log</button></td>
+									<td><button class="quiet" onclick={() => select({ run: run.run, job: job.job })}>{RUNS.log}</button></td>
 								</tr>
 								{#if job.error}
 									<tr><td colspan="5"><pre class="error">{job.error.split('\n').at(-1)}</pre></td></tr>
@@ -57,7 +60,7 @@
 		</section>
 	</div>
 {:else}
-	<div class="muted">No run yet. The button on the bar starts one.</div>
+	<div class="muted">{RUNS.noRunHint}</div>
 {/if}
 
 <style>

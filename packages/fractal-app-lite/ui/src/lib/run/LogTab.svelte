@@ -7,6 +7,7 @@
 	import { history, jobLog, logPart, ended } from '../stores/runs.svelte.js';
 	import { selection, select } from '../stores/selection.svelte.js';
 	import { TONE, seconds, where } from './words.js';
+	import { RUNS } from '../words.js';
 
 	const KEEP = 256 * 1024; // characters of a log that the panel keeps
 	let log = $state(null); // { id, text, start, end, size, harness }
@@ -93,10 +94,10 @@
 			{:else}
 				<span class="muted mono">job {id.slice(0, 13)}…</span>
 			{/if}
-			{#if following}<span class="chip accent" data-testid="log-following">following</span>{/if}
+			{#if following}<span class="chip accent" data-testid="log-following">{RUNS.following}</span>{/if}
 			<span class="grow"></span>
-			{#if log?.start > 0}<button class="quiet" onclick={readAll}>load all</button>{/if}
-			<button class="quiet" title="back to the jobs of the run" onclick={() => select({ job: null })}>close</button>
+			{#if log?.start > 0}<button class="quiet" onclick={readAll}>{RUNS.loadAll}</button>{/if}
+			<button class="quiet" title={RUNS.closeTitle} onclick={() => select({ job: null })}>{RUNS.close}</button>
 		</div>
 		{#if job?.error}<pre class="error">{job.error}</pre>{/if}
 		{#if log?.missing}

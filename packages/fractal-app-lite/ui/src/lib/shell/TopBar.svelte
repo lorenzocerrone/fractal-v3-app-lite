@@ -7,6 +7,7 @@
 	import EditProject from '$lib/projects/EditProject.svelte';
 	import RunButton from '$lib/run/RunButton.svelte';
 	import Activity from './Activity.svelte';
+	import { BAR } from '../words.js';
 
 	const at = (place) => route.url.pathname === place || route.url.pathname.startsWith(`${place}/`);
 	// The project on the page: its title is what a person reads, and its name is
@@ -24,19 +25,17 @@
 	</nav>
 	{#if page.name}
 		<span class="muted">▸</span>
-		<button class="project" title="the title and the description of the project" disabled={!record} onclick={() => (editing = true)}>
+		<button class="project" title={BAR.projectTitle} disabled={!record} onclick={() => (editing = true)}>
 			{#if title !== page.name}<span class="name" data-testid="project-title">{title}</span>{/if}
 			<span class={title !== page.name ? 'mono muted' : 'name'} data-testid="project-name">{page.name}</span>
 		</button>
 		{#if flow.draft}
-			<span class="muted small" data-testid="saved">{flow.saving || dirty() ? 'saving…' : 'saved'}</span>
+			<span class="muted small" data-testid="saved" data-saving={flow.saving || dirty()}
+				>{flow.saving || dirty() ? BAR.saving : BAR.saved}</span
+			>
 			<span class="history">
-				<button class="quiet" disabled={!flow.undo} onclick={undo} aria-label="undo" title="undo a change of the workflow (Ctrl or ⌘ Z)"
-					>↶</button
-				>
-				<button class="quiet" disabled={!flow.redo} onclick={redo} aria-label="redo" title="redo (Ctrl or ⌘ Shift Z)"
-					>↷</button
-				>
+				<button class="quiet" disabled={!flow.undo} onclick={undo} aria-label="undo" title={BAR.undoTitle}>↶</button>
+				<button class="quiet" disabled={!flow.redo} onclick={redo} aria-label="redo" title={BAR.redoTitle}>↷</button>
 			</span>
 		{/if}
 	{/if}
@@ -72,8 +71,8 @@
 		line-height: 1;
 	}
 	.brand {
-		font-size: 15px;
-		font-weight: 600;
+		font-size: var(--text-lg);
+		font-weight: var(--weight-bold);
 		color: var(--ink);
 		text-decoration: none;
 		margin-right: 6px;
@@ -93,10 +92,11 @@
 	.tab.on {
 		background: var(--accent-soft);
 		color: var(--accent);
-		font-weight: 600;
+		font-weight: var(--weight-bold);
 	}
 	.name {
-		font-weight: 600;
+		font-size: var(--text-lg);
+		font-weight: var(--weight-bold);
 	}
 	.project {
 		display: flex;

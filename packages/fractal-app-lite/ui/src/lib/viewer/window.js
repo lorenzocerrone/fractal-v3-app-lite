@@ -102,7 +102,61 @@ export const EXPLORABLE = ['plate', 'well', 'image'];
 /** Whether a node has the button of the explorer. */
 export const canExplore = (node) => EXPLORABLE.includes(node.type) && node.state !== 'no_data' && !node.ghost;
 
-/** The address of the explorer on a node of a dataset of this application. */
-export function explorerAddress(dataset, path) {
-	return `/explorer/#${new URLSearchParams({ app: dataset, node: path })}`;
+/** The address of the explorer on a node of a dataset of this application, and on
+ * one of its tables when `table` is given (a key of the explorer: the path of a
+ * table, or `images:<name>` for the tables of one name in the images of the node). */
+export function explorerAddress(dataset, path, table = null) {
+	const query = new URLSearchParams({ app: dataset, node: path });
+	if (table) query.set('table', table);
+	return `/explorer/#${query}`;
+}
+
+/**
+ * Where the explorer opens a table node: `{ path, table }` for `explorerAddress`, or
+ * null. A table of an image opens its image, with the tables of that name
+ * (`images:<name>`); a table of a plate opens the plate, with the table. The explorer
+ * shows no table of a well, and a table that is not in the folder `tables` of what
+ * holds it is not one that it finds. `parent` is the node record that holds it.
+ */
+export function explorerTable(node, parent = null) {
+	if (node?.type !== 'table' || node.ghost || node.state === 'no_data') return null;
+	if (!parent || parent.state === 'no_data' || !['image', 'plate'].includes(parent.type)) return null;
+	const start = `${parent.path}/tables/`;
+	const name = node.path.startsWith(start) ? node.path.slice(start.length) : '';
+	if (!name || name.includes('/')) return null;
+	return { path: parent.path, table: parent.type === 'image' ? `images:${name}` : node.path };
+}
+
+/**
+ * Where "Explore results" opens the explorer at the end of a run: the plate, on a
+ * table that the run made (`images:<name>` joins the tables of that name in every
+ * image of the plate), or on the list of its tables when the run made none. Null when
+ * the dataset has no plate, or no table with data. `nodes` are the node records of
+ * the dataset, `run` the id of the run.
+ */
+export function explorerResults(nodes, run) {
+	const plate = nodes.find((one) => one.type === 'plate' && !one.ghost && one.state !== 'no_data');
+	if (!plate) return null;
+	const holders = new Map(nodes.filter((one) => !one.id).map((one) => [one.path, one]));
+	const tables = nodes.filter((one) => one.type === 'table' && !one.ghost && one.state !== 'no_data');
+	for (const node of tables.filter((one) => run && one.job_mark?.run === run)) {
+		const found = explorerTable(node, holders.get(node.parent?.path) ?? null);
+		if (found) return { path: plate.path, table: found.table };
+	}
+	return tables.length ? { path: plate.path, table: null } : null;
+}
+
+/**
+ * The click of a link that opens a small window of its own, which the next link of
+ * the same `name` opens in too. A click with a key, or with the middle button, is the
+ * browser's: a tab. A browser that opens no window leaves the link to do its work.
+ */
+export function inWindow(address, name, features) {
+	return (event) => {
+		if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return;
+		const opened = globalThis.open(address, name, features);
+		if (!opened) return;
+		event.preventDefault();
+		opened.focus();
+	};
 }

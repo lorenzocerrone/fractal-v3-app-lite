@@ -10,6 +10,7 @@
 	import { flow } from '../stores/workflow.svelte.js';
 	import { planTotals, planLine } from './runButton.js';
 	import { TONE } from './words.js';
+	import { RUNS } from '../words.js';
 	import PlanTab from './PlanTab.svelte';
 	import JobsTab from './JobsTab.svelte';
 	import LogTab from './LogTab.svelte';
@@ -22,8 +23,9 @@
 	const check = $derived(flow.preview?.check || []);
 	const next = $derived.by(() => {
 		if (!flow.preview) return '…';
-		if (flow.preview.error) return 'the workflow is not valid';
-		if (check.length) return `refused: ${check.length === 1 ? check[0] : `${check.length} reasons`}`;
+		if (flow.preview.error) return RUNS.invalid;
+		if (check.length && check.every((reason) => reason.includes('has not probed'))) return RUNS.scanFirst;
+		if (check.length) return RUNS.cannotRun(check.length);
 		return planLine(planTotals(flow.preview));
 	});
 	// What the next run is, for a test (`data-kind`, as the run button): its words are
@@ -66,29 +68,29 @@
 			class="fold"
 			data-testid="drawer-toggle"
 			aria-expanded={layout.drawerOpen}
-			title={layout.drawerOpen ? 'fold the runs' : 'show the runs'}
+			title={layout.drawerOpen ? RUNS.fold : RUNS.show}
 			onclick={() => set('drawerOpen', !layout.drawerOpen)}
 		>
 			<span class="caret">{layout.drawerOpen ? '▾' : '▴'}</span>
-			<b>Runs</b>
+			<b>{RUNS.title}</b>
 		</button>
 		<div class="tabs" role="tablist" aria-label="the runs of the project">
 			<button role="tab" class="tab" class:on={on('plan')} aria-selected={on('plan')} data-testid="tab-plan" data-kind={plan} onclick={() => show('plan')}>
-				<span>Next run</span>
-				<span class="next" class:warn={check.length > 0 || Boolean(flow.preview?.error)} class:stale={flow.stale}>{next}</span>
+				<span>{RUNS.nextRun}</span>
+				<span class="next" title={check.join('\n') || null} class:warn={check.length > 0 || Boolean(flow.preview?.error)} class:stale={flow.stale}>{next}</span>
 			</button>
 			<button role="tab" class="tab" class:on={on('run')} aria-selected={on('run')} data-testid="tab-run" onclick={() => show('run')}>
 				{#if run}
-					<span>Run {run.number}</span>
+					<span>{RUNS.run(run.number)}</span>
 					<span class="chip {run.error ? 'refuse' : TONE[run.state]}" title={run.error || ''}
 						>{run.error ? failure(run).toLowerCase() : run.state}</span
 					>
 				{:else}
-					<span class="muted">no run yet</span>
+					<span class="muted">{RUNS.noRun}</span>
 				{/if}
 			</button>
 			<button role="tab" class="tab" class:on={on('log')} aria-selected={on('log')} data-testid="tab-log" onclick={() => show('log')}
-				>Log</button
+				>{RUNS.log}</button
 			>
 			<button
 				role="tab"
@@ -96,14 +98,15 @@
 				class:on={on('history')}
 				aria-selected={on('history')}
 				data-testid="tab-history"
-				onclick={() => show('history')}>History · {history.runs.length}{history.more ? '+' : ''}</button
+				onclick={() => show('history')}>{RUNS.history} · {history.runs.length}{history.more ? '+' : ''}</button
 			>
 		</div>
 		<span class="grow"></span>
 		{#if layout.drawerOpen}
 			<button
 				class="quiet"
-				title={layout.drawerMax ? 'show the workflow and the dataset again' : 'fill the page'}
+				title={layout.drawerMax ? RUNS.unfill : RUNS.fill}
+				aria-label={layout.drawerMax ? RUNS.unfill : RUNS.fill}
 				onclick={() => set('drawerMax', !layout.drawerMax)}>{layout.drawerMax ? '⤓' : '⤒'}</button
 			>
 		{/if}
@@ -174,10 +177,10 @@
 	.tab.on {
 		color: var(--ink);
 		border-bottom-color: var(--accent);
-		font-weight: 600;
+		font-weight: var(--weight-bold);
 	}
 	.next {
-		font-weight: 400;
+		font-weight: var(--weight-normal);
 		color: var(--ink);
 		max-width: 46vw;
 		overflow: hidden;

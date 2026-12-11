@@ -15,10 +15,13 @@ test('one page for a project: the selection in the address, and a run button tha
 	await demo(request, name, { rows: 'AB', columns: 2, fields: 2 }, false);
 	await openProject(page, name);
 
-	// No scan has probed: no run can start, and the way to go on is beside the button.
+	// No scan has probed: no run can start, and the bar has one button, the scan. The
+	// run button is in the page, hidden, and says why.
 	await expectRun(page, 'refused', { reasons: 1 });
-	await expect(runButton(page)).toBeDisabled();
+	await expect(runButton(page)).toBeHidden();
+	await expect(scanNow(page)).toBeVisible();
 	await scanNow(page).click();
+	await expect(scanNow(page)).toHaveCount(0);
 	await expectRun(page, 'ready', { jobs: 28 });
 	await expectCount(outlineRow(page, 'Convert'), 'torun', 8);
 	await expectCount(outlineRow(page, 'Well table'), 'queued', 4);

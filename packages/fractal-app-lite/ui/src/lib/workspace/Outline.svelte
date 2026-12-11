@@ -9,7 +9,10 @@
 	import { newStep, newScan } from '../workflow/newStep.js';
 	import { tick } from 'svelte';
 	import Dag from '../Dag.svelte';
-	import { STATES, STEP_COUNTS, SCAN, TEMPORARY } from '../words.js';
+	import { Segmented, StateChip, stepColour } from '../ui/index.js';
+	import { STATES, STEP_COUNTS, SCAN, TEMPORARY, OUTLINE } from '../words.js';
+
+	const VIEWS = Object.entries(OUTLINE.views).map(([value, one]) => ({ value, ...one }));
 
 	let { selected } = $props(); // the id of the scan or of the step in the editor
 
@@ -79,19 +82,23 @@
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div class="outline" data-testid="outline" onkeydown={keys}>
 	<div class="row head">
-		<span class="cap">workflow</span>
+		<h2>{OUTLINE.title}</h2>
 		<span class="grow"></span>
-		<div class="switch" role="group" aria-label="the outline as a list or as a graph">
-			<button class:on={layout.outlineView === 'list'} onclick={() => set('outlineView', 'list')}>list</button>
-			<button class:on={layout.outlineView === 'graph'} onclick={() => set('outlineView', 'graph')}>graph</button>
-		</div>
-		<button class="quiet" title="fold the outline of the workflow" onclick={() => fold('outline', true)}>⟨</button>
+		<Segmented
+			options={VIEWS}
+			value={layout.outlineView === 'graph' ? 'graph' : 'list'}
+			onchange={(value) => set('outlineView', value)}
+			label={OUTLINE.viewsLabel}
+			size="sm"
+			data-testid="outline-view"
+		/>
+		<button class="quiet" title={OUTLINE.fold} aria-label={OUTLINE.fold} onclick={() => fold('outline', true)}>⟨</button>
 	</div>
 
 	{#if layout.outlineView === 'graph'}
 		<div class="graph"><Dag {selected} onselect={(id) => select({ step: id })} onopen={openInput} /></div>
 	{:else}
-		<div class="cap part">scans</div>
+		<h3 class="part">{OUTLINE.scans}</h3>
 		{#each flow.draft.scans as one (one.id)}
 			<button
 				class="item"
@@ -101,25 +108,25 @@
 				data-step={one.id}
 				onclick={() => select({ step: one.id })}
 			>
-				<span class="mark scan" title="a scan">⟳</span>
+				<span class="mark scan" title={OUTLINE.scanMark}>⟳</span>
 				<span class="text">
 					<span class="title">{one.id}</span>
 					<span class="state">
-						{#if !taskOf(one.task, 'scan_tasks')}<span class="refuse">no such task</span>
-						{:else if notProbed(one.id)}<span class={SCAN.unscanned.tone} data-state="unscanned" title={SCAN.unscanned.title}>{SCAN.unscanned.label}</span>
-						{:else}<span class={SCAN.scanned.tone} data-state="scanned" title={SCAN.scanned.title}>{SCAN.scanned.label}</span>{/if}
+						{#if !taskOf(one.task, 'scan_tasks')}<span class="refuse" title={OUTLINE.noTaskTitle}>{OUTLINE.noTask}</span>
+						{:else if notProbed(one.id)}<span class="warn" data-state="unscanned" title={SCAN.unscanned.title}>{SCAN.unscanned.label}</span>
+						{:else}<span class="ok" data-state="scanned" title={SCAN.scanned.title}>{SCAN.scanned.label}</span>{/if}
 					</span>
 				</span>
 			</button>
 		{/each}
 		<select class="adder" onchange={addScan} disabled={!scanTasks.length} aria-label="add a scan">
-			<option value="">+ scan…</option>
+			<option value="">{OUTLINE.addScan}</option>
 			{#each scanTasks as entry, index}
 				<option value={index}>{entry.task.name} · {entry.ref.package} {entry.ref.version}</option>
 			{/each}
 		</select>
 
-		<div class="cap part">steps</div>
+		<h3 class="part">{OUTLINE.steps}</h3>
 		{#each flow.draft.steps as step, index (step.id)}
 			{@const state = stepState(step.id)}
 			<button
@@ -131,24 +138,24 @@
 				data-step={step.id}
 				onclick={() => select({ step: step.id })}
 			>
-				<span class="mark">{index + 1}</span>
+				<span class="mark" style:--step={stepColour(index)}>{index + 1}</span>
 				<span class="text">
 					<span class="title">{step.name || step.id}</span>
 					<span class="state">
 						{#if !taskOf(step.task)}
-							<span class="refuse">no such task</span>
+							<span class="refuse" title={OUTLINE.noTaskTitle}>{OUTLINE.noTask}</span>
 						{:else if state}
 							{#each STEP_COUNTS as one (one.key)}
-								{#if state[one.key]}<span class={STATES[one.state].tone} data-state={one.state} data-count={state[one.key]} title={one.title}
-										>{state[one.key]} {one.word}</span
+								{#if state[one.key]}<StateChip state={STATES[one.state].scale} quiet count={state[one.key]} title={one.title} data-state={one.state} data-count={state[one.key]}
+										>{one.word}</StateChip
 									>{/if}
 							{/each}
 							{#if !STEP_COUNTS.some((one) => state[one.key])}<span data-state="none" title={STATES.none.title}>{STATES.none.label}</span>{/if}
 						{:else}
 							<span>…</span>
 						{/if}
-						{#if failed[step.id]}<span class={STATES.failed.tone} data-state="failed" data-count={failed[step.id]} title={STATES.failed.title}
-								>{failed[step.id]} {STATES.failed.word}</span
+						{#if failed[step.id]}<StateChip state="failed" quiet count={failed[step.id]} title={STATES.failed.title} data-count={failed[step.id]}
+								>{STATES.failed.word}</StateChip
 							>{/if}
 						{#if step.temporary}<span class="temp" data-testid="intermediate" title={TEMPORARY.title}>{TEMPORARY.label}</span>{/if}
 					</span>
@@ -160,15 +167,15 @@
 			onchange={addStep}
 			disabled={!tasks.length}
 			aria-label="add a step"
-			title="The new step comes after the step in the editor"
+			title={OUTLINE.addStepTitle}
 		>
-			<option value="">+ step…</option>
+			<option value="">{OUTLINE.addStep}</option>
 			{#each tasks as entry, index}
 				<option value={index}>{entry.task.name} · {entry.ref.package} {entry.ref.version}</option>
 			{/each}
 		</select>
 		{#if !tasks.length}
-			<div class="muted small hint">Register a task package in <a href="/tasks">Tasks</a> to add a step.</div>
+			<div class="muted small hint"><a href="/tasks">{OUTLINE.noTasks}</a></div>
 		{/if}
 	{/if}
 </div>
@@ -184,30 +191,14 @@
 	.head {
 		padding: 0 4px 4px;
 	}
+	.head h2 {
+		font-size: var(--text-lg);
+	}
 	.part {
 		padding: 8px 4px 2px;
-	}
-	.switch {
-		display: flex;
-		border: 1px solid var(--line);
-		border-radius: 6px;
-		overflow: hidden;
-	}
-	.switch button {
-		border: none;
-		border-radius: 0;
-		padding: 0 8px;
-		font-size: 11px;
-		color: var(--muted);
-	}
-	.switch button.on {
-		background: var(--accent-soft);
-		color: var(--accent);
-		font-weight: 600;
-	}
-	/* The box of the switch cuts what is outside it: the ring is inside the button. */
-	.switch button:focus-visible {
-		outline-offset: -2px;
+		font-size: var(--text-sm);
+		font-weight: var(--weight-medium);
+		color: var(--ink-2);
 	}
 	.item {
 		display: flex;
@@ -228,14 +219,18 @@
 		background: var(--accent-soft);
 		border-color: var(--accent);
 	}
+	/* The number of a step, in the colour of the step: the same as its chip in the
+	   dataset. */
 	.mark {
+		--step: var(--muted);
 		flex: none;
 		width: 20px;
 		height: 20px;
 		border-radius: 50%;
 		background: var(--page);
-		border: 1px solid var(--line);
-		color: var(--muted);
+		border: 1.5px solid var(--step);
+		color: var(--step);
+		font-weight: var(--weight-bold);
 		font-size: 11px;
 		display: flex;
 		align-items: center;
@@ -247,9 +242,9 @@
 		color: var(--offer);
 	}
 	.item.on .mark:not(.scan) {
-		background: var(--accent);
-		border-color: var(--accent);
-		color: #fff;
+		background: var(--step);
+		border-color: var(--step);
+		color: var(--card);
 	}
 	.item.temporary .mark {
 		border-style: dashed;
@@ -273,17 +268,14 @@
 		font-size: 11px;
 		color: var(--muted);
 	}
-	.state .accent {
-		color: var(--accent);
-	}
 	.state .ok {
-		color: var(--ok);
+		color: var(--state-exists);
 	}
 	.state .warn {
-		color: var(--warn);
+		color: var(--state-rerun);
 	}
 	.state .refuse {
-		color: var(--refuse);
+		color: var(--state-failed);
 	}
 	.state .temp {
 		color: var(--temp);

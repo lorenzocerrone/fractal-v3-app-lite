@@ -164,7 +164,7 @@ test('rename, conditions, undo, filters and a file', async ({ page, request }, i
 	await settle(page);
 
 	// A filter, named in the condition, and its rename.
-	await page.getByRole('button', { name: /^filters/ }).click();
+	await page.getByTestId('workflow-filters').click();
 	const filters = page.getByTestId('filters');
 	await filters.getByRole('button', { name: '+ filter' }).click();
 	await filters.getByLabel('name of the filter').fill('bright');
@@ -207,7 +207,8 @@ test('rename, conditions, undo, filters and a file', async ({ page, request }, i
 	// Export, a change, and the import of the file brings the workflow back.
 	await openStep(page, 'Segment nuclei');
 	const download = page.waitForEvent('download');
-	await page.getByRole('button', { name: 'export' }).click();
+	await page.getByTestId('workflow-menu').click();
+	await page.getByTestId('workflow-export').click();
 	const file = join(info.outputPath(), 'workflow.json');
 	await (await download).saveAs(file);
 	const exported = JSON.parse(readFileSync(file, 'utf-8'));

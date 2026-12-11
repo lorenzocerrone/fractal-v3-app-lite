@@ -8,6 +8,8 @@
 	import { flow, replace } from '../stores/workflow.svelte.js';
 	import Filters from '../Filters.svelte';
 	import Sources from '../Sources.svelte';
+	import { Menu } from '../ui/index.js';
+	import { WORKFLOW_BAR } from '../words.js';
 
 	const toggle = (panel) => set('panel', layout.panel === panel ? null : panel);
 
@@ -42,6 +44,12 @@
 		}
 	}
 
+	// The workflow as a file: the actions that a person uses seldom, in a menu.
+	const fileItems = $derived([
+		{ label: WORKFLOW_BAR.export, title: WORKFLOW_BAR.exportTitle, onselect: exportFile, testid: 'workflow-export' },
+		{ label: WORKFLOW_BAR.import, title: WORKFLOW_BAR.importTitle, onselect: () => picker.click(), testid: 'workflow-import' }
+	]);
+
 	function use() {
 		replace(importing.workflow);
 		importing = null;
@@ -53,20 +61,20 @@
 		class="tab"
 		class:on={layout.panel === 'filters'}
 		aria-expanded={layout.panel === 'filters'}
-		title="Conditions with a name, for the selections of every step"
-		onclick={() => toggle('filters')}>filters · {Object.keys(flow.draft.filters || {}).length}</button
+		title={WORKFLOW_BAR.filtersTitle}
+		data-testid="workflow-filters"
+		onclick={() => toggle('filters')}>{WORKFLOW_BAR.filters} · {Object.keys(flow.draft.filters || {}).length}</button
 	>
 	<button
 		class="tab"
 		class:on={layout.panel === 'sources'}
 		aria-expanded={layout.panel === 'sources'}
-		title="Lists of outputs with a name, for the selections of every step"
-		onclick={() => toggle('sources')}>sources · {Object.keys(flow.draft.sources || {}).length}</button
+		title={WORKFLOW_BAR.sourcesTitle}
+		data-testid="workflow-sources"
+		onclick={() => toggle('sources')}>{WORKFLOW_BAR.sources} · {Object.keys(flow.draft.sources || {}).length}</button
 	>
 	<span class="grow"></span>
-	<span class="muted small">the workflow as a file</span>
-	<button class="quiet" onclick={exportFile}>export</button>
-	<button class="quiet" onclick={() => picker.click()}>import…</button>
+	<Menu items={fileItems} label={WORKFLOW_BAR.menu} data-testid="workflow-menu" />
 	<input
 		type="file"
 		accept="application/json,.json"
@@ -121,6 +129,6 @@
 	.tab.on {
 		background: var(--accent-soft);
 		color: var(--accent);
-		font-weight: 600;
+		font-weight: var(--weight-bold);
 	}
 </style>

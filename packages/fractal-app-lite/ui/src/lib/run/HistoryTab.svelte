@@ -5,6 +5,7 @@
 	import { history, moreRuns, failure } from '../stores/runs.svelte.js';
 	import { select } from '../stores/selection.svelte.js';
 	import { TONE, clock, seconds } from './words.js';
+	import { RUNS, STATES } from '../words.js';
 
 	const day = (text) => (text ? new Date(text).toLocaleDateString() : '');
 	const total = (run, key) => run.counts.reduce((sum, step) => sum + (step[key] || 0), 0);
@@ -13,14 +14,14 @@
 <div class="history">
 	<div class="column">
 		{#if history.runs.length === 0}
-			<div class="muted">No run yet. The button on the bar starts one.</div>
+			<div class="muted">{RUNS.noRunHint}</div>
 		{:else}
 			<table data-testid="runs">
 				<thead
 					><tr
-						><th>#</th><th>state</th><th>started</th><th class="num">time</th><th class="num">deleted</th><th class="num"
-							>done</th
-						><th class="num">failed</th></tr
+						><th>#</th><th>{RUNS.state}</th><th>{RUNS.started}</th><th class="num">{RUNS.time}</th><th class="num"
+							>{RUNS.deleted}</th
+						><th class="num">{RUNS.done}</th><th class="num">{RUNS.failed}</th></tr
 					></thead
 				>
 				<tbody>
@@ -47,22 +48,22 @@
 				</tbody>
 			</table>
 			{#if history.more}
-				<div><button class="quiet" onclick={() => moreRuns(page.name).catch(fail)}>load more runs</button></div>
+				<div><button class="quiet" onclick={() => moreRuns(page.name).catch(fail)}>{RUNS.more}</button></div>
 			{/if}
 		{/if}
 	</div>
 
 	<div class="column">
-		<div class="cap">probes of the scans</div>
+		<h3>{RUNS.probes}</h3>
 		{#if data.probes.length === 0}
-			<div class="muted small">No scan has probed.</div>
+			<div class="muted small">{RUNS.noProbe}</div>
 		{:else}
 			<table data-testid="probes">
 				<thead
 					><tr
-						><th>scan</th><th>state</th><th>ended</th><th class="num">new</th><th class="num">changed</th><th class="num"
-							>same</th
-						><th class="num">not seen</th></tr
+						><th>{RUNS.scan}</th><th>{RUNS.state}</th><th>{RUNS.ended}</th><th class="num">{STATES.new.label}</th><th class="num"
+							>{RUNS.changed}</th
+						><th class="num">{RUNS.same}</th><th class="num">{RUNS.notSeen}</th></tr
 					></thead
 				>
 				<tbody>

@@ -12,11 +12,16 @@ test('the edges of the graph: their type, their argument, their problems, and a 
 	const name = 'graph';
 	await demo(request, name);
 	await openProject(page, name);
-	await page.getByTestId('outline').getByRole('button', { name: 'graph', exact: true }).click();
+	await page.getByTestId('outline-view').locator('[data-value="graph"]').click();
 
 	// The demo reads the image of convert twice, and the label of segment and the
 	// table of measure through secondary arguments.
 	await expect(page.getByTestId('dag-edge')).toHaveCount(6);
+	// Each box is in the colour of what the next run does for its step: nothing has
+	// run, so convert runs now and the others wait for it.
+	const box = (step) => page.locator(`[data-testid="dag-node"][data-step="${step}"]`);
+	await expect(box('convert')).toHaveAttribute('data-state', 'new');
+	await expect(box('segment')).toHaveAttribute('data-state', 'queued');
 	await expect(edge(page, 'convert', 'measure')).toHaveClass(/t-image/);
 	await expect(edge(page, 'convert', 'measure')).toHaveClass(/primary/);
 	const label = edge(page, 'segment', 'measure');

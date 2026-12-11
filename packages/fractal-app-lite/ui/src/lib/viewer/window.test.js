@@ -1,7 +1,7 @@
 // Run with `node --test` (pixi run -e app ui-unit).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { viewTarget, viewAddress, canView, labelSwitch, numbers, corners, onScreen, canExplore, explorerAddress } from './window.js';
+import { viewTarget, viewAddress, canView, labelSwitch, numbers, corners, onScreen, canExplore, explorerAddress, explorerTable, explorerResults } from './window.js';
 
 test('what the viewer opens for a node', () => {
 	const image = { type: 'image', path: 'plate.zarr/A/1/0', name: '0' };
@@ -85,4 +85,46 @@ test('the explorer opens a plate, a well or an image with data, by the name of t
 	assert.equal(canExplore({ type: 'well', ghost: true }), false);
 	assert.equal(canExplore({ type: 'table' }), false);
 	assert.equal(explorerAddress('my screen', 'plate.zarr/B/03'), '/explorer/#app=my+screen&node=plate.zarr%2FB%2F03');
+});
+
+test('the explorer opens a table: the tables of its name in its image, or the table of a plate', () => {
+	assert.equal(
+		explorerAddress('demo', 'plate.zarr/A/1/0', 'images:nuclei'),
+		'/explorer/#app=demo&node=plate.zarr%2FA%2F1%2F0&table=images%3Anuclei'
+	);
+	const image = { type: 'image', path: 'plate.zarr/A/1/0' };
+	const plate = { type: 'plate', path: 'plate.zarr' };
+	const well = { type: 'well', path: 'plate.zarr/A/1' };
+	assert.deepEqual(explorerTable({ type: 'table', path: 'plate.zarr/A/1/0/tables/nuclei' }, image), {
+		path: 'plate.zarr/A/1/0',
+		table: 'images:nuclei'
+	});
+	assert.deepEqual(explorerTable({ type: 'table', path: 'plate.zarr/tables/wells' }, plate), {
+		path: 'plate.zarr',
+		table: 'plate.zarr/tables/wells'
+	});
+	// The explorer shows no table of a well; a table elsewhere, or with no data, has none.
+	assert.equal(explorerTable({ type: 'table', path: 'plate.zarr/A/1/tables/well_table' }, well), null);
+	assert.equal(explorerTable({ type: 'table', path: 'plate.zarr/A/1/0/other/nuclei' }, image), null);
+	assert.equal(explorerTable({ type: 'table', path: 'plate.zarr/A/1/0/tables/nuclei', state: 'no_data' }, image), null);
+	assert.equal(explorerTable({ type: 'table', path: 'plate.zarr/A/1/0/tables/nuclei', ghost: true }, image), null);
+	assert.equal(explorerTable({ type: 'table', path: 'plate.zarr/A/1/0/tables/nuclei' }, null), null);
+	assert.equal(explorerTable({ type: 'image', path: 'plate.zarr/A/1/0' }, plate), null);
+});
+
+test('the results of a run: the plate, on a table that the run made, or on the list of its tables', () => {
+	const plate = { type: 'plate', path: 'plate.zarr' };
+	const image = { type: 'image', path: 'plate.zarr/A/1/0', parent: { path: 'plate.zarr/A/1' } };
+	const nuclei = {
+		type: 'table',
+		path: 'plate.zarr/A/1/0/tables/nuclei',
+		parent: { path: 'plate.zarr/A/1/0' },
+		job_mark: { run: 'r2', job: 'j' }
+	};
+	assert.deepEqual(explorerResults([plate, image, nuclei], 'r2'), { path: 'plate.zarr', table: 'images:nuclei' });
+	// A run that made no table: the tables of the plate, as a list.
+	assert.deepEqual(explorerResults([plate, image, nuclei], 'r3'), { path: 'plate.zarr', table: null });
+	// No table with data, or no plate: nothing to explore.
+	assert.equal(explorerResults([plate, image, { ...nuclei, state: 'no_data' }], 'r2'), null);
+	assert.equal(explorerResults([image, nuclei], 'r2'), null);
 });

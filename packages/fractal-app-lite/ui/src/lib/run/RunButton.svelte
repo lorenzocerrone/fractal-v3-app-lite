@@ -9,6 +9,7 @@
 	import { flow } from '../stores/workflow.svelte.js';
 	import { runButton, runProgress, fates } from './runButton.js';
 	import RunConfirm from './RunConfirm.svelte';
+	import { BAR, SCAN_ACTION } from '../words.js';
 
 	const active = $derived(history.runs.find((one) => one.state === 'active'));
 	// The job records of the active run, when the page holds that run.
@@ -42,22 +43,25 @@
 	}
 </script>
 
-{#if button.kind === 'refused' || button.kind === 'invalid'}
-	{#if button.scan}
-		<button
-			class="hint"
-			data-testid="scan-now"
-			disabled={Boolean(page.busy) || Boolean(page.working)}
-			title="A scan has not probed: the scan finds the nodes that the first step takes"
-			onclick={() => scan()}>{page.working === 'scan' ? 'scanning…' : 'scan now'}</button
-		>
-	{:else}
-		<button class="hint" data-testid="run-why" title={button.title} onclick={() => (set('drawerTab', 'plan'), set('drawerOpen', true))}>why?</button>
-	{/if}
+<!-- When the only reasons are scans that have not read the raw data, the bar has one
+     button, the scan: the run button stays in the page, hidden, with what it says. -->
+{#if button.scan}
+	<button
+		class="run run-big primary"
+		data-testid="scan-now"
+		disabled={Boolean(page.busy) || Boolean(page.working)}
+		title={BAR.scanTitle}
+		onclick={() => scan()}>{page.working === 'scan' ? SCAN_ACTION.working : SCAN_ACTION.label}</button
+	>
+{:else if button.kind === 'refused' || button.kind === 'invalid'}
+	<button class="hint" data-testid="run-why" title={BAR.whyTitle} onclick={() => (set('drawerTab', 'plan'), set('drawerOpen', true))}
+		>{BAR.why}</button
+	>
 {/if}
 <button
-	class="run {button.tone}"
+	class="run run-big {button.tone}"
 	class:primary={button.tone === 'primary'}
+	hidden={button.scan}
 	data-testid="run-button"
 	data-kind={button.kind}
 	data-jobs={button.jobs}
@@ -78,8 +82,7 @@
 <style>
 	.run {
 		min-width: 132px;
-		padding: 4px 14px;
-		font-weight: 600;
+		padding: 3px 14px;
 		white-space: nowrap;
 	}
 	.run.danger {

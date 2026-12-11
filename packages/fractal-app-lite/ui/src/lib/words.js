@@ -281,3 +281,140 @@ export const ASKS = {
 	later: 'Later',
 	laterTitle: 'Hide this until another comparison is opened'
 };
+
+// The words of the bar, the outline, the graph, the runs and the record of a node.
+
+/** The bar of a project, and the button of the runs. */
+export const BAR = {
+	saved: 'Saved',
+	saving: 'Saving…',
+	undoTitle: 'Undo a change of the workflow (Ctrl or ⌘ Z)',
+	redoTitle: 'Redo (Ctrl or ⌘ Shift Z)',
+	projectTitle: 'The title and the description of the project',
+	cannotRun: 'Cannot run',
+	why: 'Why?',
+	whyTitle: 'The reasons are in the plan of the next run',
+	scanTitle: 'The scan reads the raw data: the first step takes the nodes that it finds'
+};
+
+/** The outline of the workflow, and its graph. */
+export const OUTLINE = {
+	title: 'Workflow',
+	scans: 'Scans',
+	steps: 'Steps',
+	views: {
+		list: { label: 'List', title: 'The scans and the steps in order' },
+		graph: { label: 'Graph', title: 'The steps as a graph: what each one takes from the others' }
+	},
+	viewsLabel: 'The outline as a list or as a graph',
+	fold: 'Fold the outline of the workflow',
+	noTask: 'No such task',
+	noTaskTitle: 'No registered task package has the task of this step',
+	addScan: '+ Scan…',
+	addStep: '+ Step…',
+	addStepTitle: 'The new step comes after the step in the editor',
+	noTasks: 'Register a task package in Tasks to add a step.',
+	scanMark: 'A scan'
+};
+
+/** The graph of the workflow: its edges and the progress of a run in its boxes. */
+export const GRAPH = {
+	kinds: { primary: 'Main input', secondary: 'Other input', indirect: 'Condition or filter' },
+	legend: 'What the lines say',
+	approx: '≈',
+	pending: 'The counts are not final: a step before has not run yet.',
+	open: (argument) => `Click to open ${argument}`,
+	progress: (done, total) => `${done} of ${total} jobs done`,
+	failed: (count) => `${count} ${count === 1 ? 'job' : 'jobs'} failed`
+};
+
+/** The workflow as a whole, above the editor. */
+export const WORKFLOW_BAR = {
+	filters: 'Filters',
+	filtersTitle: 'Conditions with a name, for the selections of every step',
+	sources: 'Sources',
+	sourcesTitle: 'Lists of outputs with a name, for the selections of every step',
+	menu: 'The workflow as a file',
+	export: 'Export…',
+	exportTitle: 'Save the workflow as a JSON file',
+	import: 'Import…',
+	importTitle: 'Read a workflow from a JSON file: the server checks it first'
+};
+
+/** The runs, in their drawer. A head of a table is short, its title says it all. */
+export const RUNS = {
+	title: 'Runs',
+	nextRun: 'Next run',
+	run: (number) => `Run ${number}`,
+	noRun: 'No run yet',
+	noRunHint: 'No run yet. The Run button on the bar starts one.',
+	log: 'Log',
+	history: 'History',
+	invalid: 'The workflow is not valid',
+	scanFirst: 'Scan the raw data first',
+	cannotRun: (count) => `Cannot run · ${count} ${count === 1 ? 'reason' : 'reasons'}`,
+	fold: 'Fold the runs',
+	show: 'Show the runs',
+	fill: 'Fill the page',
+	unfill: 'Show the workflow and the dataset again',
+	step: 'Step',
+	done: 'Done',
+	doneTitle: 'Jobs that ended well',
+	runningTitle: 'Jobs that run, or wait for a place to run',
+	notApplied: 'Not applied',
+	notAppliedTitle: 'Changes of a job that the apply refused',
+	upToDate: '✓',
+	theirNodes: 'Show its nodes',
+	theirNodesTitle: 'Mark the nodes of this run in the dataset',
+	before: 'The run before',
+	after: 'The run after',
+	exploreResults: 'Explore results',
+	exploreResultsTitle: 'The feature tables of the plate in the explorer, in a window of the browser',
+	jobs: 'Jobs',
+	failedOnly: 'Failed only',
+	node: 'Node',
+	state: 'State',
+	time: 'Time',
+	started: 'Started',
+	deleted: 'Deleted',
+	failed: 'Failed',
+	more: 'Load more runs',
+	probes: 'Scans of the raw data',
+	noProbe: 'No scan has read the raw data yet.',
+	scan: 'Scan',
+	ended: 'Ended',
+	changed: 'Changed',
+	same: 'Same',
+	notSeen: 'Not seen',
+	close: 'Close',
+	closeTitle: 'Back to the jobs of the run',
+	following: 'Following',
+	loadAll: 'Load all'
+};
+
+/** The record of a node in the dataset pane. */
+export const NODE_RECORD = {
+	notYet: 'Not yet',
+	notYetTitle: 'The next run creates this node',
+	noData: 'No data',
+	noDataTitle: 'An intermediate node: a run removed its data',
+	close: 'Close the record of the node',
+	exploreTables: 'Explore tables',
+	exploreTablesTitle: 'The feature tables of this node in the explorer, in a window of the browser',
+	exploreTable: 'Explore table',
+	exploreTableTitle: 'This table in the explorer, in a window of the browser: filters, plots, the plate',
+	openIn: 'Open in',
+	delete: 'Delete…',
+	lineage: 'Lineage',
+	attributes: 'Attributes',
+	parameters: 'Parameters',
+	step: 'Step',
+	scan: 'Scan',
+	run: 'Run',
+	probe: 'Scan',
+	task: 'Task',
+	madeFrom: 'Made from',
+	takenBy: 'Taken by',
+	value: 'Value',
+	hash: 'Hash'
+};

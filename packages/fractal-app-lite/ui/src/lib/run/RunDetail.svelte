@@ -1,11 +1,14 @@
 <script>
 	// The record of one run: its state, why it stopped, what it did for each step,
 	// and the workflow that it used.
+	import { data } from '../stores/data.svelte.js';
 	import { look } from '../stores/lens.svelte.js';
+	import { page } from '../stores/page.svelte.js';
 	import { history, ended, failure } from '../stores/runs.svelte.js';
 	import { select } from '../stores/selection.svelte.js';
 	import { TONE, clock, seconds } from './words.js';
-	import { STATES } from '../words.js';
+	import { STATES, RUNS } from '../words.js';
+	import { EXPLORER_WINDOW, EXPLORER_FEATURES, explorerAddress, explorerResults, inWindow } from '../viewer/window.js';
 	import RunWorkflowDiff from './RunWorkflowDiff.svelte';
 
 	let { run } = $props();
@@ -23,6 +26,10 @@
 	);
 	const older = $derived(history.runs.find((one) => one.number === run.number - 1));
 	const newer = $derived(history.runs.find((one) => one.number === run.number + 1));
+
+	// At the end of a run, its results in the explorer: the table that it made.
+	const results = $derived(run.state === 'active' || !page.name ? null : explorerResults(data.nodes, run.run));
+	const resultsAddress = $derived(results ? explorerAddress(page.name, results.path, results.table) : null);
 </script>
 
 <section class="detail" data-testid="run-detail">
@@ -33,11 +40,22 @@
 		<span class="muted small">{clock(run.started)} {seconds(run.started, run.ended)}</span>
 		<span class="grow"></span>
 		{#if run.deleted}<span class="chip">{run.deleted} nodes deleted</span>{/if}
-		<button class="quiet" title="mark the nodes of this run in the dataset" onclick={() => look('run')}>its nodes</button>
-		<button class="quiet" disabled={!older} title="the run before" onclick={() => select({ run: older.run, job: null })}
+		{#if resultsAddress}
+			<a
+				class="button explore"
+				href={resultsAddress}
+				target={EXPLORER_WINDOW}
+				data-testid="explore-results"
+				data-table={results.table}
+				title={RUNS.exploreResultsTitle}
+				onclick={inWindow(resultsAddress, EXPLORER_WINDOW, EXPLORER_FEATURES)}>{RUNS.exploreResults} ↗&#xFE0E;</a
+			>
+		{/if}
+		<button class="quiet" title={RUNS.theirNodesTitle} onclick={() => look('run')}>{RUNS.theirNodes}</button>
+		<button class="quiet" disabled={!older} title={RUNS.before} aria-label={RUNS.before} onclick={() => select({ run: older.run, job: null })}
 			>‹</button
 		>
-		<button class="quiet" disabled={!newer} title="the run after" onclick={() => select({ run: newer.run, job: null })}
+		<button class="quiet" disabled={!newer} title={RUNS.after} aria-label={RUNS.after} onclick={() => select({ run: newer.run, job: null })}
 			>›</button
 		>
 	</div>
@@ -54,11 +72,12 @@
 	<table>
 		<thead>
 			<tr
-				><th>step</th><th class="num" data-state="running" title="jobs that run or wait for a place to run"
-					>{STATES.running.word}</th
-				><th class="num">done</th><th class="num" data-state="failed">{STATES.failed.word}</th
-				><th class="num" title="changesets that the apply refused">refused cs.</th
-				>{#each HELD as state}<th class="num" data-state={state}>{STATES[state].word}</th>{/each}<th data-state="current">{STATES.current.label}</th></tr
+				><th>{RUNS.step}</th><th class="num" data-state="running" title={RUNS.runningTitle}>{STATES.running.label}</th
+				><th class="num" title={RUNS.doneTitle}>{RUNS.done}</th><th class="num" data-state="failed" title={STATES.failed.title}
+					>{STATES.failed.label}</th
+				><th class="num" title={RUNS.notAppliedTitle}>{RUNS.notApplied}</th
+				>{#each HELD as state}<th class="num" data-state={state} title={STATES[state].title}>{STATES[state].label}</th
+				>{/each}<th data-state="current" title={STATES.current.title}>{STATES.current.label}</th></tr
 			>
 		</thead>
 		<tbody>
@@ -73,7 +92,7 @@
 					<td class="num">{step.waiting || ''}</td>
 					<td class="num">{step.blocked || ''}</td>
 					<td class="num">{step.refused || ''}</td>
-					<td>{step.closed ? 'yes' : ''}</td>
+					<td class="ok">{step.closed ? RUNS.upToDate : ''}</td>
 				</tr>
 			{/each}
 		</tbody>
@@ -95,9 +114,18 @@
 		color: var(--refuse);
 	}
 	.bad {
-		color: var(--refuse);
+		color: var(--state-failed);
 	}
 	.live {
+		color: var(--state-running);
+	}
+	.ok {
+		color: var(--state-exists);
+	}
+	.explore {
+		border-color: var(--accent);
+		background: var(--accent-soft);
 		color: var(--accent);
+		font-weight: var(--weight-medium);
 	}
 </style>
