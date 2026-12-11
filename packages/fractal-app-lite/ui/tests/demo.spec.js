@@ -17,7 +17,7 @@ test('the demo story', async ({ page }) => {
 
 	// The scan: the page asks for it before the first run.
 	await showRuns(page);
-	const scanNow = page.getByRole('button', { name: 'scan now' });
+	const scanNow = page.getByTestId('scan-now');
 	await expect
 		.poll(async () => (await scanNow.isVisible()) || (await runButton(page).isEnabled()))
 		.toBe(true);
@@ -31,7 +31,7 @@ test('the demo story', async ({ page }) => {
 	const runs = page.getByTestId('runs');
 	await expect(runs.locator('tbody tr').first()).toContainText('complete');
 	await drawerTab(page, 'plan');
-	await expect(page.getByText('a run changes nothing')).toBeVisible();
+	await expect(page.getByTestId('tab-plan')).toHaveAttribute('data-kind', 'nothing');
 
 	// A new threshold: the plan shows jobs of the segmentation, and no convert.
 	await showWorkflow(page);
@@ -52,5 +52,5 @@ test('the demo story', async ({ page }) => {
 	await expect(last.locator('td').first()).toHaveText('2');
 	await expect(last).toContainText('complete');
 	await drawerTab(page, 'plan');
-	await expect(page.getByText('a run changes nothing')).toBeVisible();
+	await expect(page.getByTestId('tab-plan')).toHaveAttribute('data-kind', 'nothing');
 });

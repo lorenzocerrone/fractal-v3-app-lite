@@ -5,9 +5,13 @@
 	import { history, ended, failure } from '../stores/runs.svelte.js';
 	import { select } from '../stores/selection.svelte.js';
 	import { TONE, clock, seconds } from './words.js';
+	import { STATES } from '../words.js';
 	import RunWorkflowDiff from './RunWorkflowDiff.svelte';
 
 	let { run } = $props();
+
+	// The columns of the counts of the preview, after the ones of the jobs.
+	const HELD = ['exists', 'queued', 'blocked', 'refused'];
 
 	// The jobs that run now, by step: the counts of the run come from the server
 	// as jobs end, and these from the job records as they change.
@@ -50,11 +54,11 @@
 	<table>
 		<thead>
 			<tr
-				><th>step</th><th class="num" title="jobs that run or wait for a place to run">running</th><th class="num">done</th><th
-					class="num">failed</th
-				><th class="num" title="changesets that the apply refused">refused cs.</th><th class="num">exist</th><th class="num"
-					>waiting</th
-				><th class="num">blocked</th><th class="num">refused</th><th>closed</th></tr
+				><th>step</th><th class="num" data-state="running" title="jobs that run or wait for a place to run"
+					>{STATES.running.word}</th
+				><th class="num">done</th><th class="num" data-state="failed">{STATES.failed.word}</th
+				><th class="num" title="changesets that the apply refused">refused cs.</th
+				>{#each HELD as state}<th class="num" data-state={state}>{STATES[state].word}</th>{/each}<th data-state="current">{STATES.current.label}</th></tr
 			>
 		</thead>
 		<tbody>

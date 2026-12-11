@@ -2,15 +2,17 @@
 // functions on the answer of the preview and on the records of a run, with tests
 // for `node --test`.
 
-/** The groups of nodes that a run removes or creates again: key, tone, words. */
-export const GROUPS = [
-	['deleted', 'refuse', 'deleted', 'The workflow no longer requires these nodes.'],
-	['not_seen', 'refuse', 'not seen', 'They come from a node that the last probe did not return.'],
-	['overwrite', 'warn', 'created again', 'The run deletes these nodes and creates them again.'],
-	['maybe_overwrite', 'warn', 'maybe deleted', 'The answer waits for a step that is not closed.']
-];
-
 import { nodeKey } from '../stores/query.js';
+import { STATES } from '../words.js';
+
+/** The groups of nodes that a run removes or creates again: key, tone, words, what
+ * it means, and the state that it says (`lib/words.js`). */
+export const GROUPS = [
+	['deleted', 'deleted', 'The workflow no longer requires these nodes.'],
+	['not_seen', 'deleted', 'They come from a node that the last probe did not return.', 'not seen'],
+	['overwrite', 'rerun', 'The run deletes these nodes and creates them again.'],
+	['maybe_overwrite', 'maybe', 'The answer waits for a step that is not closed.']
+].map(([group, state, about, words = STATES[state].word]) => [group, STATES[state].tone, words, about, state]);
 
 /**
  * The nodes that the next run removes, by group, for a person. They are the groups
@@ -55,19 +57,19 @@ export function planLine(totals) {
 	if (!totals) return '';
 	if (totals.nothing) {
 		const held = [
-			totals.blocked ? `${totals.blocked} blocked` : '',
-			totals.refused ? `${totals.refused} refused` : ''
+			totals.blocked ? `${totals.blocked} ${STATES.blocked.word}` : '',
+			totals.refused ? `${totals.refused} ${STATES.refused.word}` : ''
 		].filter(Boolean);
 		return ['nothing to run', ...held].join(' · ');
 	}
 	return [
 		totals.work ? many(totals.work, 'job') : '',
-		totals.overwrite ? `${totals.overwrite} created again` : '',
+		totals.overwrite ? `${totals.overwrite} ${STATES.rerun.word}` : '',
 		totals.deletes ? `deletes ${totals.deletes}` : '',
-		totals.maybe_overwrite ? `${totals.maybe_overwrite} maybe deleted` : '',
+		totals.maybe_overwrite ? `${totals.maybe_overwrite} ${STATES.maybe.word}` : '',
 		totals.clears ? `clears ${totals.clears}` : '',
-		totals.blocked ? `${totals.blocked} blocked` : '',
-		totals.refused ? `${totals.refused} refused` : ''
+		totals.blocked ? `${totals.blocked} ${STATES.blocked.word}` : '',
+		totals.refused ? `${totals.refused} ${STATES.refused.word}` : ''
 	]
 		.filter(Boolean)
 		.join(' · ');
@@ -89,7 +91,9 @@ const SCAN = 'has not probed';
 
 /**
  * The run button: its words, whether it is enabled, and what a click does
- * (`run`, `confirm`: a run that deletes nodes asks first, `stop`, or null).
+ * (`run`, `confirm`: a run that deletes nodes asks first, `stop`, or null). `jobs`,
+ * `deletes`, `blocked` and `reasons` are the numbers behind the words, on every path,
+ * for a test and for a page that says them otherwise.
  */
 export function runButton({
 	answer = null,
@@ -109,6 +113,9 @@ export function runButton({
 		action: null,
 		reasons: [],
 		scan: false,
+		jobs: 0,
+		deletes: 0,
+		blocked: 0,
 		...more
 	});
 	if (active) {
@@ -137,7 +144,9 @@ export function runButton({
 	if (!totals) return off('loading', 'Run…');
 	if (totals.nothing) {
 		const label = totals.blocked ? `Nothing to run · ${totals.blocked} blocked` : 'Nothing to run';
-		return off('nothing', label, 'The dataset has what the workflow requires: a run changes nothing.');
+		return off('nothing', label, 'The dataset has what the workflow requires: a run changes nothing.', {
+			blocked: totals.blocked
+		});
 	}
 	const parts = [
 		totals.work ? many(totals.work, 'job') : '',
@@ -156,6 +165,9 @@ export function runButton({
 		// `deleted`: the nodes that a run deletes, and that no job creates again.
 		action: totals.deleted ? 'confirm' : 'run',
 		reasons: [],
-		scan: false
+		scan: false,
+		jobs: totals.work,
+		deletes: totals.deletes,
+		blocked: totals.blocked
 	};
 }

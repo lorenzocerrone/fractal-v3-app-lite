@@ -55,6 +55,11 @@
 				title: `${label.get(edge.from)} → ${label.get(edge.to)}`,
 				lines: links.map((link) => ({
 					...linkWords(link, { primaryName: task?.primary?.name, counts }),
+					// The argument, the relation and the counts as keys, for a test: the
+					// words are above. `tally`: { one, many, none } of a secondary input.
+					argument: link.primary ? null : link.argument,
+					relation: link.type ?? null,
+					tally: link.primary ? null : (counts?.secondary?.[link.argument]?.[link.relation] ?? null),
 					problem: linkProblem(link, counts, task?.secondary?.[link.argument])
 				}))
 			};
@@ -192,13 +197,21 @@
 			: '14px'})" data-testid="dag-tip">
 		<div class="title">{tipEdge.title}</div>
 		{#each tipEdge.lines as line}
-			<div class="link">
+			<div class="link" data-testid="dag-tip-link" data-read={line.read} data-argument={line.argument} data-relation={line.relation}>
 				<div><span class="mono">{line.read}</span> → {line.feeds}</div>
-				{#if line.count}<div class="muted">{line.count}</div>{/if}
-				{#if line.problem}<div class={line.problem.level}>{line.problem.text}</div>{/if}
+				{#if line.count}<div
+						class="muted"
+						data-testid="dag-tip-count"
+						data-one={line.tally?.one ?? 0}
+						data-many={line.tally?.many ?? 0}
+						data-none={line.tally?.none ?? 0}>{line.count}</div
+					>{/if}
+				{#if line.problem}<div class={line.problem.level} data-testid="dag-tip-problem" data-level={line.problem.level}
+						>{line.problem.text}</div
+					>{/if}
 			</div>
 		{/each}
-		{#if tipEdge.pending}<div class="muted">The counts are not final: a step before is not closed.</div>{/if}
+		{#if tipEdge.pending}<div class="muted" data-testid="dag-tip-pending">The counts are not final: a step before is not closed.</div>{/if}
 		{#if tipEdge.argument}<div class="muted hint">click to open {tipEdge.argument}</div>{/if}
 	</div>
 {/if}

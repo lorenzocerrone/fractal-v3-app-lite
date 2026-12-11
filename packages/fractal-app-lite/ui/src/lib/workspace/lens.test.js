@@ -2,6 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { lensOf, LENSES } from './lens.js';
+import { STATES } from '../words.js';
 import { treeOf, rowsOf, above, windowOf } from './rows.js';
 
 const node = (path, more = {}) => {
@@ -52,15 +53,18 @@ test('the lenses of the menu', () => {
 
 test('what the next run changes: the fate of a node that exists, and the nodes to come', () => {
 	const found = lensOf({ kind: 'next' }, { answer: ANSWER, nodes: NODES });
-	assert.equal(found.marks.get('plate/A/0/label|').text, 'deleted');
-	assert.equal(found.marks.get('plate/A/0|').text, 'created again');
+	assert.equal(found.marks.get('plate/A/0/label|').state, 'deleted');
+	assert.equal(found.marks.get('plate/A/0|').state, 'rerun');
 	// A node that the run creates again is no second row: the node that exists has the mark.
 	assert.deepEqual(found.ghosts.map((one) => one.path), ['plate/B/0', 'plate/B/0/label']);
 	assert.ok(found.ghosts.every((one) => one.ghost));
 	assert.equal(found.ghosts[0].owner, 'convert');
-	assert.equal(found.marks.get('plate/B/0|').text, 'new');
-	assert.equal(found.marks.get('plate/B/0/label|').text, 'new · waits');
-	assert.equal(found.words, 'The next run: 2 new · 1 created again · 1 deleted.');
+	assert.equal(found.marks.get('plate/B/0|').state, 'new');
+	assert.equal(found.marks.get('plate/B/0/label|').state, 'queued');
+	assert.deepEqual(found.counts, { deleted: 1, rerun: 1, new: 2, cleared: 0 });
+	// The words of the states are the ones of the glossary.
+	assert.equal(found.marks.get('plate/A/0|').text, STATES.rerun.word);
+	assert.equal(found.words, `The next run: 2 new · 1 ${STATES.rerun.word} · 1 deleted.`);
 	assert.deepEqual(found.notes, [
 		'measure · tables: the task says which table nodes it creates when it runs (2 jobs).'
 	]);
@@ -73,9 +77,9 @@ test('a node that no job can create again is deleted, in whatever group the prev
 		gone: [{ path: 'plate/A/0/label', id: null }]
 	};
 	const found = lensOf({ kind: 'next' }, { answer, nodes: NODES });
-	assert.equal(found.marks.get('plate/A/0|').text, 'created again');
-	assert.equal(found.marks.get('plate/A/0/label|').text, 'deleted');
-	assert.equal(found.words, 'The next run: 1 created again · 1 deleted.');
+	assert.equal(found.marks.get('plate/A/0|').state, 'rerun');
+	assert.equal(found.marks.get('plate/A/0/label|').state, 'deleted');
+	assert.deepEqual(found.counts, { rerun: 1, deleted: 1, new: 0, cleared: 0 });
 });
 
 test('a run that changes nothing, a temporary step, and no answer yet', () => {
@@ -83,7 +87,7 @@ test('a run that changes nothing, a temporary step, and no answer yet', () => {
 	assert.equal(lensOf({ kind: 'next' }, { answer: quiet, nodes: NODES }).words, 'The next run changes no node.');
 	const cleared = { ...quiet, cleared: [{ path: 'plate/A/0/label', id: null }], new_more: 3 };
 	const found = lensOf({ kind: 'next' }, { answer: cleared, nodes: NODES });
-	assert.equal(found.marks.get('plate/A/0/label|').text, 'data removed');
+	assert.equal(found.marks.get('plate/A/0/label|').state, 'cleared');
 	assert.equal(found.words, 'The next run: 1 with their data removed.');
 	assert.deepEqual(found.notes, ['3 more new nodes are not in the tree.']);
 	const none = lensOf({ kind: 'next' }, { answer: null, nodes: NODES });
@@ -162,7 +166,7 @@ test('a node that does not exist yet has its place in the tree', () => {
 	assert.deepEqual(keys.slice(5), ['plate/B|', 'plate/B/0|', 'plate/B/0/label|', 'plate/B|unit/0']);
 	const ghost = rows.find((row) => row.key === 'plate/B/0|');
 	assert.ok(ghost.node.ghost);
-	assert.equal(ghost.mark.text, 'new');
+	assert.equal(ghost.mark.state, 'new');
 	// A row says how many marked nodes its node holds: a closed node shows it.
 	const closed = rowsOf(tree, { marks: found.marks, collapsed: new Set(['plate/B|', 'plate/A|']) });
 	assert.deepEqual(

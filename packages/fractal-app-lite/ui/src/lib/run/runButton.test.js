@@ -1,7 +1,8 @@
 // Run with `node --test` (pixi run -e app ui-unit).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { planTotals, planLine, runProgress, runButton, fates } from './runButton.js';
+import { planTotals, planLine, runProgress, runButton, fates, GROUPS } from './runButton.js';
+import { STATES } from '../words.js';
 
 const step = (name, more = {}) => ({
 	step: name,
@@ -37,20 +38,22 @@ test('the totals of a preview, and nothing to do', () => {
 test('the button of a run that can start names its jobs', () => {
 	const button = runButton({ answer: answer([step('convert', { jobs: 8 }), step('segment', { waiting: 8 })]) });
 	assert.equal(button.kind, 'ready');
-	assert.equal(button.label, 'Run · 16 jobs');
+	assert.equal(button.jobs, 16);
+	assert.equal(button.deletes, 0);
+	assert.match(button.label, /16/);
 	assert.equal(button.title, '8 start now, 8 wait for them');
 	assert.equal(button.action, 'run');
 	assert.equal(button.disabled, false);
-	assert.equal(runButton({ answer: answer([step('a', { jobs: 1 })]) }).label, 'Run · 1 job');
+	assert.equal(runButton({ answer: answer([step('a', { jobs: 1 })]) }).jobs, 1);
 });
 
 test('a run that deletes nodes that no job creates again asks first', () => {
 	const again = runButton({ answer: answer([step('a', { jobs: 2 })], { preview: { overwrite: [ref('x'), ref('y')] } }) });
 	assert.equal(again.action, 'run');
-	assert.equal(again.label, 'Run · 2 jobs');
+	assert.deepEqual([again.jobs, again.deletes], [2, 0]);
 	const gone = runButton({ answer: answer([step('a')], { preview: { deleted: [ref('x'), ref('y'), ref('z')] } }) });
 	assert.equal(gone.action, 'confirm');
-	assert.equal(gone.label, 'Run · deletes 3');
+	assert.deepEqual([gone.jobs, gone.deletes], [0, 3]);
 });
 
 test('a node that no job can create again is deleted, and the run asks first', () => {
@@ -69,9 +72,9 @@ test('a node that no job can create again is deleted, and the run asks first', (
 	const totals = planTotals(found);
 	assert.deepEqual([totals.deleted, totals.overwrite, totals.maybe_overwrite, totals.deletes], [2, 2, 0, 2]);
 	const button = runButton({ answer: found });
-	assert.equal(button.label, 'Run · 2 jobs · deletes 2');
+	assert.deepEqual([button.jobs, button.deletes], [2, 2]);
 	assert.equal(button.action, 'confirm');
-	assert.equal(planLine(totals), '2 jobs · 2 created again · deletes 2');
+	assert.equal(planLine(totals), `2 jobs · 2 ${STATES.rerun.word} · deletes 2`);
 	// With no such node, the groups are the ones of the preview.
 	const plain = answer([step('a')], { preview: { deleted: [ref('x')], overwrite: [ref('y')] } });
 	assert.deepEqual(fates(plain).deleted, [ref('x')]);
@@ -83,12 +86,17 @@ test('a node that no job can create again is deleted, and the run asks first', (
 test('nothing to run, a refused request and a workflow that is not valid', () => {
 	const nothing = runButton({ answer: answer([step('a', { exist: 4, blocked: 2 })]) });
 	assert.equal(nothing.kind, 'nothing');
-	assert.equal(nothing.label, 'Nothing to run · 2 blocked');
+	assert.equal(nothing.blocked, 2);
+	assert.equal(nothing.jobs, 0);
+	// The blocked jobs are on every path: a run that can start, and one that cannot.
+	assert.equal(runButton({ answer: answer([step('a', { jobs: 3, blocked: 1 })]) }).blocked, 1);
+	assert.equal(runButton({ answer: answer([step('a', { jobs: 3 })]) }).blocked, 0);
+	assert.equal(runButton({}).blocked, 0);
 	assert.equal(nothing.disabled, true);
 
 	const scan = runButton({ answer: answer([step('a')], { check: ['the scan s has not probed'] }) });
 	assert.equal(scan.kind, 'refused');
-	assert.equal(scan.label, 'Cannot run · 1 reason');
+	assert.equal(scan.reasons.length, 1);
 	assert.equal(scan.scan, true);
 	const other = runButton({ answer: answer([step('a')], { check: ['the scan s has not probed', 'no task'] }) });
 	assert.equal(other.scan, false);
@@ -96,7 +104,7 @@ test('nothing to run, a refused request and a workflow that is not valid', () =>
 
 	const invalid = runButton({ answer: { error: 'the workflow is not valid', check: ['the workflow is not valid'] } });
 	assert.equal(invalid.kind, 'invalid');
-	assert.equal(invalid.label, 'Cannot run');
+	assert.equal(invalid.disabled, true);
 });
 
 test('the page waits: no preview yet, a draft that the preview has not read, a busy dataset', () => {
@@ -128,5 +136,15 @@ test('one line for the next run', () => {
 	const line = planLine(
 		planTotals(answer([step('a', { jobs: 6, blocked: 1 })], { preview: { overwrite: [ref('x')], deleted: [ref('y')] } }))
 	);
-	assert.equal(line, '6 jobs · 1 created again · deletes 1 · 1 blocked');
+	assert.equal(line, `6 jobs · 1 ${STATES.rerun.word} · deletes 1 · 1 ${STATES.blocked.word}`);
+});
+
+test('the groups of the plan say the states of the glossary', () => {
+	assert.deepEqual(
+		GROUPS.map((one) => one[4]),
+		['deleted', 'deleted', 'rerun', 'maybe']
+	);
+	const overwrite = GROUPS.find(([group]) => group === 'overwrite');
+	assert.equal(overwrite[2], STATES.rerun.word);
+	assert.equal(overwrite[1], STATES.rerun.tone);
 });

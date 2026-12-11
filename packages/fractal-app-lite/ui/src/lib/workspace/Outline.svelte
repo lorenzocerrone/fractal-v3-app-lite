@@ -9,6 +9,7 @@
 	import { newStep, newScan } from '../workflow/newStep.js';
 	import { tick } from 'svelte';
 	import Dag from '../Dag.svelte';
+	import { STATES, STEP_COUNTS, SCAN, TEMPORARY } from '../words.js';
 
 	let { selected } = $props(); // the id of the scan or of the step in the editor
 
@@ -105,8 +106,8 @@
 					<span class="title">{one.id}</span>
 					<span class="state">
 						{#if !taskOf(one.task, 'scan_tasks')}<span class="refuse">no such task</span>
-						{:else if notProbed(one.id)}<span class="warn">has not probed</span>
-						{:else}<span class="ok">probed</span>{/if}
+						{:else if notProbed(one.id)}<span class={SCAN.unscanned.tone} data-state="unscanned" title={SCAN.unscanned.title}>{SCAN.unscanned.label}</span>
+						{:else}<span class={SCAN.scanned.tone} data-state="scanned" title={SCAN.scanned.title}>{SCAN.scanned.label}</span>{/if}
 					</span>
 				</span>
 			</button>
@@ -137,17 +138,19 @@
 						{#if !taskOf(step.task)}
 							<span class="refuse">no such task</span>
 						{:else if state}
-							{#if state.jobs}<span class="accent" title="jobs that a run starts now">{state.jobs} to run</span>{/if}
-							{#if state.waiting}<span title="candidates that wait for another job">{state.waiting} waiting</span>{/if}
-							{#if state.exist}<span class="ok" title="applied jobs">{state.exist} exist</span>{/if}
-							{#if state.blocked}<span class="warn" title="candidates with no node for an argument">{state.blocked} blocked</span>{/if}
-							{#if state.refused}<span class="refuse">{state.refused} refused</span>{/if}
-							{#if !(state.jobs || state.waiting || state.exist || state.blocked || state.refused)}<span>no candidate</span>{/if}
+							{#each STEP_COUNTS as one (one.key)}
+								{#if state[one.key]}<span class={STATES[one.state].tone} data-state={one.state} data-count={state[one.key]} title={one.title}
+										>{state[one.key]} {one.word}</span
+									>{/if}
+							{/each}
+							{#if !STEP_COUNTS.some((one) => state[one.key])}<span data-state="none" title={STATES.none.title}>{STATES.none.label}</span>{/if}
 						{:else}
 							<span>…</span>
 						{/if}
-						{#if failed[step.id]}<span class="refuse" title="in the last run">{failed[step.id]} failed</span>{/if}
-						{#if step.temporary}<span class="temp">temporary</span>{/if}
+						{#if failed[step.id]}<span class={STATES.failed.tone} data-state="failed" data-count={failed[step.id]} title={STATES.failed.title}
+								>{failed[step.id]} {STATES.failed.word}</span
+							>{/if}
+						{#if step.temporary}<span class="temp" data-testid="intermediate" title={TEMPORARY.title}>{TEMPORARY.label}</span>{/if}
 					</span>
 				</span>
 			</button>

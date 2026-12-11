@@ -2,7 +2,7 @@
 // where each package runs and what uses it, shows each task, and registers and
 // unregisters a package. It installs nothing.
 import { test, expect } from '@playwright/test';
-import { demo, openProject, openStep, runButton } from './helpers.js';
+import { demo, openProject, openStep, expectRun } from './helpers.js';
 
 const PACKAGE = 'example-tasks';
 const exact = (page, text) => page.getByText(text, { exact: true });
@@ -42,8 +42,10 @@ test('a task package: where it runs, its tasks, and it goes and comes back', asy
 	const threshold = task('segment').getByLabel('threshold', { exact: true });
 	await expect(threshold).toBeDisabled();
 	await expect(threshold).toHaveAttribute('placeholder', '0.5');
-	await expect(task('segment')).toContainText('default 0.5');
-	await expect(task('segment')).toContainText('> 0 · < 1');
+	await expect(task('segment').locator('[data-testid="param-default"][data-name="threshold"]')).toHaveAttribute('data-value', '0.5');
+	const limits = task('segment').locator('[data-testid="param-limits"][data-name="threshold"]');
+	await expect(limits).toHaveAttribute('data-exclusive-minimum', '0');
+	await expect(limits).toHaveAttribute('data-exclusive-maximum', '1');
 	// The address holds the task: a reload keeps it, and a click folds it.
 	await page.reload();
 	await expect(task('segment')).toHaveAttribute('data-open', 'true');
@@ -76,7 +78,7 @@ test('a task package: where it runs, its tasks, and it goes and comes back', asy
 
 	// The project says it, and leads back here.
 	await openProject(page, 'tasks-a');
-	await expect(runButton(page)).toContainText('Cannot run');
+	await expectRun(page, 'refused');
 	await page.getByTestId('outline-row').filter({ has: exact(page, 'Segment nuclei') }).click();
 	const lost = page.getByTestId('step-editor');
 	await expect(lost).toContainText('No registered manifest has the task');
@@ -100,7 +102,7 @@ test('a task package: where it runs, its tasks, and it goes and comes back', asy
 	await expect(found).toHaveCount(0);
 	await expect(missing).toHaveCount(0);
 	await openProject(page, 'tasks-a');
-	await expect(runButton(page)).toContainText(/Run · \d+ jobs?/);
+	await expectRun(page, 'ready');
 });
 
 test('how a package gets an environment, and what the application sees', async ({ page, request }) => {

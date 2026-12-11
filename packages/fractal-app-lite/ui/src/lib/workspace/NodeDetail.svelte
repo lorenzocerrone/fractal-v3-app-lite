@@ -215,7 +215,7 @@
 						: ', after the job that its job waits for'}.
 				</div>
 			{:else if mark}
-				<div class="note {mark.tone}" data-testid="node-mark">{mark.title}</div>
+				<div class="note {mark.tone}" data-testid="node-mark" data-state={mark.state ?? null}>{mark.title}</div>
 			{/if}
 			{#if lineage}
 				<div class="part">
@@ -256,7 +256,7 @@
 						{/if}
 						{#if from.length}
 							<dt>made from</dt>
-							<dd class="links">
+							<dd class="links" data-testid="node-from">
 								{#each from.slice(0, 8) as one}
 									<div>
 										<span class="muted">{one.name}</span>
@@ -274,7 +274,7 @@
 						{/if}
 						{#if takers.length}
 							<dt>taken by</dt>
-							<dd class="links">
+							<dd class="links" data-testid="node-takers">
 								{#each takers as one}
 									<div>
 										<button class="link" onclick={() => select({ step: one.step }, { link: true })}>{one.step}</button>

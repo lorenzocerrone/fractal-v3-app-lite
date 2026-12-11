@@ -3,7 +3,7 @@
 import { test, expect } from '@playwright/test';
 import { rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { demo, openProject, showRuns, showWorkflow, drawerTab, runButton, runState, runRow, jobs } from './helpers.js';
+import { demo, openProject, showRuns, showWorkflow, drawerTab, runButton, runState, runRow, jobs, expectRun } from './helpers.js';
 
 const home = process.env.FRACTAL_LITE_UI_HOME;
 const turn = (name, on) => (on ? writeFileSync(join(home, name), '') : rmSync(join(home, name), { force: true }));
@@ -36,7 +36,7 @@ test('a run that the page follows, a stop and a failure of the framework', async
 	await drawerTab(page, 'run');
 
 	// A stop of the user: the run stops with no error, and no banner.
-	await expect(runButton(page)).toContainText('Stop');
+	await expectRun(page, 'active');
 	await runButton(page).click();
 	await expect(runState(page)).toHaveText('stopped');
 	await expect(page.getByText('Stopped by the user')).toBeVisible();
@@ -64,5 +64,5 @@ test('a run that the page follows, a stop and a failure of the framework', async
 	await expect(runState(page)).toHaveText('complete');
 	await expect(banner).toHaveCount(0);
 	await drawerTab(page, 'plan');
-	await expect(page.getByText('a run changes nothing')).toBeVisible();
+	await expect(page.getByTestId('tab-plan')).toHaveAttribute('data-kind', 'nothing');
 });

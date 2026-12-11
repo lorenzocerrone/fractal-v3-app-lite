@@ -7,9 +7,11 @@
 	import { select } from '../stores/selection.svelte.js';
 	import { flow } from '../stores/workflow.svelte.js';
 	import { GROUPS, planTotals, fates } from './runButton.js';
-	import { where } from './words.js';
+	import { STATES, countsOf, where } from '../words.js';
 
 	let shown = $state({}); // the groups of nodes that are open
+	// The columns of the counts, in the order that they had: to run, exist, queued.
+	const PLAN_COUNTS = countsOf('jobs', 'exist', 'waiting', 'blocked', 'refused');
 
 	const preview = $derived(flow.preview?.preview);
 	const groups = $derived(fates(flow.preview)); // the nodes that the run removes, by what happens to them
@@ -43,23 +45,18 @@
 			<table>
 				<thead>
 					<tr
-						><th>step</th><th class="num" title="jobs that a run starts now">to run</th><th class="num" title="applied jobs">exist</th
-						><th class="num" title="candidates that wait for another job">waiting</th><th
-							class="num"
-							title="candidates with no node for an argument">blocked</th
-						><th class="num">refused</th><th title="a later run finds no new candidate for the step">closed</th></tr
+						><th>step</th>{#each PLAN_COUNTS as one (one.key)}<th class="num" data-state={one.state} title={one.title}>{one.word}</th>{/each}<th
+							data-state="current"
+							title={STATES.current.title}>{STATES.current.label}</th
+						></tr
 					>
 				</thead>
 				<tbody>
 					{#each preview.steps as step}
 						<tr class="pick" onclick={() => select({ step: step.step }, { link: true })} title="show the step in the editor">
 							<td>{step.step}</td>
-							<td class="num">{step.jobs || ''}</td>
-							<td class="num">{step.exist || ''}</td>
-							<td class="num">{step.waiting || ''}</td>
-							<td class="num">{step.blocked || ''}</td>
-							<td class="num">{step.refused || ''}</td>
-							<td>{step.closed ? 'yes' : ''}</td>
+							{#each PLAN_COUNTS as one (one.key)}<td class="num" data-state={one.state}>{step[one.key] || ''}</td>{/each}
+							<td data-state="current">{step.closed ? 'yes' : ''}</td>
 						</tr>
 					{/each}
 				</tbody>
@@ -71,13 +68,15 @@
 
 	<div class="column">
 		{#if preview}
-			{#each GROUPS as [group, kind, label, about]}
+			{#each GROUPS as [group, kind, label, about, state]}
 				{#if groups[group].length}
 					<div class="group">
 						<button class="quiet" aria-expanded={Boolean(shown[group])} onclick={() => (shown[group] = !shown[group])}
 							>{shown[group] ? '▾' : '▸'}</button
 						>
-						<span class="chip {kind}">{groups[group].length} nodes {label}</span>
+						<span class="chip {kind}" data-testid="plan-group" data-group={group} data-state={state} data-count={groups[group].length}
+							>{groups[group].length} nodes {label}</span
+						>
 						<span class="muted small">{about}</span>
 						{#if shown[group]}
 							<div class="mono refs">

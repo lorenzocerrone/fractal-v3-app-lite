@@ -85,7 +85,7 @@ test('a real plate from raw files to a table of measurements, in the page', asyn
 
 	// The scan finds the wells, and the run converts, segments and measures each image.
 	await showRuns(page);
-	await page.getByRole('button', { name: 'scan now' }).click();
+	await page.getByTestId('scan-now').click();
 	await expect(runButton(page)).toBeEnabled({ timeout: 5 * 60_000 });
 	const nodes = await (await request.get(`/api/datasets/${name}/nodes`)).json();
 	const wells = nodes.filter((node) => node.type === 'well').length;
@@ -98,7 +98,7 @@ test('a real plate from raw files to a table of measurements, in the page', asyn
 	await expect(last.locator('td').nth(5)).toHaveText(String(3 * wells)); // done: one job a step and image
 	await expect(last.locator('td').nth(6)).toHaveText(''); // failed: none
 	await drawerTab(page, 'plan');
-	await expect(page.getByText('a run changes nothing')).toBeVisible();
+	await expect(page.getByTestId('tab-plan')).toHaveAttribute('data-kind', 'nothing');
 
 	// The table of measurements is a node of the dataset.
 	await showDataset(page);

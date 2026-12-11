@@ -187,7 +187,10 @@
 			{/if}
 		</div>
 		{#if found.words}
-			<div class="small words" class:stale={flow.stale} data-testid="lens-words">{found.words}</div>
+			<!-- data-count: the marked nodes, for a test (the words are the lens's). -->
+			<div class="small words" class:stale={flow.stale} data-testid="lens-words" data-count={found.marks.size}
+				>{found.words}</div
+			>
 		{/if}
 		{#each found.notes as note}
 			<div class="small muted">{note}</div>
@@ -224,6 +227,8 @@
 			<div style:height="{shown.before}px"></div>
 			{#each rows.slice(shown.first, shown.last) as row (row.key)}
 				{@const one = row.node}
+				<!-- data-mark: the key of the state of the mark (lib/words.js), or the name
+				     that the lens marks (an argument, an output, a run). -->
 				<!-- svelte-ignore a11y_click_events_have_key_events -->
 				<div
 					class="node {row.mark?.tone ?? ''}"
@@ -238,7 +243,7 @@
 					aria-level={row.depth + 1}
 					data-testid="tree-row"
 					data-key={row.key}
-					data-mark={row.mark?.text ?? null}
+					data-mark={row.mark ? (row.mark.state ?? row.mark.text) : null}
 					style:padding-left="{row.depth * 14 + 4}px"
 					onclick={() => (select({ node: row.key }), box.focus())}
 				>

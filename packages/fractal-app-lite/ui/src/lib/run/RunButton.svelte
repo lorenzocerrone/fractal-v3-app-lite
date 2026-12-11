@@ -46,12 +46,13 @@
 	{#if button.scan}
 		<button
 			class="hint"
+			data-testid="scan-now"
 			disabled={Boolean(page.busy) || Boolean(page.working)}
 			title="A scan has not probed: the scan finds the nodes that the first step takes"
 			onclick={() => scan()}>{page.working === 'scan' ? 'scanning…' : 'scan now'}</button
 		>
 	{:else}
-		<button class="hint" title={button.title} onclick={() => (set('drawerTab', 'plan'), set('drawerOpen', true))}>why?</button>
+		<button class="hint" data-testid="run-why" title={button.title} onclick={() => (set('drawerTab', 'plan'), set('drawerOpen', true))}>why?</button>
 	{/if}
 {/if}
 <button
@@ -59,6 +60,10 @@
 	class:primary={button.tone === 'primary'}
 	data-testid="run-button"
 	data-kind={button.kind}
+	data-jobs={button.jobs}
+	data-deletes={button.deletes}
+	data-blocked={button.blocked}
+	data-reasons={button.reasons.length}
 	disabled={button.disabled}
 	title={button.title}
 	onclick={click}

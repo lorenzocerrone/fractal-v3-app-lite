@@ -27,9 +27,16 @@ test('the edges of the graph: their type, their argument, their problems, and a 
 	// A hover gives the words of the edge, and dims what is not in its lineage.
 	await label.locator('.head').hover();
 	const tip = page.getByTestId('dag-tip');
-	await expect(tip).toContainText('segment.label');
-	await expect(tip).toContainText('label, derived from');
-	await expect(tip).toContainText(/1 → 1 ×\d+/);
+	const link = tip.locator('[data-testid="dag-tip-link"][data-read="segment.label"]');
+	await expect(link).toHaveAttribute('data-argument', 'label');
+	await expect(link).toHaveAttribute('data-relation', 'derived_from');
+	// Each image finds one label: one to one, and no problem on the edge.
+	const count = link.getByTestId('dag-tip-count');
+	await expect(count).toHaveAttribute('data-one', /^[1-9]\d*$/);
+	await expect(count).toHaveAttribute('data-many', '0');
+	await expect(count).toHaveAttribute('data-none', '0');
+	await expect(link.getByTestId('dag-tip-problem')).toHaveCount(0);
+	await expect(label.locator('.badge')).toHaveCount(0);
 	await edge(page, 'convert_init', 'well_table').locator('.head').hover();
 	await expect(edge(page, 'convert', 'segment')).toHaveClass(/dim/);
 	await expect(edge(page, 'convert_init', 'well_table')).not.toHaveClass(/dim/);
@@ -52,8 +59,8 @@ test('the edges of the graph: their type, their argument, their problems, and a 
 		.selectOption('ancestor_of');
 	await expect(label.locator('.badge.warn')).toBeVisible();
 	await label.focus();
-	await expect(tip).toContainText('no candidate gets a node');
-	await expect(tip).toContainText('not final');
+	await expect(tip.getByTestId('dag-tip-problem')).toHaveAttribute('data-level', 'warn');
+	await expect(tip.getByTestId('dag-tip-pending')).toBeVisible();
 
 	// Space presses an edge too.
 	await edge(page, 'convert_init', 'well_table').focus();
