@@ -2,7 +2,9 @@
 	// The workspace of a project, in one page: the outline of the workflow, the
 	// editor of one step, the dataset, and the runs in a drawer at the bottom. What
 	// the user selects in one pane, the others show. Above the panes: what an agent
-	// did in the project, and the choice when it wrote while the user was editing.
+	// did in the project, the choice when it wrote while the user was editing, and
+	// the offer of a comparison that waits for the person. At the right, the named
+	// versions of the workflow, over the dataset when they are open.
 	import { untrack } from 'svelte';
 	import { afterNavigate, beforeNavigate } from '$app/navigation';
 	import { page as route } from '$app/state';
@@ -14,6 +16,10 @@
 	import Handle from '../shell/Handle.svelte';
 	import ActivityLine from '../agent/ActivityLine.svelte';
 	import Theirs from '../agent/Theirs.svelte';
+	import Versions from '../versions/Versions.svelte';
+	import CompareOffer from '../versions/CompareOffer.svelte';
+	import { versions, openVersions } from '../versions/store.svelte.js';
+	import { VERSIONS } from '../words.js';
 	import DatasetPane from './DatasetPane.svelte';
 	import RunDrawer from '../run/RunDrawer.svelte';
 	import Outline from './Outline.svelte';
@@ -86,6 +92,7 @@
 	const CENTRE = 360; // the least width of the editor
 	const RAIL = 26; // the width of a folded pane
 	const NARROW = 900; // below it, one pane is open beside the editor
+	const VERSIONS_WIDTH = 340; // the panel of the versions, over the dataset
 	$effect(() => {
 		view.narrow = width > 0 && width < NARROW;
 	});
@@ -104,6 +111,7 @@
 <div class="workspace" bind:clientWidth={width} bind:clientHeight={height} data-testid="workspace">
 	<ActivityLine />
 	<Theirs {held} />
+	<CompareOffer />
 	{#if !full}
 		<div class="panes">
 			{#if noOutline}
@@ -132,6 +140,15 @@
 					<DatasetPane {selected} />
 				</aside>
 			{/if}
+			{#if versions.open}
+				<div class="over" style:width="{Math.min(VERSIONS_WIDTH, width - CENTRE)}px">
+					<Versions />
+				</div>
+			{:else}
+				<button class="rail" title={VERSIONS.railTitle} data-testid="versions-rail" onclick={openVersions}>
+					<span>{VERSIONS.rail}</span>
+				</button>
+			{/if}
 		</div>
 		{#if layout.drawerOpen}
 			<Handle
@@ -157,9 +174,19 @@
 		overflow: hidden;
 	}
 	.panes {
+		position: relative;
 		flex: 1;
 		min-height: 0;
 		display: flex;
+	}
+	.over {
+		position: absolute;
+		top: 0;
+		right: 0;
+		bottom: 0;
+		z-index: 5;
+		border-left: 1px solid var(--line);
+		box-shadow: -6px 0 20px rgb(0 0 0 / 0.08);
 	}
 	.pane {
 		flex: none;
