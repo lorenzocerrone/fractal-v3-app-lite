@@ -26,7 +26,7 @@
 	let all = $state(null); // the comparisons of the dataset, and its nodes: { comparisons, nodes }
 	let missing = $state(null); // 'project' or 'comparison': what the server does not have
 	let error = $state(null);
-	let known = $state(false); // the server has the dataset: the page listens to it
+	let known = $state(null); // the dataset that the server has: the page listens to it
 	let asked = 0;
 
 	async function read(name, which) {
@@ -39,14 +39,14 @@
 			if (mine !== asked) return;
 			if (which) one = found;
 			else all = { comparisons: found[0], nodes: found[1] };
-			[missing, error, known] = [null, null, true];
+			[missing, error, known] = [null, null, name];
 		} catch (reason) {
 			if (mine !== asked) return;
 			if (reason.status === 404) {
 				// The dataset, or the comparison of the address: the list tells which.
 				const there = which ? await api.get(`${base}/comparisons`).then(() => true, () => false) : false;
 				if (mine !== asked) return;
-				[missing, known] = [there ? 'comparison' : 'project', there];
+				[missing, known] = [there ? 'comparison' : 'project', there ? name : null];
 			} else error = reason?.message || String(reason);
 		}
 	}
@@ -63,14 +63,10 @@
 	// page reads again. The first message of the websocket says to read all, too.
 	$effect(() => {
 		const name = dataset;
-		if (!known) return;
+		if (known !== name) return;
 		return events(name, (message) => {
 			if (message.resync || message.refresh || message.comparisons?.length) untrack(() => read(name, id));
 		});
-	});
-	$effect(() => {
-		void dataset;
-		return () => (known = false);
 	});
 </script>
 
@@ -86,9 +82,9 @@
 	</nav>
 	{#if missing === 'project'}
 		<section class="card" data-testid="no-project">
-			<h2>No project {dataset}</h2>
-			<p class="muted">The application knows no project with this name.</p>
-			<a href="/projects">Go to the projects</a>
+			<h2>{COMPARE.noProject(dataset)}</h2>
+			<p class="muted">{COMPARE.noProjectHelp}</p>
+			<a href="/projects">{COMPARE.toProjects}</a>
 		</section>
 	{:else if missing === 'comparison'}
 		<section class="card" data-testid="no-comparison">
@@ -111,7 +107,7 @@
 			onopen={(opened) => goto(compareAddress(dataset, opened))}
 		/>
 	{:else}
-		<p class="muted">Loading…</p>
+		<p class="muted">{COMPARE.loading}</p>
 	{/if}
 </div>
 

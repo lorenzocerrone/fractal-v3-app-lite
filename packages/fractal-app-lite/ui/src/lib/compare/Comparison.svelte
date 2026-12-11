@@ -73,7 +73,8 @@
 		try {
 			onchosen(await api.post(`${base}/comparisons/${encodeURIComponent(comparison.id)}/choice`, { choice: key }));
 		} catch (reason) {
-			// Another window chose first: the page says so, and shows the comparison as it is.
+			// Another window chose first, and the choice of a comparison is made one
+			// time: the page reads the comparison again, and says that its choice stands.
 			refused = reason?.message || String(reason);
 			onstale();
 		} finally {
@@ -103,7 +104,9 @@
 			<button class="quiet" title={COMPARE.loadAgainTitle} onclick={again}>↻ {COMPARE.loadAgain}</button>
 		</div>
 	</header>
-	{#if refused}<p class="notice" data-testid="compare-refused">{refused}</p>{/if}
+	{#if refused}
+		<p class="notice warn" data-testid="compare-refused">{comparison.state === 'chosen' ? COMPARE.alreadyChosen : refused}</p>
+	{/if}
 	{#if error}
 		<section class="card words" data-testid="compare-error">
 			<h3>{COMPARE.cannotOpen}</h3>
@@ -112,7 +115,14 @@
 	{:else if found}
 		<div class="pair">
 			{#each sides as side (side.key)}
-				<section class="side" class:kept={side.kept} data-testid="compare-side" data-side={side.key} data-kept={side.kept}>
+				<section
+					class="side"
+					class:kept={side.kept}
+					aria-label="{side.letter}: {side.name}"
+					data-testid="compare-side"
+					data-side={side.key}
+					data-kept={side.kept}
+				>
 					<header class="row">
 						<span class="letter" aria-hidden="true">{side.letter}</span>
 						<span class="name" title="{COMPARE.labelOf(side.letter)}: {side.node}">

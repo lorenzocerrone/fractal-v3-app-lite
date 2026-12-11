@@ -161,6 +161,14 @@ test('two labels of one image side by side, the cameras together, and the choice
 	expect(await cameraOf(page, 'a')).toEqual(dragged);
 	expect(await cameraOf(page, 'b')).toEqual(dragged);
 
+	// The two viewers load again, as after a sleep of the machine: each fits its
+	// image, and comes back to the camera of before.
+	await page.getByRole('button', { name: 'Load again' }).click();
+	await expect.poll(() => cameraOf(page, 'a')).toEqual(dragged);
+	await expect.poll(() => cameraOf(page, 'b')).toEqual(dragged);
+	for (const side of ['a', 'b']) await expect(viewerOf(page, side)).toHaveAttribute('data-label', 'on');
+	await expect.poll(async () => (await drawn(page, 'a')).coloured).toBeGreaterThan(100);
+
 	// The choice: the person keeps A, and the server has it for the one that asked.
 	await expect(page.getByTestId('compare-open')).toBeVisible();
 	await page.getByTestId('keep-a').click();
@@ -189,6 +197,26 @@ test('two labels of one image side by side, the cameras together, and the choice
 	await expect(comparison).toHaveAttribute('data-choice', 'b');
 	await expect(sideOf(page, 'b')).toHaveAttribute('data-kept', 'true');
 	await expect(page.getByTestId('keep-b')).toHaveCount(0);
+
+	// A choice in another window that the page did not hear of yet: its own choice
+	// is refused, since a comparison is chosen one time. The page says so, and
+	// shows the choice that stands.
+	const last = await ask(request, api, name, { question: 'And of these?' });
+	await page.goto(`/compare/${name}?id=${last}`);
+	await expect(page.getByTestId('keep-a')).toBeVisible();
+	let release;
+	const held = new Promise((done) => (release = done));
+	await page.route(`**/api/datasets/${name}/comparisons/${last}`, async (route) => {
+		await held;
+		await route.continue();
+	});
+	await api.post(`/datasets/${name}/comparisons/${last}/choice`, { choice: 'b' });
+	await page.getByTestId('keep-a').click();
+	await expect(page.getByTestId('compare-refused')).toBeVisible();
+	release();
+	await expect(comparison).toHaveAttribute('data-choice', 'b');
+	await expect(sideOf(page, 'a')).toHaveAttribute('data-kept', 'false');
+	await expect(page.getByTestId('compare-refused')).toBeVisible();
 	await request.delete(`/api/datasets/${name}/files`, { headers: api.headers });
 });
 
