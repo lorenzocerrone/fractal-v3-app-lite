@@ -129,7 +129,7 @@
 							<NodeIcon type="label" size={16} />
 							<span data-testid="compare-label">{side.name}</span>
 						</span>
-						{#if side.note}<span class="text-secondary note" data-testid="compare-note">{side.note}</span>{/if}
+						{#if side.note}<span class="text-secondary note" title={side.note} data-testid="compare-note">{side.note}</span>{/if}
 						<span class="grow"></span>
 						{#if comparison.state === 'open'}
 							<button

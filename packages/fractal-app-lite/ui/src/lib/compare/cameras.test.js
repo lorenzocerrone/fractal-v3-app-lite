@@ -129,11 +129,16 @@ test('a viewer that does not lead and picks a camera of its own takes the camera
 	assert.deepEqual(fresh.a.taken, []);
 });
 
-test('the leader that tells the same camera again moves no one again', () => {
+test('a viewer that tells the camera of all again moves no one, and is given nothing', () => {
 	const { a, b } = pair();
 	a.drag(at(5, 5, 1));
 	a.drag(at(5, 5, 1));
 	assert.equal(b.taken.length, 1);
+	// The one that follows tells it a second time, as a viewer does when its size changes.
+	b.answer();
+	b.move(at(5, 5, 1));
+	assert.equal(b.taken.length, 1);
+	assert.deepEqual(a.taken, []);
 });
 
 test('a viewer that comes later is given the camera of all, and one that is gone is given nothing', () => {

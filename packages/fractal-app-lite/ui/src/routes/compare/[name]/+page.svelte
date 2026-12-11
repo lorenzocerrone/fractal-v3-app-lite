@@ -29,6 +29,8 @@
 	let known = $state(null); // the dataset that the server has: the page listens to it
 	let asked = 0;
 
+	const AGAIN_AFTER = 150; // ms: a run tells of many changes in a row, and the page reads one time for them
+
 	async function read(name, which) {
 		const mine = ++asked;
 		const base = `/datasets/${encodeURIComponent(name)}`;
@@ -64,9 +66,16 @@
 	$effect(() => {
 		const name = dataset;
 		if (known !== name) return;
-		return events(name, (message) => {
-			if (message.resync || message.refresh || message.comparisons?.length) untrack(() => read(name, id));
+		let timer = null;
+		const stop = events(name, (message) => {
+			if (!(message.resync || message.refresh || message.comparisons?.length)) return;
+			clearTimeout(timer);
+			timer = setTimeout(() => read(name, id), AGAIN_AFTER);
 		});
+		return () => {
+			clearTimeout(timer);
+			stop();
+		};
 	});
 </script>
 
@@ -92,8 +101,6 @@
 			<p class="muted">{COMPARE.noneHelp}</p>
 			<a href={compareAddress(dataset)}>{COMPARE.all}</a>
 		</section>
-	{:else if error}
-		<p class="notice" data-testid="compare-page-error">{error}</p>
 	{:else if id && one}
 		{#key one.id}
 			<Comparison {dataset} comparison={one} onchosen={(now) => (one = now)} onstale={() => read(dataset, id)} />
@@ -106,6 +113,8 @@
 			nodes={all.nodes}
 			onopen={(opened) => goto(compareAddress(dataset, opened))}
 		/>
+	{:else if error}
+		<p class="notice" data-testid="compare-page-error">{error}</p>
 	{:else}
 		<p class="muted">{COMPARE.loading}</p>
 	{/if}

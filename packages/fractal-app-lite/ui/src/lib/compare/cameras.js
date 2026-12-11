@@ -91,11 +91,11 @@ export function together() {
 				waits.splice(0, at + 1);
 				return;
 			}
+			if (sameCamera(told, camera)) return;
 			if (camera && side !== leader) {
 				give(side);
 				return;
 			}
-			if (sameCamera(told, camera)) return;
 			camera = told;
 			for (const other of moves.keys()) if (other !== side) give(other);
 		}
