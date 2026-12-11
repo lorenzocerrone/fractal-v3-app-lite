@@ -18,10 +18,11 @@ const entry = (action, detail, author = claude) => ({ author, action, time: '202
 test('the numbers of a preview are the numbers of the Run button', () => {
 	assert.equal(previewWords({ draft: false, jobs: 2, waiting: 0, blocked: 0, refused: 0 }).text, 'previewed: 2 jobs, nothing blocked');
 	assert.equal(previewWords({ draft: false, jobs: 1, waiting: 0, blocked: 0, refused: 0 }).text, 'previewed: 1 job, nothing blocked');
-	assert.equal(
-		previewWords({ draft: true, jobs: 8, waiting: 12, blocked: 8, refused: 1 }).text,
-		'previewed a draft: 8 jobs, 12 queued, 8 blocked, 1 refused'
-	);
+	// The jobs that wait are jobs of the run, as on the button; the title tells them apart.
+	assert.deepEqual(previewWords({ draft: true, jobs: 8, waiting: 12, blocked: 8, refused: 1 }), {
+		text: 'previewed a draft: 20 jobs, 8 blocked, 1 refused',
+		title: '8 start now, 12 wait for them'
+	});
 	const refused = previewWords({ draft: true, error: 'the workflow is not valid: steps.0.task: Field required' });
 	assert.equal(refused.text, 'previewed a draft: the workflow is not valid');
 	assert.match(refused.title, /Field required/);

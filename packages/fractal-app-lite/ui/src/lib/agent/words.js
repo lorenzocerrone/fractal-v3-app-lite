@@ -11,16 +11,17 @@ export const authorName = (author) => (author?.kind === 'agent' && author.name ?
 
 const many = (count, word) => `${count} ${word}${count === 1 ? '' : 's'}`;
 
-/** The numbers of a preview: the jobs that a run starts, and what holds the others.
- * They are the numbers of the Run button. */
+/** The numbers of a preview, as the Run button says them: the jobs of a run are the
+ * ones that start now and the ones that wait for them, and the title tells them apart. */
 export function previewWords(detail) {
 	const what = detail.draft ? 'previewed a draft' : 'previewed';
 	if (detail.error) return { text: `${what}: the workflow is not valid`, title: detail.error };
-	const parts = [many(detail.jobs ?? 0, 'job')];
-	if (detail.waiting) parts.push(counted(detail.waiting, 'queued'));
+	const now = detail.jobs ?? 0;
+	const waiting = detail.waiting ?? 0;
+	const parts = [many(now + waiting, 'job')];
 	parts.push(detail.blocked ? counted(detail.blocked, 'blocked') : 'nothing blocked');
 	if (detail.refused) parts.push(counted(detail.refused, 'refused'));
-	return { text: `${what}: ${parts.join(', ')}`, title: '' };
+	return { text: `${what}: ${parts.join(', ')}`, title: waiting ? `${now} start now, ${waiting} wait for them` : '' };
 }
 
 /** At most this many changes of one write are in the line; the others are in its title. */

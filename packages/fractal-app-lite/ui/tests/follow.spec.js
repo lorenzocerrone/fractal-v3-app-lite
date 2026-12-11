@@ -3,7 +3,7 @@
 // its preview found; and when the agent writes while an edit of the page waits, the
 // page saves nothing until the person takes theirs or keeps the draft.
 import { test, expect } from '@playwright/test';
-import { demo, openProject, openStep, outlineRow, dropFocus } from './helpers.js';
+import { demo, openProject, openStep, outlineRow, dropFocus, runButton } from './helpers.js';
 
 /** The requests of an agent: each one says its name, and a write says the revision
  * that it read. */
@@ -47,7 +47,7 @@ const undo = async (page) => {
 
 test('a write and a preview of an agent are in the page, and undo takes the write back', async ({ page, request }) => {
 	const name = 'follow';
-	await demo(request, name, {}, false);
+	await demo(request, name);
 	const claude = await agent(request, name);
 	await openProject(page, name);
 	// A project that only a person edits has no activity line.
@@ -64,6 +64,9 @@ test('a write and a preview of an agent are in the page, and undo takes the writ
 	await claude.preview();
 	await expect(line(page)).toHaveAttribute('data-action', 'preview');
 	await expect(line(page)).toContainText(/^Claude previewed: \d+ jobs?, /);
+	// They are the numbers of the Run button.
+	const [, jobs] = (await line(page).textContent()).match(/previewed: (\d+) job/);
+	await expect(runButton(page)).toHaveAttribute('data-jobs', jobs);
 	await page.getByTestId('agent-earlier').click();
 	await expect(page.getByTestId('agent-lines').locator('li')).toContainText(['Claude added the step Trial']);
 
