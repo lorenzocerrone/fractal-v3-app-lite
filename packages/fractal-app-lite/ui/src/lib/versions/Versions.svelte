@@ -3,7 +3,7 @@
 	// or an agent saved, and the copy of each run. Each says who made it, and what
 	// changed since it against the workflow of now; "Restore" brings it back as one
 	// change that undo takes back. "Save version…" keeps the workflow of now.
-	import { tick } from 'svelte';
+	import { onMount, tick } from 'svelte';
 	import { flow } from '../stores/workflow.svelte.js';
 	import { VERSIONS } from '../words.js';
 	import { versions, closeVersions, saveVersion, restoreVersion } from './store.svelte.js';
@@ -13,6 +13,11 @@
 	let name = $state('');
 	let field = $state();
 	let shown = $state({}); // the versions whose changes are unfolded, by id
+	let panel = $state();
+
+	// The button that opened the panel leaves the page: the keyboard goes to the
+	// panel, so that Escape closes it.
+	onMount(() => panel?.focus());
 
 	const now = $derived(flow.draft ? $state.snapshot(flow.draft) : null);
 	// What changed since each version whose workflow the page read: null while it reads.
@@ -49,7 +54,7 @@
 </script>
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-<aside class="versions" data-testid="versions" aria-label={VERSIONS.title} onkeydown={keys}>
+<aside class="versions" data-testid="versions" aria-label={VERSIONS.title} tabindex="-1" bind:this={panel} onkeydown={keys}>
 	<div class="head row">
 		<h3>{VERSIONS.title}</h3>
 		<span class="grow"></span>
@@ -147,6 +152,9 @@
 		min-height: 0;
 		height: 100%;
 		background: var(--card);
+	}
+	.versions:focus {
+		outline: none;
 	}
 	.head {
 		flex: none;

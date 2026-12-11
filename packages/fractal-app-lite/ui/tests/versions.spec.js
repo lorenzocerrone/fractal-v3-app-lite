@@ -103,6 +103,11 @@ test('a person and an agent save versions, each says what changed since, and a r
 	await expect(panel(page)).toHaveCount(0);
 	await openVersions(page);
 	await expect(panel(page).getByTestId('version')).toHaveCount(2);
+
+	// Escape closes the panel that the rail opened, and the keyboard is on the rail again.
+	await page.keyboard.press('Escape');
+	await expect(panel(page)).toHaveCount(0);
+	await expect(page.getByTestId('versions-rail')).toBeFocused();
 });
 
 test('the copy of a run is a version, marked as the run', async ({ page, request }) => {

@@ -4,6 +4,7 @@
 // functions, with tests for `node --test`.
 import { VERSIONS, ASKS } from '../words.js';
 import { diff, changeWords } from '../workflow/diff.js';
+import { compareAddress } from '../compare/comparison.js';
 
 /** Who made a version: { kind: 'person' | 'agent' | 'run', label, title }. An author
  * that the page does not know is a person's: a request without a name is one. */
@@ -27,13 +28,6 @@ export function when(text, today = new Date()) {
 	const clock = time.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 	if (time.toDateString() === today.toDateString()) return clock;
 	return `${time.toLocaleDateString([], { day: 'numeric', month: 'short' })} ${clock}`;
-}
-
-/** The address of the page of a comparison, or of the comparisons of a dataset with
- * no `id`: the page of `routes/compare/[name]`. */
-export function compareAddress(dataset, id = null) {
-	const page = `/compare/${encodeURIComponent(dataset)}`;
-	return id ? `${page}?id=${encodeURIComponent(id)}` : page;
 }
 
 /**

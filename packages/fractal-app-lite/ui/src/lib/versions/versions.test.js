@@ -1,7 +1,7 @@
 // Run with `node --test` (pixi run -e app ui-unit).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { authorMark, sinceWords, when, compareAddress, offer } from './versions.js';
+import { authorMark, sinceWords, when, offer } from './versions.js';
 
 const step = (id, name, parameters = {}) => ({
 	id,
@@ -38,11 +38,6 @@ test('the time of a version is the clock today, and the day too before', () => {
 	assert.doesNotMatch(when('2026-12-11T09:30:00', today), /Dec|12\/11/);
 	assert.notEqual(when('2026-12-10T09:30:00', today), when('2026-12-11T09:30:00', today));
 	assert.equal(when(null, today), '');
-});
-
-test('the address of a comparison, and of the comparisons of a dataset', () => {
-	assert.equal(compareAddress('my plate', 'c2'), '/compare/my%20plate?id=c2');
-	assert.equal(compareAddress('demo'), '/compare/demo');
 });
 
 test('the offer opens the one comparison that waits, or the list of them', () => {

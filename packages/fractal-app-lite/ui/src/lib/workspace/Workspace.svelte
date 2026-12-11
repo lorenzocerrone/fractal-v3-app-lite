@@ -5,7 +5,7 @@
 	// did in the project, the choice when it wrote while the user was editing, and
 	// the offer of a comparison that waits for the person. At the right, the named
 	// versions of the workflow, over the dataset when they are open.
-	import { untrack } from 'svelte';
+	import { tick, untrack } from 'svelte';
 	import { afterNavigate, beforeNavigate } from '$app/navigation';
 	import { page as route } from '$app/state';
 	import { layout, resize, set, view, folded, fold } from '../stores/layout.svelte.js';
@@ -96,12 +96,23 @@
 	$effect(() => {
 		view.narrow = width > 0 && width < NARROW;
 	});
+	// The rail of the versions takes its width at the right; the open panel is over
+	// the dataset, and takes none.
+	const room = $derived(width - (versions.open ? 0 : RAIL));
+	// The panel closes: the keyboard goes back to the rail that opens it.
+	let versionsRail = $state();
+	let versionsWereOpen = false;
+	$effect(() => {
+		const open = versions.open;
+		if (versionsWereOpen && !open) tick().then(() => versionsRail?.focus());
+		versionsWereOpen = open;
+	});
 	const noOutline = $derived(folded('outline'));
 	const noDataset = $derived(folded('dataset'));
 	const outline = $derived(
-		noOutline ? RAIL : Math.min(layout.outline, Math.max(180, width - CENTRE - (noDataset ? RAIL : 260)))
+		noOutline ? RAIL : Math.min(layout.outline, Math.max(180, room - CENTRE - (noDataset ? RAIL : 260)))
 	);
-	const dataset = $derived(Math.min(layout.dataset, Math.max(260, width - outline - CENTRE)));
+	const dataset = $derived(Math.min(layout.dataset, Math.max(260, room - outline - CENTRE)));
 	const drawer = $derived(Math.min(layout.drawer, Math.max(120, height - 160)));
 	const full = $derived(layout.drawerOpen && layout.drawerMax);
 </script>
@@ -122,7 +133,7 @@
 				<aside class="pane" style:width="{outline}px">
 					<Outline {selected} />
 				</aside>
-				<Handle label="the width of the outline" onmove={(by) => resize('outline', by, 180, width - CENTRE - 260)} />
+				<Handle label="the width of the outline" onmove={(by) => resize('outline', by, 180, room - CENTRE - 260)} />
 			{/if}
 			<section class="pane centre">
 				<EditorPane {selected} />
@@ -134,7 +145,7 @@
 			{:else}
 				<Handle
 					label="the width of the dataset pane"
-					onmove={(by) => resize('dataset', -by, 260, width - outline - CENTRE)}
+					onmove={(by) => resize('dataset', -by, 260, room - outline - CENTRE)}
 				/>
 				<aside class="pane" style:width="{dataset}px">
 					<DatasetPane {selected} />
@@ -145,7 +156,7 @@
 					<Versions />
 				</div>
 			{:else}
-				<button class="rail" title={VERSIONS.railTitle} data-testid="versions-rail" onclick={openVersions}>
+				<button class="rail" title={VERSIONS.railTitle} data-testid="versions-rail" bind:this={versionsRail} onclick={openVersions}>
 					<span>{VERSIONS.rail}</span>
 				</button>
 			{/if}

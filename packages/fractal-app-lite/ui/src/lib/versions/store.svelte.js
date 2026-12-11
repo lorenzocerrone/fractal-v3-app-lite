@@ -20,14 +20,20 @@ export const asks = $state({
 	aside: [] // the ids that the person put aside with "Later"
 });
 
-// The dataset that the answers are for: an answer for another one is dropped.
+// The dataset that the answers are for: `forgetVersions` alone counts it, and an
+// answer for another dataset is dropped. A newer read of the list wins over an older
+// one; a workflow is kept whichever read fetched it, since a version never changes.
+let entry = 0;
 let reads = 0;
 let comparisonReads = 0;
+const fetching = new Set(); // the ids whose workflow is on its way
 
 /** The page left the dataset: nothing of it stays. */
 export function forgetVersions() {
+	entry++;
 	reads++;
 	comparisonReads++;
+	fetching.clear();
 	versions.list = null;
 	versions.workflows = {};
 	versions.saving = false;
@@ -36,21 +42,35 @@ export function forgetVersions() {
 }
 
 /** Read the list of the versions again, and the workflow of each one that the page
- * has not read yet. */
+ * has not read yet. A workflow that fails to come stays "Reading…" until the next
+ * read; the others are put as each one comes. */
 export async function readVersions() {
 	if (!page.name) return;
 	const mine = ++reads;
-	const name = page.name;
+	const at = entry;
+	let list;
 	try {
-		const list = await api.get(path('/versions'));
-		if (mine !== reads) return;
-		versions.list = list;
-		const missing = list.filter((one) => !(one.id in versions.workflows));
-		const found = await Promise.all(missing.map((one) => api.get(path(`/versions/${encodeURIComponent(one.id)}`))));
-		if (mine !== reads || name !== page.name) return;
-		versions.workflows = { ...versions.workflows, ...Object.fromEntries(found.map((one) => [one.id, one.workflow])) };
+		list = await api.get(path('/versions'));
 	} catch (error) {
 		if (mine === reads) fail(error);
+		return;
+	}
+	if (mine !== reads || at !== entry) return;
+	versions.list = list;
+	for (const one of list) {
+		if (one.id in versions.workflows || fetching.has(one.id)) continue;
+		fetching.add(one.id);
+		api
+			.get(path(`/versions/${encodeURIComponent(one.id)}`))
+			.then((found) => {
+				if (at === entry) versions.workflows = { ...versions.workflows, [one.id]: found.workflow };
+			})
+			.catch((error) => {
+				if (at === entry) fail(error);
+			})
+			.finally(() => {
+				if (at === entry) fetching.delete(one.id);
+			});
 	}
 }
 
