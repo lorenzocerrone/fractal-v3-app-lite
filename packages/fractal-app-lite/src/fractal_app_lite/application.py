@@ -9,7 +9,7 @@ import shlex
 import threading
 import time
 import uuid
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from datetime import UTC, datetime
 from pathlib import Path, PurePath
 from urllib.parse import quote
@@ -45,6 +45,7 @@ from fractal_spec.models.task.common import Manifest, ProbeJob
 from fractal_spec.models.workflow.common import Workflow
 from pydantic import ValidationError
 
+from fractal_app_lite import authors
 from fractal_app_lite.desktop import Desktop
 from fractal_app_lite.environments import LocalEnvironments
 from fractal_app_lite.errors import Busy, Refused
@@ -703,11 +704,55 @@ class Application:
 
     # The workflow -----------------------------------------------------------------
 
-    def write_workflow(self, dataset: str, workflow: dict) -> None:
-        """Store the workflow as the user sends it. A run request checks it."""
+    def write_workflow(
+        self,
+        dataset: str,
+        workflow: dict,
+        *,
+        author: str | None = None,
+        expect: Collection[str] | None = None,
+    ) -> str:
+        """Store the workflow as the user sends it, and return its revision after the
+        write. A run request checks it.
+
+        ``author``: the name of the agent that writes, or None for a person.
+        ``expect``: the revisions that the sender wrote from; when the last revision
+        is none of them, another request wrote the workflow since, and the write is
+        refused as ``Stale`` with nothing stored. With None the write is on any
+        revision."""
         self.store.dataset(dataset)
-        self.store.write_workflow(dataset, workflow, datetime.now(UTC))
+        revision, changed = self.store.write_workflow(
+            dataset, workflow, datetime.now(UTC), author, expect
+        )
         self._changed(dataset)
+        self.tell(dataset, author, "write", {"revision": str(revision), "changed": changed})
+        return str(revision)
+
+    def last_write(self, dataset: str) -> dict:
+        """The last write of the workflow, for a page that follows the dataset: the
+        revision that it made, its author and its time. The time is None for a
+        workflow that no request wrote since a version of the application with no
+        revisions."""
+        found = self.store.last_write(dataset)
+        return {
+            "revision": str(found["revision"]),
+            "author": authors.author(found["author"]),
+            "time": found["time"],
+        }
+
+    def tell(self, dataset: str, author: str | None, action: str, detail: dict) -> None:
+        """Tell the pages that follow a dataset what an agent did there: ``action``
+        is ``write``, ``preview`` or ``run``, and ``detail`` holds its numbers. The
+        request of a person tells nothing: the person did it in a page."""
+        if author is None:
+            return
+        entry = {
+            "author": authors.author(author),
+            "action": action,
+            "time": authors.now(),
+            "detail": detail,
+        }
+        self.events.add(dataset, ("activity", entry))
 
     def _workflow(self, dataset: str, draft: dict | None = None) -> Workflow:
         try:
@@ -820,12 +865,18 @@ class Application:
         output that its task promises as ``maybe``: the task says which nodes when
         it runs. ``cleared``: the nodes of a temporary step that the run clears.
 
-        ``gone``: the nodes that the preview names as "overwrite", "maybe overwrite"
-        or "not seen", and that no job can create again, because no step of the
-        workflow has their task. The preview puts a node that a job created from a
-        node of a group in the same group, so the node of a step that the user
-        removed is "overwrite" when a node that it comes from is. A user must know
-        that such a node does not come back."""
+        ``gone``: the nodes of a job that the preview names as "overwrite", "maybe
+        overwrite" or "not seen", and that no step of the workflow can create again.
+        The preview finds the group of a node by its task, and gives a node that a
+        job created from a node of a group the same group. So the node of a step
+        that the user removed is "overwrite" when another step has its task and
+        takes the same primary node, or when a node that it comes from is
+        "overwrite": the run deletes it, and no job creates it again. A user must
+        know that such a node does not come back.
+
+        A node comes back when a job that the workflow requires names its place as
+        an exact output. When the plan cannot name the place, the answer is by the
+        step: see ``_can_come``."""
         starts = {job.hash for job in analysis.jobs}
         there = {(record.path, record.id) for record in analysis.index.all}
         new = []
@@ -860,13 +911,21 @@ class Application:
                     unpredicted.append(
                         {"step": work.step.id, "output": name, "type": output.type, "jobs": jobs}
                     )
-        tasks = {(work.step.task.package, work.step.task.name) for work in analysis.steps.values()}
+        # The place of each exact output of each job that the workflow requires, as
+        # the predictor names it: the job has run, or runs in the next run.
+        again = set()
+        for outputs in analysis.outputs.values():
+            for name, node in outputs.items():
+                if node.path is None:  # an auxiliary node: its parent and its id
+                    again.add((node.parent.path, f"{name}/{node.name}"))
+                else:
+                    again.add((node.path, None))
         gone = []
         for ref, group in analysis.groups.items():
-            provenance = analysis.index.by_ref[ref].provenance
-            if group == 0 or not isinstance(provenance, JobProvenance):
+            record = analysis.index.by_ref[ref]
+            if group == 0 or not isinstance(record.provenance, JobProvenance):
                 continue
-            if (provenance.task.package, provenance.task.name) not in tasks:
+            if ref not in again and not self._can_come(analysis, definitions, record):
                 gone.append(ref)
         gone.sort(key=lambda ref: (ref[0], ref[1] or ""))
         return {
@@ -876,6 +935,36 @@ class Application:
             "cleared": [{"path": path, "id": node_id} for path, node_id in analysis.clears],
             "gone": [{"path": path, "id": node_id} for path, node_id in gone],
         }
+
+    @staticmethod
+    def _can_come(analysis, definitions: dict, record) -> bool:
+        """Whether a step of the workflow can create the node of a job again, at a
+        place that the plan does not name. Such a step has the task of the job, and:
+
+        - it takes the primary node of the job, and the plan does not know its job
+          yet (a selection of the step waits for another step); or
+        - it does not take that node now, and can still get it as a candidate; or
+        - it has a job on that node, and the node is of an output that the task
+          promises as ``maybe``, or of no output when the task has other outputs:
+          the task says which nodes when it runs.
+
+        A step whose job on that node is blocked or refused creates nothing."""
+        provenance = record.provenance
+        for work in analysis.steps.values():
+            task = work.step.task
+            if (task.package, task.name) != (provenance.task.package, provenance.task.name):
+                continue
+            kind = work.outcome.get(provenance.primary.node)
+            if kind == "blind" or (kind is None and (work.waiting or not work.can_close)):
+                return True
+            definition = definitions.get((task.package, task.name, task.version))
+            if kind in ("jobs", "waiting", "exist") and definition is not None:
+                declared = definition.outputs.get(record.output) if record.output else None
+                if declared is None and definition.other_outputs:
+                    return True
+                if declared is not None and declared.promise == "maybe":
+                    return True
+        return False
 
     # The scan request -------------------------------------------------------------
 
@@ -1037,7 +1126,9 @@ class Application:
 
     # The run ----------------------------------------------------------------------
 
-    def start_run(self, dataset: str) -> RunRecord:
+    def start_run(self, dataset: str, author: str | None = None) -> RunRecord:
+        """``author``: the name of the agent that starts the run, or None for a
+        person."""
         self.store.dataset(dataset)
         reasons = self.check(dataset)
         if reasons:
@@ -1058,10 +1149,14 @@ class Application:
                 state="active",
                 started=datetime.now(UTC),
             )
-            self.store.start_run(record)
+            self.store.start_run(record, author)
         except BaseException:
             self._release(dataset)
             raise
+        if author is not None:
+            found = self.store.run(record.run)
+            number = found["number"] if found else None
+            self.tell(dataset, author, "run", {"run": str(record.run), "number": number})
         stop = self._stops[record.run] = threading.Event()
         # Each write of the loop is an event of the store: the loop tells no more.
         loop = Loop(self.store, self.runner, record, stop.is_set)

@@ -9,8 +9,8 @@ import json
 import sqlite3
 import threading
 import uuid
-from collections.abc import Callable
-from datetime import datetime
+from collections.abc import Callable, Collection
+from datetime import UTC, datetime
 from pathlib import Path
 
 from fractal_engine.collector import paused
@@ -21,6 +21,7 @@ from fractal_spec.models.run.db import JobRecord, ProbeRecord, RunRecord, Stored
 from fractal_spec.models.sync.common import ScanList, SyncResult
 from fractal_spec.models.task.common import Manifest
 
+from fractal_app_lite.errors import Stale
 from fractal_app_lite.projects import ProjectRecord
 
 SCHEMA = """
@@ -62,6 +63,10 @@ class Store:
         if "error_kind" not in columns:
             # framework, application, or null: why the run stopped with an error
             self.db.execute("alter table runs add column error_kind text")
+        if "author" not in columns:
+            # the name of the agent that started the run, or null for a person
+            self.db.execute("alter table runs add column author text")
+        self._workflow_columns()
         # A dataset of a database that had no projects gets one: its name is its title.
         self.db.execute(
             "insert into projects select name, json_object('title', name) from datasets "
@@ -71,6 +76,19 @@ class Store:
         self.observer: Callable[[str, tuple], None] | None = None
         self._pending: list[tuple[str, tuple]] = []
         self._job_columns()
+
+    def _workflow_columns(self) -> None:
+        """The revision of each workflow, and the author and the time of its last
+        write, as columns beside its document. The revision counts the writes that
+        changed the workflow, from 1 for the workflow of a new dataset. In a
+        database of an older version each workflow starts at 1, with no author and
+        no time."""
+        columns = {row[1] for row in self.db.execute("pragma table_info(workflows)")}
+        if "revision" not in columns:
+            self.db.execute("alter table workflows add column revision integer not null default 1")
+            # the name of the agent of the last write, or null for a person
+            self.db.execute("alter table workflows add column author text")
+            self.db.execute("alter table workflows add column time text")
 
     def _job_columns(self) -> None:
         """The state of a job and whether it is applied, as columns beside its
@@ -139,8 +157,12 @@ class Store:
             db.execute("insert into datasets values (?, ?)", (record.name, _text(record)))
             db.execute("insert into projects values (?, ?)", (record.name, _text(project)))
             db.execute(
-                "insert into workflows values (?, ?)",
-                (record.name, json.dumps(workflow if workflow is not None else {"steps": []})),
+                "insert into workflows (dataset, document, time) values (?, ?, ?)",
+                (
+                    record.name,
+                    json.dumps(workflow if workflow is not None else {"steps": []}),
+                    project.created.astimezone(UTC).isoformat() if project.created else None,
+                ),
             )
 
     def datasets(self) -> list[DatasetRecord]:
@@ -171,20 +193,66 @@ class Store:
 
     def workflow(self, dataset: str) -> dict:
         """The workflow as the user sent it. The server checks it at a run request."""
-        rows = self._rows("select document from workflows where dataset = ?", dataset)
-        return json.loads(rows[0][0]) if rows else {"steps": []}
+        return self.workflow_revision(dataset)[0]
 
-    def write_workflow(self, dataset: str, workflow: dict, time: datetime | None = None) -> None:
-        """Store the workflow. With ``time``, a write that changes the workflow is
-        the last edit of the project."""
+    def workflow_revision(self, dataset: str) -> tuple[dict, int]:
+        """The workflow and its revision, from one read: a write between two reads
+        would give the workflow of one revision with the number of another."""
+        rows = self._rows("select document, revision from workflows where dataset = ?", dataset)
+        return (json.loads(rows[0][0]), rows[0][1]) if rows else ({"steps": []}, 0)
+
+    def last_write(self, dataset: str) -> dict:
+        """The revision of the workflow, with the author and the time of the write
+        that made it: the name of an agent, or None for a person."""
+        rows = self._rows("select revision, author, time from workflows where dataset = ?", dataset)
+        revision, author, time = rows[0] if rows else (0, None, None)
+        return {"revision": revision, "author": author, "time": time}
+
+    def write_workflow(
+        self,
+        dataset: str,
+        workflow: dict,
+        time: datetime | None = None,
+        author: str | None = None,
+        expect: Collection[str] | None = None,
+    ) -> tuple[int, bool]:
+        """Store the workflow. Returns its revision after the write, and whether the
+        write changed the workflow. A write that changes it makes the next revision,
+        with ``author`` (the name of an agent, or None for a person) and its time,
+        and tells the event ``workflow``. A write of the same workflow keeps the
+        revision, and the author and the time of the write that made it.
+
+        With ``expect``, the write is refused as ``Stale`` when the last revision is
+        none of them, and nothing is stored: the check and the write are one
+        transaction. With ``time``, a write that changes the workflow is the last
+        edit of the project."""
         text = json.dumps(workflow)
         with self._write() as db:
             before = db.execute(
-                "select document from workflows where dataset = ?", (dataset,)
+                "select document, revision from workflows where dataset = ?", (dataset,)
             ).fetchone()
-            db.execute("insert or replace into workflows values (?, ?)", (dataset, text))
-            if time is not None and (before is None or json.loads(before[0]) != workflow):
+            revision = before[1] if before is not None else 0
+            if expect is not None and str(revision) not in expect:
+                raise Stale(
+                    f"the workflow of {dataset} changed since it was read: its last "
+                    f"revision is {revision}",
+                    revision,
+                )
+            if before is not None and json.loads(before[0]) == workflow:
+                # The same workflow, as the user sends it now: the order of its keys.
+                db.execute("update workflows set document = ? where dataset = ?", (text, dataset))
+                return revision, False
+            revision += 1
+            stamp = (time or datetime.now(UTC)).astimezone(UTC).isoformat()
+            db.execute(
+                "insert or replace into workflows (dataset, document, revision, author, time)"
+                " values (?, ?, ?, ?, ?)",
+                (dataset, text, revision, author, stamp),
+            )
+            if time is not None:
                 self._set_time(db, dataset, "edited", time)
+            self._emit(dataset, "workflow", revision)
+            return revision, True
 
     # The projects ------------------------------------------------------------------
 
@@ -340,15 +408,25 @@ class Store:
 
     # What the loop writes ---------------------------------------------------------
 
-    def start_run(self, record: RunRecord) -> None:
+    def start_run(self, record: RunRecord, author: str | None = None) -> None:
+        """``author``: the name of the agent that started the run, or None for a
+        person."""
         with self._write() as db:
             number = db.execute(
                 "select count(*) from runs where dataset = ?", (record.dataset,)
             ).fetchone()[0]
             db.execute(
-                "insert into runs (run, dataset, state, number, error, document)"
-                " values (?, ?, ?, ?, ?, ?)",
-                (str(record.run), record.dataset, record.state, number + 1, None, _text(record)),
+                "insert into runs (run, dataset, state, number, error, document, author)"
+                " values (?, ?, ?, ?, ?, ?, ?)",
+                (
+                    str(record.run),
+                    record.dataset,
+                    record.state,
+                    number + 1,
+                    None,
+                    _text(record),
+                    author,
+                ),
             )
             self._emit(record.dataset, "run", str(record.run))
 
@@ -559,7 +637,8 @@ class Store:
         limit: int | None = None,
         before: int | None = None,
     ) -> list[dict]:
-        """The run records, the newest first, with their number and their error. With
+        """The run records, the newest first, with their number, their error and
+        their author (the name of an agent, or None for a person). With
         ``limit``, at most so many; with ``before``, the runs of the dataset with a
         smaller number: the next page of a list."""
         where, values = [], []
@@ -572,7 +651,7 @@ class Store:
         if before is not None:
             where.append("number < ?")
             values.append(before)
-        sql = "select document, number, error, error_kind from runs"
+        sql = "select document, number, error, error_kind, author from runs"
         if where:
             sql += " where " + " and ".join(where)
         # The number orders the runs of one dataset; the rowid orders them all.
@@ -591,11 +670,12 @@ class Store:
             "number": row[1],
             "error": row[2],
             "error_kind": row[3],
+            "author": row[4],
         }
 
     def run(self, run) -> dict | None:
         rows = self._rows(
-            "select document, number, error, error_kind from runs where run = ?", str(run)
+            "select document, number, error, error_kind, author from runs where run = ?", str(run)
         )
         return self._found(rows[0]) if rows else None
 

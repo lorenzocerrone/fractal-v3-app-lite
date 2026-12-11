@@ -13,3 +13,13 @@ class Refused(Exception):
 class Busy(Refused):
     """The request is refused now, and not later: another request changes the
     dataset, or a run or a probe of it has not ended."""
+
+
+class Stale(Refused):
+    """A write of the workflow names a revision that is not the last one: another
+    request wrote the workflow since the sender read it. ``revision`` is the last
+    one, for the sender to read the workflow again."""
+
+    def __init__(self, text: str, revision: int):
+        super().__init__(text)
+        self.revision = revision
