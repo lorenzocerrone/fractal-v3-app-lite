@@ -242,18 +242,113 @@ the Run button.
 - A recording of each agent story, in case the live one goes wrong.
 - The real plate, and the demo project as the fallback.
 
-## Three days
+## The work in parallel
 
-- **Day 1.** The editor of a step (A3, A4, A5) and the words (A1). The most visible
-  part of the page.
-- **Day 2.** The MCP server, the skill, the page that follows the agent and the
-  named versions (C1, C2, C3, C5): the three share who wrote a workflow. The plate
-  view (B1).
-- **Day 3.** The comparison (C4), the explorer links (B3), the progress in the graph
-  (B2), the visual system and the home (A2, A6), and two rehearsals (D).
+Git is the orchestrator. Each package of work below is one branch and one pull
+request against `main`. A package starts from `main` once the pull requests of all
+the packages that it depends on are merged, and not before. Two packages that can run
+at the same time never edit the same file: the column "owns" says which files are
+whose. So the pull requests of one wave merge in any order, with no conflict.
 
-If a day runs late, what goes first: the home (A6), then the progress in the graph
-(B2), then the grid of small images of C4, then the diff of any two versions in C5.
+### The graph
+
+```mermaid
+graph LR
+  P1[P1 UI foundation] --> P5[P5 step editor]
+  P1 --> P6[P6 plate view]
+  P1 --> P7[P7 graph and outline]
+  P1 --> P8[P8 shell, runs, explorer links]
+  P1 --> P9[P9 page follows agent, versions UI]
+  P2[P2 server: authors, versions, comparisons] --> P9
+  P1 --> P11[P11 comparison page]
+  P2 --> P11
+  P2 --> P10[P10 MCP: versions and compare]
+  P3[P3 MCP server and skill] --> P10
+  P6 --> P12[P12 home]
+  P4[P4 demo script]
+  P5 --> P13[P13 final sweep and rehearsal]
+  P7 --> P13
+  P8 --> P13
+  P9 --> P13
+  P10 --> P13
+  P11 --> P13
+  P12 --> P13
+  P4 --> P13
+```
+
+### The packages
+
+| id | branch | what (items of "The work") | depends on | owns | size |
+| --- | --- | --- | --- | --- | --- |
+| P1 | `demo/p1-foundation` | A2: the tokens of colour and type, one scale of states; shared components; the glossary of words of A1 | none | `ui/src/app.css`, new `ui/src/lib/ui/*` (`StateChip`, `NodeIcon`, `Segmented`, `Menu`), new `ui/src/lib/words.js` | ½ day |
+| P2 | `demo/p2-server` | The server side of C3, C4 and C5: the author of a write, the event of a workflow, the versions, the comparisons | none | `src/fractal_app_lite/*.py`, `tests/` of `fractal-app-lite` | 1 day |
+| P3 | `demo/p3-mcp` | C1 and C2 over the endpoints that exist today: dataset, tasks, workflow, preview, run, logs, tables; the skill | none | new `packages/fractal-mcp/`, new skill folder, `pixi.toml` | 1 day |
+| P4 | `demo/p4-script` | D: the script, the prompts, the real plate ready | none | new `docs/demo-script.md` | ½ day, a person |
+| P5 | `demo/p5-step-editor` | A3, A4, A5, and A1 for these files | P1 | `lib/workspace/StepEditor.svelte`, `ScanEditor.svelte`, `Section.svelte`, `lib/ParameterForm.svelte`, `Entries`, `Where`, `Glyph`, `Condition`, `Filters`, `Sources`, `RenameId`, `lib/tasks/TaskDoc.svelte`; `ui/tests/editor.spec.js` | 1½ days |
+| P6 | `demo/p6-plate` | B1, and A1 for the dataset pane; a pure `PlateGrid` component that P12 uses | P1 | `lib/workspace/DatasetPane.svelte`, `NodeDot.svelte`, `lens.js`, `rows.js`, new `lib/plate/*`; `ui/tests/lens.spec.js` | 1 day |
+| P7 | `demo/p7-graph` | B2, and A1 for the outline | P1 | `lib/Dag.svelte`, `lib/workspace/Outline.svelte`, `lib/workflow/layout.js`, `edges.js`; `ui/tests/graph.spec.js` | ½ day |
+| P8 | `demo/p8-shell-runs` | B3, and A1 for the bar, the runs and the record of a node | P1 | `lib/shell/TopBar.svelte`, `lib/run/*`, `lib/workspace/WorkflowBar.svelte`, `NodeDetail.svelte`, `EditorPane.svelte`; `ui/tests/workspace.spec.js`, `runs.spec.js`, `history.spec.js`, `demo.spec.js`, `live.spec.js` | 1 day |
+| P9 | `demo/p9-follow-versions` | The page side of C3 and C5: load what an agent writes, the activity line, the panel of versions | P1, P2 | `lib/stores/live.js`, `lib/stores/workflow.svelte.js`, `lib/workspace/Workspace.svelte`, `lib/workflow/diff.js`, new `lib/versions/*`; new `ui/tests/versions.spec.js` | 1 day |
+| P10 | `demo/p10-mcp-versions` | C1: `save_version`, `list_versions`, `ask_to_compare`, and the author on each write | P2, P3 | `packages/fractal-mcp/` | ½ day |
+| P11 | `demo/p11-compare` | The page of C4: two labels side by side, the cameras together, the choice | P1, P2 | new `routes/compare/[name]/`, new `lib/compare/*`, `lib/viewer/*`; new `ui/tests/compare.spec.js` | 1 day |
+| P12 | `demo/p12-home` | A6 | P1, P6 | `lib/projects/*`, `routes/projects/+page.svelte`; `ui/tests/projects.spec.js` | ½ day |
+| P13 | `demo/p13-sweep` | A1 and A2 on what is left (`lib/tasks/*`, `lib/shell/Activity`, `Notices`, `Dialog`), screenshots, the whole test suite, two rehearsals | all | what is left | ½ day |
+
+The paths of the UI are under `packages/fractal-app-lite/ui/src/` and
+`packages/fractal-app-lite/ui/tests/`.
+
+### The waves
+
+- **Wave 1, at the start:** P1, P2, P3, P4, all four at the same time. P1 is small on
+  purpose: it unblocks six packages.
+- **Wave 2, when P1 is merged:** P5, P6, P7, P8 at once; P9 and P11 also when P2 is
+  merged; P10 when P2 and P3 are merged.
+- **Wave 3:** P12 when P6 is merged. P13 when everything else is merged.
+
+The longest chain is P1 → P5 → P13, about 2½ days, so the plan has half a day of
+room. The second is P2 → P9 or P11 → P13, also about 2½ days. If a package runs
+late, what goes first: P12, then P7, then the grid of small images in P11, then the
+diff of any two versions in P9.
+
+### The rules of each pull request
+
+- It touches only the files it owns. When a package needs a change in a file that
+  another one owns, it asks for it in that package, or waits for its merge.
+- A few files are shared, because many packages need a line in them:
+  `ui/tests/helpers.js`, `lib/api.js`, `lib/stores/*` other than the two of P9,
+  and `routes/+layout.svelte`. A package only adds to them (a new function, a new
+  export) and changes no line that is there; it rebases on a conflict. Any other file
+  that is not in the table belongs to P13.
+- A package that changes a text of the page changes the UI tests that read that text.
+  `pixi run -e app test` and `pixi run -e app ui-test` pass before the merge.
+- A package uses the words of `lib/words.js` and the components of `lib/ui/`, and
+  adds no colour of its own.
+
+### The contracts
+
+P2 builds these, and P3, P9, P10 and P11 are written against them from the start.
+So the waves can run at the same time.
+
+- **The author of a write.** `PUT /api/datasets/{dataset}/workflow` reads an
+  optional header `x-fractal-author`: an agent sends its name (`Claude`), and a write
+  with no header is a person's.
+- **The event of a workflow.** The websocket of a dataset sends
+  `{"kind": "workflow", "author": {"kind": "person" | "agent", "name": …}, "time": …}`
+  after each write that changes the workflow. The page then reads the workflow with
+  `GET`.
+- **The versions.** `GET /api/datasets/{dataset}/versions` lists
+  `{id, name, time, author}`, with the copy of each run as a version whose author is
+  `{"kind": "run", "name": "run 3"}`. `GET …/versions/{id}` adds `workflow`.
+  `POST …/versions` with `{name, workflow?}` saves one (the workflow of now when
+  `workflow` is missing), and reads `x-fractal-author` too. A restore is a `PUT` of
+  the workflow: there is no endpoint for it.
+- **The comparisons.** `POST /api/datasets/{dataset}/comparisons` with
+  `{question, image, a: {label, note}, b: {label, note}}`, where `image` is the path of
+  an image and `label` the name of a label in it, gives `{id}`, and sends
+  `{"kind": "comparison", "id": …}` on the websocket, so the page offers to open it.
+  `GET …/comparisons/{id}?wait=30` answers `{state: "open" | "chosen", choice: "a" |
+  "b" | null}`, and waits up to `wait` seconds for a choice. `POST
+  …/comparisons/{id}/choice` with `{choice}` records the choice of the person.
 
 ## Not in these three days
 
