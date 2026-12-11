@@ -104,7 +104,7 @@ test('the workflow of a run, what changed since, and the way back', async ({ pag
 	const late = page.waitForResponse(ofSecond);
 	await page.getByRole('button', { name: 'Sync', exact: true }).click();
 	await asked;
-	await runDetail(page).getByRole('button', { name: '‹' }).click();
+	await runDetail(page).getByRole('button', { name: 'The run before' }).click();
 	await expect(runDetail(page).getByRole('heading', { name: 'Run 1' })).toBeVisible();
 	release();
 	await late;
