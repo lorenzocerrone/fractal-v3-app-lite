@@ -21,8 +21,9 @@ OME-Zarr dataset. A person uses the same app in a browser: what you write shows 
 their page, with your name. Read the skill fractal-workflow before you change a
 workflow. In short: describe_dataset, then list_tasks and describe_task; get_workflow
 gives the workflow and its revision; preview a draft after each change, and read its
-reasons; set_workflow with the revision you read; never start a run that the person
-did not ask for."""
+reasons; set_workflow with the revision you read; save_version before an experiment, and
+restore_version to undo it; ask_to_compare when only the person can tell which
+result is better; never start a run that the person did not ask for."""
 
 Dataset = Annotated[str, Field(description="The name of the dataset (of the project).")]
 
@@ -131,6 +132,67 @@ def create_server(app: App | None = None) -> MCPServer:
         """A run: its state, its jobs by step and by state, and the error of each
         failed job."""
         return tools.run_status(the_app, run, dataset, wait)
+
+    @tool
+    def save_version(
+        dataset: Dataset,
+        name: Annotated[str, Field(description="A name for the person, e.g. before the trials.")],
+        workflow: Annotated[
+            dict | None,
+            Field(description="The workflow to keep; with none, the stored one."),
+        ] = None,
+    ) -> dict[str, Any]:
+        """Keep the workflow under a name, with you as its author, to come back to it.
+        Save one before an experiment. The answer holds its id."""
+        return tools.save_version(the_app, dataset, name, workflow)
+
+    @tool
+    def list_versions(dataset: Dataset) -> dict[str, Any]:
+        """The versions of the workflow, the newest first: the ones that a person or an
+        agent saved, and the copy of each run, each with its id, name, time and
+        author."""
+        return tools.list_versions(the_app, dataset)
+
+    @tool
+    def restore_version(
+        dataset: Dataset,
+        version: Annotated[str, Field(description="The id of the version: v3, or run-<id>.")],
+        revision: Annotated[
+            str, Field(description="The revision that get_workflow or set_workflow gave.")
+        ],
+    ) -> dict[str, Any]:
+        """Write the workflow of a version back. A restore is a write: it needs the
+        revision you read, it is refused when someone wrote the workflow since, and it
+        changes what the next run does. Preview after it."""
+        return tools.restore_version(the_app, dataset, version, revision)
+
+    @tool
+    def ask_to_compare(
+        dataset: Dataset,
+        question: Annotated[str, Field(description="The question for the person, in words.")],
+        image: Annotated[str, Field(description="The path of the image node.")],
+        a: Annotated[str, Field(description="The path of the first label node of the image.")],
+        b: Annotated[str, Field(description="The path of the second label node of the image.")],
+        a_note: Annotated[str, Field(description="A few words on a, e.g. its threshold.")] = "",
+        b_note: Annotated[str, Field(description="A few words on b.")] = "",
+    ) -> dict[str, Any]:
+        """Ask the person which of two labels of one image is the better one, when no
+        number tells them apart: the page shows them side by side, and the person
+        chooses. Then wait_for_choice."""
+        return tools.ask_to_compare(the_app, dataset, question, image, a, b, a_note, b_note)
+
+    @tool
+    def wait_for_choice(
+        dataset: Dataset,
+        comparison: Annotated[str, Field(description="The id that ask_to_compare gave.")],
+        wait: Annotated[
+            float,
+            Field(description="Seconds to wait for the choice, up to 120."),
+        ] = tools.MAX_CHOICE_WAIT,
+    ) -> dict[str, Any]:
+        """The choice of the person on a comparison: "a" or "b", and the chosen node.
+        After the wait with no choice, the comparison is "open": ask again."""
+        return tools.wait_for_choice(the_app, dataset, comparison, wait)
 
     return server
 

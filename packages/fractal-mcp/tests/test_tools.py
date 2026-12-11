@@ -4,6 +4,8 @@ import asyncio
 import copy
 import json
 import sys
+import threading
+import time
 from pathlib import Path
 
 import pytest
@@ -223,6 +225,11 @@ def test_the_server_gives_the_tools_and_a_refusal_as_its_text(app, demo):
         "preview",
         "run",
         "run_status",
+        "save_version",
+        "list_versions",
+        "restore_version",
+        "ask_to_compare",
+        "wait_for_choice",
     ]
     assert not found.is_error
     assert json.loads(found.content[0].text)["totals"]["jobs"] == 2
@@ -276,3 +283,111 @@ def test_the_nodes_of_a_removed_trial_are_deleted_and_not_created_again(app, dem
     # The labels, their ROI tables, the tables of measure and of the wells.
     assert again["count"] == 2 + 2 + 2 + 2
     assert "creates 8 again, deletes 2 nodes." in found["summary"]
+
+
+def test_a_version_is_saved_listed_and_restored_with_the_revision(server, app, demo):
+    read = tools.get_workflow(app, demo)
+    before = read["workflow"]
+    saved = tools.save_version(app, demo, "before the trials")
+    assert saved["version"]["id"] == "v1"
+    assert saved["version"]["author"] == {"kind": "agent", "name": "Claude"}
+    assert saved["version"]["name"] == "before the trials"
+
+    flow = copy.deepcopy(before)
+    flow["steps"][1]["parameters"]["threshold"] = 0.3
+    written = tools.set_workflow(app, demo, flow, read["revision"])
+    draft = copy.deepcopy(flow)
+    draft["steps"][1]["parameters"]["threshold"] = 0.9
+    assert tools.save_version(app, demo, "a draft", draft)["version"]["id"] == "v2"
+    found = tools.list_versions(app, demo)["versions"]
+    assert [(one["id"], one["name"]) for one in found] == [
+        ("v2", "a draft"),
+        ("v1", "before the trials"),
+    ]
+
+    # A restore on an old revision is refused, and stores nothing.
+    with pytest.raises(AppError, match="refused, nothing was stored"):
+        tools.restore_version(app, demo, "v1", read["revision"])
+    assert tools.get_workflow(app, demo)["workflow"] == flow
+
+    restored = tools.restore_version(app, demo, "v1", written["revision"])
+    assert restored["restored"]["id"] == "v1" and restored["check"] == []
+    now = tools.get_workflow(app, demo)
+    assert now["workflow"] == before and now["revision"] == restored["revision"]
+    assert application(server).last_write(demo)["author"] == {"kind": "agent", "name": "Claude"}
+    assert tools.restore_version(app, demo, "v2", now["revision"])["stored"]
+    assert tools.get_workflow(app, demo)["workflow"] == draft
+
+    with pytest.raises(AppError, match="no version v9"):
+        tools.restore_version(app, demo, "v9", now["revision"])
+
+
+def test_the_copy_of_a_run_is_a_version(app, demo):
+    started = tools.run(app, demo)
+    tools.run_status(app, started["run"], wait=60)
+    [copy_of_run] = tools.list_versions(app, demo)["versions"]
+    assert copy_of_run["id"] == f"run-{started['run']}"
+    assert copy_of_run["author"] == {"kind": "run", "name": "run 1"}
+    read = tools.get_workflow(app, demo)
+    assert tools.restore_version(app, demo, copy_of_run["id"], read["revision"])["stored"]
+
+
+@pytest.fixture
+def trials(app, demo):
+    """The demo after a run with a trial segmentation of one image: two labels on it."""
+    read = tools.get_workflow(app, demo)
+    flow = read["workflow"]
+    trial = copy.deepcopy(flow["steps"][1])
+    trial["id"], trial["name"] = "segment_trial", "Segment nuclei, trial"
+    trial["parameters"] = {"label_name": "nuclei_trial", "threshold": 0.3}
+    trial["primary"]["where"] = {"type": "equals", "attribute": "path", "value": "plate.zarr/A/1/0"}
+    flow["steps"].insert(2, trial)
+    tools.set_workflow(app, demo, flow, read["revision"])
+    assert tools.run_status(app, tools.run(app, demo)["run"], wait=60)["state"] == "complete"
+    return demo
+
+
+IMAGE = "plate.zarr/A/1/0"
+NUCLEI, TRIAL = f"{IMAGE}/labels/nuclei", f"{IMAGE}/labels/nuclei_trial"
+
+
+def test_a_comparison_waits_for_the_choice_of_the_person(server, app, trials):
+    asked = tools.ask_to_compare(
+        app, trials, "Which one finds the nuclei?", IMAGE, NUCLEI, TRIAL, "0.5", "0.3"
+    )
+    id = asked["comparison"]
+    assert asked["state"] == "open"
+
+    # No choice yet: after the wait, the comparison is still open.
+    found = tools.wait_for_choice(app, trials, id, wait=0)
+    assert found["state"] == "open" and found["choice"] is None and found["chosen"] is None
+    assert found["next"].startswith("still open")
+    assert found["a"] == {"node": NUCLEI, "note": "0.5"}
+
+    # The agent cannot choose: the choice is the person's, from the page.
+    with pytest.raises(AppError, match="is a person's"):
+        app.post(f"/api/datasets/{trials}/comparisons/{id}/choice", {"choice": "a"})
+
+    # The person chooses while the agent waits.
+    def person():
+        time.sleep(0.5)
+        server.post(
+            f"/api/datasets/{trials}/comparisons/{id}/choice",
+            json={"choice": "b"},
+            headers={"x-fractal-token": app.token()},
+        )
+
+    chooses = threading.Thread(target=person)
+    chooses.start()
+    started = time.monotonic()
+    found = tools.wait_for_choice(app, trials, id, wait=20)
+    chooses.join()
+    assert time.monotonic() - started < 10
+    assert found["state"] == "chosen" and found["choice"] == "b" and found["chosen"] == TRIAL
+
+
+def test_a_comparison_that_the_app_refuses_says_why(app, trials):
+    with pytest.raises(AppError, match="two labels of one image"):
+        tools.ask_to_compare(app, trials, "?", IMAGE, NUCLEI, "plate.zarr/A/2/0/labels/nuclei")
+    with pytest.raises(AppError, match="no comparison c9"):
+        tools.wait_for_choice(app, trials, "c9", wait=0)

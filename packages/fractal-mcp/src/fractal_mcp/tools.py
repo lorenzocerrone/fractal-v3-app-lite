@@ -229,16 +229,27 @@ def get_workflow(app: App, dataset: str) -> dict:
     }
 
 
-def set_workflow(app: App, dataset: str, workflow: dict, revision: str) -> dict:
-    """Store the workflow, only when ``revision`` is the last one."""
+def _write(app: App, dataset: str, workflow: dict, revision: str, again: str):
+    """A write of the workflow on ``revision``; ``again`` says what to do when it is
+    refused because it is not the last one."""
     try:
-        response = app.put(_path(dataset) + "/workflow", workflow, str(revision))
+        return app.put(_path(dataset) + "/workflow", workflow, str(revision))
     except Stale as stale:
         raise AppError(
             f"refused, nothing was stored: the workflow was written since revision {revision} "
-            f"(revision {stale.revision} now). Read it again with "
-            "get_workflow, make the change on it, and write again."
+            f"(revision {stale.revision} now). {again}"
         ) from None
+
+
+def set_workflow(app: App, dataset: str, workflow: dict, revision: str) -> dict:
+    """Store the workflow, only when ``revision`` is the last one."""
+    response = _write(
+        app,
+        dataset,
+        workflow,
+        revision,
+        "Read it again with get_workflow, make the change on it, and write again.",
+    )
     check = response.json().get("check", [])
     return {
         "revision": revision_of(response),
@@ -248,6 +259,134 @@ def set_workflow(app: App, dataset: str, workflow: dict, revision: str) -> dict:
         if not check
         else "stored, but the check found problems: fix them before a run",
     }
+
+
+# The versions ------------------------------------------------------------------------
+
+
+def _version(found: dict) -> dict:
+    return {key: found[key] for key in ("id", "name", "time", "author")}
+
+
+def save_version(app: App, dataset: str, name: str, workflow: dict | None = None) -> dict:
+    """Keep the workflow under a name, the stored one or ``workflow``: the agent is its
+    author. Two versions can have one name; the id tells them apart."""
+    body: dict = {"name": name}
+    if workflow is not None:
+        body["workflow"] = workflow
+    saved = app.post(_path(dataset) + "/versions", body).json()
+    return {
+        "version": _version(saved),
+        "next": f"restore_version with {saved['id']} brings this workflow back",
+    }
+
+
+def list_versions(app: App, dataset: str) -> dict:
+    """The versions of the workflow, the newest first: the ones that a person or an
+    agent saved (``v<number>``), and the copy of each run (``run-<id>``)."""
+    found = app.get(_path(dataset) + "/versions").json()
+    return {
+        "versions": [_version(one) for one in found],
+        "next": "restore_version with an id writes its workflow back",
+    }
+
+
+def restore_version(app: App, dataset: str, version: str, revision: str) -> dict:
+    """Write the workflow of a version back, only when ``revision`` is the last one of
+    the workflow: a restore is a write like any other."""
+    found = app.get(f"{_path(dataset)}/versions/{quote(version, safe='')}").json()
+    response = _write(
+        app,
+        dataset,
+        found["workflow"],
+        revision,
+        "Read the revision again with get_workflow, see what changed, and restore again "
+        "only if the change of the other writer can go.",
+    )
+    check = response.json().get("check", [])
+    return {
+        "restored": _version(found),
+        "revision": revision_of(response),
+        "stored": True,
+        "check": check,
+        "next": "preview says what the next run does with this workflow"
+        if not check
+        else "restored, but the check found problems: fix them before a run",
+    }
+
+
+# The comparisons ---------------------------------------------------------------------
+
+# How long ``wait_for_choice`` waits for the choice of the person at most, in seconds,
+# and how long one request of it waits (the app answers after 25 seconds at most).
+MAX_CHOICE_WAIT = 120
+CHOICE_POLL = 25
+
+
+def _comparison(found: dict) -> dict:
+    choice = found.get("choice")
+    return {
+        "id": found["id"],
+        "question": found["question"],
+        "image": found["image"],
+        "a": found["a"],
+        "b": found["b"],
+        "state": found["state"],
+        "choice": choice,
+        "chosen": found[choice]["node"] if choice in ("a", "b") else None,
+    }
+
+
+def ask_to_compare(
+    app: App,
+    dataset: str,
+    question: str,
+    image: str,
+    a: str,
+    b: str,
+    a_note: str = "",
+    b_note: str = "",
+) -> dict:
+    """Ask the person which of two labels of one image is the better one: the page
+    shows them side by side. ``a`` and ``b`` are the paths of two label nodes of the
+    image ``image``."""
+    body = {
+        "question": question,
+        "image": image,
+        "a": {"node": a, "note": a_note},
+        "b": {"node": b, "note": b_note},
+    }
+    opened = app.post(_path(dataset) + "/comparisons", body).json()
+    return {
+        "comparison": opened["id"],
+        "state": "open",
+        "next": "tell the person what to compare, then wait_for_choice with this id",
+    }
+
+
+def wait_for_choice(app: App, dataset: str, comparison: str, wait: float = MAX_CHOICE_WAIT) -> dict:
+    """The comparison, once the person chose, or after ``wait`` seconds (at most
+    ``MAX_CHOICE_WAIT``) still open. Each request waits ``CHOICE_POLL`` seconds at
+    most, so no request outlives the timeout of the client."""
+    path = f"{_path(dataset)}/comparisons/{quote(comparison, safe='')}"
+    end = time.monotonic() + min(max(wait, 0), MAX_CHOICE_WAIT)
+    while True:
+        left = end - time.monotonic()
+        found = app.get(path, wait=round(min(max(left, 0), CHOICE_POLL), 1)).json()
+        if found["state"] != "open" or time.monotonic() >= end:
+            break
+    answer = _comparison(found)
+    if answer["state"] == "open":
+        answer["next"] = (
+            "still open: the person has not chosen yet. Ask again with wait_for_choice, "
+            "or ask the person"
+        )
+    else:
+        answer["next"] = (
+            "the person chose: restore the version from before the trials, give it the "
+            "settings of the chosen result, and preview"
+        )
+    return answer
 
 
 # The preview -------------------------------------------------------------------------
