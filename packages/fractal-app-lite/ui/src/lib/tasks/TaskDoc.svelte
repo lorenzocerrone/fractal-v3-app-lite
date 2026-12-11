@@ -49,7 +49,7 @@
 	{#if outputs.length}
 		<dl>
 			{#each outputs as [name, output]}
-				<dt><b>{name}</b> <span class="muted small">creates {article(output.type)}</span></dt>
+				<dt><b>{name}</b> <span class="muted small">creates {article(output.type === 'auxiliary' && output.role ? output.role : output.type)}</span></dt>
 				<dd>{output.description || ''} <span class="muted">{made(output)}</span></dd>
 			{/each}
 		</dl>

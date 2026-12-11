@@ -29,6 +29,9 @@ test('the bindings of a step', async ({ page, request }) => {
 	await expect(well.getByTestId('mode')).toHaveCount(0);
 	await well.getByTestId('override').click();
 	await expect(well.getByTestId('mode')).toHaveValue('default');
+	await well.getByTestId('back-to-auto').click();
+	await expect(well.getByTestId('mode')).toHaveCount(0);
+	await expect(well.getByTestId('auto')).toBeVisible();
 	// No job ran: the example is the first input of the next run.
 	await expect(convert.getByTestId('binding-example')).toHaveAttribute('data-kind', 'candidate');
 
@@ -70,6 +73,8 @@ test('the bindings of a step', async ({ page, request }) => {
 	await segment.locator('#p-threshold').fill('0.3');
 	await segment.locator('#p-threshold').blur();
 	await expect(labels).toHaveAttribute('data-again', '2');
+	// The labels are there until the run: the count keeps them.
+	await expect(labels).toHaveAttribute('data-count', '2');
 	await settle(page);
 
 	// Back to Auto: the step has no override, and the server holds none.

@@ -73,9 +73,13 @@ export const refText = (ref, base = null) => `${shortPath(ref.path, base)}${ref.
 
 /**
  * One real pair of nodes of a step: the inputs of a job of the step that ran, as
- * the record of a node that the job made says them, when the preview of the draft
- * still selects each of them. Null when no job of the step ran, or when the draft
- * selects other nodes now: an example that the draft would not give is not shown.
+ * the record of a node that the job made says them. What keeps the pair true is
+ * `owner`: the engine names the step as the owner of a node only while the job
+ * that made it is a job of the workflow as it is now, so a change of its inputs or
+ * of its parameters drops the owner, and the pair with it. The check against
+ * `selected` is a second guard, weaker: it tests each node against what the
+ * argument selects over all jobs, not against the pair of one job. Null when no
+ * job of the workflow as it is now ran.
  *
  * `nodes`: the records of the dataset (with `owner` and `provenance`). `selected`:
  * the nodes that the preview selects for each argument of the step, as pairs
@@ -96,7 +100,10 @@ export function examplePair(nodes, step, selected, primary) {
 		if (!has(primary, made.primary)) continue;
 		const secondary = Object.entries(made.secondary || {}).map(([name, found]) => ({
 			name,
-			refs: (Array.isArray(found) ? found : [found]).map(({ path, id }) => ({ path, id: id ?? null }))
+			// An optional argument that got no node is null in the provenance.
+			refs: (found == null ? [] : Array.isArray(found) ? found : [found])
+				.filter(Boolean)
+				.map(({ path, id }) => ({ path, id: id ?? null }))
 		}));
 		if (secondary.every(({ name, refs }) => refs.every((ref) => has(name, ref)))) {
 			return { primary: { path: made.primary.path, id: made.primary.id ?? null }, secondary };

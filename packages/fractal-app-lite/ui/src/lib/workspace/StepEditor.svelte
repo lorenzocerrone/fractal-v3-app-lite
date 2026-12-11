@@ -18,7 +18,7 @@
 	import { address } from '../tasks/packages.js';
 	import Section from './Section.svelte';
 	import { NodeIcon, stepColour } from '../ui/index.js';
-	import { STATES, countsOf, TEMPORARY, RELATIONS, BINDING_MODES, INTERMEDIATE_TOGGLE } from '../words.js';
+	import { STATES, countsOf, TEMPORARY, RELATIONS, BINDING_MODES, INTERMEDIATE_TOGGLE, BINDING } from '../words.js';
 	import { autoText, noDefaultText, noun, plural, examplePair, firstCandidate, refText } from './bindings.js';
 
 	let { step, index } = $props();
@@ -82,14 +82,6 @@
 	const highlight = (argument) => look('in', argument);
 	const selected = (argument) => flow.preview?.selected?.[step.id]?.[argument]?.length ?? 0;
 
-	// The nodes of each output: the ones that exist, and the ones of the next run.
-	const made = $derived.by(() => {
-		const count = {};
-		for (const node of data.nodes) {
-			if (node.owner === step.id && node.output) count[node.output] = (count[node.output] || 0) + 1;
-		}
-		return count;
-	});
 	// The nodes of the next run, by output: new ones, and the ones that it creates
 	// again in place of a node that is there.
 	const coming = $derived.by(() => {
@@ -124,6 +116,20 @@
 		const text = (task?.description || '').split(/\n\s*\n/)[0].replace(/\s+/g, ' ').replace(/`+/g, '').trim();
 		const end = text.search(/\.(\s|$)/);
 		return end < 0 ? text : text.slice(0, end + 1);
+	});
+
+	// The nodes of each output that are there: the ones of the step, and the ones
+	// that the next run creates again. After a change of a parameter the engine no
+	// longer names the step as their owner, but they are there until the run.
+	const there = $derived.by(() => {
+		const keys = {};
+		const add = (output, key) => (keys[output] ??= new Set()).add(key);
+		for (const node of data.nodes) if (node.owner === step.id && node.output) add(node.output, nodeKey(node));
+		const have = new Set(data.nodes.map(nodeKey));
+		for (const one of flow.preview?.new || []) {
+			if (one.step === step.id && have.has(nodeKey(one))) add(one.output, nodeKey(one));
+		}
+		return Object.fromEntries(Object.entries(keys).map(([output, set]) => [output, set.size]));
 	});
 
 	const values = $derived(Object.keys(step.parameters || {}).length);
@@ -166,7 +172,7 @@
 			<!-- The primary argument first: it says how many jobs the step has. -->
 			<div class="band primary" data-argument={task.primary.name} data-of={step.id} data-testid="binding-primary">
 				<div class="sentence">
-					<span class="words">Runs once per</span>
+					<span class="words">{BINDING.runsOncePer}</span>
 					<span class="token" title="{task.primary.name}: {task.primary.description || ''}"
 						><NodeIcon type={task.primary.accepts.type} />{per}</span
 					>
@@ -222,11 +228,20 @@
 					{#if !showsMode(name, argument)}
 						<div class="sentence">
 							<span class="auto" data-testid="auto">{autoText(argument, task.primary.name)}</span>
-							<button class="link small" data-testid="override" onclick={() => (overridden[name] = true)}>Override</button>
+							<button class="link small" data-testid="override" onclick={() => (overridden[name] = true)}
+								>{BINDING.override}</button
+							>
 						</div>
 					{:else}
 						{#if mode === 'default'}
-							<div class="sentence"><span class="auto">{autoText(argument, task.primary.name) ?? noDefaultText(argument)}</span></div>
+							<div class="sentence">
+								<span class="auto">{autoText(argument, task.primary.name) ?? noDefaultText(argument)}</span>
+								{#if argument.default}
+									<button class="link small" data-testid="back-to-auto" onclick={() => (overridden[name] = false)}
+										>{BINDING.backToAuto}</button
+									>
+								{/if}
+							</div>
 						{:else if mode === 'from'}
 							<div class="sentence"><Entries entries={step.secondary[name].from} before={index} /></div>
 						{/if}
@@ -304,9 +319,9 @@
 					data-kind={example.ran ? 'job' : 'candidate'}
 					title={example.ran
 						? 'The inputs of one job of this step that ran, which the step still selects.'
-						: 'The first input of the next run: no job of this step ran yet.'}
+						: 'The first input of the next run: no job that ran matches the workflow as it is now.'}
 				>
-					<span class="muted">{example.ran ? 'Example' : 'First input'}</span>
+					<span class="muted">{example.ran ? BINDING.example : BINDING.firstInput}</span>
 					<button class="node" onclick={() => select({ node: nodeKey(example.primary) }, { link: true })}
 						><NodeIcon type={task.primary.accepts.type} />{refText(example.primary)}</button
 					>
@@ -363,13 +378,13 @@
 						class="output"
 						data-testid="output"
 						data-output={name}
-						data-count={made[name] || 0}
+						data-count={there[name] || 0}
 						data-next={coming[name] || 0}
 						data-again={again[name] || 0}
 						onclick={() => look('out')}
 						title="show in the dataset"
 						><NodeIcon type={output.type} /><b>{name}</b>
-						<span class="num">· {made[name] || 0}</span>{#if coming[name]}<span class="more" title={STATES.new.title}> · +{coming[name]} next run</span
+						<span class="num">· {there[name] || 0}</span>{#if coming[name]}<span class="more" title={STATES.new.title}> · +{coming[name]} next run</span
 						>{/if}{#if again[name]}<span class="again" title={STATES.rerun.title}> · {again[name]} {STATES.rerun.word}</span>{/if}</button
 					>
 					{#if output.promise === 'exact' && output.path}

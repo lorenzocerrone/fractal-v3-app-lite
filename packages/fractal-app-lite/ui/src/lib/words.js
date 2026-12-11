@@ -129,3 +129,17 @@ export const INTERMEDIATE_TOGGLE = {
 	label: 'Intermediate (cleaned up)',
 	title: TEMPORARY.title
 };
+
+/** The words of the editor of a step, around its bindings. */
+export const BINDING = {
+	runsOncePer: 'Runs once per',
+	override: 'Override',
+	backToAuto: 'Back to Auto',
+	advancedFilter: 'Advanced filter',
+	example: 'Example',
+	firstInput: 'First input'
+};
+
+/** The button that reads the raw data: the same words in the bar and in the editor
+ * of a scan. */
+export const SCAN_ACTION = { label: 'Scan raw data', working: 'Scanning…' };

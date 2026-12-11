@@ -13,7 +13,7 @@
 	import TaskDoc from '../tasks/TaskDoc.svelte';
 	import { address } from '../tasks/packages.js';
 	import Section from './Section.svelte';
-	import { SCAN } from '../words.js';
+	import { SCAN, SCAN_ACTION } from '../words.js';
 
 	let { scan, index } = $props();
 
@@ -54,7 +54,7 @@
 			<span class="chip {SCAN.scanned.tone}" data-state="scanned" title={SCAN.scanned.title}>{SCAN.scanned.label}</span>
 		{/if}
 		<button class="primary" disabled={Boolean(page.busy) || Boolean(page.working)} onclick={() => startScan([scan.id])}
-			>{page.working === 'scan' ? 'Scanning…' : 'Scan raw data'}</button
+			>{page.working === 'scan' ? SCAN_ACTION.working : SCAN_ACTION.label}</button
 		>
 	</div>
 	<div class="row meta">
@@ -85,7 +85,7 @@
 			summary={probe ? `${probe.state}${probe.ended ? ` · ${time(probe.ended)}` : ''}` : 'None yet'}
 		>
 			{#if !probe}
-				<span class="muted small">{SCAN.unscanned.label}. "Scan raw data" reads it.</span>
+				<span class="muted small">{SCAN.unscanned.label}. "{SCAN_ACTION.label}" reads it.</span>
 			{:else}
 				{#if probe.result}
 					<div class="row counts" data-testid="probe-result">

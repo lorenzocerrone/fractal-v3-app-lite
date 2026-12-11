@@ -76,6 +76,11 @@ test('an example pair is a job that ran, while the draft still selects its nodes
 		examplePair(many, 'w', { well: [['p/A/1', null]], tables: [['p/A/1/0/tables/t', null]] }, 'well').secondary[0].refs.length,
 		1
 	);
+	// An optional argument that got no node: null in the provenance, no node in the pair.
+	const optional = [{ owner: 'm', provenance: { primary: { node: 'a', path: 'p/A/1/0' }, secondary: { mask: null } } }];
+	assert.deepEqual(examplePair(optional, 'm', { image: [['p/A/1/0', null]] }, 'image').secondary, [
+		{ name: 'mask', refs: [] }
+	]);
 	assert.deepEqual(firstCandidate(selected, 'image'), { path: 'p/A/1/0', id: null });
 	assert.equal(firstCandidate({}, 'image'), null);
 });

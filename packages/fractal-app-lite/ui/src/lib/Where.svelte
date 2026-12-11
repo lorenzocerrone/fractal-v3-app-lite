@@ -3,6 +3,7 @@
 	// hold. Each line is a condition, with groups inside (see Condition.svelte).
 	import Condition from './Condition.svelte';
 	import { flow, edited } from './stores/workflow.svelte.js';
+	import { BINDING } from './words.js';
 
 	// `holder.where` is the condition. A filter names no filter: `filters` is false.
 	// `advanced`: the condition of a binding, behind "Advanced filter" while it has
@@ -33,7 +34,9 @@
 </script>
 
 {#if !shown}
-	<button class="link small advanced" data-testid="advanced-filter" onclick={() => (opened = true)}>Advanced filter</button>
+	<button class="link small advanced" data-testid="advanced-filter" onclick={() => (opened = true)}
+		>{BINDING.advancedFilter}</button
+	>
 {:else}
 	<div class="where" class:boxed={advanced}>
 		{#if advanced}
