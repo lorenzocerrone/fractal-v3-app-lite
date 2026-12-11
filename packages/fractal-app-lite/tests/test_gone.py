@@ -34,6 +34,16 @@ def _world():
 
 
 world = _world()
+# A task of this test, beside the ones of the world: it counts the spots of one table
+# of ``find``, in a table of the image. Its primary node is of a ``maybe`` output, so
+# no one predicts its candidates.
+world.DEFINITIONS[("example-tasks", "count", "1.0.0")] = world.definition(
+    "count",
+    {"name": "spot", "accepts": {"type": "table", "role": "spot"}},
+    {"table": world.exact("table", "image", "{table_name}", "tables/{table_name}")},
+    {"image": {"accepts": {"type": "image"}, "writable": True, "default": {"parent_of": "spot"}}},
+    required=["table_name"],
+)
 NAME = "screen"
 IMAGE = "plate.zarr/A/1/0"
 ONE_IMAGE = {"type": "equals", "attribute": "path", "value": IMAGE}
@@ -264,3 +274,45 @@ def test_a_node_that_no_one_predicts_can_come_again(client, app, disk):
     assert paths(found["gone"]) == others
     after = run(disk, draft)
     assert not set(others) & after and set(spots) <= after
+
+
+def test_the_nodes_of_a_trial_are_gone_when_an_earlier_step_runs_again(client, app, disk):
+    """The trials leave, and Convert has a new parameter in the same draft: each image
+    is created again, with what comes from it. The segmentation waits for the images,
+    and the plan names each node that it creates then: the labels of the trials are
+    none of them."""
+    labels = [f"{IMAGE}/labels/trial_a", f"{IMAGE}/labels/trial_b"]
+    run(disk, document(world.workflow(extra=[trial("a", 0.3), trial("b", 0.7)])))
+    draft = document(world.workflow(), convert={"parameters": {"compression": "zstd"}})
+    found = preview(client, app, draft)
+    steps = {step["step"]: step for step in found["preview"]["steps"]}
+    assert steps["convert"]["jobs"] == 8 and steps["segment"]["waiting"] == 8
+    assert len(found["preview"]["overwrite"]) == 8 + 8 + 8 + 4 + 2
+    assert paths(found["gone"]) == labels
+    after = run(disk, draft)
+    assert set(paths(found["preview"]["overwrite"])) - set(labels) <= after
+    assert not set(labels) & after
+
+
+def test_a_step_on_nodes_that_no_one_predicts_can_create_its_nodes_again(client, app, disk):
+    """``count`` takes the tables of ``find``, a ``maybe`` output. When ``find`` runs
+    again, the plan knows no candidate of ``count``: its jobs come when the tables are
+    there, and write at the same places."""
+    disk.maybe = lambda job, output: ["spots"]
+    count = {
+        "id": "count",
+        "name": "Count",
+        "task": world.task("count"),
+        "parameters": {"table_name": "count"},
+        "primary": {"from": [{"step": "find", "output": "spot"}]},
+    }
+    run(disk, document(world.workflow(extra=[find(sigma=1), count])))
+    counts = sorted(path for path, _ in disk.records if path.endswith("tables/count"))
+    assert len(counts) == 8
+    draft = document(world.workflow(extra=[find(sigma=2), count]))
+    found = preview(client, app, draft)
+    steps = {step["step"]: step for step in found["preview"]["steps"]}
+    assert steps["find"]["jobs"] == 8 and steps["count"]["jobs"] + steps["count"]["waiting"] == 0
+    deleted = found["preview"]["overwrite"] + found["preview"]["maybe_overwrite"]
+    assert set(counts) <= set(paths(deleted)) and found["gone"] == []
+    assert set(counts) <= run(disk, draft)

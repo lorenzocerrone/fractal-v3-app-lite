@@ -54,6 +54,12 @@ def _text(model) -> str:
     return model.model_dump_json(by_alias=True)
 
 
+def _same(one, other) -> bool:
+    """Whether two JSON values are the same document. ``==`` of Python is not the
+    test: it holds for ``1``, ``1.0`` and ``True``."""
+    return json.dumps(one, sort_keys=True) == json.dumps(other, sort_keys=True)
+
+
 class Store:
     def __init__(self, file: str | Path = ":memory:"):
         self.db = sqlite3.connect(str(file), check_same_thread=False, isolation_level=None)
@@ -161,7 +167,7 @@ class Store:
                 (
                     record.name,
                     json.dumps(workflow if workflow is not None else {"steps": []}),
-                    project.created.astimezone(UTC).isoformat() if project.created else None,
+                    (project.created or datetime.now(UTC)).astimezone(UTC).isoformat(),
                 ),
             )
 
@@ -222,8 +228,12 @@ class Store:
         """Store the workflow. Returns its revision after the write, and whether the
         write changed the workflow. A write that changes it makes the next revision,
         with ``author`` (the name of an agent, or None for a person) and its time,
-        and tells the event ``workflow``. A write of the same workflow keeps the
-        revision, and the author and the time of the write that made it.
+        and tells the event ``workflow``. A write of the same workflow stores
+        nothing: the revision stays, with the document, the author and the time of
+        the write that made it. So one revision is one document.
+
+        Two workflows are the same when they are the same JSON, whatever the order
+        of their keys: ``1``, ``1.0`` and ``true`` are three values.
 
         With ``expect``, the write is refused as ``Stale`` when the last revision is
         none of them, and nothing is stored: the check and the write are one
@@ -241,9 +251,7 @@ class Store:
                     f"revision is {revision}",
                     revision,
                 )
-            if before is not None and json.loads(before[0]) == workflow:
-                # The same workflow, as the user sends it now: the order of its keys.
-                db.execute("update workflows set document = ? where dataset = ?", (text, dataset))
+            if before is not None and _same(json.loads(before[0]), workflow):
                 return revision, False
             revision += 1
             stamp = (time or datetime.now(UTC)).astimezone(UTC).isoformat()

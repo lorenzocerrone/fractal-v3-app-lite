@@ -13,6 +13,7 @@ from fractal_app_lite.application import Application
 from fractal_app_lite.errors import Stale
 from fractal_app_lite.store import Store
 from fractal_hash import DATASET_HASH
+from fractal_spec.models.node.db import DatasetRecord
 from fractal_spec.models.sync.common import SyncResult
 
 NAME = "screen"
@@ -97,12 +98,29 @@ def read(socket, until) -> dict:
 def test_the_revision_counts_the_writes_that_change_the_workflow(app):
     assert app.store.workflow_revision(NAME) == ({"steps": []}, 1)
     assert app.write_workflow(NAME, flow("segment")) == "2"
-    # The same workflow again, with its keys in another order: the same revision.
+    # The same workflow again, with its keys in another order: the same revision,
+    # and the document of that revision as it was stored.
     again = dict(reversed(flow("segment").items()))
-    assert app.write_workflow(NAME, again) == "2"
-    assert list(app.store.workflow(NAME)) == ["steps", "scans"]
+    assert list(again) == ["steps", "scans"] and app.write_workflow(NAME, again) == "2"
+    assert list(app.store.workflow(NAME)) == ["scans", "steps"]
     assert app.write_workflow(NAME, flow("segment", "measure")) == "3"
     assert app.store.workflow_revision(NAME) == (flow("segment", "measure"), 3)
+
+
+def test_one_revision_is_one_document(app):
+    """``1``, ``1.0`` and ``true`` are equal in Python, and three values in JSON: a
+    task gets what the workflow holds."""
+
+    def with_threshold(value) -> dict:
+        document = flow("segment")
+        document["steps"][0]["parameters"] = {"threshold": value}
+        return document
+
+    revisions = [app.write_workflow(NAME, with_threshold(value)) for value in (1, 1.0, True, 1)]
+    assert revisions == ["2", "3", "4", "5"]
+    stored = app.store.workflow(NAME)["steps"][0]["parameters"]["threshold"]
+    assert stored == 1 and type(stored) is int
+    assert app.write_workflow(NAME, with_threshold(1)) == "5"
 
 
 def test_a_write_on_a_revision_that_is_not_the_last_one_stores_nothing(app):
@@ -162,10 +180,15 @@ def test_a_database_of_an_older_version_gets_the_revision(tmp_path):
     assert Store(file).last_write(NAME) == last
 
 
-def test_the_workflow_of_a_new_project_has_the_time_of_the_project(app):
+def test_the_workflow_of_a_new_project_has_the_time_of_the_project(app, tmp_path):
     last = app.store.last_write(NAME)
     assert last["revision"] == 1 and last["author"] is None
     assert datetime.fromisoformat(last["time"]) == app.store.project(NAME).created
+    # A dataset that the store gets with no project: the time of now.
+    store = Store()
+    store.add_dataset(DatasetRecord(name=NAME, folder=str(tmp_path), ome_zarr_version="0.5"))
+    assert store.project(NAME).created is None
+    assert datetime.fromisoformat(store.last_write(NAME)["time"]).utcoffset().total_seconds() == 0
 
 
 # The revision through HTTP ---------------------------------------------------------
@@ -176,8 +199,10 @@ def test_the_header_of_a_revision():
     assert revisions_of('"7"') == revisions_of("7") == {"7"}
     assert revisions_of('"7", "8"') == {"7", "8"}
     assert revisions_of(None) is None and revisions_of("*") is None
-    # A weak tag is the revision of no workflow, and so is no tag at all.
-    assert revisions_of('W/"7"') == {'W/"7'} and revisions_of("") == {""}
+    # A tag that was marked as weak on the way names the same revision.
+    assert revisions_of('W/"7"') == {"7"} and revisions_of('W/"7", "8"') == {"7", "8"}
+    # No tag at all is the revision of no workflow.
+    assert revisions_of("") == {""}
 
 
 def test_the_workflow_comes_with_its_revision_and_a_write_names_one(client):
@@ -210,9 +235,11 @@ def test_the_workflow_comes_with_its_revision_and_a_write_names_one(client):
     # The same workflow again keeps the revision.
     same = client.put(WORKFLOW, json=flow("check"), headers={"if-match": '"5"'})
     assert same.status_code == 200 and same.headers["etag"] == '"5"'
-    for bad in ('W/"5"', "", "five"):
+    for bad in ('"4"', 'W/"4"', "", "five"):
         assert client.put(WORKFLOW, json=flow(), headers={"if-match": bad}).status_code == 409
     assert client.get(WORKFLOW).json() == flow("check")
+    weak = client.put(WORKFLOW, json=flow(), headers={"if-match": 'W/"5"'})
+    assert weak.status_code == 200 and weak.headers["etag"] == '"6"'
     assert client.put("/api/datasets/nothing/workflow", json=flow()).status_code == 404
 
 

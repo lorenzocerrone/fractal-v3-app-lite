@@ -62,10 +62,12 @@ def etag(revision: int | str) -> str:
 def revisions_of(value: str | None) -> set[str] | None:
     """The revisions that the header ``If-Match`` of a write names: each one as an
     ``ETag`` gave it, or with no quotes. None when the write is on any revision: the
-    request has no such header, or the header is ``*``."""
+    request has no such header, or the header is ``*``. A tag that something on the
+    way marked as weak (``W/"7"``) names the same revision: the server gives each
+    revision one tag."""
     if value is None:
         return None
-    names = {part.strip().strip('"') for part in value.split(",")}
+    names = {part.strip().removeprefix("W/").strip('"') for part in value.split(",")}
     return None if "*" in names else names
 
 

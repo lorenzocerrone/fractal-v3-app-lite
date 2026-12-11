@@ -948,21 +948,30 @@ class Application:
 
         - it takes the primary node of the job, and the plan does not know its job
           yet (a selection of the step waits for another step); or
-        - it does not take that node now, and can still get it as a candidate; or
+        - it does not take that node, and the plan does not know each node that the
+          step still creates: the step can get a candidate that no one predicts, or
+          its task has an output that no one predicts; or
         - it has a job to run on that node, and the node is of an output that the
           task promises as ``maybe``, or of no output when the task has other
           outputs: the task says which nodes when it runs.
 
         A step whose job on that node is blocked or refused creates nothing. A step
         whose job on that node is applied has its nodes already, and this node is
-        none of them."""
+        none of them. A step that does not take that node, and whose nodes to come
+        the plan knows, creates only those: the caller has their places. So the
+        node of a trial is gone when the step before it runs again: the
+        segmentation waits for the new images, and the plan names its labels."""
         provenance = record.provenance
         for work in analysis.steps.values():
             task = work.step.task
             if (task.package, task.name) != (provenance.task.package, provenance.task.name):
                 continue
             kind = work.outcome.get(provenance.primary.node)
-            if kind == "blind" or (kind is None and (work.waiting or not work.can_close)):
+            if kind == "blind":
+                return True
+            # The engine says when the nodes of a step are known: the step is closed,
+            # or the predictor names each node that it still creates.
+            if kind is None and not analysis.resolver.known.get(work.step.id, False):
                 return True
             definition = definitions.get((task.package, task.name, task.version))
             if kind in ("jobs", "waiting") and definition is not None:
