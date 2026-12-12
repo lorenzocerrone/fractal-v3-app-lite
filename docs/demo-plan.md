@@ -3,7 +3,13 @@
 Written 2026-12-11, after a brainstorm on the app as it runs today (the demo project,
 scanned and run, each pane looked at). Revised the same day after an independent
 review of the plan against the code: the fixes are in the text, and the cuts are in
-"Later". Nothing of this page is built yet.
+"Later".
+
+**Where it stands (2026-12-12).** P1–P5, P8–P10 and P12–P15 are merged. P7 and P11
+are pushed and wait for their merge. P17 (the demo projects) is in pull request
+#26. P6 is retired: the demo is a show-and-tell, so it has no script, and the plate,
+the thresholds and the fallback are in P17; what is left of it is the checklist of D.
+Next: P18, the rehearsal of the agent stories through MCP, then P16.
 
 ## Start here
 
@@ -31,6 +37,14 @@ first, and the spec words stay out of the page.
   site.
 - The cuts of the review are kept as later work, in "Later".
 
+**Decided with the user (2026-12-12):**
+
+- The demo is a show-and-tell, not a rehearsed performance: no script of five
+  minutes, no fixed prompts, no recordings. A rough edge on the day is fine.
+- The demo button of the app becomes a list of demo projects (P17). The synthetic
+  blobs of `example-tasks` stay, as "Engine test", for the engine only: with the real
+  tasks there, they show a biologist nothing. Templates of workflows come later.
+
 ## What the brainstorm found
 
 The predictive side of v3 works and is the strong point: the Run button says how
@@ -52,12 +66,13 @@ they exist. Three things hide it.
 
 Everything below serves this story. What the story does not show waits.
 
-1. **The plate.** A biologist opens the project of the real plate. The dataset is a
-   plate grid. "Scan raw data", and the wells show what the next run will create.
+1. **The plate.** A biologist creates the demo project "Nuclei of cardiomyocytes"
+   (P17): a plate of 8 wells made from a real DAPI image, with a control and three
+   doses of a compound in each row. The dataset is a plate grid. "Scan raw data", and the wells show what the next run will create.
 2. **A person edits.** The editor of the segmentation reads as sentences: "runs once
    per image from Convert", and an example pair of nodes. The threshold is a number
    field with its description, not JSON. After a change, beside the field: "Next run:
-   8 Segment nuclei, then 8 Measure and 4 Well table; Convert is kept". Run: the boxes
+   8 Segment nuclei, then 8 Measure and 1 Plate table; Convert is kept". Run: the boxes
    of the graph fill, the wells of the plate fill. "Explore results" opens the
    explorer on the table of measurements.
 3. **Claude builds a workflow.** In Claude Code beside the app: "segment the nuclei
@@ -74,8 +89,14 @@ Everything below serves this story. What the story does not show waits.
    the trials go, and the run of the plate follows. The versions show the story:
    "before the trials" and "trial" by Claude, "chosen" after the person's pick.
 
-The thresholds of the real plate are raw intensities, not fractions: the script
-uses values that were tried on the plate before the demo.
+The thresholds are raw intensities, not fractions. On the cardiomyocytes, the
+automatic threshold (none, Otsu) gives nuclei per well that fall with the dose (639,
+564, 429, 299 in a row), 400 merges the nuclei that touch and turns the pattern
+around, and 1200 breaks the dimmer nuclei of the treated wells into pieces: a
+comparison of 400 or 1200 with the automatic one has a clear answer. A real
+acquisition (the Zenodo set in `~/data/zenodo/8287221`, or one of
+`ConvertersTestData`) can follow, briefly, to show that the same workflow runs on
+real data.
 
 ## The work
 
@@ -281,15 +302,13 @@ preview are the numbers on the Run button.
 
 ### D. The demo itself
 
-- The script of five minutes, written first.
-- The fixed prompts for the two agent stories, rehearsed, with the channel `DAPI` as
-  `{"label": …}` and thresholds tried on the plate.
-- The real plate: the time of its full run, and what is run before the demo so that
-  the room does not wait.
+No script and no recordings: a show-and-tell. The plate, its thresholds and the time
+of its run are P17's; the rehearsal of the agent stories is P18. What is left is a
+checklist for the day before:
+
 - The demo machine: the UI built, the explorer built (`explorer-build`), the comparison
-  tried in the Chrome of that laptop.
-- A recording of each agent story, in case the live one goes wrong.
-- The demo project as the fallback for the real plate.
+  tried in the Chrome of that laptop, and the MCP server of `.mcp.json` enabled in the
+  Claude Code of that laptop.
 - `main` is frozen half a day before the demo: only the fixes of the rehearsals.
 
 ## The work in parallel
@@ -324,7 +343,8 @@ graph LR
   P5[P5 MCP server and skill] --> P15[P15 MCP: versions, compare]
   P4 --> P15
   P7[P7 task descriptions]
-  P6[P6 demo script]
+  P17[P17 demo projects] --> P18[P18 MCP rehearsal]
+  P15 --> P18
   P8 --> P16[P16 sweep]
   P9 --> P16
   P10 --> P16
@@ -333,7 +353,7 @@ graph LR
   P14 --> P16
   P15 --> P16
   P7 --> P16
-  P6 --> P16
+  P18 --> P16
 ```
 
 ### The packages
@@ -345,7 +365,7 @@ graph LR
 | P3 | `demo/p3-server-revision` | The revision of the workflow and the 409; the author of each request; the new fields of the websocket message; the `gone` of the preview by step | none | `src/fractal_app_lite/*.py`, `tests/` of `fractal-app-lite` | ½ day | Fable 5.2 |
 | P4 | `demo/p4-server-versions` | The versions and the comparisons, in the database | P3 | `src/fractal_app_lite/*.py`, `tests/` of `fractal-app-lite` | 1 day | Fable 5.2 |
 | P5 | `demo/p5-mcp` | C1 over the endpoints of today and the revision of P3's contract; C2, the skill | none | new `packages/fractal-mcp/`, new skill folder, `pixi.toml`, `tests/test_boundaries.py`, `README.md`, `.github/workflows/*` | 1 day | Opus 5.5 |
-| P6 | `demo/p6-script` | D: the script, the prompts, the plate, the demo machine | none | new `docs/demo-script.md` | ½ day, a person | a person |
+| P6 | — | Retired (2026-12-12): no script; the plate is P17's, the rehearsal P18's, and the rest is the checklist of D | — | — | — | — |
 | P7 | `demo/p7-task-docs` | The descriptions of the parameters of the tasks of the real plate, and a maximum where one is honest; their manifests written again | none | `packages/basic-analysis-tasks/`, `packages/cellvoyager-converter/` | ½ day | Sonnet 5.5 |
 | P8 | `demo/p8-parameters` | A4: `anyOf [T, null]`, `$ref`, groups, sliders, descriptions, reset, the cost of the next run | P1, P2 | `lib/ParameterForm.svelte`, new `lib/params/*`; `ui/tests/editor.spec.js` for the parameters | 1 day | Opus 5.5 |
 | P9 | `demo/p9-bindings` | A3, A5, and A1 for these files | P1, P2 | `lib/workspace/StepEditor.svelte`, `ScanEditor.svelte`, `Section.svelte`, `lib/Entries`, `Where`, `Glyph`, `Condition`, `Filters`, `Sources`, `RenameId`, `lib/tasks/TaskDoc.svelte`; `ui/tests/editor.spec.js` for the inputs | 1 day | Opus 5.5 |
@@ -355,6 +375,8 @@ graph LR
 | P13 | `demo/p13-versions` | C5 in the page: the panel of versions; the offer to open a comparison | P4, P12 | new `lib/versions/*`, and after P12: `lib/stores/live.js`, `lib/workspace/Workspace.svelte`; new `ui/tests/versions.spec.js` | ¾ day | Opus 5.5 |
 | P14 | `demo/p14-compare` | C4 in the page: two viewers, the cameras together, the choice | P1, P2, P4 | new `routes/compare/[name]/`, new `lib/compare/*`, `lib/viewer/*` but `window.js`; new `ui/tests/compare.spec.js` | 1 day | Fable 5.2 |
 | P15 | `demo/p15-mcp-versions` | C1: the tools of the versions and of the comparison | P4, P5 | `packages/fractal-mcp/` | ½ day | Sonnet 5.5 |
+| P17 | `demo/p17-demo-projects` | The list of demo projects in place of the demo button (`GET /api/demos`, `POST /api/demo` with `project`); "Nuclei of cardiomyocytes", a CellVoyager plate that `cellvoyager-converter make-sample` writes from the sample of ngio, run by the real tasks; the blobs kept as "Engine test" | none | `lib/projects/*`, `fractal_app_lite/demo.py`, `packages/cellvoyager-converter/` (the sample), `tests/test_demos.py` | done, PR #26 | Opus 5.5 |
+| P18 | `demo/p18-mcp-rehearsal` | The two agent stories of the demo, run by Claude through the MCP server on the cardiomyocytes, with the person at the page: what breaks is fixed here or named for P16. Its record is a new `docs/demo-rehearsal.md`: the prompts, what each step showed, and what was fixed | P15, P17 | `docs/demo-rehearsal.md`, the fixes it needs in `packages/fractal-mcp/` and the skill | ½ day, with the person | Opus 5.5 |
 | P16 | `demo/p16-sweep` | A1 and A2 on what is left (`lib/tasks/*` but `TaskDoc`, `lib/shell/Activity`, `Notices`, `Dialog`), screenshots, the whole suite | all | what is left | ½ day | Sonnet 5.5 |
 
 The paths of the UI are under `packages/fractal-app-lite/ui/src/` and
@@ -376,14 +398,15 @@ another package changes; each one reads a test id or a state after P2:
 
 ### The waves
 
-- **Wave 1, at the start:** P1, P2, P3, P5, P6, P7. P1, P2 and P3 are small on
+- **Wave 1, at the start:** P1, P2, P3, P5, P7. P1, P2 and P3 are small on
   purpose: they unblock everything else.
 - **Wave 2, at about half a day:** P8, P9, P10, P11 when P1 and P2 are merged; P12
   also when P3 is merged; P4 when P3 is merged.
 - **Wave 3, at about a day and a half:** P13, P14 and P15 when P4 is merged (and P12
   for P13, P5 for P15).
+- **Added on 2026-12-12:** P17, then P18 when P15 and P17 are merged.
 - **Wave 4:** P16 when everything else is merged; then `main` is frozen, and the
-  rehearsals of D run on it.
+  checklist of D runs on it.
 
 The longest chain is P3 → P4 → P14 → P16: ½ + 1 + 1 + ½ = 3 days, with no room. If it
 is late, the comparison uses the window of the viewer that exists (C4, "the way
@@ -407,8 +430,8 @@ of that package before any work starts:
    `demo/*` on `origin`, open pull requests).
 2. It takes the first package of the queue whose dependencies are merged and that no
    branch or pull request claims. The queue, in order of priority:
-   P3, P1, P2, P4, P9, P8, P12, P5, P14, P10, P15, P11, P13, P7, P16 (P6 is a
-   person's).
+   P3, P1, P2, P4, P9, P8, P12, P5, P14, P10, P15, P11, P13, P7, P17, P18, P16 (P6
+   is retired).
 3. It says which package, its model in the table above, which packages are waiting
    and on what, and stops.
 4. The person switches the model if it is not the one of the package, and answers
