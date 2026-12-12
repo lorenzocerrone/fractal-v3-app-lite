@@ -18,6 +18,7 @@ with inline styles, and the script at the end holds the made-up data).
 | `History.dc.html` | O · The history: the runs and the saved versions as one list. |
 | `Compare.dc.html` | P · The changes between two workflows: the list, the graph with marks, the cost of a restore. |
 | `Comparison.dc.html` | R · A comparison of two results selected: the two viewers and "Keep A / Keep B" of today, in the centre, with what differs between the two sides. Added after the others, the same day. |
+| `Agent.dc.html` | S · An agent at work: the button of the agent in the top bar with what it did, its mark on a step, a value, a run and a node, the notice on a step that it changed, "Hands off". Added after the others, the same day. |
 | `Zoom.dc.html` | N · The graph in a window that moves and zooms, left to right. Large: read the first 60 lines and the script at the end. |
 | `canvas.json` | The layout of the canvas and its notes. |
 
@@ -25,6 +26,5 @@ All numbers are made up. F and G draw the graph by hand; N uses the layout of th
 turned by a quarter, so its edges are an approximation. The sentences that start with
 "New:" or "Unchanged:" are notes for the reader of the mock, not text of the page.
 
-Not copied: the three static scale sheets (I, J, K), board S (a proposal on how the
-page says what an agent does, not approved), and the page "Data-first", a
+Not copied: the three static scale sheets (I, J, K), and the page "Data-first", a
 direction that the user set aside.

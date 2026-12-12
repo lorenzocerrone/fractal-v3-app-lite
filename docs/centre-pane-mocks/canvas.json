@@ -88,6 +88,14 @@
       "h": 980,
       "title": "R · Comparison selected",
       "expand": "fill"
+    },
+    "Agent.dc.html": {
+      "x": 4560,
+      "y": 1080,
+      "w": 1440,
+      "h": 980,
+      "title": "S · An agent at work",
+      "expand": "fill"
     }
   },
   "order": [
@@ -100,6 +108,7 @@
     "History.dc.html",
     "Compare.dc.html",
     "Comparison.dc.html",
+    "Agent.dc.html",
     "Zoom.dc.html"
   ],
   "notes": {

@@ -6,10 +6,11 @@ built yet. The file and line references come from the reviewers; the main ones w
 checked against the code, the others were not.
 
 Mocks: `docs/centre-pane-mocks/`, a copy of the page "Workflow-first" of
-https://claude.ai/artifact/XKHaGaCssbherqMrpCyBhH (boards F to R). The user approved
+https://claude.ai/artifact/XKHaGaCssbherqMrpCyBhH (boards F to S). The user approved
 this plan and these mocks on 2026-12-12: a step builds what they show. The comparison
-in the centre (board R, step 9) was added the same day, after the user saw that the
-mocks left it out.
+in the centre (board R, step 9) and what the page says of an agent (board S, steps A1
+to A6, S5, S6) were added the same day, after the user saw that the mocks left them
+out, and approved them.
 
 ## Start here
 
@@ -41,6 +42,15 @@ history, the changes between two workflows, or a comparison of two results.
 - A comparison of two results shows in the centre, as a run does: the page `/compare`
   goes. The centre never opens one by itself: the status line and the history offer
   it. The list of the comparisons is in the history.
+- The person and an agent share the page. The page says what the agent does now and
+  what it did, in one place. All that an agent made or changed has one mark, a diamond
+  and its name: a step, a value, a run, a version, a node. What a person made has no
+  mark, or "You".
+- A write of an agent never moves the centre. A step that it changed says so, with
+  "See the changes", "Take it back" and "Seen".
+- "Hands off": while it is on, the server refuses the writes and the runs of an agent,
+  and tells it why. The agent still reads and previews.
+- Not wanted: the page does not tell the agent what the person is editing.
 - Workflow-first, not a data browser. Not plate-centric. Close to the UI of today.
 
 **Taken from the review with no further discussion:** a keyboard path in the graph, a
@@ -68,10 +78,18 @@ UI track: a UI step that needs it says so.
 | 9 | A comparison of two results in the centre | M | 4b, 5, 6a |
 | W1 | The reasons in the plan, and "made with / now" on a node | S | S1, 3, 7 |
 | W3 | All the runs of a node | S | S3, W1 |
+| A1 | The button of the agent in the top bar, and one mark for an agent | M | 9 |
+| A2 | A step says that an agent changed it | M | A1, 8 |
+| A3 | What an agent did stays after a reload, and is in the history | S | A1, S5 |
+| A4 | Each value says who set it last | M | A2, S5 |
+| A5 | A node says that a run of an agent made it | S | A1, W3 |
+| A6 | "Hands off" | S | A3, S6 |
 | S1 | A reason for each step of the plan, from the server | M | |
 | S2 | The jobs of one step in the next run, from the server | S | S1 |
 | S3 | The runs that made a node, from the server | M | S2 |
 | S4 | Lighter live updates | S | 4a, S3 |
+| S5 | What an agent did, and who set each value, from the server | M | S4 |
+| S6 | "Hands off" on the server and in the MCP tools | S | S5 |
 
 Sizes are a guess: S is a day or less, M a few days.
 
@@ -83,7 +101,8 @@ clones. (The steps of the server track are in a chain for this reason: they shar
 1, 2, 3, 4a, 6a, 6b.
 
 The order of the queue, when more than one step is ready: 1, 2, 3, 4a, S1, 7, 6a, 4b,
-5, S2, 6b, 9, 8, S3, W1, W3, S4.
+5, S2, 6b, 9, 8, S3, W1, W3, S4, A1, S5,
+A2, A5, A3, S6, A4, A6.
 
 ## How this plan is built
 
@@ -120,10 +139,18 @@ and changes no line of another step.
 | 7 | `7-node-view` | `workspace/NodeDetail.svelte`, `workspace/DatasetPane.svelte`, the new preview | H, L, M | Tables that are not Parquet, "made with / now" (W1), "Its runs" beyond the last one (W3) |
 | 8 | `8-step-runs` | `workspace/StepEditor.svelte`, `params/Field.svelte` | M, Q | A picture of a value that was not run yet |
 | 9 | `9-comparison` | `compare/*`, `routes/compare/[name]/+page.svelte`, `versions/CompareOffer.svelte` and its place in `workspace/Workspace.svelte`, the line of a comparison in the status line, the rows of the comparisons in the history, `tests/compare.spec.js` | R, O | What is in the two viewers. A new mark for what an agent made |
+| A1 | `a1-agent-button` | `agent/*`, `shell/TopBar.svelte`, the activity line in `workspace/Workspace.svelte`, the chip of an author in `versions/*`, in the history and in the status line | S, R, O | A list that outlives a reload (A3), "Hands off" (A6) |
+| A2 | `a2-step-changed` | `workspace/Outline.svelte` (the mark), `workspace/StepEditor.svelte` (the notice, the chip of an output), `agent/Theirs.svelte` | S | The mark beside a value (A4) |
+| A3 | `a3-agent-log` | `agent/*`, the rows of the actions in the history | S, O | |
+| A4 | `a4-value-authors` | `params/Field.svelte`, the head of the parameters in `workspace/StepEditor.svelte` | S | |
+| A5 | `a5-node-authors` | `workspace/DatasetPane.svelte`, `workspace/NodeDetail.svelte` | S, H | "Delete the trial": open point 5 |
+| A6 | `a6-hands-off` | The switch in `agent/*` | S | |
 | S1 | `s1-plan-reasons` | `fractal-engine/.../plan.py`, the effect in `application.py`, `api.py` | none | A change of the `Preview` of the spec, anything in the page |
 | S2 | `s2-step-jobs` | `plan.py`, `api.py` | none | Anything in the page |
 | S3 | `s3-node-runs` | `store.py`, `api.py` | none | Anything in the page |
 | S4 | `s4-live-updates` | `stores/live.js`, `api.py` | none | |
+| S5 | `s5-agent-log` | `store.py`, `application.py` (`tell`, the write of the workflow), `api.py` | none | Anything in the page |
+| S6 | `s6-hands-off` | `store.py`, `application.py`, `api.py`, `fractal-mcp` (`tools.py`, `server.py`), the skill `fractal-workflow` | none | Anything in the page |
 | W1 | `w1-reasons-in-page` | `run/PlanTab.svelte` (the "Why" column), `workspace/NodeDetail.svelte` ("made with / now") | F, H | |
 | W3 | `w3-node-runs-in-page` | `workspace/NodeDetail.svelte` ("Its runs") | H, L | |
 
@@ -292,12 +319,90 @@ agent that waits.
   chosen (`stores/live.js`): the view reads again on it. The page of today has a
   second listener of its own, which goes with it.
 - Who asks is said with the chip of an agent that the versions have today. Board R
-  draws it with a diamond, which is part of a proposal that is not approved: do not
-  build the diamond.
+  draws it with a diamond: that mark is step A1, not this one.
 - Tests: `compare.spec.js` moves to the workspace; the unit tests of `comparison.js`.
 
 Done when: a person answers a comparison that an agent opened without leaving the
 workspace, and no address of `/compare` is a page of its own.
+
+## The person and an agent in one page
+
+Steps A1 to A6, with S5 and S6 of the server track. Board S shows all of them at once.
+
+What is there today: the server keeps the author of each write of the workflow (the
+last one only), of each run, version and comparison (`authors.py`). It tells the pages
+what an agent did (`Application.tell`), and keeps none of it. The page says the last
+action in a line above the panes (`agent/ActivityLine.svelte`), which a reload empties.
+`agent/Theirs.svelte` holds a write of another while the person has an edit that is
+not saved. The name of an agent is what its requests say: this is no login, and
+nothing here is a protection against a program that lies.
+
+### A1. The button of the agent, and one mark
+
+- One component for the mark of an agent: a diamond and its name, in one colour of its
+  own. The name is always written: the colour and the shape are never the only sign.
+  It takes the place of the accent chip of `Versions.svelte`, and goes on the rows of
+  the history, on the run of the status line ("started by Claude"), and on a comparison.
+- A button in the top bar of a project, there only when an agent did something in it,
+  as the line of today. It says what the agent does now, in a few words: "waits for
+  your choice" while a comparison of its own is open, "run 14 goes on" while a run that
+  it started is active, else its last action and when.
+- The button opens a list: what the agent did, the newest first, each line with a link
+  to what it made (the run, the changes, the comparison). The list is the one of
+  `agent/activity.svelte.js` in this step: A3 reads it from the server.
+- The activity line above the panes goes. The button is a control with
+  `aria-expanded`; a new action is announced in the polite status region of step 4a.
+
+Done when: one glance at the top bar says whether an agent works in the project and
+on what, and an agent has the same mark wherever the page names it.
+
+### A2. A step says that an agent changed it
+
+- A write of an agent while the person has no edit of their own is followed by the page
+  as today. New: it never changes `show`, and the steps that it changed get the mark in
+  the list at the left ("Claude changed it · 17:38").
+- The step editor of such a step has a notice: what changed (`writeWords`), "See the
+  changes" (the Changes view, between the workflow before the write and now), "Take it
+  back" (the values of before, for this step, sent with `If-Match`), and "Seen", which
+  removes the notice and the mark.
+- The page knows the workflow before the write from what it held. After a reload the
+  notice is gone until A4, which reads it from the server.
+- A step that an agent added, and a step that it removed while it was in the centre:
+  the first has the mark, the second falls back to the workflow view with a notice
+  (the risk "a step that disappears").
+- `Theirs.svelte` (an edit of the person that is not saved) stays as it is, with the
+  mark of A1.
+- An output of the step that a run of an agent made has the chip of board S. Its link
+  "delete the trial" is open point 5: do not build it before it is settled.
+
+Done when: a person who comes back to a step that an agent changed sees what changed
+before anything else, and undoes it in one click.
+
+### A3. What an agent did stays
+
+Needs S5. The list of the button comes from the server, so it is the same after a
+reload and in two windows. The history gets the actions of an agent as rows (a write,
+a version, a run, a comparison; not the previews), and a filter "By an agent".
+
+### A4. Each value says who set it last
+
+Needs S5. Beside a value that is not at its default: "You · Monday 16:02", or the mark
+of the agent and the time. Where an agent set it last: the value of before, whose it
+was, and "take it back", which sets this one value (the mechanism of step 8). The
+notice of A2 reads the server too, and outlives a reload.
+
+### A5. A node says that a run of an agent made it
+
+A node knows the run that made it, and a run has its author: no change of the server.
+The tree has the mark beside such a node, and the node view says "made in run 14,
+started by Claude". Board S writes "trial": the server has no such notion today, so
+the words of this step are "made by a run of Claude" until open point 5 is settled.
+
+### A6. "Hands off"
+
+Needs S6. A switch at the foot of the list of the button: "Hands off · Claude may read,
+not change or run". While it is on the button says so in place of the last action. It
+is of the project, not of the window: a reload and a second window show it.
 
 ## Server track
 
@@ -334,6 +439,34 @@ analyses for each apply, in the process of the loop. Fine at 1k nodes, about 1 s
 at 10k. Skip the preview unless the centre shows the plan, and wait longer between
 refreshes during a run.
 
+### S5. What an agent did, and who set each value
+
+- A table of the actions that `tell` gets, for each dataset: the author, the action,
+  the time, the detail. `GET /datasets/{name}/actions`, the newest first, in pages.
+  The previews are kept a short time or not at all: a session of an agent makes many.
+- With each write of the workflow, the server compares it with the one before, as
+  `diff.js` does in the page, and keeps beside the workflow, for each value that
+  changed: who set it, when, the value of before and whose it was. A step that is new
+  has its author. The read of the workflow gives this map with the revision.
+- For a write of an agent, the action keeps the workflow of before, or the revision
+  of a version that holds it, so that "See the changes" works after a reload.
+- A database of before has no such map: every value is then of nobody, and the page
+  shows no mark.
+
+### S6. "Hands off"
+
+- One flag for each dataset, set by a request of a person only (a request with the
+  header of an agent is refused).
+- While it is on, a request of an agent that writes the workflow, restores a version
+  or starts a run is refused, with a reason that says the person asked for it. Reads,
+  previews, a version that it saves and a comparison that it opens still work: none
+  changes what the person has.
+- The websocket tells the pages when the flag changes.
+- The MCP tools give the reason to the agent as it is, and the skill
+  `fractal-workflow` says what to do then: stop, and tell the person.
+- A run of the agent that goes on when the person sets the flag is not stopped: the
+  button of A1 says it, and the person stops it as any run.
+
 ## Risks
 
 - **A run that takes the centre while the person types.** The step editor is under a
@@ -360,13 +493,15 @@ refreshes during a run.
    only the standard library today.
 4. Whether the outline is forced to its list while the centre shows a graph, so that
    the same graph does not show twice in two directions.
+5. The outputs of a trial. Board S says "trial of Claude · delete the trial" on a label
+   that a trial step of an agent made. The server knows no trial (an agent makes one
+   with a step that has its own `label_name`), and deletes a node only through a run.
+   To settle with the user: what makes a node a trial, and what "delete" does.
 
 ## Later
 
 - A log peek in the status line.
 - A note that the user writes on a run.
 - Previews of tables that are not Parquet.
-- What an agent does and made, said in one way through the page (a proposal, board S
-  of the canvas, not approved and not copied here).
 - An example output for a value that was not run yet. The page shows what exists; it
   does not guess a result.

@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>An agent at work</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0;font:13px/1.45 system-ui,-apple-system,'Segoe UI',sans-serif;color:#1f2328;background:#f7f7f8}
+button{font:inherit;cursor:pointer}
+h1,h2,h3,p{margin:0}
+a{color:#3b6fb6}a:hover{color:#2a5490}
+.t{width:100%;border-collapse:separate;border-spacing:0;overflow:clip}
+.t th,.t td{padding:7px 10px;text-align:left;vertical-align:top;border-bottom:1px solid #e3e5e8}
+.t thead th{font-size:12px;font-weight:500;color:#424a53}
+.t tbody tr:last-child th,.t tbody tr:last-child td{border-bottom:none}
+</style>
+</helmet>
+<div style="min-height: 100vh; display: flex; flex-direction: column">
+<header style="position: relative; display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 14px; background: #fff; border-bottom: 1px solid #e3e5e8; flex-wrap: wrap">
+<strong style="font-size: 15px">Fractal</strong>
+<a href="#projects" style="color: #424a53; text-decoration: none">Projects</a>
+<span style="color: #6b7280">/</span>
+<h1 style="font-size: 15px; font-weight: 600">Liver sections</h1>
+<span style="flex: 1"></span>
+<button aria-expanded="true" style="display: inline-flex; align-items: center; gap: 7px; height: 30px; padding: 0 10px; border: 1px solid #c9bdf0; border-radius: 6px; background: #efeafc; color: #5a3fa6; font-weight: 600"><span aria-hidden="true" style="font-size: 9px">◆</span>Claude · waits for your choice <span aria-hidden="true">▾</span></button>
+<div style="position: absolute; top: 40px; right: 236px; z-index: 5; width: 470px; background: #fff; border: 1px solid #cfd4da; border-radius: 8px; box-shadow: 0 8px 24px rgba(31,35,40,.16); padding: 12px 14px; display: flex; flex-direction: column; gap: 8px">
+<div style="display: flex; align-items: center; gap: 8px"><strong style="flex: 1">What Claude did in this project</strong><span style="color: #424a53">today</span></div>
+<div style="display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 6px; background: #efeafc; color: #3d2a7a"><span style="flex: 1"><strong>Now:</strong> waits for your choice between two results.</span><button style="height: 28px; padding: 0 10px; border: 1px solid #cfd4da; border-radius: 6px; background: #fff; color: #1f2328; border-color: #5a3fa6; color: #5a3fa6; font-weight: 600">Open</button></div>
+<ol style="list-style: none; margin: 0; padding: 0"><li style="display: flex; gap: 10px; align-items: baseline; padding: 5px 0; border-top: 1px solid #eef0f3"><span style="color: #424a53; flex: none; width: 38px">17:42</span><span style="flex: 1">asks you to compare: which threshold finds the nuclei better?</span><a href="Comparison.dc.html">Open</a></li><li style="display: flex; gap: 10px; align-items: baseline; padding: 5px 0; border-top: 1px solid #eef0f3"><span style="color: #424a53; flex: none; width: 38px">17:40</span><span style="flex: 1">started run 14, a trial: 22 jobs, done</span><a href="#run14">Run 14</a></li><li style="display: flex; gap: 10px; align-items: baseline; padding: 5px 0; border-top: 1px solid #eef0f3"><span style="color: #424a53; flex: none; width: 38px">17:39</span><span style="flex: 1">saved the version “before the trials”</span></li><li style="display: flex; gap: 10px; align-items: baseline; padding: 5px 0; border-top: 1px solid #eef0f3"><span style="color: #424a53; flex: none; width: 38px">17:38</span><span style="flex: 1">changed Segment nuclei: threshold 1200 → 1000</span><a href="Compare.dc.html">Changes</a></li><li style="display: flex; gap: 10px; align-items: baseline; padding: 5px 0; border-top: 1px solid #eef0f3"><span style="color: #424a53; flex: none; width: 38px">17:37</span><span style="flex: 1">previewed a draft: 22 jobs, nothing blocked</span></li></ol>
+<div style="display: flex; align-items: center; gap: 10px; padding-top: 8px; border-top: 1px solid #e3e5e8"><label style="display: flex; align-items: center; gap: 6px; flex: 1"><input type="checkbox"> <span><strong>Hands off</strong> · Claude may read, not change or run</span></label><a href="History.dc.html">All in the history</a></div>
+</div>
+<button style="height: 30px; padding: 0 14px; border: none; border-radius: 6px; background: #3b6fb6; color: #fff; font-weight: 600">Run · 22 jobs · about 4 min</button>
+</header>
+
+<div style="flex: 1; display: flex; flex-wrap: wrap; min-height: 0">
+<aside style="flex: 1 1 220px; max-width: 220px; background: #fff; border-right: 1px solid #e3e5e8; padding: 12px; display: flex; flex-direction: column; gap: 6px">
+<button style="display: flex; align-items: center; gap: 8px; padding: 8px; border: 1px solid #e3e5e8; border-radius: 6px; background: #fff; text-align: left"><strong style="flex: 1; font-size: 15px; color: #1f2328">Workflow</strong><span style="color: #424a53">7 steps</span></button>
+<span style="font-size: 12px; font-weight: 500; color: #424a53; padding: 6px 0 0 2px">Scans</span>
+<button style="display: flex; align-items: center; gap: 7px; padding: 7px 8px; border: 1px solid #e3e5e8; border-radius: 6px; background: #fff; text-align: left"><span style="width: 9px; height: 9px; border-radius: 50%; background: #8b909a"></span><span style="flex: 1; font-weight: 500; color: #1f2328">Scan raw data</span><span style="padding: 0 7px; border-radius: 9px; background: #e6f3ea; color: #2a7347">Scanned</span></button>
+<span style="font-size: 12px; font-weight: 500; color: #424a53; padding: 6px 0 0 2px">Steps · a mark on what an agent changed</span>
+<sc-for list="{{steps}}" as="s" hint-placeholder-count="7">
+<button style="display: flex; flex-direction: column; gap: 3px; padding: 7px 8px; border: 1.5px solid {{s.line}}; border-radius: 6px; background: {{s.bg}}; text-align: left"><span style="display: flex; align-items: center; gap: 7px"><span style="width: 9px; height: 9px; border-radius: 2px; background: {{s.color}}"></span><span style="flex: 1; font-weight: 500; color: #1f2328">{{s.name}}</span><span style="padding: 0 7px; border-radius: 9px; background: {{s.soft}}; color: {{s.strong}}; white-space: nowrap">{{s.chip}}</span></span><span style="display: {{s.byShow}}; align-items: center; gap: 5px; font-size: 12px; color: #5a3fa6"><span aria-hidden="true" style="font-size: 9px">◆</span>{{s.by}}</span></button>
+</sc-for>
+<button style="align-self: flex-start; height: 28px; padding: 0 10px; border: 1px dashed #cfd4da; border-radius: 6px; background: #fff; color: #424a53">+ Step…</button>
+</aside>
+
+<main style="flex: 999 1 560px; min-width: 0; padding: 14px 20px; display: flex; flex-direction: column; gap: 14px">
+<div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap">
+<span style="width: 12px; height: 12px; border-radius: 3px; background: #59a14f"></span>
+<h2 style="font-size: 18px">Segment nuclei</h2>
+<span style="padding: 1px 9px; border-radius: 10px; background: #fbf0d6; color: #8f5f00; font-weight: 500">22 run again</span>
+<span style="color: #424a53">threshold_segmentation · basic-analysis-tasks</span>
+</div>
+
+<div style="display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-radius: 8px; background: #efeafc; color: #3d2a7a; flex-wrap: wrap">
+<span aria-hidden="true" style="font-size: 10px">◆</span>
+<span style="flex: 1; min-width: 200px"><strong>Claude changed this step at 17:38</strong>: threshold 1200 → 1000. It is saved, and you had no edit of your own here.</span>
+<button style="height: 28px; padding: 0 10px; border: 1px solid #cfd4da; border-radius: 6px; background: #fff; color: #1f2328">See the changes</button>
+<button style="height: 28px; padding: 0 10px; border: 1px solid #cfd4da; border-radius: 6px; background: #fff; color: #1f2328">Take it back</button>
+<button style="height: 28px; padding: 0 10px; border: 1px solid #cfd4da; border-radius: 6px; background: #fff; color: #1f2328; border-color: transparent; background: none; color: #424a53">Seen</button>
+</div>
+
+<div style="display: flex; gap: 20px; flex-wrap: wrap; padding: 9px 12px; border: 1px solid #e3e5e8; border-radius: 8px; background: #fff">
+<span><span style="color: #424a53">Last run</span> · <a href="Run.dc.html">Run 13</a> · 22 jobs done · yesterday 17:31 · <span style="color: #424a53">started by you</span></span>
+<span><span style="color: #424a53">Trial</span> · <a href="#run14">Run 14</a> · 22 jobs done · 17:40 · <span style="display: inline-flex; align-items: center; gap: 5px; padding: 1px 8px; border-radius: 10px; background: #efeafc; color: #5a3fa6; font-weight: 500; white-space: nowrap"><span aria-hidden="true" style="font-size: 9px">◆</span>started by Claude</span></span>
+</div>
+
+<section style="background: #fff; border: 1px solid #e3e5e8; border-radius: 8px; padding: 14px; display: flex; flex-direction: column; gap: 10px; gap: 6px">
+<div style="display: flex; align-items: baseline; gap: 10px"><span aria-hidden="true" style="color: #5c6573">▾</span><h3 style="font-size: 15px">Parameters</h3><span style="color: #424a53">3 set · 1 at its default</span><span style="flex: 1"></span><span style="font-size: 12px; color: #424a53">Each value says who set it last, and when.</span></div>
+<div style="display: flex; gap: 14px; flex-wrap: wrap; padding: 10px 0; border-top: 1px solid #e3e5e8"><label style="flex: 0 0 150px; display: flex; align-items: center; height: 30px; font-weight: 600; font-family: ui-monospace, Menlo, monospace; font-size: 12px">channel</label><div style="flex: 1 1 320px; min-width: 0; display: flex; align-items: center; gap: 10px; flex-wrap: wrap"><input type="text" value="DAPI" style="width: 200px; height: 30px; border: 1px solid #cfd4da; border-radius: 6px; background: #fff; padding: 0 8px; font: inherit; color: #1f2328"><span style="color: #424a53">You · Monday 16:02</span></div></div>
+<div style="display: flex; gap: 14px; flex-wrap: wrap; padding: 10px 0; border-top: 1px solid #e3e5e8"><label style="flex: 0 0 150px; display: flex; align-items: center; height: 30px; font-weight: 600; font-family: ui-monospace, Menlo, monospace; font-size: 12px">threshold</label><div style="flex: 1 1 320px; min-width: 0; display: flex; align-items: center; gap: 10px; flex-wrap: wrap"><input type="text" value="1000" style="width: 200px; height: 30px; border: 1px solid #cfd4da; border-radius: 6px; background: #fff; padding: 0 8px; font: inherit; color: #1f2328"><span style="display: inline-flex; align-items: center; gap: 5px; padding: 1px 8px; border-radius: 10px; background: #efeafc; color: #5a3fa6; font-weight: 500; white-space: nowrap"><span aria-hidden="true" style="font-size: 9px">◆</span>Claude · 17:38</span><span style="color: #424a53">was 1200, yours</span><a href="#back">take it back</a></div></div>
+<div style="display: flex; gap: 14px; flex-wrap: wrap; padding: 10px 0; border-top: 1px solid #e3e5e8"><label style="flex: 0 0 150px; display: flex; align-items: center; height: 30px; font-weight: 600; font-family: ui-monospace, Menlo, monospace; font-size: 12px">smallest_object</label><div style="flex: 1 1 320px; min-width: 0; display: flex; align-items: center; gap: 10px; flex-wrap: wrap"><input type="text" value="40" style="width: 200px; height: 30px; border: 1px solid #cfd4da; border-radius: 6px; background: #fff; padding: 0 8px; font: inherit; color: #1f2328"><span style="color: #424a53">You · Tuesday 10:10</span></div></div>
+<div style="display: flex; gap: 14px; flex-wrap: wrap; padding: 10px 0; border-top: 1px solid #e3e5e8"><label style="flex: 0 0 150px; display: flex; align-items: center; height: 30px; font-weight: 600; font-family: ui-monospace, Menlo, monospace; font-size: 12px">label_name</label><div style="flex: 1 1 320px; min-width: 0; display: flex; align-items: center; gap: 10px; flex-wrap: wrap"><input type="text" value="" style="width: 200px; height: 30px; border: 1px solid #cfd4da; border-radius: 6px; background: #fff; padding: 0 8px; font: inherit; color: #1f2328"><span style="color: #424a53">default: nuclei</span></div></div>
+</section>
+
+<section style="background: #fff; border: 1px solid #e3e5e8; border-radius: 8px; padding: 14px; display: flex; flex-direction: column; gap: 10px">
+<div style="display: flex; align-items: baseline; gap: 10px"><span aria-hidden="true" style="color: #5c6573">▾</span><h3 style="font-size: 15px">Outputs</h3><span style="color: #424a53">label</span></div>
+<div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap">
+<span style="display: flex; align-items: center; gap: 6px; padding: 3px 10px; border: 1px solid #cfd4da; border-radius: 14px"><span style="width: 8px; height: 8px; border-radius: 2px; background: #c0621d"></span><strong>labels/nuclei</strong> · 22 exist · <span style="color: #6b4700">22 made again</span></span>
+<span style="display: flex; align-items: center; gap: 6px; padding: 3px 10px; border: 1px dashed #c9bdf0; border-radius: 14px"><span style="width: 8px; height: 8px; border-radius: 2px; background: #c0621d"></span><strong>labels/nuclei_trial</strong> · 22 exist · <span style="display: inline-flex; align-items: center; gap: 5px; padding: 1px 8px; border-radius: 10px; background: #efeafc; color: #5a3fa6; font-weight: 500; white-space: nowrap"><span aria-hidden="true" style="font-size: 9px">◆</span>trial of Claude</span> · <a href="#clean">delete the trial</a></span>
+</div>
+</section>
+<p style="font-size: 12px; color: #424a53">New: the mark of the agent (a diamond and its name, one colour) on all that it made or changed: a value, a step in the list, a run, a node. What a person made has no mark, or "You". New: one button in the top bar says what the agent does now and lists what it did; "Hands off" lets it read and refuses its writes and runs. New: a write of the agent does not move the centre; the step says it until "Seen".</p>
+</main>
+
+<aside style="flex: 1 1 250px; max-width: 260px; background: #fff; border-left: 1px solid #e3e5e8; padding: 12px; display: flex; flex-direction: column; gap: 8px">
+<div style="display: flex; align-items: center; gap: 8px"><h2 style="font-size: 13px; flex: 1">Dataset</h2><span style="padding: 1px 8px; border: 1px solid #cfd4da; border-radius: 6px; color: #424a53">Show: next run</span></div>
+<div style="display: flex; flex-direction: column; gap: 2px; font-size: 12px">
+<sc-for list="{{tree}}" as="n" hint-placeholder-count="14">
+<span style="display: flex; align-items: center; gap: 6px; padding: 2px 4px 2px {{n.pad}}px; border-radius: 4px; background: {{n.bg}}; font-weight: {{n.weight}}"><span style="width: 8px; height: 8px; border-radius: 2px; background: {{n.color}}"></span><span style="flex: 1; color: #1f2328">{{n.name}}</span><span style="color: {{n.markInk}}; font-weight: 600">{{n.mark}}</span></span>
+</sc-for>
+</div>
+<p style="font-size: 12px; color: #424a53">A node that a trial of an agent made has its mark.</p>
+</aside>
+</div>
+
+<footer style="display: flex; align-items: center; gap: 16px; min-height: 32px; padding: 0 14px; background: #fff; border-top: 1px solid #e3e5e8; flex-wrap: wrap; color: #424a53">
+<strong style="color: #1f2328">Runs</strong>
+<span>Run 14 · done · 22 jobs · 17:40 · <span style="display: inline-flex; align-items: center; gap: 5px; padding: 1px 8px; border-radius: 10px; background: #efeafc; color: #5a3fa6; font-weight: 500; white-space: nowrap"><span aria-hidden="true" style="font-size: 9px">◆</span>started by Claude</span></span>
+<span style="flex: 1"></span>
+<span style="display: inline-flex; align-items: center; gap: 8px"><span style="display: inline-flex; align-items: center; gap: 5px; padding: 1px 8px; border-radius: 10px; background: #efeafc; color: #5a3fa6; font-weight: 500; white-space: nowrap"><span aria-hidden="true" style="font-size: 9px">◆</span>Claude</span> <strong style="color: #1f2328">asks you to compare two results</strong> <button style="height: 28px; padding: 0 10px; border: 1px solid #cfd4da; border-radius: 6px; background: #fff; color: #1f2328; height: 24px; border-color: #3b6fb6; color: #2a5490; font-weight: 600">Open</button></span>
+<a href="#run14">Run 14</a><a href="History.dc.html">History</a>
+</footer>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":980}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const SELECTED = 'Segment nuclei', FILLED = true, BY = { 'Segment nuclei': 'Claude changed it · 17:38' };
+    const OK = { strong: '#2a7347', soft: '#e6f3ea' };
+    const AGAIN = { strong: '#8f5f00', soft: '#fbf0d6' };
+    const TYPE = { image: '#3b6fb6', label: '#c0621d', table: '#13806f', folder: '#8b909a' };
+    const META = [
+      ['Convert', '#4e79a7', OK, '✓'],
+      ['Illumination correction', '#e08a3c', OK, '✓'],
+      ['Segment nuclei', '#59a14f', AGAIN, '22 again'],
+      ['Segment cells', '#b6577a', OK, '✓'],
+      ['Measure nuclei', '#4a9a95', AGAIN, '22 again'],
+      ['Measure cells', '#9c755f', OK, '✓'],
+      ['Summary table', '#8a6fb3', AGAIN, '3 again'],
+    ];
+    const steps = META.map((m) => ({ name: m[0], color: m[1], strong: m[2].strong, soft: m[2].soft, chip: m[3], line: m[0] === SELECTED ? '#1f2328' : '#e3e5e8', bg: m[0] === SELECTED && FILLED ? '#e8eff8' : '#fff', by: BY[m[0]] || '', byShow: BY[m[0]] ? 'flex' : 'none' }));
+    const row = (pad, name, type, mark, ink) => ({ pad: 4 + pad * 14, name, color: TYPE[type], mark: mark || '', markInk: ink || '#8f5f00', bg: 'transparent', weight: 400 });
+    const rnd = (s) => { const x = Math.sin(s * 127.1) * 43758.5453; return x - Math.floor(x); };
+    // One picture of nuclei with the outlines of a label. `count` nuclei are outlined,
+    // of the same 60 places, so two pictures show the same image with two results.
+    const picture = (count, ink) => {
+      const parts = [];
+      for (let i = 0; i < 60; i += 1) {
+        const x = (5 + rnd(31 + i) * 90).toFixed(1), y = (5 + rnd(81 + i) * 90).toFixed(1);
+        const r = 5 + rnd(121 + i) * 6;
+        const dim = rnd(200 + i) < 0.28;
+        if (!dim || count > 50) parts.push('radial-gradient(circle at ' + x + '% ' + y + '%, transparent 0 ' + (r + 1).toFixed(1) + 'px, ' + ink + ' ' + (r + 1).toFixed(1) + 'px ' + (r + 2.6).toFixed(1) + 'px, transparent ' + (r + 3.4).toFixed(1) + 'px)');
+        parts.push('radial-gradient(circle at ' + x + '% ' + y + '%, rgba(125,170,255,' + (dim ? '.45' : '.95') + ') 0 ' + (r - 1).toFixed(1) + 'px, rgba(125,170,255,0) ' + (r + 1).toFixed(1) + 'px)');
+      }
+      parts.push('#090c12');
+      return parts.join(', ');
+    };
+    const P = '#5a3fa6';
+    const tree = [
+      row(0, 'liver_sections', 'folder'),
+      row(1, 'mouse_1', 'folder'),
+      row(2, 'summary', 'table', 'again'),
+      row(2, 'section_01.zarr', 'image'),
+      row(3, 'labels/nuclei', 'label', 'again'),
+      row(3, 'labels/nuclei_trial', 'label', '◆ trial', P),
+      row(3, 'tables/nuclei', 'table', 'again'),
+      row(2, '7 more images', 'image'),
+      row(1, 'mouse_2', 'folder'),
+      row(2, 'summary', 'table', 'again'),
+      row(2, 'section_05.zarr', 'image'),
+      row(3, 'labels/nuclei', 'label', 'again'),
+      row(3, 'labels/nuclei_trial', 'label', '◆ trial', P),
+      row(3, 'tables/nuclei', 'table', 'again'),
+      row(2, '6 more images', 'image'),
+      row(1, 'mouse_3', 'folder'),
+      row(2, '7 images', 'image'),
+    ];
+    return { steps, tree };
+  }
+}
+</script>
+</body>
+</html>
