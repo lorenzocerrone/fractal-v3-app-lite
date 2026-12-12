@@ -118,7 +118,11 @@ What the review of the real plate found (`basic-analysis-tasks`,
   They give one job each, and their labels sit on the same image. Measure and the
   later steps name the chosen segmentation step by its id, so they do not see the
   trials.
-- After the choice of the person: restore the version from before the trials, give
-  its segmentation the settings of the chosen trial (nothing to change when the
-  chosen one has them already), preview, and save the version "chosen". The preview
-  then deletes the labels of the trials: say so, and let the person run it.
+- After the choice of the person: first tell them that the trial steps go, and that
+  the next run deletes the labels of the trials; write only when they agree. Then
+  restore the version from before the trials, give its segmentation the settings of
+  the chosen trial (nothing to change when the chosen one has them already), preview,
+  and save the version "chosen". Let the person run it. When someone else changed the
+  workflow since you wrote the trials (`get_workflow` holds more than the trials
+  added), a restore would write over their change: take the two trial steps out of
+  the workflow of now instead, and give the chosen settings to its segmentation.

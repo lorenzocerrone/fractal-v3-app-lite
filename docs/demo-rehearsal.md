@@ -57,8 +57,8 @@ a draft: 17 jobs, nothing blocked".
 | 10 | `save_version` "chosen" | v2, by Claude. |
 | 11 | The person presses Run | Run 4, by a person: no job, 2 nodes deleted in 0.2 s. The plate keeps its 8 labels `nuclei`. |
 
-`list_versions` then reads as the story: "chosen" and "before the trials" by Claude,
-and the copies of runs 1, 2 and 3.
+`list_versions`, read before run 4, then reads as the story: "chosen" and "before
+the trials" by Claude, and the copies of runs 1, 2 and 3 (run 4 adds its own).
 
 ## What broke, and what was fixed
 
@@ -79,7 +79,17 @@ and the copies of runs 1, 2 and 3.
   websocket and the page work, and the page connects again after a cut, with a resync
   that reads the comparisons (`api.js`, `live.js`). Why the first page missed it is not
   known: it was not reproduced. Named for P16, to try again: a page left open through
-  the two runs, then a comparison. The way round on the day: reload.
+  the two runs, then a comparison. The way round on the day: reload. Two weak spots
+  that could look like this, found by the review, neither shown to be the cause:
+  `refresh()` reads the comparisons only after four other reads succeed (`live.js`),
+  so one failed read skips them until the next refresh; and the socket connects again
+  only on `onclose` (`api.js`), so a tab that Chrome froze, or a socket dead with no
+  close, gets nothing until a reload. For P16: read the comparisons apart from that
+  chain, and read again on `visibilitychange`, as `activity.svelte.js` does.
+- **The end of the trials, told first.** The skill now says to tell the person that
+  the next run deletes the trial labels before the restore, and to take the trial
+  steps out of the workflow of now, not restore, when the person changed it during
+  the trials (found by the review).
 - The test comparison c2 was closed with a choice sent through the API by the rehearsal,
   not by the person.
 
