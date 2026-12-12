@@ -97,6 +97,18 @@ What the review of the real plate found (`basic-analysis-tasks`,
 - A Measure with no label binding is blocked ("8 blocked" in the preview): its
   `label` has no default. Bind it `derived_from` the segmentation step, as in the
   example above.
+- A Plate table with no binding is blocked too ("1 blocked", "tables gets no node"):
+  bind its `tables` `descendant_of` the Measure step, and its primary is the plate of
+  the scan, `{"from": [{"scan": "<id>", "output": "plate"}]}`:
+
+  ```json
+  "secondary": {
+    "tables": {"related": [{"type": "descendant_of", "from": [{"step": "measure", "output": "table"}]}]}
+  }
+  ```
+
+- A field of view is a region of an image (its `FOV_ROI_table`), not an image of its
+  own: a plate of "4 fields each" can have one image per well.
 - The channel is a model, `{"label": "DAPI"}` (or `{"wavelength_id": ...}`, or
   `{"index": 0}`): give exactly one. A wrong channel label fails only when the job
   runs, not in the preview: check the names of the channels with the person.
@@ -106,3 +118,7 @@ What the review of the real plate found (`basic-analysis-tasks`,
   They give one job each, and their labels sit on the same image. Measure and the
   later steps name the chosen segmentation step by its id, so they do not see the
   trials.
+- After the choice of the person: restore the version from before the trials, give
+  its segmentation the settings of the chosen trial (nothing to change when the
+  chosen one has them already), preview, and save the version "chosen". The preview
+  then deletes the labels of the trials: say so, and let the person run it.
