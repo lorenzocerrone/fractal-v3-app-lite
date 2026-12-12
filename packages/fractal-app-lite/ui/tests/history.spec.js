@@ -26,6 +26,20 @@ test('the workflow of a run, what changed since, and the way back', async ({ pag
 	await expect(page.getByTestId('run-workflow-same')).toBeVisible();
 	await expect(jobs(page).locator('tbody tr')).toHaveCount(8);
 
+	// The results of the run in the explorer: the plate, on the table that Measure made
+	// in each image. The record of that table opens the explorer on it too.
+	const results = page.getByTestId('explore-results');
+	await expect(results).toHaveAttribute('data-table', 'images:nuclei');
+	await expect(results).toHaveAttribute('href', /^\/explorer\/#app=history&node=plate\.zarr&table=images%3Anuclei$/);
+	await page.goto(`/projects/${NAME}?node=${encodeURIComponent('plate.zarr/A/1/0/tables/nuclei|')}`);
+	const explore = page.getByTestId('node-detail').getByTestId('open-explorer');
+	await expect(explore).toHaveAttribute('data-table', 'images:nuclei');
+	await expect(explore).toHaveAttribute('href', '/explorer/#app=history&node=plate.zarr%2FA%2F1%2F0&table=images%3Anuclei');
+	// A table of regions is not one that the explorer reads: its record has no link.
+	await page.goto(`/projects/${NAME}?node=${encodeURIComponent('plate.zarr/A/1/0/tables/nuclei_ROI_table|')}`);
+	await expect(page.getByTestId('node-detail')).toContainText('nuclei_ROI_table');
+	await expect(page.getByTestId('node-detail').getByTestId('open-explorer')).toHaveCount(0);
+
 	// A new threshold and a step less. The plan says what the next run does, and a
 	// row of the plan leads to its step.
 	const editor = await openStep(page, 'Segment nuclei');
@@ -94,7 +108,7 @@ test('the workflow of a run, what changed since, and the way back', async ({ pag
 	const late = page.waitForResponse(ofSecond);
 	await page.getByRole('button', { name: 'Sync', exact: true }).click();
 	await asked;
-	await runDetail(page).getByRole('button', { name: '‹' }).click();
+	await runDetail(page).getByRole('button', { name: 'The run before' }).click();
 	await expect(runDetail(page).getByRole('heading', { name: 'Run 1' })).toBeVisible();
 	release();
 	await late;
@@ -115,7 +129,7 @@ test('the workflow of a run, what changed since, and the way back', async ({ pag
 	await expect(page.getByTestId('drawer')).toHaveAttribute('data-tab', 'log');
 	await expect(page.getByTestId('log')).toBeVisible();
 	await expect(page).toHaveURL(/job=/);
-	await page.getByRole('button', { name: 'close', exact: true }).click();
+	await page.getByRole('button', { name: 'Close', exact: true }).click();
 	await expect(page.getByTestId('drawer')).toHaveAttribute('data-tab', 'run');
 	await expect(page).not.toHaveURL(/job=/);
 });

@@ -102,7 +102,103 @@ export const EXPLORABLE = ['plate', 'well', 'image'];
 /** Whether a node has the button of the explorer. */
 export const canExplore = (node) => EXPLORABLE.includes(node.type) && node.state !== 'no_data' && !node.ghost;
 
-/** The address of the explorer on a node of a dataset of this application. */
-export function explorerAddress(dataset, path) {
-	return `/explorer/#${new URLSearchParams({ app: dataset, node: path })}`;
+/** The address of the explorer on a node of a dataset of this application, and on
+ * one of its tables when `table` is given (a key of the explorer: the path of a
+ * table, or `images:<name>` for the tables of one name in the images of the node). */
+export function explorerAddress(dataset, path, table = null) {
+	const query = new URLSearchParams({ app: dataset, node: path });
+	if (table) query.set('table', table);
+	return `/explorer/#${query}`;
+}
+
+/** Whether a table is a table of regions by its name (`FOV_ROI_table`,
+ * `nuclei_ROI_table`, `well_ROI_table`): the explorer reads feature tables only,
+ * and the node record does not say the type of a table, so its name is the hint. */
+export const isRoiTable = (name) => /(^|_)roi_table$/i.test(name ?? '');
+
+/**
+ * Where the explorer opens a table node: `{ path, table }` for `explorerAddress`, or
+ * null. A table of an image opens its image, with the tables of that name
+ * (`images:<name>`); a table of a plate opens the plate, with the table. The explorer
+ * shows no table of a well, nor a table of regions, and a table that is not in the
+ * folder `tables` of what holds it is not one that it finds. `parent` is the node
+ * record that holds it.
+ */
+export function explorerTable(node, parent = null) {
+	if (node?.type !== 'table' || node.ghost || node.state === 'no_data') return null;
+	if (!parent || parent.state === 'no_data' || !['image', 'plate'].includes(parent.type)) return null;
+	const start = `${parent.path}/tables/`;
+	const name = node.path.startsWith(start) ? node.path.slice(start.length) : '';
+	if (!name || name.includes('/') || isRoiTable(name)) return null;
+	return { path: parent.path, table: parent.type === 'image' ? `images:${name}` : node.path };
+}
+
+/** The paths of the nodes a job read, from the provenance of a node it made. */
+function inputsOf(node) {
+	const provenance = node.provenance ?? {};
+	const paths = [provenance.primary?.path];
+	for (const bound of Object.values(provenance.secondary ?? {})) {
+		for (const one of Array.isArray(bound) ? bound : [bound]) paths.push(one?.path);
+	}
+	return paths.filter(Boolean);
+}
+
+/**
+ * Where "Explore results" opens the explorer at the end of a run: the plate, on the
+ * table that the run made last (`images:<name>` joins the tables of that name in every
+ * image of the plate), or on the list of its tables when the run made none, or made
+ * last tables of more than one name. "Last" is the depth of a node in the run: a node
+ * that the run made from nodes it made earlier is deeper than they are; a measurement
+ * of a label is deeper than the table of regions made with the label. Null when the
+ * dataset has no plate, or no table with data. `nodes` are the node records of the
+ * dataset, `run` the id of the run.
+ */
+export function explorerResults(nodes, run) {
+	const plate = nodes.find((one) => one.type === 'plate' && !one.ghost && one.state !== 'no_data');
+	if (!plate) return null;
+	const holders = new Map(nodes.filter((one) => !one.id).map((one) => [one.path, one]));
+	const tables = nodes.filter((one) => one.type === 'table' && !one.ghost && one.state !== 'no_data');
+	const made = new Map(nodes.filter((one) => run && one.job_mark?.run === run && !one.id).map((one) => [one.path, one]));
+	const depths = new Map();
+	// `stack` holds the nodes on the way down only, against a loop: a node seen by a
+	// sibling input is read again, so its depth does not hang on the order of the nodes.
+	const stack = new Set();
+	const depth = (node) => {
+		if (depths.has(node.path)) return depths.get(node.path);
+		stack.add(node.path);
+		let deepest = 0;
+		for (const path of inputsOf(node)) {
+			const input = made.get(path);
+			if (input && !stack.has(path)) deepest = Math.max(deepest, depth(input) + 1);
+		}
+		stack.delete(node.path);
+		depths.set(node.path, deepest);
+		return deepest;
+	};
+	const found = [];
+	for (const node of tables.filter((one) => made.has(one.path))) {
+		const where = explorerTable(node, holders.get(node.parent?.path) ?? null);
+		if (where) found.push({ ...where, depth: depth(node) });
+	}
+	if (found.length) {
+		const most = Math.max(...found.map((one) => one.depth));
+		const last = new Set(found.filter((one) => one.depth === most).map((one) => one.table));
+		return { path: plate.path, table: last.size === 1 ? [...last][0] : null };
+	}
+	return tables.length ? { path: plate.path, table: null } : null;
+}
+
+/**
+ * The click of a link that opens a small window of its own, which the next link of
+ * the same `name` opens in too. A click with a key, or with the middle button, is the
+ * browser's: a tab. A browser that opens no window leaves the link to do its work.
+ */
+export function inWindow(address, name, features) {
+	return (event) => {
+		if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return;
+		const opened = globalThis.open(address, name, features);
+		if (!opened) return;
+		event.preventDefault();
+		opened.focus();
+	};
 }

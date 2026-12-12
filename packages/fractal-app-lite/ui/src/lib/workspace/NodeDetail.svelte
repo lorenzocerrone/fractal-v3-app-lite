@@ -18,9 +18,13 @@
 		canExplore,
 		canView,
 		explorerAddress,
+		explorerTable,
+		inWindow,
 		viewTarget,
 		viewAddress
 	} from '../viewer/window.js';
+	import { StateChip } from '../ui/index.js';
+	import { NODE_RECORD as WORDS } from '../words.js';
 	import NodeDot from './NodeDot.svelte';
 
 	// `node`: a node record, or a node that the next run creates (`ghost`).
@@ -79,22 +83,14 @@
 	const inside = $derived(node.parent ? data.nodes.find((one) => one.path === node.parent.path && !one.id) : null);
 	const window_ = $derived(page.name ? viewAddress(page.name, viewTarget(node, inside)) : null);
 
-	// A link that opens a small window of its own, which the next node opens in too.
-	function inWindow(address, name, features) {
-		return (event) => {
-			// A click with a key, or with the middle button, is the browser's: a tab.
-			if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return;
-			// A browser that opens no window leaves the link to do its work: a tab.
-			const opened = globalThis.open(address, name, features);
-			if (!opened) return;
-			event.preventDefault();
-			opened.focus();
-		};
-	}
 	const openWindow = (event) => inWindow(window_, WINDOW, FEATURES)(event);
 
-	// The explorer of feature tables, on the tables of this node and of what it holds.
-	const explorer_ = $derived(page.name ? explorerAddress(page.name, node.path) : null);
+	// The explorer of feature tables: on the tables of this node and of what it holds,
+	// or, for a table, on the table itself.
+	const table = $derived(explorerTable(node, inside));
+	const explorer_ = $derived(
+		!page.name ? null : table ? explorerAddress(page.name, table.path, table.table) : explorerAddress(page.name, node.path)
+	);
 	const openExplorer = (event) => inWindow(explorer_, EXPLORER_WINDOW, EXPLORER_FEATURES)(event);
 
 	async function askDelete() {
@@ -113,7 +109,7 @@
 	}
 
 	// What the head offers for this node, and the parts of the record that have a row.
-	const explore = $derived(!node.ghost && canExplore(node) && Boolean(explorer_));
+	const explore = $derived(!node.ghost && (canExplore(node) || Boolean(table)) && Boolean(explorer_));
 	const viewable = $derived(!node.ghost && canView(node, inside));
 	const removable = $derived(!node.ghost && Boolean(node.parent));
 	const values = $derived(Object.entries(node.fractal?.values || {}));
@@ -135,10 +131,10 @@
 			<NodeDot type={node.type} hollow={node.state === 'no_data'} dashed={node.ghost} />
 			<h3>{node.id ?? node.name}</h3>
 			<span class="chip">{node.type}</span>
-			{#if node.ghost}<span class="chip accent">not yet</span>{/if}
-			{#if node.state === 'no_data'}<span class="chip temp">no data</span>{/if}
+			{#if node.ghost}<StateChip state="new" title={WORDS.notYetTitle}>{WORDS.notYet}</StateChip>{/if}
+			{#if node.state === 'no_data'}<span class="chip temp" title={WORDS.noDataTitle}>{WORDS.noData}</span>{/if}
 			<span class="grow"></span>
-			<button class="quiet close" title="close the record of the node" onclick={() => select({ node: null })}>×</button>
+			<button class="quiet close" title={WORDS.close} aria-label={WORDS.close} onclick={() => select({ node: null })}>×</button>
 		</div>
 		<div class="path mono">{where(node)}</div>
 		{#if explore || viewable || (removable && !cascade)}
@@ -149,13 +145,16 @@
 						href={explorer_}
 						target={EXPLORER_WINDOW}
 						data-testid="open-explorer"
-						title="the feature tables of this node in the explorer, in a window of the browser: filters, plots, the plate"
-						onclick={openExplorer}>Explore tables<span class="out" aria-hidden="true">↗&#xFE0E;</span></a
+						data-table={table?.table ?? null}
+						title={table ? WORDS.exploreTableTitle : WORDS.exploreTablesTitle}
+						onclick={openExplorer}>{table ? WORDS.exploreTable : WORDS.exploreTables}<span class="out" aria-hidden="true"
+							>↗&#xFE0E;</span
+						></a
 					>
 				{/if}
 				{#if viewable}
 					<div class="open" role="group" aria-label="open in a viewer">
-						<span class="muted small">Open in</span>
+						<span class="muted small">{WORDS.openIn}</span>
 						<div class="pair">
 							<a
 								class="button"
@@ -180,7 +179,7 @@
 					</div>
 				{/if}
 				{#if removable && !cascade}
-					<button class="quiet remove" disabled={Boolean(page.busy)} onclick={askDelete}>Delete…</button>
+					<button class="quiet remove" disabled={Boolean(page.busy)} onclick={askDelete}>{WORDS.delete}</button>
 				{/if}
 			</div>
 		{/if}
@@ -219,10 +218,10 @@
 			{/if}
 			{#if lineage}
 				<div class="part">
-					<div class="cap">lineage</div>
+					<h4>{WORDS.lineage}</h4>
 					<dl>
 						{#if node.owner}
-							<dt>{isScan ? 'scan' : 'step'}</dt>
+							<dt>{isScan ? WORDS.scan : WORDS.step}</dt>
 							<dd>
 								{#if inWorkflow(node.owner)}
 									<button class="link" data-testid="node-step" onclick={() => select({ step: node.owner }, { link: true })}
@@ -235,7 +234,7 @@
 							</dd>
 						{/if}
 						{#if node.job_mark}
-							<dt>{isScan ? 'probe' : 'run'}</dt>
+							<dt>{isScan ? WORDS.probe : WORDS.run}</dt>
 							<dd>
 								{#if run}
 									<button class="link" data-testid="node-run" title="the run, and the log of the job" onclick={showRun}
@@ -251,11 +250,11 @@
 							</dd>
 						{/if}
 						{#if node.provenance}
-							<dt>task</dt>
+							<dt>{WORDS.task}</dt>
 							<dd>{node.provenance.task.package} · {node.provenance.task.name} {node.provenance.task.version}</dd>
 						{/if}
 						{#if from.length}
-							<dt>made from</dt>
+							<dt>{WORDS.madeFrom}</dt>
 							<dd class="links" data-testid="node-from">
 								{#each from.slice(0, 8) as one}
 									<div>
@@ -273,7 +272,7 @@
 							</dd>
 						{/if}
 						{#if takers.length}
-							<dt>taken by</dt>
+							<dt>{WORDS.takenBy}</dt>
 							<dd class="links" data-testid="node-takers">
 								{#each takers as one}
 									<div>
@@ -288,18 +287,18 @@
 			{/if}
 			{#if attributes}
 				<div class="part">
-					<div class="cap">attributes</div>
+					<h4>{WORDS.attributes}</h4>
 					<dl>
 						{#each values as [name, value]}
 							<dt>{name}</dt>
 							<dd class="mono">{JSON.stringify(value)}</dd>
 						{/each}
 						{#if node.value}
-							<dt>value</dt>
+							<dt>{WORDS.value}</dt>
 							<dd><pre>{JSON.stringify(node.value, null, 1)}</pre></dd>
 						{/if}
 						{#if node.hash}
-							<dt>hash</dt>
+							<dt>{WORDS.hash}</dt>
 							<dd class="mono" title={node.hash}>{node.hash.slice(0, 16)}…</dd>
 						{/if}
 					</dl>
@@ -307,7 +306,7 @@
 			{/if}
 			{#if node.provenance}
 				<div class="part">
-					<div class="cap">parameters</div>
+					<h4>{WORDS.parameters}</h4>
 					{#if parameters?.length}
 						<dl>
 							{#each parameters as [name, value]}
@@ -501,6 +500,12 @@
 		display: flex;
 		flex-direction: column;
 		gap: 5px;
+	}
+	h4 {
+		margin: 0;
+		font-size: var(--text-sm);
+		font-weight: var(--weight-bold);
+		color: var(--ink-2);
 	}
 	.part + .part {
 		border-top: 1px solid var(--line);

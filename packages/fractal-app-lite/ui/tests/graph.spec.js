@@ -12,11 +12,28 @@ test('the edges of the graph: their type, their argument, their problems, and a 
 	const name = 'graph';
 	await demo(request, name);
 	await openProject(page, name);
-	await page.getByTestId('outline').getByRole('button', { name: 'graph', exact: true }).click();
+	// The count "to run" of a step in the outline is in the colour of new nodes.
+	const toRun = page.locator('[data-testid="outline-row"][data-step="convert"] [data-state="torun"]');
+	await expect(toRun).toBeVisible();
+	const colours = await toRun.evaluate((chip) => {
+		const probe = document.createElement('span');
+		probe.style.color = 'var(--state-new)';
+		document.body.append(probe);
+		const want = getComputedStyle(probe).color;
+		probe.remove();
+		return { want, have: getComputedStyle(chip).color };
+	});
+	expect(colours.have).toBe(colours.want);
+	await page.getByTestId('outline-view').locator('[data-value="graph"]').click();
 
 	// The demo reads the image of convert twice, and the label of segment and the
 	// table of measure through secondary arguments.
 	await expect(page.getByTestId('dag-edge')).toHaveCount(6);
+	// Each box is in the colour of what the next run does for its step: nothing has
+	// run, so convert runs now and the others wait for it.
+	const box = (step) => page.locator(`[data-testid="dag-node"][data-step="${step}"]`);
+	await expect(box('convert')).toHaveAttribute('data-state', 'new');
+	await expect(box('segment')).toHaveAttribute('data-state', 'queued');
 	await expect(edge(page, 'convert', 'measure')).toHaveClass(/t-image/);
 	await expect(edge(page, 'convert', 'measure')).toHaveClass(/primary/);
 	const label = edge(page, 'segment', 'measure');

@@ -22,6 +22,13 @@ test('a run that the page follows, a stop and a failure of the framework', async
 	turn('slow', true);
 	await runButton(page).click();
 	await expect(runState(page)).toHaveText('active');
+	// The graph follows the run: the box of a step with jobs to end runs, with the
+	// jobs of the step that ended of all of them, and a bar that fills.
+	await page.getByTestId('outline-view').locator('[data-value="graph"]').click();
+	const running = page.locator('[data-testid="dag-node"][data-state="running"]').first();
+	await expect(running).toHaveAttribute('data-total', /^[1-9]\d*$/);
+	await expect(running).toHaveAttribute('data-done', /^\d+$/);
+	await expect(running.locator('.fill')).toBeAttached();
 	await expect(runRow(page, 'convert').locator('td.live')).not.toHaveText('');
 	await expect(runRow(page, 'convert').locator('td').nth(2)).not.toHaveText('', { timeout: 30_000 });
 	await expect(runState(page)).toHaveText('active');

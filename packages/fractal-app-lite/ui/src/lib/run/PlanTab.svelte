@@ -7,7 +7,7 @@
 	import { select } from '../stores/selection.svelte.js';
 	import { flow } from '../stores/workflow.svelte.js';
 	import { GROUPS, planTotals, fates } from './runButton.js';
-	import { STATES, countsOf, where } from '../words.js';
+	import { STATES, RUNS, countsOf, where } from '../words.js';
 
 	let shown = $state({}); // the groups of nodes that are open
 	// The columns of the counts, in the order that they had: to run, exist, queued.
@@ -45,7 +45,9 @@
 			<table>
 				<thead>
 					<tr
-						><th>step</th>{#each PLAN_COUNTS as one (one.key)}<th class="num" data-state={one.state} title={one.title}>{one.word}</th>{/each}<th
+						><th>{RUNS.step}</th>{#each PLAN_COUNTS as one (one.key)}<th class="num" data-state={one.state} title={one.title}
+								>{STATES[one.state].label}</th
+							>{/each}<th
 							data-state="current"
 							title={STATES.current.title}>{STATES.current.label}</th
 						></tr
@@ -56,7 +58,7 @@
 						<tr class="pick" onclick={() => select({ step: step.step }, { link: true })} title="show the step in the editor">
 							<td>{step.step}</td>
 							{#each PLAN_COUNTS as one (one.key)}<td class="num" data-state={one.state}>{step[one.key] || ''}</td>{/each}
-							<td data-state="current">{step.closed ? 'yes' : ''}</td>
+							<td class="ok" data-state="current">{step.closed ? RUNS.upToDate : ''}</td>
 						</tr>
 					{/each}
 				</tbody>
@@ -111,7 +113,7 @@
 			{/if}
 			{#each notMade.slice(0, 8) as [kind, one]}
 				<div class="small" data-testid="plan-not-made">
-					<span class="chip {kind === 'blocked' ? 'warn' : 'refuse'}">{kind}</span>
+					<span class="chip {kind === 'blocked' ? 'warn' : 'refuse'}" data-state={kind} title={STATES[kind].title}>{STATES[kind].label}</span>
 					<button class="link" onclick={() => select({ step: one.step }, { link: true })}>{one.step}</button>
 					on
 					<button class="link mono" onclick={() => select({ node: nodeKey(one.primary) }, { link: true })}
@@ -174,5 +176,8 @@
 	}
 	.link:hover {
 		text-decoration: underline;
+	}
+	.ok {
+		color: var(--state-exists);
 	}
 </style>
