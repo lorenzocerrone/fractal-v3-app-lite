@@ -535,19 +535,22 @@ def create_app(application: Application | None = None) -> FastAPI:
     @api.get("/api/demos")
     def demos():
         """The demo projects that the page offers, in their order: each one with its
-        id, its title, its description and the task packages it registers."""
+        id, its title, its description, the task packages it registers, and
+        ``missing``, the ones of them that are not installed (the page then says so
+        and creates nothing)."""
         return [
-            {key: entry[key] for key in ("id", "title", "description", "packages")}
-            for entry in demo.CATALOGUE
+            {key: one[key] for key in ("id", "title", "description", "packages")}
+            | {"missing": demo.missing(core, one["id"])}
+            for one in demo.CATALOGUE
         ]
 
     @api.post("/api/demo")
     def create_demo(body: DemoRequest | None = None):
         body = body or DemoRequest()
-        entry = next(entry for entry in demo.CATALOGUE if entry["id"] == body.project)
+        found = demo.entry(body.project)
         name = demo.create(
             core,
-            entry["name"] if body.name is None else body.name,
+            found["name"] if body.name is None else body.name,
             body.rows,
             body.columns,
             body.fields,

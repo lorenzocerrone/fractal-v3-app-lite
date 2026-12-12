@@ -8,6 +8,7 @@
 	import Dialog from '../shell/Dialog.svelte';
 	import FolderPicker from './FolderPicker.svelte';
 	import DemoProjects from './DemoProjects.svelte';
+	import { DEMOS } from '../words.js';
 	import { nameOf, inside, parentOf, planWords, projectOf, sorted } from './project.js';
 
 	// `copy`: the name of a project whose workflow the new one starts from.
@@ -192,7 +193,7 @@
 	</div>
 
 	{#snippet footer()}
-		<button aria-expanded={demos} data-testid="show-demos" onclick={() => (demos = !demos)}>{demos ? 'Hide the demo projects' : 'Demo projects…'}</button>
+		<button aria-expanded={demos} data-testid="show-demos" onclick={() => (demos = !demos)}>{demos ? DEMOS.hide : DEMOS.show}</button>
 		<span class="grow"></span>
 		<button onclick={onclose}>Cancel</button>
 		<button class="primary" disabled={!ready} onclick={create}>{page.working === 'register' ? 'Creating…' : 'Create'}</button>

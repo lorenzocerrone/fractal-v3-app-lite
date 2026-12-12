@@ -31,6 +31,27 @@ def test_the_catalogue_lists_the_demo_projects(client):
     assert [demo["id"] for demo in demos] == ["cardiomyocytes", "engine"]
     assert all(demo["title"] and demo["description"] for demo in demos)
     assert demos[0]["packages"] == ["cellvoyager-converter", "basic-analysis-tasks"]
+    # What is missing is what the environment of the test does not hold.
+    for demo in demos:
+        absent = [name for name in demo["packages"] if not (BIN / name).is_file()]
+        assert demo["missing"] == absent
+
+
+def test_a_demo_project_whose_packages_are_missing_is_refused_and_writes_nothing(tmp_path):
+    home = tmp_path / "home"
+    empty = tmp_path / "bin"
+    empty.mkdir()
+    app = create_app(Application(home, LocalRunner(home / "work", empty)))
+    headers = {"X-Fractal-Token": app.state.token}
+    with TestClient(app, base_url="http://127.0.0.1:8765", headers=headers) as client:
+        demos = client.get("/api/demos").json()
+        assert demos[0]["missing"] == ["cellvoyager-converter", "basic-analysis-tasks"]
+        assert demos[1]["missing"] == ["example-tasks"]
+        answer = client.post("/api/demo", json={"project": "cardiomyocytes"})
+        assert answer.status_code == 422
+        assert "pixi install -e cellvoyager-converter -e basic-analysis-tasks" in answer.text
+        assert client.get("/api/datasets").json() == []
+    assert not (home / "demo").exists()
 
 
 def test_a_demo_project_that_is_not_in_the_catalogue_is_refused(client):

@@ -6,6 +6,7 @@
 	import { api } from '../api.js';
 	import { removeProject } from '../stores/actions.js';
 	import DemoProjects from './DemoProjects.svelte';
+	import { DEMOS } from '../words.js';
 	import { activity } from '../stores/activity.svelte.js';
 	import { catalog } from '../stores/catalog.svelte.js';
 	import { page, fail } from '../stores/page.svelte.js';
@@ -59,9 +60,9 @@
 			<p class="muted">
 				A project is one dataset on the disk, the workflow that makes it, and the runs of that workflow.
 			</p>
-			<h4>Try a demo project</h4>
+			<h4>{DEMOS.heading}</h4>
 			<DemoProjects oncreated={(record) => goto(href(record.name))} />
-			<h4>Or start from your own data</h4>
+			<h4>{DEMOS.ownData}</h4>
 			<div class="row">
 				<button onclick={() => (adding = {})}>+ New project</button>
 				<span class="muted">Your own data: a title, a folder for the dataset, and a workflow.</span>

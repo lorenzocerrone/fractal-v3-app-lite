@@ -12,6 +12,7 @@ registers the task packages it needs, and starts a project with its workflow.
 from pathlib import Path
 
 from fractal_app_lite.application import check_name
+from fractal_app_lite.errors import Refused
 
 PACKAGE = "example-tasks"
 VERSION = "1.0.0"
@@ -179,6 +180,25 @@ CATALOGUE = [
 ]
 
 
+def entry(project: str) -> dict:
+    """The entry of the catalogue with this id."""
+    for one in CATALOGUE:
+        if one["id"] == project:
+            return one
+    raise Refused(f"no demo project {project!r}")
+
+
+def missing(application, project: str) -> list[str]:
+    """The task packages of a demo project whose command no environment of the runner
+    holds: the project cannot be created before they are installed."""
+    runner = application.runner
+    return [
+        package
+        for package in entry(project)["packages"]
+        if not runner.place.is_file(runner.bin_with(package) / package)
+    ]
+
+
 def _unique(application, name: str) -> str:
     check_name(name)
     names = {record.name for record in application.store.datasets()}
@@ -200,10 +220,14 @@ def create(
     """Create a demo project, and return the name of its dataset. The name is checked
     before the first write: the folder of the demo holds it. ``rows``, ``columns`` and
     ``fields`` are the plate of the engine test; the cardiomyocytes have their own."""
+    absent = missing(application, project)
+    if absent:
+        raise Refused(
+            f"the demo project needs the task packages {' and '.join(absent)}: install "
+            f"their environments with pixi install {' '.join(f'-e {a}' for a in absent)}"
+        )
     if project == "cardiomyocytes":
         return _cardiomyocytes(application, name)
-    if project != "engine":
-        raise ValueError(f"no demo project {project!r}")
     unique = _unique(application, name)
     folder = Path(application.home) / "demo" / unique
     raw = folder / "raw"
@@ -215,19 +239,23 @@ def create(
 
 
 def _cardiomyocytes(application, name: str) -> str:
-    entry = CATALOGUE[0]
+    found = entry("cardiomyocytes")
     unique = _unique(application, name)
     folder = Path(application.home) / "demo" / unique
     raw = folder / "raw"
-    command = CONVERTER["package"]
-    application.runner.command([command, "make-sample", str(raw), "BC", "4", "4"])
-    for package in entry["packages"]:
+    # The packages first: a package that does not register leaves no raw data behind.
+    for package in found["packages"]:
         application.register_command(package)
+    command = CONVERTER["package"]
+    try:
+        application.runner.command([command, "make-sample", str(raw), "BC", "4", "4"])
+    except Exception as error:
+        raise Refused(f"the sample plate could not be written: {error}") from error
     application.register_dataset(
         unique,
         str(folder / "data"),
-        title=entry["title"] if unique == entry["name"] else f"{entry['title']} ({unique})",
-        description=entry["description"],
+        title=found["title"] if unique == found["name"] else f"{found['title']} ({unique})",
+        description=found["description"],
     )
     application.write_workflow(
         unique,

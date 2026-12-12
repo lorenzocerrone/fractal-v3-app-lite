@@ -91,9 +91,15 @@ def _contacts(labels: np.ndarray, pixels: int) -> np.ndarray:
 def _blur(image: np.ndarray) -> np.ndarray:
     """A 3 by 3 binomial blur, as the optics of a microscope would soften an edge."""
     padded = np.pad(image, 1, mode="edge")
-    kernel = np.array([1.0, 2.0, 1.0]) / 4.0
-    rows = sum(k * padded[i : i + image.shape[0], :] for i, k in enumerate(kernel))
-    return sum(k * rows[:, i : i + image.shape[1]] for i, k in enumerate(kernel))
+    height, width = image.shape
+    weights = (0.25, 0.5, 0.25)
+    rows = np.zeros((height, width + 2))
+    for i, weight in enumerate(weights):
+        rows += weight * padded[i : i + height, :]
+    blurred = np.zeros((height, width))
+    for i, weight in enumerate(weights):
+        blurred += weight * rows[:, i : i + width]
+    return blurred
 
 
 def field(raw: np.ndarray, labels: np.ndarray, effect: float, seed: int) -> np.ndarray:

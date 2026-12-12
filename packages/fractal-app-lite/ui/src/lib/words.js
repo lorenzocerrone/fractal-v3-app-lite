@@ -418,3 +418,19 @@ export const NODE_RECORD = {
 	value: 'Value',
 	hash: 'Hash'
 };
+
+// The demo projects of the list on the home page and in the dialog of a new project.
+export const DEMOS = {
+	heading: 'Try a demo project',
+	ownData: 'Or start from your own data',
+	show: 'Demo projects…',
+	hide: 'Hide the demo projects',
+	loading: 'Loading the demo projects…',
+	failed: 'The list of the demo projects did not load.',
+	create: 'Create',
+	creating: 'Creating…',
+	createLabel: (title) => `Create ${title}`,
+	uses: (packages) => `Uses the task packages ${packages.join(' and ')}`,
+	missing: (packages) =>
+		`Needs ${packages.join(' and ')}: install with pixi install ${packages.map((one) => `-e ${one}`).join(' ')}`
+};

@@ -5,10 +5,10 @@ scanned and run, each pane looked at). Revised the same day after an independent
 review of the plan against the code: the fixes are in the text, and the cuts are in
 "Later".
 
-**Where it stands (2026-12-12).** P1–P5, P8–P10 and P12–P15 are merged. P7 and P11
-are pushed and wait for their merge. P17 (the demo projects) is in pull request
-#26. P6 is retired: the demo is a show-and-tell, so it has no script, and the plate,
-the thresholds and the fallback are in P17; what is left of it is the checklist of D.
+**Where it stands (2026-12-12).** P1–P5 and P7–P15 are merged. P17 (the demo
+projects) is in pull request #26. P6 is retired: the demo is a show-and-tell, so it
+has no script, and the plate, the thresholds and the fallback are in P17; what is
+left of it is the checklist of D.
 Next: P18, the rehearsal of the agent stories through MCP, then P16.
 
 ## Start here
@@ -375,7 +375,7 @@ graph LR
 | P13 | `demo/p13-versions` | C5 in the page: the panel of versions; the offer to open a comparison | P4, P12 | new `lib/versions/*`, and after P12: `lib/stores/live.js`, `lib/workspace/Workspace.svelte`; new `ui/tests/versions.spec.js` | ¾ day | Opus 5.5 |
 | P14 | `demo/p14-compare` | C4 in the page: two viewers, the cameras together, the choice | P1, P2, P4 | new `routes/compare/[name]/`, new `lib/compare/*`, `lib/viewer/*` but `window.js`; new `ui/tests/compare.spec.js` | 1 day | Fable 5.2 |
 | P15 | `demo/p15-mcp-versions` | C1: the tools of the versions and of the comparison | P4, P5 | `packages/fractal-mcp/` | ½ day | Sonnet 5.5 |
-| P17 | `demo/p17-demo-projects` | The list of demo projects in place of the demo button (`GET /api/demos`, `POST /api/demo` with `project`); "Nuclei of cardiomyocytes", a CellVoyager plate that `cellvoyager-converter make-sample` writes from the sample of ngio, run by the real tasks; the blobs kept as "Engine test" | none | `lib/projects/*`, `fractal_app_lite/demo.py`, `packages/cellvoyager-converter/` (the sample), `tests/test_demos.py` | done, PR #26 | Opus 5.5 |
+| P17 | `demo/p17-demo-projects` | The list of demo projects in place of the demo button (`GET /api/demos`, `POST /api/demo` with `project`); "Nuclei of cardiomyocytes", a CellVoyager plate that `cellvoyager-converter make-sample` writes from the sample of ngio, run by the real tasks; the blobs kept as "Engine test" | none | `lib/projects/*`, `fractal_app_lite/demo.py`, `packages/cellvoyager-converter/` (the sample, and three dependencies in its `pyproject.toml`), `tests/test_demos.py`; added to: the demo endpoints of `api.py` and `requests.py` (the default stays the engine test), `createDemo` of `lib/stores/actions.js`, `DEMOS` of `lib/words.js`, `PIL` in `tests/test_boundaries.py`, the demo button of `ui/tests/demo.spec.js`, the README | done, PR #26 | Opus 5.5 |
 | P18 | `demo/p18-mcp-rehearsal` | The two agent stories of the demo, run by Claude through the MCP server on the cardiomyocytes, with the person at the page: what breaks is fixed here or named for P16. Its record is a new `docs/demo-rehearsal.md`: the prompts, what each step showed, and what was fixed | P15, P17 | `docs/demo-rehearsal.md`, the fixes it needs in `packages/fractal-mcp/` and the skill | ½ day, with the person | Opus 5.5 |
 | P16 | `demo/p16-sweep` | A1 and A2 on what is left (`lib/tasks/*` but `TaskDoc`, `lib/shell/Activity`, `Notices`, `Dialog`), screenshots, the whole suite | all | what is left | ½ day | Sonnet 5.5 |
 
