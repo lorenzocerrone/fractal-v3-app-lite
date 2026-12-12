@@ -160,14 +160,18 @@ export function explorerResults(nodes, run) {
 	const tables = nodes.filter((one) => one.type === 'table' && !one.ghost && one.state !== 'no_data');
 	const made = new Map(nodes.filter((one) => run && one.job_mark?.run === run && !one.id).map((one) => [one.path, one]));
 	const depths = new Map();
-	const depth = (node, seen = new Set()) => {
+	// `stack` holds the nodes on the way down only, against a loop: a node seen by a
+	// sibling input is read again, so its depth does not hang on the order of the nodes.
+	const stack = new Set();
+	const depth = (node) => {
 		if (depths.has(node.path)) return depths.get(node.path);
-		seen.add(node.path);
+		stack.add(node.path);
 		let deepest = 0;
 		for (const path of inputsOf(node)) {
 			const input = made.get(path);
-			if (input && !seen.has(path)) deepest = Math.max(deepest, depth(input, seen) + 1);
+			if (input && !stack.has(path)) deepest = Math.max(deepest, depth(input) + 1);
 		}
+		stack.delete(node.path);
 		depths.set(node.path, deepest);
 		return deepest;
 	};

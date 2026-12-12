@@ -151,4 +151,11 @@ test('the results of a run: the table it made last, before a table of the same r
 	assert.deepEqual(explorerResults([plate, image, label, regions, measured, other], 'r'), { path: 'plate.zarr', table: null });
 	// Only a table of regions: the list, not a table the explorer cannot read.
 	assert.deepEqual(explorerResults([plate, image, label, regions], 'r'), { path: 'plate.zarr', table: null });
+	// A run that made the image too: the measured table (image, then label, then the
+	// table) is deeper than a table read from the image alone, whatever the order.
+	const made = { ...image, job_mark: mark, provenance: from('plate.zarr/A/1') };
+	const counts = table('counts', from(image.path));
+	for (const order of [[measured, counts, label, made], [made, label, counts, measured]]) {
+		assert.deepEqual(explorerResults([plate, ...order], 'r'), { path: 'plate.zarr', table: 'images:measured' });
+	}
 });
