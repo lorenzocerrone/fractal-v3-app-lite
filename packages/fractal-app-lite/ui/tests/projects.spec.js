@@ -81,9 +81,9 @@ test('a project from a folder to its removal', async ({ page, request }, info) =
 	await expect(rows.first()).toContainText('Plate 12');
 	await expect(rows.first()).toContainText('DAPI and GFP, first pass');
 	await expect(rows.first()).toContainText('no data yet');
-	await page.getByLabel('filter the projects').fill('gfp');
+	await page.getByTestId('project-filter').fill('gfp');
 	await expect(rows).toHaveCount(1);
-	await page.getByLabel('filter the projects').fill('');
+	await page.getByTestId('project-filter').fill('');
 
 	// The project as a file.
 	const download = page.waitForEvent('download');

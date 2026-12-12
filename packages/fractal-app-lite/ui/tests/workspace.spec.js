@@ -64,7 +64,7 @@ test('one page for a project: the selection in the address, and a run button tha
 	// as the window: the tree of the dataset scrolls in its pane.
 	await runButton(page).click();
 	await expect(page.getByTestId('drawer')).toHaveAttribute('data-open', 'true');
-	await expect(page.getByTestId('run-state')).toHaveText('complete');
+	await expect(page.getByTestId('run-state')).toHaveAttribute('data-state', 'complete');
 	await expectRun(page, 'nothing');
 	await expect(runButton(page)).toBeDisabled();
 	await expectCount(outlineRow(page, 'Measure'), 'exists', 8);
@@ -88,7 +88,7 @@ test('one page for a project: the selection in the address, and a run button tha
 	const editor = await openStep(page, 'Well table');
 	await chooseLens(page, 'out');
 	await expect(words).toHaveAttribute('data-count', '4');
-	await editor.getByRole('button', { name: 'remove', exact: true }).click();
+	await editor.getByRole('button', { name: 'Remove', exact: true }).click();
 	await expectRun(page, 'ready', { jobs: 0, deletes: 4 });
 	await chooseLens(page, 'next');
 	await page.getByTestId('lens-only').check();

@@ -6,7 +6,7 @@
 	import { api } from '../api.js';
 	import { removeProject } from '../stores/actions.js';
 	import DemoProjects from './DemoProjects.svelte';
-	import { DEMOS, PROJECTS, TONE } from '../words.js';
+	import { DEMOS, PROJECTS, RUNS, TONE, runStateOf, runStateLabel, busyLabel } from '../words.js';
 	import { activity } from '../stores/activity.svelte.js';
 	import { catalog } from '../stores/catalog.svelte.js';
 	import { page, fail } from '../stores/page.svelte.js';
@@ -41,7 +41,7 @@
 		<h2>{PROJECTS.title}</h2>
 		<span class="grow"></span>
 		{#if catalog.datasets.length > 1}
-			<input class="filter" placeholder={PROJECTS.filter} aria-label={PROJECTS.filterLabel} bind:value={filter} />
+			<input class="filter" placeholder={PROJECTS.filter} aria-label={PROJECTS.filterLabel} data-testid="project-filter" bind:value={filter} />
 			<select bind:value={order} aria-label={PROJECTS.orderLabel}>
 				<option value="recent">{PROJECTS.recent}</option>
 				<option value="name">{PROJECTS.byTitle}</option>
@@ -77,18 +77,17 @@
 					<a class="open" href={href(one.name)}>{title}</a>
 					{#if title !== one.name}<span class="mono muted">{one.name}</span>{/if}
 					<span class="grow"></span>
-					{#if one.busy}<span class="chip accent">{one.busy}…</span>{/if}
+					{#if one.busy}<span class="chip accent">{busyLabel(one.busy)}</span>{/if}
 					{#if one.last_run}
-						{@const state = one.last_run.error ? 'failed' : one.last_run.state}
 						<a
 							class="chip {one.last_run.error ? 'refuse' : TONE[one.last_run.state]}"
 							href="{href(one.name)}?run={one.last_run.run}"
 							title={one.last_run.error || PROJECTS.openRun}
-							data-state={state}>{PROJECTS.run(one.last_run.number)} · {state}</a
+							data-state={runStateOf(one.last_run)}>{RUNS.run(one.last_run.number)} · {runStateLabel(one.last_run)}</a
 						>
 						<span class="muted small">{ago(one.last_run.ended || one.last_run.started)}</span>
 					{:else if !one.busy}
-						<span class="muted small">{PROJECTS.noRun}</span>
+						<span class="muted small">{RUNS.noRun}</span>
 					{/if}
 				</div>
 				{#if one.project?.description}<div class="description">{one.project.description}</div>{/if}

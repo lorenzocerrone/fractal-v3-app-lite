@@ -44,7 +44,7 @@
 	{#if status.found.length}
 		<div class="cap" title={TASKS.foundTitle}>{TASKS.found}</div>
 		{#each status.found as one (one.bin + '/' + one.command)}
-			<div class="item" data-testid="found-package">
+			<div class="item" data-testid="found-package" data-environment={one.environment}>
 				<span class="row line">
 					<b class="name mono">{one.command}</b>
 					<span class="grow"></span>

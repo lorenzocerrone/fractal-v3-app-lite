@@ -10,7 +10,7 @@
 	import { flow } from '../stores/workflow.svelte.js';
 	import { planTotals, planLine, onlyScan } from './runButton.js';
 	import { TONE } from './words.js';
-	import { RUNS } from '../words.js';
+	import { RUNS, runStateOf, runStateLabel } from '../words.js';
 	import PlanTab from './PlanTab.svelte';
 	import JobsTab from './JobsTab.svelte';
 	import LogTab from './LogTab.svelte';
@@ -82,8 +82,8 @@
 			<button role="tab" class="tab" class:on={on('run')} aria-selected={on('run')} data-testid="tab-run" onclick={() => show('run')}>
 				{#if run}
 					<span>{RUNS.run(run.number)}</span>
-					<span class="chip {run.error ? 'refuse' : TONE[run.state]}" title={run.error || ''}
-						>{run.error ? failure(run).toLowerCase() : run.state}</span
+					<span class="chip {run.error ? 'refuse' : TONE[run.state]}" title={run.error ? failure(run) : ''} data-state={runStateOf(run)}
+						>{runStateLabel(run)}</span
 					>
 				{:else}
 					<span class="muted">{RUNS.noRun}</span>

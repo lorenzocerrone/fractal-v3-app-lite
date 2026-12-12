@@ -18,7 +18,7 @@
 	import { address } from '../tasks/packages.js';
 	import Section from './Section.svelte';
 	import { NodeIcon, stepColour } from '../ui/index.js';
-	import { STATES, countsOf, TEMPORARY, RELATIONS, BINDING_MODES, INTERMEDIATE_TOGGLE, BINDING } from '../words.js';
+	import { STATES, countsOf, TEMPORARY, RELATIONS, BINDING_MODES, INTERMEDIATE_TOGGLE, BINDING, ACTIONS, STEP } from '../words.js';
 	import { autoText, noDefaultText, noun, plural, examplePair, firstCandidate, refText } from './bindings.js';
 
 	let { step, index } = $props();
@@ -164,7 +164,7 @@
 		<button class="quiet" disabled={Boolean(refused(1))} onclick={() => move(1)} title={refused(1) || 'move down'}
 			>↓</button
 		>
-		<button class="quiet danger" onclick={remove}>remove</button>
+		<button class="quiet danger" onclick={remove}>{ACTIONS.remove}</button>
 	</div>
 
 	{#if task}
@@ -221,7 +221,7 @@
 						{#if mode !== 'related'}
 							<Glyph counts={relationCounts[0]} many={argument.many} optional={argument.optional} {type} {per} />
 						{/if}
-						<button class="quiet small" onclick={() => highlight(name)} title="show in the dataset"
+						<button class="quiet small" onclick={() => highlight(name)} title={STEP.showInDataset}
 							>{selected(name)} {selected(name) === 1 ? type : plural(type)}</button
 						>
 					</div>
@@ -273,7 +273,7 @@
 													else delete step.secondary[name].anchor;
 													edited();
 												}}
-												title="the node that the first relation starts from"
+												title={STEP.relationStart}
 											>
 												<option value="">{task.primary.name}</option>
 												{#each Object.keys(task.secondary).filter((other) => other !== name) as other}
@@ -288,8 +288,8 @@
 										{#if step.secondary[name].related.length > 1}
 											<button
 												class="quiet"
-												aria-label="remove the relation"
-												title="remove the relation"
+												aria-label={STEP.removeRelation}
+												title={STEP.removeRelation}
 												onclick={() => {
 													step.secondary[name].related.splice(at, 1);
 													edited();
@@ -341,7 +341,7 @@
 					{STATES[reason.kind].word}: {reason.text}
 					<button
 						class="link mono"
-						title="show the node in the dataset"
+						title={STEP.showNode}
 						onclick={() => select({ node: nodeKey(reason.primary) }, { link: true })}
 						>{reason.primary.path}{reason.primary.id ? ` · ${reason.primary.id}` : ''}</button
 					>{reason.count > 1 ? ', …' : ''}
@@ -382,7 +382,7 @@
 						data-next={coming[name] || 0}
 						data-again={again[name] || 0}
 						onclick={() => look('out')}
-						title="show in the dataset"
+						title={STEP.showInDataset}
 						><NodeIcon type={output.type} /><b>{name}</b>
 						<span class="num">· {there[name] || 0}</span>{#if coming[name]}<span class="more" title={STATES.new.title}> · +{coming[name]} next run</span
 						>{/if}{#if again[name]}<span class="again" title={STATES.rerun.title}> · {again[name]} {STATES.rerun.word}</span>{/if}</button
@@ -394,9 +394,9 @@
 							>{output.path}</span
 						>
 					{:else if output.promise === 'exact'}
-						<span class="muted small path">a value of each job</span>
+						<span class="muted small path">{STEP.perJob}</span>
 					{:else}
-						<span class="muted small path">maybe: the task says which nodes when it runs</span>
+						<span class="muted small path">{STEP.maybe}</span>
 					{/if}
 				{/each}
 			</div>

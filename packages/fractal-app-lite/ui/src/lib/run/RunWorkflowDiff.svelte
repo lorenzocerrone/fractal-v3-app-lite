@@ -1,6 +1,7 @@
 <script>
 	// The workflow that a run used: the server keeps a copy with each run. The page
 	// says what changed since, and can bring the copy back as the workflow.
+	import { ACTIONS, RUN_WORKFLOW, VERSIONS } from '../words.js';
 	import { fail } from '../stores/page.svelte.js';
 	import { select } from '../stores/selection.svelte.js';
 	import { flow, replace, saveNow } from '../stores/workflow.svelte.js';
@@ -38,16 +39,16 @@
 {#if copy}
 	<div class="copy" data-testid="run-workflow">
 		<div class="row">
-			<span class="cap">the workflow of this run</span>
+			<span class="cap">{RUN_WORKFLOW.title}</span>
 			{#if changes.length === 0}
-				<span class="chip ok" data-testid="run-workflow-same">the same as now</span>
+				<span class="chip ok" data-testid="run-workflow-same">{VERSIONS.same}</span>
 			{:else}
 				<button class="chip warn pick" aria-expanded={open} data-testid="run-workflow-changes" onclick={() => (open = !open)}
-					>{open ? '▾' : '▸'} {changes.length} {changes.length === 1 ? 'change' : 'changes'} since</button
+					>{open ? '▾' : '▸'} {VERSIONS.changes(changes.length)}</button
 				>
 			{/if}
 			<span class="grow"></span>
-			<button class="quiet" title="the workflow of the run as a file" onclick={exportFile}>export</button>
+			<button class="quiet" title={RUN_WORKFLOW.exportTitle} onclick={exportFile}>{ACTIONS.export}</button>
 			{#if changes.length}
 				<button
 					title="The workflow of this run takes the place of the workflow. Undo brings yours back."
@@ -64,14 +65,14 @@
 						>
 						<span class="muted">{one.kind}</span>
 						{#if inDraft(one)}
-							<button class="link" title="show it in the editor" onclick={() => select({ step: one.id }, { link: true })}
+							<button class="link" title={RUN_WORKFLOW.showIt} onclick={() => select({ step: one.id }, { link: true })}
 								>{one.name}</button
 							>
 						{:else}
 							<b>{one.name}</b>
 						{/if}
-						{#if one.change === 'added'}<span class="muted small">not in the run</span>{/if}
-						{#if one.change === 'removed'}<span class="muted small">in the run, not in the workflow now</span>{/if}
+						{#if one.change === 'added'}<span class="muted small">{RUN_WORKFLOW.notInRun}</span>{/if}
+						{#if one.change === 'removed'}<span class="muted small">{RUN_WORKFLOW.notNow}</span>{/if}
 						{#each one.parts as part}
 							<div class="part small">
 								<span class="muted">{part.what}</span>

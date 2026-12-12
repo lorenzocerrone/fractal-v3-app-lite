@@ -24,7 +24,7 @@
 		viewAddress
 	} from '../viewer/window.js';
 	import { StateChip } from '../ui/index.js';
-	import { NODE_RECORD as WORDS } from '../words.js';
+	import { NODE_RECORD as WORDS, ACTIONS, RUN_EXTRA } from '../words.js';
 	import NodeDot from './NodeDot.svelte';
 
 	// `node`: a node record, or a node that the next run creates (`ghost`).
@@ -203,7 +203,7 @@
 						<button class="danger solid" disabled={Boolean(page.busy) || Boolean(page.working)} onclick={confirmDelete}
 							>Delete {cascade.length} nodes</button
 						>
-						<button class="quiet" onclick={() => (cascade = null)}>cancel</button>
+						<button class="quiet" onclick={() => (cascade = null)}>{ACTIONS.cancel}</button>
 					</div>
 				</div>
 			{/if}
@@ -237,8 +237,8 @@
 							<dt>{isScan ? WORDS.probe : WORDS.run}</dt>
 							<dd>
 								{#if run}
-									<button class="link" data-testid="node-run" title="the run, and the log of the job" onclick={showRun}
-										>run {run.number} · the log of its job</button
+									<button class="link" data-testid="node-run" title={RUN_EXTRA.nodeRunTitle} onclick={showRun}
+										>{RUN_EXTRA.nodeRun(run.number)}</button
 									>
 								{:else if isScan}
 									<span class="mono" title="probe {node.job_mark.run}">{node.job_mark.run.slice(0, 8)}…</span>

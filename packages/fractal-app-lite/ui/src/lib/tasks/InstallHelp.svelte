@@ -42,7 +42,7 @@
 	<table>
 		<tbody>
 			<tr>
-				<td>{TASKS.defaultEnv}</td>
+				<td>{TASKS.defaultEnvironment}</td>
 				<td class="mono">{status.default.bin}</td>
 				<td>{#if !status.default.exists}<span class="chip refuse">{TASKS.doesNotExist}</span>{/if}</td>
 			</tr>

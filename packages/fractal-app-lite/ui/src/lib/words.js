@@ -511,7 +511,6 @@ export const TASKS = {
 	reloadNow: 'Reload now',
 	restart: 'Start the application again.',
 	seesNow: 'What the application sees now',
-	defaultEnv: 'Default environment',
 	doesNotExist: 'Does not exist',
 	notRegistered: 'Not registered'
 };
@@ -523,8 +522,6 @@ export const ACTIVITY = {
 	now: 'Now',
 	nothing: 'Nothing is running.',
 	recent: 'Recent runs',
-	noRun: 'No run yet.',
-	run: (number) => `Run ${number}`,
 	done: (done, failed) => `${done} done${failed ? ` · ${failed} failed` : ''}`
 };
 
@@ -549,7 +546,7 @@ export const ERROR_PAGE = {
 export const PROJECTS = {
 	title: 'Projects',
 	filter: 'Filter',
-	filterLabel: 'filter the projects',
+	filterLabel: 'Filter the projects',
 	orderLabel: 'The order of the projects',
 	recent: 'Opened last',
 	byTitle: 'By title',
@@ -558,9 +555,7 @@ export const PROJECTS = {
 	startHelp: 'A project is one dataset on the disk, the workflow that makes it, and the runs of that workflow.',
 	ownDataHelp: 'A title, a folder for the dataset, and a workflow.',
 	loading: 'Loading…',
-	run: (number) => `Run ${number}`,
 	openRun: 'Open the run',
-	noRun: 'No run yet',
 	noData: (count) => `${count} with no data`,
 	noDataTitle: 'Intermediate nodes: a run removed their data',
 	notRegistered: (name, version) => `${name} ${version} is not registered`,
@@ -578,4 +573,123 @@ export const PROJECTS = {
 	remove: 'Remove…',
 	removeTitle: 'Remove the project from the application: its workflow and its runs. The folder of the dataset stays as it is.',
 	noMatch: (text) => `No project matches “${text}”.`
+};
+
+/** The state of a run, by the key of the server; `failed` is a run that ended with an
+ * error. A chip says `label`, in the colour of `tone`. */
+export const RUN_STATES = {
+	active: { label: 'Running', tone: 'accent' },
+	complete: { label: 'Complete', tone: 'ok' },
+	incomplete: { label: 'Incomplete', tone: 'warn' },
+	stopped: { label: 'Stopped', tone: 'refuse' },
+	failed: { label: 'Failed', tone: 'refuse' }
+};
+
+/** The key of the state of a run in `RUN_STATES`: a run with an error failed. */
+export const runStateOf = (run) => (run?.error || run?.error_kind ? 'failed' : (run?.state ?? 'active'));
+
+/** The word of the state of a run: "Complete". */
+export const runStateLabel = (run) => RUN_STATES[runStateOf(run)]?.label ?? run?.state ?? '';
+
+/** What changes a dataset now, as the server says it ("a sync"), as a chip: "A sync…". */
+export const busyLabel = (what) => (what ? `${what[0].toUpperCase()}${what.slice(1)}…` : '');
+
+/** The words of a task package in a line or a sentence, for `lib/tasks/packages.js`. */
+export const PACKAGE_WORDS = {
+	source: {
+		version: 'An environment of its own, for this version',
+		package: 'An environment of its own',
+		default: 'The default environment, with the harness and the system tasks'
+	},
+	task: ['task', 'tasks'],
+	scanTask: ['scan task', 'scan tasks'],
+	project: ['project', 'projects'],
+	usedBy: 'used by',
+	notUsed: 'not used',
+	cpu: ['CPU', 'CPUs'],
+	memory: (mb) => `${mb} MB of memory`,
+	gpu: 'a GPU',
+	forgets: 'The application forgets the manifest of this package.',
+	stays: 'Its environment stays as it is, and so do the nodes that its tasks created.',
+	users: ['project uses', 'projects use'],
+	refused: 'it. The next run of such a project is refused until the package is registered again.'
+};
+
+/** The buttons that many parts of the page share. */
+export const ACTIONS = {
+	cancel: 'Cancel',
+	remove: 'Remove',
+	rename: 'Rename',
+	apply: 'Apply',
+	edit: 'Edit',
+	export: 'Export'
+};
+
+/** The editor of a condition: a filter of the nodes of a selection. */
+export const CONDITION = {
+	asJson: 'Edit as JSON',
+	removeCondition: 'Remove the condition',
+	removeGroup: 'Remove the group',
+	all: 'All of',
+	any: 'Any of',
+	not: 'Not',
+	negate: 'Negate',
+	removeNot: 'Remove not',
+	removeNotTitle: 'Keep the condition, without the not',
+	filter: 'Filter'
+};
+
+/** The editors of a step and of a scan, the parts that P9 did not reach. */
+export const STEP = {
+	showInDataset: 'Show in the dataset',
+	showNode: 'Show the node in the dataset',
+	removeRelation: 'Remove the relation',
+	relationStart: 'The node that the first relation starts from',
+	perJob: 'A value of each job',
+	maybe: 'Maybe: the task says which nodes when it runs',
+	scanMark: 'A scan',
+	newCount: (count) => `${count} new`,
+	changedCount: (count) => `${count} changed`,
+	sameCount: (count) => `${count} same`,
+	missingCount: (count) => `${count} missing`,
+	missingTitle: 'Nodes of the last scan that this one did not find',
+	removeSource: 'Remove the source',
+	removeFilter: 'Remove the filter',
+	closeFilter: 'Close the filter'
+};
+
+/** The workflow that a run used, beside the workflow of now. */
+export const RUN_WORKFLOW = {
+	title: 'Workflow of this run',
+	exportTitle: 'The workflow of the run as a file',
+	showIt: 'Show it in the editor',
+	notInRun: 'Not in the run',
+	notNow: 'In the run, not in the workflow now'
+};
+
+/** The parts of the runs and the record of a node that P11 did not reach. */
+export const RUN_EXTRA = {
+	nodeRun: (number) => `Run ${number} · log of its job`,
+	nodeRunTitle: 'The run, and the log of the job',
+	job: (id) => `Job ${id}…`,
+	showNodes: 'Show these nodes in the dataset'
+};
+
+/** The rails of a folded pane. */
+export const RAILS = {
+	workflow: 'Workflow',
+	workflowTitle: 'Show the outline of the workflow',
+	dataset: 'Dataset',
+	datasetTitle: 'Show the dataset'
+};
+
+/** The window of the viewer. */
+export const VIEW = {
+	viewer: 'Viewer',
+	table: (name) => `Table ${name}`,
+	label: (name) => `Label ${name}`,
+	notFound: ': not found by the viewer',
+	hint: 'Drag to move · wheel to zoom',
+	again: 'Load again',
+	againTitle: 'Ask where the files are again, and load the viewer again'
 };

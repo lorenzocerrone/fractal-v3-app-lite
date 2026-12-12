@@ -7,7 +7,7 @@
 	import { history, ended, failure } from '../stores/runs.svelte.js';
 	import { select } from '../stores/selection.svelte.js';
 	import { TONE, clock, seconds } from './words.js';
-	import { STATES, RUNS } from '../words.js';
+	import { STATES, RUNS, RUN_STATES } from '../words.js';
 	import { EXPLORER_WINDOW, EXPLORER_FEATURES, explorerAddress, explorerResults, inWindow } from '../viewer/window.js';
 	import RunWorkflowDiff from './RunWorkflowDiff.svelte';
 
@@ -35,7 +35,7 @@
 <section class="detail" data-testid="run-detail">
 	<div class="row">
 		<h2>Run {run.number}</h2>
-		<span class="chip {TONE[run.state]}" data-testid="run-state">{run.state}</span>
+		<span class="chip {TONE[run.state]}" data-testid="run-state" data-state={run.state}>{RUN_STATES[run.state]?.label ?? run.state}</span>
 		{#if failure(run)}<span class="chip refuse">{failure(run)}</span>{/if}
 		<span class="muted small">{clock(run.started)} {seconds(run.started, run.ended)}</span>
 		<span class="grow"></span>

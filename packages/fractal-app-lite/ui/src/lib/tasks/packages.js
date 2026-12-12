@@ -1,6 +1,6 @@
 // The addresses and the words of the Tasks page. Pure functions, with tests for
 // `node --test`.
-import { PACKAGE_STATES } from '../words.js';
+import { PACKAGE_STATES, PACKAGE_WORDS as W } from '../words.js';
 
 /** The address of a task package, of one version of it, and of one task. */
 export function address(name, version = null, task = null) {
@@ -30,18 +30,16 @@ export const stateOf = (entry) => PACKAGE_STATES[entry?.environment?.state] ?? P
 
 /** Where the environment of a package comes from, in words. */
 export function sourceWords(source) {
-	if (source === 'version') return 'An environment of its own, for this version';
-	if (source === 'package') return 'An environment of its own';
-	return 'The default environment, with the harness and the system tasks';
+	return W.source[source] ?? W.source.default;
 }
 
-const count = (number, one, many = `${one}s`) => `${number} ${number === 1 ? one : many}`;
+const count = (number, [one, many]) => `${number} ${number === 1 ? one : many}`;
 
 /** One line about a registered package for the list. */
 export function packageLine(entry) {
-	const parts = [count(entry.tasks, 'task')];
-	if (entry.scan_tasks) parts.push(count(entry.scan_tasks, 'scan task'));
-	parts.push(entry.used_by.length ? `used by ${count(entry.used_by.length, 'project')}` : 'not used');
+	const parts = [count(entry.tasks, W.task)];
+	if (entry.scan_tasks) parts.push(count(entry.scan_tasks, W.scanTask));
+	parts.push(entry.used_by.length ? `${W.usedBy} ${count(entry.used_by.length, W.project)}` : W.notUsed);
 	return parts.join(' · ');
 }
 
@@ -73,21 +71,15 @@ export function firstLine(task) {
 export function resourceWords(resources) {
 	if (!resources) return '';
 	const parts = [];
-	if (resources.cpus_per_task) parts.push(count(resources.cpus_per_task, 'CPU'));
-	if (resources.mem) parts.push(`${resources.mem} MB of memory`);
-	if (resources.needs_gpu) parts.push('a GPU');
+	if (resources.cpus_per_task) parts.push(count(resources.cpus_per_task, W.cpu));
+	if (resources.mem) parts.push(W.memory(resources.mem));
+	if (resources.needs_gpu) parts.push(W.gpu);
 	return parts.join(' · ');
 }
 
 /** What the user reads before a package is removed from the application. */
 export function removeWords(entry) {
-	const lines = [
-		'The application forgets the manifest of this package.',
-		'Its environment stays as it is, and so do the nodes that its tasks created.'
-	];
-	if (entry.used_by.length)
-		lines.push(
-			`${count(entry.used_by.length, 'project uses', 'projects use')} it. The next run of such a project is refused until the package is registered again.`
-		);
+	const lines = [W.forgets, W.stays];
+	if (entry.used_by.length) lines.push(`${count(entry.used_by.length, W.users)} ${W.refused}`);
 	return lines;
 }

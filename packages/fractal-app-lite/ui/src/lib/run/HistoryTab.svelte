@@ -5,7 +5,7 @@
 	import { history, moreRuns, failure } from '../stores/runs.svelte.js';
 	import { select } from '../stores/selection.svelte.js';
 	import { TONE, clock, seconds } from './words.js';
-	import { RUNS, STATES } from '../words.js';
+	import { RUNS, STATES, runStateOf, runStateLabel } from '../words.js';
 
 	const day = (text) => (text ? new Date(text).toLocaleDateString() : '');
 	const total = (run, key) => run.counts.reduce((sum, step) => sum + (step[key] || 0), 0);
@@ -34,8 +34,8 @@
 						>
 							<td>{one.number}</td>
 							<td
-								><span class="chip {one.error ? 'refuse' : TONE[one.state]}" title={one.error || ''}
-									>{one.error ? failure(one).toLowerCase() : one.state}</span
+								><span class="chip {one.error ? 'refuse' : TONE[one.state]}" title={one.error ? failure(one) : ''} data-state={runStateOf(one)}
+									>{runStateLabel(one)}</span
 								></td
 							>
 							<td>{day(one.started)} {clock(one.started)}</td>

@@ -1,6 +1,7 @@
 <script>
 	// The filters of the workflow: named conditions that a `where` names. A filter
 	// names no filter. A rename changes each condition that names it.
+	import { STEP } from './words.js';
 	import Where from './Where.svelte';
 	import { fail } from './stores/page.svelte.js';
 	import { flow, edited, replace } from './stores/workflow.svelte.js';
@@ -56,7 +57,7 @@
 					onchange={(event) => rename(name, event.target.value)}
 				/>
 				<span class="grow"></span>
-				<button class="quiet" onclick={() => remove(name)} title="remove the filter">×</button>
+				<button class="quiet" onclick={() => remove(name)} title={STEP.removeFilter} aria-label={STEP.removeFilter}>×</button>
 			</div>
 			<Where holder={holder(name)} filters={false} />
 		</div>

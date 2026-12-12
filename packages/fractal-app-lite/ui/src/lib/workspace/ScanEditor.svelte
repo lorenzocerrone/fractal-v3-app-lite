@@ -13,7 +13,7 @@
 	import TaskDoc from '../tasks/TaskDoc.svelte';
 	import { address } from '../tasks/packages.js';
 	import Section from './Section.svelte';
-	import { SCAN, SCAN_ACTION } from '../words.js';
+	import { SCAN, SCAN_ACTION, ACTIONS, STEP } from '../words.js';
 
 	let { scan, index } = $props();
 
@@ -44,7 +44,7 @@
 
 <section class="scan" data-testid="scan-editor">
 	<div class="row head">
-		<span class="mark" title="a scan">⟳</span>
+		<span class="mark" title={STEP.scanMark}>⟳</span>
 		<h3 class="text-title">{scan.id}</h3>
 		<span class="chip offer">Scan of raw data</span>
 		<span class="grow"></span>
@@ -60,7 +60,7 @@
 	<div class="row meta">
 		<RenameId kind="scan" id={scan.id} onrenamed={(id) => select({ step: id }, { replace: true })} />
 		<span class="grow"></span>
-		<button class="quiet danger" onclick={remove}>remove</button>
+		<button class="quiet danger" onclick={remove}>{ACTIONS.remove}</button>
 	</div>
 	<p class="text-secondary small about">
 		A scan reads the raw data outside the dataset, and finds the nodes that the first step starts from. It runs
@@ -89,11 +89,11 @@
 			{:else}
 				{#if probe.result}
 					<div class="row counts" data-testid="probe-result">
-						<span class="chip accent">{probe.result.new.length} new</span>
-						<span class="chip warn">{probe.result.changed.length} changed</span>
-						<span class="chip">{probe.result.same} same</span>
-						<span class="chip {probe.result.not_seen.length ? 'refuse' : ''}" title="Nodes of the last scan that this one did not find"
-							>{probe.result.not_seen.length} missing</span
+						<span class="chip accent">{STEP.newCount(probe.result.new.length)}</span>
+						<span class="chip warn">{STEP.changedCount(probe.result.changed.length)}</span>
+						<span class="chip">{STEP.sameCount(probe.result.same)}</span>
+						<span class="chip {probe.result.not_seen.length ? 'refuse' : ''}" title={STEP.missingTitle}
+							>{STEP.missingCount(probe.result.not_seen.length)}</span
 						>
 					</div>
 					{#if probe.result.not_seen.length}
@@ -114,7 +114,7 @@
 			{/if}
 			<div class="row">
 				{#each made as [output, count]}
-					<button class="chip pick" data-testid="output" data-output={output} data-count={count} onclick={() => look('out')} title="show in the dataset"
+					<button class="chip pick" data-testid="output" data-output={output} data-count={count} onclick={() => look('out')} title={STEP.showInDataset}
 						>{output || 'nodes'} · {count}</button
 					>
 				{/each}

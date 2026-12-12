@@ -3,7 +3,7 @@
 	// a run of one project is in view while the user works on another.
 	import { activity, activeRuns } from '$lib/stores/activity.svelte.js';
 	import { ago } from '$lib/projects/project.js';
-	import { ACTIVITY, TONE } from '$lib/words.js';
+	import { ACTIVITY, RUNS, TONE, runStateOf, runStateLabel, busyLabel } from '$lib/words.js';
 
 	let open = $state(false);
 	let root;
@@ -12,7 +12,6 @@
 	const ended = $derived(activity.runs.filter((one) => one.state !== 'active'));
 	const count = $derived(active.length + activity.busy.length);
 	const href = (one) => `/projects/${encodeURIComponent(one.dataset)}?run=${one.run}`;
-	const words = (one) => (one.error_kind ? 'failed' : one.state);
 
 	function outside(event) {
 		if (open && !root.contains(event.target)) open = false;
@@ -31,7 +30,7 @@
 			<div class="cap">{ACTIVITY.now}</div>
 			{#each active as one (one.run)}
 				<a class="line" href={href(one)} onclick={() => (open = false)}>
-					<span class="chip accent">{ACTIVITY.run(one.number)}</span>
+					<span class="chip accent">{RUNS.run(one.number)}</span>
 					<span class="title">{one.title}</span>
 					<span class="grow"></span>
 					<span class="muted small">{ACTIVITY.done(one.done, one.failed)}</span>
@@ -39,7 +38,7 @@
 			{/each}
 			{#each activity.busy as one (one.dataset)}
 				<a class="line" href="/projects/{encodeURIComponent(one.dataset)}" onclick={() => (open = false)}>
-					<span class="chip accent">{one.what}</span>
+					<span class="chip accent">{busyLabel(one.what)}</span>
 					<span class="title">{one.title}</span>
 				</a>
 			{/each}
@@ -48,15 +47,15 @@
 			<div class="cap part">{ACTIVITY.recent}</div>
 			{#each ended as one (one.run)}
 				<a class="line" href={href(one)} onclick={() => (open = false)}>
-					<span class="chip {one.error_kind ? 'refuse' : TONE[one.state]}" data-state={words(one)}
-						>{ACTIVITY.run(one.number)} · {words(one)}</span
+					<span class="chip {one.error_kind ? 'refuse' : TONE[one.state]}" data-state={runStateOf(one)}
+						>{RUNS.run(one.number)} · {runStateLabel(one)}</span
 					>
 					<span class="title">{one.title}</span>
 					<span class="grow"></span>
 					<span class="muted small">{ago(one.ended || one.started)}</span>
 				</a>
 			{:else}
-				<div class="muted small">{ACTIVITY.noRun}</div>
+				<div class="muted small">{RUNS.noRun}</div>
 			{/each}
 		</div>
 	{/if}

@@ -119,7 +119,7 @@ test('rename, conditions, undo, filters and a file', async ({ page, request }, i
 	await docs.getByRole('button', { expanded: true }).click();
 
 	// A rename of the id: the page lists each reference that changes.
-	await card.getByRole('button', { name: 'rename' }).click();
+	await card.getByRole('button', { name: 'Rename' }).click();
 	await card.getByLabel('new id').fill('nuclei');
 	await expect(card.getByTestId('rename')).toContainText('step measure · label · relation 1 · from');
 	await card.getByRole('button', { name: 'Rename', exact: true }).click();
@@ -192,7 +192,7 @@ test('rename, conditions, undo, filters and a file', async ({ page, request }, i
 
 	// The rename of a scan changes the entry of convert.
 	const scanCard = await openScan(page);
-	await scanCard.getByRole('button', { name: 'rename' }).click();
+	await scanCard.getByRole('button', { name: 'Rename' }).click();
 	await scanCard.getByLabel('new id').fill('plate_scan');
 	await expect(scanCard.getByTestId('rename')).toContainText('step convert · primary · from');
 	await scanCard.getByRole('button', { name: 'Rename', exact: true }).click();
@@ -213,7 +213,7 @@ test('rename, conditions, undo, filters and a file', async ({ page, request }, i
 	await (await download).saveAs(file);
 	const exported = JSON.parse(readFileSync(file, 'utf-8'));
 	expect(exported.steps[1].id).toBe('nuclei');
-	await card.getByRole('button', { name: 'rename' }).click();
+	await card.getByRole('button', { name: 'Rename' }).click();
 	await card.getByLabel('new id').fill('segment_again');
 	await card.getByRole('button', { name: 'Rename', exact: true }).click();
 	await expect.poll(async () => (await stored(request)).steps[1].id).toBe('segment_again');

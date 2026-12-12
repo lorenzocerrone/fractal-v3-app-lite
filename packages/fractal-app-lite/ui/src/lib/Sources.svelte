@@ -1,6 +1,7 @@
 <script>
 	// The sources of the workflow: named lists of outputs of steps, that an entry of
 	// `from` names. A rename changes each entry that names it.
+	import { STEP } from './words.js';
 	import Entries from './Entries.svelte';
 	import { fail } from './stores/page.svelte.js';
 	import { flow, edited, replace } from './stores/workflow.svelte.js';
@@ -46,7 +47,7 @@
 					onchange={(event) => rename(name, event.target.value)}
 				/>
 				<span class="grow"></span>
-				<button class="quiet" onclick={() => remove(name)} title="remove the source">×</button>
+				<button class="quiet" onclick={() => remove(name)} title={STEP.removeSource} aria-label={STEP.removeSource}>×</button>
 			</div>
 			<Entries entries={flow.draft.sources[name]} before={flow.draft.steps.length} only="step" />
 			{#if flow.draft.sources[name].length === 0}
