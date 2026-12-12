@@ -1,7 +1,7 @@
 // Run with `node --test` (pixi run -e app ui-unit).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { STATES, STEP_COUNTS, SCAN, counted, countsOf, where } from './words.js';
+import { STATES, STEP_COUNTS, SCAN, DEMOS, counted, countsOf, where } from './words.js';
 import * as runs from './run/words.js';
 
 test('each state has a label, a word, a tone and a title', () => {
@@ -56,4 +56,12 @@ test('the words of the runs are the same functions, from the old place too', () 
 	assert.equal(runs.where, where);
 	assert.equal(runs.where({ path: 'a', id: 'x' }), 'a · x');
 	assert.equal(runs.seconds('2026-01-01T00:00:00Z', '2026-01-01T00:00:01.5Z'), '1.5 s');
+});
+
+test('a demo project with missing packages says how to install them', () => {
+	assert.equal(
+		DEMOS.missing(['cellvoyager-converter', 'basic-analysis-tasks']),
+		'Needs cellvoyager-converter and basic-analysis-tasks: install with pixi install -e cellvoyager-converter -e basic-analysis-tasks'
+	);
+	assert.equal(DEMOS.uses(['example-tasks']), 'Uses the task packages example-tasks');
 });

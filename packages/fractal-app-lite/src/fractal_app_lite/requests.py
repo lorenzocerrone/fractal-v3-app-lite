@@ -22,7 +22,12 @@ class Body(BaseModel):
 
 
 class DemoRequest(Body):
-    name: str = "demo"
+    """A demo project of the catalogue (``GET /api/demos``). ``rows``, ``columns`` and
+    ``fields`` are the plate of the engine test. With no ``name``, the name of the
+    entry of the catalogue."""
+
+    project: Literal["cardiomyocytes", "engine"] = "engine"
+    name: str | None = None
     rows: Annotated[str, Field(pattern="^[A-Z]{1,26}$")] = "ABC"
     columns: Annotated[int, Field(ge=1, le=48)] = 4
     fields: Annotated[int, Field(ge=1, le=64)] = 2
