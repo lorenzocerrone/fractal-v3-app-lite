@@ -55,6 +55,7 @@ a draft: 17 jobs, nothing blocked".
 | 8 | `restore_version` v1 on revision 5 | Stored, revision 6. The automatic threshold is the one of v1: nothing to change. |
 | 9 | `preview` | "Next run: no job; Convert, Segment nuclei, Measure nuclei, Plate table kept. Creates 0 nodes, deletes 2 nodes": the two labels of the trials, in `deletes` and not in "created again" (the fix of P3 holds). |
 | 10 | `save_version` "chosen" | v2, by Claude. |
+| 11 | The person presses Run | Run 4, by a person: no job, 2 nodes deleted in 0.2 s. The plate keeps its 8 labels `nuclei`. |
 
 `list_versions` then reads as the story: "chosen" and "before the trials" by Claude,
 and the copies of runs 1, 2 and 3.
