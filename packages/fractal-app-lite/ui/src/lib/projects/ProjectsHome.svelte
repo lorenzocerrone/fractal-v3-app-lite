@@ -4,7 +4,8 @@
 	// did, so a user finds the one to open without opening it.
 	import { goto } from '$app/navigation';
 	import { api } from '../api.js';
-	import { createDemo, removeProject } from '../stores/actions.js';
+	import { removeProject } from '../stores/actions.js';
+	import DemoProjects from './DemoProjects.svelte';
 	import { activity } from '../stores/activity.svelte.js';
 	import { catalog } from '../stores/catalog.svelte.js';
 	import { page, fail } from '../stores/page.svelte.js';
@@ -29,11 +30,6 @@
 		activity.stamp;
 		api.get('/datasets').then((datasets) => (catalog.datasets = datasets), fail);
 	});
-
-	async function demo() {
-		const record = await createDemo();
-		if (record) await goto(href(record.name));
-	}
 
 	async function remove(name) {
 		if (await removeProject(name)) removing = null;
@@ -63,12 +59,9 @@
 			<p class="muted">
 				A project is one dataset on the disk, the workflow that makes it, and the runs of that workflow.
 			</p>
-			<div class="row">
-				<button class="primary" disabled={Boolean(page.working)} onclick={demo}
-					>{page.working === 'demo' ? 'Creating…' : 'Create the demo project'}</button
-				>
-				<span class="muted">Synthetic raw data of a small plate, the example task package and a workflow with four steps.</span>
-			</div>
+			<h4>Try a demo project</h4>
+			<DemoProjects oncreated={(record) => goto(href(record.name))} />
+			<h4>Or start from your own data</h4>
 			<div class="row">
 				<button onclick={() => (adding = {})}>+ New project</button>
 				<span class="muted">Your own data: a title, a folder for the dataset, and a workflow.</span>
@@ -156,7 +149,8 @@
 		flex-direction: column;
 		gap: 10px;
 	}
-	.start p {
+	.start p,
+	.start h4 {
 		margin: 0;
 	}
 	.list {

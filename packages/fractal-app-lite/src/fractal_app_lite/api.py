@@ -532,10 +532,27 @@ def create_app(application: Application | None = None) -> FastAPI:
         asks again every few seconds while it is on the screen."""
         return core.activity()
 
+    @api.get("/api/demos")
+    def demos():
+        """The demo projects that the page offers, in their order: each one with its
+        id, its title, its description and the task packages it registers."""
+        return [
+            {key: entry[key] for key in ("id", "title", "description", "packages")}
+            for entry in demo.CATALOGUE
+        ]
+
     @api.post("/api/demo")
     def create_demo(body: DemoRequest | None = None):
         body = body or DemoRequest()
-        name = demo.create(core, body.name, body.rows, body.columns, body.fields)
+        entry = next(entry for entry in demo.CATALOGUE if entry["id"] == body.project)
+        name = demo.create(
+            core,
+            entry["name"] if body.name is None else body.name,
+            body.rows,
+            body.columns,
+            body.fields,
+            body.project,
+        )
         return summary(core.store.dataset(name))
 
     def message(dataset: str, events: list[tuple], missed: bool, busy) -> dict:

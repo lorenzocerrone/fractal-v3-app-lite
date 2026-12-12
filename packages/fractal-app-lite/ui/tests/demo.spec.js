@@ -7,11 +7,15 @@ test('the demo story', async ({ page }) => {
 	// The first page is the list of the projects, and the new project opens.
 	await page.goto('/');
 	await expect(page).toHaveURL(/\/projects$/);
-	// With no project yet, the page offers the demo; later, the dialog of a new project does.
-	const demo = page.getByRole('button', { name: 'Create the demo project' });
+	// With no project yet, the page lists the demo projects; later, the dialog of a new
+	// project does. The story is the one of the engine test.
+	const demo = page.getByTestId('demo-engine').getByRole('button');
 	const add = page.getByRole('button', { name: '+ New project' });
 	await expect(demo.or(add).first()).toBeVisible();
-	if (!(await demo.isVisible())) await add.click();
+	if (!(await demo.isVisible())) {
+		await add.click();
+		await page.getByTestId('show-demos').click();
+	}
 	await demo.click();
 	await expect(page).toHaveURL(/\/projects\/demo(-\d+)?$/);
 
