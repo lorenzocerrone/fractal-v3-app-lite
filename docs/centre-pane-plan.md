@@ -6,8 +6,10 @@ built yet. The file and line references come from the reviewers; the main ones w
 checked against the code, the others were not.
 
 Mocks: `docs/centre-pane-mocks/`, a copy of the page "Workflow-first" of
-https://claude.ai/artifact/XKHaGaCssbherqMrpCyBhH (boards F to Q). The user approved
-this plan and these mocks on 2026-12-12: a step builds what they show.
+https://claude.ai/artifact/XKHaGaCssbherqMrpCyBhH (boards F to R). The user approved
+this plan and these mocks on 2026-12-12: a step builds what they show. The comparison
+in the centre (board R, step 9) was added the same day, after the user saw that the
+mocks left it out.
 
 ## Start here
 
@@ -17,7 +19,7 @@ that does not change.
 
 **The change.** The three panes stay, and so do the words. One rule is new: the centre
 shows what is selected, one thing at a time. A step, the workflow, a run, a node, the
-history, or the changes between two workflows.
+history, the changes between two workflows, or a comparison of two results.
 
 **Decided with the user (2026-12-12):**
 
@@ -36,6 +38,9 @@ history, or the changes between two workflows.
 - The changes between two workflows are named "Changes". "Compare" stays the name of
   the choice between two results.
 - One value can be taken back alone, after the restore of a whole workflow works.
+- A comparison of two results shows in the centre, as a run does: the page `/compare`
+  goes. The centre never opens one by itself: the status line and the history offer
+  it. The list of the comparisons is in the history.
 - Workflow-first, not a data browser. Not plate-centric. Close to the UI of today.
 
 **Taken from the review with no further discussion:** a keyboard path in the graph, a
@@ -60,6 +65,7 @@ UI track: a UI step that needs it says so.
 | 6b | The graph in a window that moves and zooms | M | 6a |
 | 7 | A node in the centre, with its preview | M | 1 |
 | 8 | The step editor says its runs, and shows an example output | S | 4a, S2, 7 |
+| 9 | A comparison of two results in the centre | M | 4b, 5, 6a |
 | W1 | The reasons in the plan, and "made with / now" on a node | S | S1, 3, 7 |
 | W3 | All the runs of a node | S | S3, W1 |
 | S1 | A reason for each step of the plan, from the server | M | |
@@ -77,7 +83,7 @@ clones. (The steps of the server track are in a chain for this reason: they shar
 1, 2, 3, 4a, 6a, 6b.
 
 The order of the queue, when more than one step is ready: 1, 2, 3, 4a, S1, 7, 6a, 4b,
-5, S2, 6b, 8, S3, W1, W3, S4.
+5, S2, 6b, 9, 8, S3, W1, W3, S4.
 
 ## How this plan is built
 
@@ -113,6 +119,7 @@ and changes no line of another step.
 | 6b | `6b-move-and-zoom` | The new window around the graph, `Dag.svelte` (keyboard, marks, names), `app.css` (reduced motion) | N | Stacking of like steps |
 | 7 | `7-node-view` | `workspace/NodeDetail.svelte`, `workspace/DatasetPane.svelte`, the new preview | H, L, M | Tables that are not Parquet, "made with / now" (W1), "Its runs" beyond the last one (W3) |
 | 8 | `8-step-runs` | `workspace/StepEditor.svelte`, `params/Field.svelte` | M, Q | A picture of a value that was not run yet |
+| 9 | `9-comparison` | `compare/*`, `routes/compare/[name]/+page.svelte`, `versions/CompareOffer.svelte` and its place in `workspace/Workspace.svelte`, the line of a comparison in the status line, the rows of the comparisons in the history, `tests/compare.spec.js` | R, O | What is in the two viewers. A new mark for what an agent made |
 | S1 | `s1-plan-reasons` | `fractal-engine/.../plan.py`, the effect in `application.py`, `api.py` | none | A change of the `Preview` of the spec, anything in the page |
 | S2 | `s2-step-jobs` | `plan.py`, `api.py` | none | Anything in the page |
 | S3 | `s3-node-runs` | `store.py`, `api.py` | none | Anything in the page |
@@ -131,7 +138,8 @@ Today the address holds four keys (`step`, `node`, `run`, `job`), all at once
 (`ui/src/lib/stores/query.js`). Nothing says which one owns the centre, and the
 workflow, the history and the changes have no key.
 
-- Add the key `show`: `step`, `workflow`, `run`, `node`, `history`, `changes`. Add
+- Add the key `show`: `step`, `workflow`, `run`, `node`, `history`, `changes`,
+  `comparison` (with the key `comparison` for its id, as `run` has). Add
   `with` for the two sides of the changes. The four keys of today stay: each one is the
   memory of its kind, so "back to the step" finds the step.
 - A change of `show` is a place in the history of the browser (`historyMode`). One Back
@@ -200,8 +208,9 @@ Two steps. **4a**: the first two points, and the tests. **4b**: the rest.
   just made. Offer "Restore" only when one side is the workflow of now.
 - The cost of a restore: `POST /preview` with the old workflow and `new: true`.
 - "Take it back" for one parameter: a second pass, after the restore.
-- The probes of the scans and the comparisons of results stay reachable from here, but
-  the page must not become "the rest". Open point 2.
+- The probes of the scans stay reachable from here, but the page must not become "the
+  rest". Open point 2. The comparisons of results become rows of this list in step 9;
+  until then the notice above the panes and the page `/compare` stay as they are.
 
 ### 6. Left to right, moving and zooming
 
@@ -250,6 +259,45 @@ Two steps. **6a**: the first two points. **6b**: the rest.
   by default. It shows what exists.
 - A time beside the count of jobs: from the times of the jobs of the last run, by step.
   No time when the last run has none for a step.
+
+### 9. A comparison in the centre
+
+Today a comparison of two results (an agent asks with `ask_to_compare`, or the person
+opens one) is a page of its own, `/compare/<project>`, and the workspace only shows a
+notice with a link (`CompareOffer`). The person leaves the workspace to answer an
+agent that waits.
+
+- `show=comparison` puts `Comparison.svelte` in the centre: the two viewers, the switch
+  "Labels / Image only" and "Keep A / Keep B" are the ones of today. The two side
+  panes stay. The step that made the two labels is outlined at the left; the image and
+  its two labels are marked A and B in the tree.
+- New on it, "What differs between A and B": each side is a node, a node says the run
+  that made it, and a run holds its workflow. The page shows the parameters that
+  differ, with `diff.js`, and a link to the Changes view of step 5 with the two runs.
+  When a side has no run (a label that a person brought), the block says so and shows
+  nothing else.
+- The notice above the panes goes. A comparison that waits is in the status line, at
+  the right, with who asks and "Open". "Later" puts it aside as today
+  (`versions/store.svelte.js`). When several wait, the line says how many and opens
+  the history.
+- The centre never opens a comparison by itself, as for a run of another. A choice
+  does not move the centre either: the view says what was kept.
+- The list of the comparisons (the ones that wait, the chosen ones, a new one) is in the
+  history: a third kind of row beside the runs and the versions, and a third filter.
+  "New comparison" is a button of the history, with the form of `Comparisons.svelte`.
+- `/compare/<project>` and `/compare/<project>?id=c3` answer with the workspace of the
+  project, on the history or on the comparison: an address that someone kept still
+  works. `compareAddress` gives the new address.
+- The websocket of the workspace already tells of a comparison that is opened or
+  chosen (`stores/live.js`): the view reads again on it. The page of today has a
+  second listener of its own, which goes with it.
+- Who asks is said with the chip of an agent that the versions have today. Board R
+  draws it with a diamond, which is part of a proposal that is not approved: do not
+  build the diamond.
+- Tests: `compare.spec.js` moves to the workspace; the unit tests of `comparison.js`.
+
+Done when: a person answers a comparison that an agent opened without leaving the
+workspace, and no address of `/compare` is a page of its own.
 
 ## Server track
 
@@ -305,8 +353,8 @@ refreshes during a run.
    "node", "probes of the scans", "Kept" on the graph of a run (it reads as "not
    deleted"), "data service", "coarsest level". They need a pass with the user before
    step 3 ships.
-2. Where the probes of the scans and the list of result comparisons live, if not in
-   the history.
+2. Where the probes of the scans live, if not in the history. (The comparisons of
+   results are rows of the history: step 9.)
 3. The limit above which an image has no thumbnail, and whether a small PNG from the
    serve program is wanted later. It would add numpy and zarr to a program that imports
    only the standard library today.
@@ -318,5 +366,7 @@ refreshes during a run.
 - A log peek in the status line.
 - A note that the user writes on a run.
 - Previews of tables that are not Parquet.
+- What an agent does and made, said in one way through the page (a proposal, board S
+  of the canvas, not approved and not copied here).
 - An example output for a value that was not run yet. The page shows what exists; it
   does not guess a result.
