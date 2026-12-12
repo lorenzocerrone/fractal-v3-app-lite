@@ -147,7 +147,8 @@ def convert_cellvoyager_init(
         str | None,
         Field(
             description="A CSV file of the conditions of the wells: the columns row (B) and "
-            "column (3), then one column for each condition. None: no conditions."
+            "column (3), then one column for each condition. When empty (none), the wells have "
+            "no conditions."
         ),
     ] = None,
 ):

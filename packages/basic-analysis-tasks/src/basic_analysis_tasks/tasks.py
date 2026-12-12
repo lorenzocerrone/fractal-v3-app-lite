@@ -116,7 +116,7 @@ def threshold_segmentation(
         Field(
             description="The intensity above which a pixel is part of an object, in the raw "
             "values of the image and not a fraction: from 0 to 65535 for an image of 16 bits. "
-            "None: the method of Otsu chooses one for each image."
+            "When empty (none), the method of Otsu chooses one for each image."
         ),
     ] = None,
     min_size: Annotated[
