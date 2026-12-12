@@ -7,11 +7,18 @@
 // first. `fail-apply`: the apply fails, as a failure of the framework. The viewer
 // is a fake napari, which writes its arguments to `viewer-args` in the home folder.
 import { defineConfig } from '@playwright/test';
+import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
-const PORT = 8766;
+// A port that is free now, so that two checkouts on one machine can run their tests
+// at the same time. The workers of Playwright read this file again: they keep the
+// port of the first, as they keep its folder. `FRACTAL_LITE_UI_PORT` names a port.
+const FREE_PORT = `const s = require('node:net').createServer();
+s.listen(0, '127.0.0.1', () => { process.stdout.write(String(s.address().port)); s.close(); });`;
+process.env.FRACTAL_LITE_UI_PORT ||= execFileSync(process.execPath, ['-e', FREE_PORT], { encoding: 'utf8' }).trim();
+const PORT = Number(process.env.FRACTAL_LITE_UI_PORT);
 const root = resolve(import.meta.dirname, '../../..');
 // The workers of Playwright read this file again: they keep the folder of the first.
 process.env.FRACTAL_LITE_UI_HOME ||= mkdtempSync(join(tmpdir(), 'fractal-lite-ui-'));
