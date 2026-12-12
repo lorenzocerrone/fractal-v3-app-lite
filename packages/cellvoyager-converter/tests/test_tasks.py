@@ -40,6 +40,16 @@ def test_the_manifest():
     assert manifest.scan_tasks[0].parameters["required"] == ["acquisition_path", "plate_name"]
 
 
+def test_each_parameter_has_a_description():
+    """The page shows the description under the field of each parameter."""
+    manifest = package.manifest()
+    for task in [*manifest.scan_tasks, *manifest.tasks]:
+        for name, one in task.parameters["properties"].items():
+            assert one.get("description"), f"{task.name}: {name} has no description"
+    levels = manifest.tasks[0].parameters["properties"]["levels"]
+    assert (levels["minimum"], levels["maximum"]) == (1, 10)
+
+
 def test_a_folder_that_is_no_acquisition_gives_no_plate(tmp_path):
     dataset = tmp_path / "screen"
     dataset.mkdir()
