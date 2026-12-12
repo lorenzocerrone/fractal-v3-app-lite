@@ -5,8 +5,10 @@ description: Build one step of a large plan of this repository (docs/<name>-plan
 
 # One step of a large plan, from start to merge
 
-A large plan of this repository is built in steps. Each step is one branch and one pull
-request **into the branch of the plan, never into `main`**. A fresh agent reviews the
+A large plan of this repository is built in steps, by several sessions at one time,
+each in its own clone. The clones share nothing but `origin`: the branches and the pull
+requests there say what is done, what is taken and what is free. Each step is one branch
+and one pull request **into the branch of the plan, never into `main`**. A fresh agent reviews the
 pull request, you fix what it finds, and you merge the step into the branch of the
 plan yourself. The user does not look at a step: the user reviews the branch of the
 plan once, before it goes to `main`. So the plan is what the user approved, and a step
@@ -36,16 +38,35 @@ step id, or `next`, or `all`.
 2. Read the mocks of the step as text (the plan says where they are).
 3. `git fetch origin`. If the branch of the plan is not on `origin`, create it from
    `origin/main` and push it.
-4. The step: the one that was named. With `next` or `all`: the first step of the plan's
-   order whose needs are all merged into the branch of the plan, and that no branch and
-   no open pull request claims. If none is ready, say which step waits for which, and
-   stop.
-5. The working tree must be clean. If it is not, stop and say what is there.
+4. The state of the plan, from `origin` and not from this clone. The branch of a step
+   has the exact name that the plan gives, so the name says the step:
+   - **merged**: a merged pull request from its branch into the branch of the plan
+     (`gh pr list --base <plan branch> --state merged --json headRefName,number`);
+   - **claimed**: its branch is on `origin` (`git ls-remote --heads origin`), merged or
+     not, with or without a pull request;
+   - **ready**: not claimed, and every step of its "Needs" is merged;
+   - **waiting**: the rest.
+5. The step: the one that was named, if it is ready. With `next` or `all`: the first
+   ready step in the order of the queue of the plan. Say in three lines what is merged,
+   what is claimed (with the link of each pull request) and what is ready. If the named
+   step is not ready, or no step is, say which step waits for which, and stop: do not
+   take a claimed step, even when its pull request looks old.
+6. The working tree must be clean. If it is not, stop and say what is there.
 
-## 1. Build
+## 1. Claim, then build
 
-- Branch from the latest branch of the plan, with the name that the plan gives.
-  Push the branch with its first commit, so that another session sees the claim.
+Claim the step before any work, so that a session in another clone does not start it:
+
+- Branch from the latest branch of the plan, with the exact name of the plan. Make one
+  empty commit ("<plan> step <id>: claimed") and push it with
+  `git push origin HEAD:refs/heads/<branch>`.
+- If the push is refused, another session took the step in the meantime: delete your
+  local branch and go back to 0.4. Never force this push.
+- Open the pull request at once, as a draft, into the branch of the plan, with the
+  title of section 3 and "In progress" as its body.
+
+Then build:
+
 - If the plan names a model for the step and it is not the one you run on, do the
   build in a subagent on that model (the Agent tool takes `model`), give it this
   section and the step, and continue the same subagent for the fixes of the review.
@@ -67,8 +88,9 @@ step id, or `next`, or `all`.
 
 ## 3. The pull request
 
-From the branch of the step **to the branch of the plan**. Title: "<plan> step <id>:
-<what>". Body, with these headings:
+The draft of the claim, from the branch of the step **to the branch of the plan**.
+Title: "<plan> step <id>: <what>". Push the work, write the body, and mark it ready
+(`gh pr ready <number>`). The body, with these headings:
 
 - **Built**: the items of the step, in the words of the plan.
 - **Left out**: what the step names and you did not build, and why. Empty is best.
@@ -134,13 +156,15 @@ One paragraph: the step, the link of the pull request, the rounds of the review,
 deviations, and the steps that are ready now.
 
 - With a step id or `next`: stop here.
-- With `all`: take the next ready step, from 0.4. Do each build in a subagent, so that
-  this session keeps room for the steps that follow. Stop at the first step that needs
+- With `all`: take the next ready step, from 0.3: other sessions merged and claimed
+  steps in the meantime. Do each build in a subagent, so that this session keeps room
+  for the steps that follow. Stop at the first step that needs
   the user, or that is not merged after three rounds.
 
 ## The end of the plan
 
-When every step of the plan is merged into its branch: open one pull request from the
+When every step of the plan is merged into its branch, and no such pull request is
+open yet: open one pull request from the
 branch of the plan to `main`. Its body lists the steps with the links of their pull
 requests, and gathers every "Deviations" and "Left out" entry of them in one list. Do
 not merge it. The user reviews it and merges.

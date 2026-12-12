@@ -53,20 +53,31 @@ UI track: a UI step that needs it says so.
 | 1 | Nothing new | S | |
 | 2 | Nothing new | M | |
 | 3 | The workflow in the centre, with the plan | M | 1, 2 |
-| 4a | A run in the centre, the drawer as one line | M | 1, 2 |
+| 4a | A run in the centre, the drawer as one line | M | 3 |
 | 4b | A run of another does not take the centre; failures in groups | M | 4a |
-| 5 | The history and the changes in the centre | M | 3, 4a |
-| 6a | The graph of the centre left to right | M | 2, 3 |
+| 5 | The history and the changes in the centre | M | 4a |
+| 6a | The graph of the centre left to right | M | 4a |
 | 6b | The graph in a window that moves and zooms | M | 6a |
 | 7 | A node in the centre, with its preview | M | 1 |
-| 8 | The step editor says its runs | S | 4a, S2 for the next run |
-| S1 | A reason for each step of the plan | M | |
-| S2 | The jobs of one step in the next run | S | |
-| S3 | The runs that made a node | M | |
-| S4 | Lighter live updates | S | 4a |
+| 8 | The step editor says its runs, and shows an example output | S | 4a, S2, 7 |
+| W1 | The reasons in the plan, and "made with / now" on a node | S | S1, 3, 7 |
+| W3 | All the runs of a node | S | S3, W1 |
+| S1 | A reason for each step of the plan, from the server | M | |
+| S2 | The jobs of one step in the next run, from the server | S | S1 |
+| S3 | The runs that made a node, from the server | M | S2 |
+| S4 | Lighter live updates | S | 4a, S3 |
 
-Sizes are a guess: S is a day or less, M a few days. The order of the queue: 1, 2, S1,
-3, 4a, S2, 4b, 5, 6a, 6b, S3, 7, 8, S4.
+Sizes are a guess: S is a day or less, M a few days.
+
+"Needs" is the whole rule of what can start: a step is ready when every step of its
+"Needs" is merged into the branch of the plan and no branch claims it. Two steps that
+are ready at one time never own the same file, so they can be built at one time in two
+clones. (The steps of the server track are in a chain for this reason: they share
+`api.py`.) At the start, 1 and S1 are ready. After 1: 2 and 7. The longest chain is
+1, 2, 3, 4a, 6a, 6b.
+
+The order of the queue, when more than one step is ready: 1, 2, 3, 4a, S1, 7, 6a, 4b,
+5, S2, 6b, 8, S3, W1, W3, S4.
 
 ## How this plan is built
 
@@ -74,8 +85,9 @@ As `CLAUDE.md` says for a large plan, with `/build-step centre-pane <step>`.
 
 - **The branch of the plan:** `plan/centre-pane`, from `main`. Every step goes into it
   by a pull request. It goes to `main` at the end, after the review of the user.
-- **The branches of the steps:** `centre-pane/<step>-<a few words>`, for example
-  `centre-pane/4a-run-view`.
+- **The branches of the steps:** the exact names of the table below. The name is the
+  claim: a session pushes the branch and opens a draft pull request before it builds,
+  and git refuses a second push of the same name.
 - **The mocks:** `docs/centre-pane-mocks/`, with a README that says which board is
   which file.
 - **The tests of every step:** `pixi run -e app test`, `pixi run -e app ui-unit`,
@@ -89,26 +101,27 @@ files it adds, the files of its row, and the tests of what it changes.
 `tests/helpers.js`, `words.js`, `api.js` and `app.css` are shared: a step adds to them
 and changes no line of another step.
 
-| Step | Owns | Mocks | Not in this step |
-|---|---|---|---|
-| 1 | `stores/query.js`, `stores/selection.svelte.js`, `workspace/EditorPane.svelte`, `tests/helpers.js` | none | Anything the user sees |
-| 2 | `Dag.svelte`, its call in `workspace/Outline.svelte` | none | Another direction, anything the user sees |
-| 3 | `workspace/Outline.svelte` (the title), `run/PlanTab.svelte`, `run/RunButton.svelte`, the new view | F | The "Why" column (S1), left to right (6a) |
-| 4a | `run/RunDrawer.svelte`, `run/RunDetail.svelte`, `run/JobsTab.svelte`, `run/LogTab.svelte`, the new view, the specs of the drawer | G | What 4b lists |
-| 4b | `stores/actions.js`, `run/JobsTab.svelte`, the status line of 4a | G, Q | The log peek |
-| 5 | `versions/*`, `run/HistoryTab.svelte`, `run/RunWorkflowDiff.svelte`, the two new views | O, P | "Take it back" for one value is the last commit of the step, after the restore works |
-| 6a | `workflow/layout.js` and its tests, `Dag.svelte` (direction), the centre of `workspace/Workspace.svelte` | F, G, N | Moving and zooming |
-| 6b | The new window around the graph, `Dag.svelte` (keyboard, marks, names), `app.css` (reduced motion) | N | Stacking of like steps |
-| 7 | `workspace/NodeDetail.svelte`, `workspace/DatasetPane.svelte`, the new preview | H, L, M | Tables that are not Parquet, "Its runs" beyond the last one (S3) |
-| 8 | `workspace/StepEditor.svelte`, `params/Field.svelte` | M, Q | The example output (7) |
-| S1 | `fractal-engine/.../plan.py`, the effect in `application.py`, `api.py`, then `run/PlanTab.svelte` and `workspace/NodeDetail.svelte` for the page | F, H | A change of the `Preview` of the spec |
-| S2 | `plan.py`, `api.py` | M | |
-| S3 | `store.py`, `api.py`, then `workspace/NodeDetail.svelte` | H, L | |
-| S4 | `stores/live.js`, `api.py` | none | |
+| Step | Branch `centre-pane/…` | Owns | Mocks | Not in this step |
+|---|---|---|---|---|
+| 1 | `1-centre-key` | `stores/query.js`, `stores/selection.svelte.js`, `workspace/EditorPane.svelte`, `tests/helpers.js` | none | Anything the user sees |
+| 2 | `2-graph-inputs` | `Dag.svelte`, its call in `workspace/Outline.svelte` | none | Another direction, anything the user sees |
+| 3 | `3-workflow-view` | `workspace/Outline.svelte` (the title), `run/PlanTab.svelte`, `run/RunButton.svelte`, the new view | F | The "Why" column (S1), left to right (6a) |
+| 4a | `4a-run-view` | `run/RunDrawer.svelte`, `run/RunDetail.svelte`, `run/JobsTab.svelte`, `run/LogTab.svelte`, the drawer in `workspace/Workspace.svelte`, the new view, the specs of the drawer | G | What 4b lists. The History tab moves to the centre as it is: step 5 changes it |
+| 4b | `4b-run-start` | `stores/actions.js`, `run/JobsTab.svelte`, the status line of 4a | G, Q | The log peek |
+| 5 | `5-history-changes` | `versions/*`, `run/HistoryTab.svelte`, `run/RunWorkflowDiff.svelte`, the two new views | O, P | "Take it back" for one value is the last commit of the step, after the restore works |
+| 6a | `6a-left-to-right` | `workflow/layout.js` and its tests, `Dag.svelte` (direction), the centre of `workspace/Workspace.svelte` | F, G, N | Moving and zooming |
+| 6b | `6b-move-and-zoom` | The new window around the graph, `Dag.svelte` (keyboard, marks, names), `app.css` (reduced motion) | N | Stacking of like steps |
+| 7 | `7-node-view` | `workspace/NodeDetail.svelte`, `workspace/DatasetPane.svelte`, the new preview | H, L, M | Tables that are not Parquet, "made with / now" (W1), "Its runs" beyond the last one (W3) |
+| 8 | `8-step-runs` | `workspace/StepEditor.svelte`, `params/Field.svelte` | M, Q | A picture of a value that was not run yet |
+| S1 | `s1-plan-reasons` | `fractal-engine/.../plan.py`, the effect in `application.py`, `api.py` | none | A change of the `Preview` of the spec, anything in the page |
+| S2 | `s2-step-jobs` | `plan.py`, `api.py` | none | Anything in the page |
+| S3 | `s3-node-runs` | `store.py`, `api.py` | none | Anything in the page |
+| S4 | `s4-live-updates` | `stores/live.js`, `api.py` | none | |
+| W1 | `w1-reasons-in-page` | `run/PlanTab.svelte` (the "Why" column), `workspace/NodeDetail.svelte` ("made with / now") | F, H | |
+| W3 | `w3-node-runs-in-page` | `workspace/NodeDetail.svelte` ("Its runs") | H, L | |
 
-A step of the server track that comes after the view it feeds also puts its data in
-the page: S1 fills the "Why" column of step 3 and "made with / now" of step 7 when
-they are merged, and if not, the step of the view does it.
+A step of the server track changes no file of the page. W1 and W3 put its data in
+the views, when the step of the server and the steps of the views are merged.
 
 ## UI track
 
@@ -149,7 +162,7 @@ Done when: the outline graph is the same, and a live update no longer runs the l
 - The title "Workflow" of the outline can be selected.
 - The centre shows the graph and `PlanTab` as it is. The count on the Run button opens
   this view.
-- The "Why" column of the mock waits for S1. Until then the plan says what it says today.
+- The "Why" column of the mock is W1. Until then the plan says what it says today.
 - The plan keeps the deleted nodes and the blocked and refused jobs that it shows today.
 - A plan shown while a run goes on says so: the server computes it on records that the
   run is still changing.
@@ -223,9 +236,9 @@ Two steps. **6a**: the first two points. **6b**: the rest.
   larger than a limit to set: a pyramid of 2 levels can be large.
 - The preview of a table: the first rows by range requests. This works for Parquet
   only; the other formats show no preview at first.
-- The same small picture is the example output of the step editor, folded by default.
-- "Made with / in the workflow now" waits for S1. "Its runs" waits for S3; until then
-  the view shows the last run only, which the node record holds today.
+- The small picture is a component of its own: step 8 puts it in the step editor.
+- "Made with / in the workflow now" is W1. "Its runs" is W3; until then the view
+  shows the last run only, which the node record holds today.
 
 ### 8. The step editor says its runs
 
@@ -233,6 +246,8 @@ Two steps. **6a**: the first two points. **6b**: the rest.
 - "Run N used X" beside a parameter that differs, from the workflow copy of the run.
   Both sides are values as written, so the page can compare them.
 - While a run goes on: "Run N is using X. Your edits apply to the next run."
+- The example output: the small picture of step 7, for one output of the step, folded
+  by default. It shows what exists.
 - A time beside the count of jobs: from the times of the jobs of the last run, by step.
   No time when the last run has none for a step.
 

@@ -19,7 +19,13 @@ with its mocks when it has some. It is then built this way:
 - The plan has a branch of its own, named after its scope (`plan/centre-pane` for
   `docs/centre-pane-plan.md`). Nothing of the plan goes to `main` before the end.
 - The plan is cut in steps that one session can build. Each step is a branch and a
-  pull request **into the branch of the plan**.
+  pull request **into the branch of the plan**. The plan says what each step needs and
+  which files it owns, so that the steps that are ready at one time can be built at
+  one time.
+- Several sessions work at one time, each in its own clone. A session claims a step
+  before it builds: it pushes the branch of the step, with the exact name of the plan,
+  and opens a draft pull request. What is merged, claimed and ready is read from
+  `origin`, never from a clone.
 - `/build-step <name> <step>` builds a step from start to merge: the build, the tests,
   the pull request, a review by a fresh agent that posts its findings on the pull
   request, the fixes, and the merge into the branch of the plan. `next` takes the first
