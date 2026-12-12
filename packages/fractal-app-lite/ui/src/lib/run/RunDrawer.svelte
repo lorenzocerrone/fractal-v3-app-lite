@@ -82,7 +82,7 @@
 			<button role="tab" class="tab" class:on={on('run')} aria-selected={on('run')} data-testid="tab-run" onclick={() => show('run')}>
 				{#if run}
 					<span>{RUNS.run(run.number)}</span>
-					<span class="chip {run.error ? 'refuse' : TONE[run.state]}" title={run.error ? failure(run) : ''} data-state={runStateOf(run)}
+					<span class="chip {run.error ? 'refuse' : TONE[run.state]}" title={run.error ? `${failure(run)}: ${run.error}` : ''} data-state={runStateOf(run)}
 						>{runStateLabel(run)}</span
 					>
 				{:else}

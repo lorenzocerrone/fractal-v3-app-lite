@@ -80,6 +80,6 @@ export function resourceWords(resources) {
 /** What the user reads before a package is removed from the application. */
 export function removeWords(entry) {
 	const lines = [W.forgets, W.stays];
-	if (entry.used_by.length) lines.push(`${count(entry.used_by.length, W.users)} ${W.refused}`);
+	if (entry.used_by.length) lines.push(W.users(entry.used_by.length));
 	return lines;
 }

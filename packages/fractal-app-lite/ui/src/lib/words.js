@@ -611,8 +611,8 @@ export const PACKAGE_WORDS = {
 	gpu: 'a GPU',
 	forgets: 'The application forgets the manifest of this package.',
 	stays: 'Its environment stays as it is, and so do the nodes that its tasks created.',
-	users: ['project uses', 'projects use'],
-	refused: 'it. The next run of such a project is refused until the package is registered again.'
+	users: (count) =>
+		`${count} ${count === 1 ? 'project uses' : 'projects use'} it. The next run of such a project is refused until the package is registered again.`
 };
 
 /** The buttons that many parts of the page share. */

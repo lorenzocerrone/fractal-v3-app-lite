@@ -34,7 +34,7 @@
 						>
 							<td>{one.number}</td>
 							<td
-								><span class="chip {one.error ? 'refuse' : TONE[one.state]}" title={one.error ? failure(one) : ''} data-state={runStateOf(one)}
+								><span class="chip {one.error ? 'refuse' : TONE[one.state]}" title={one.error ? `${failure(one)}: ${one.error}` : ''} data-state={runStateOf(one)}
 									>{runStateLabel(one)}</span
 								></td
 							>
