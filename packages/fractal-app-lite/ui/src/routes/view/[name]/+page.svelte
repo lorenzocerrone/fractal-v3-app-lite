@@ -4,6 +4,7 @@
 	// read-only server of them through the runner, and gives the address of the node
 	// to vizarr. vizarr is a React component of the package `@biongff/vizarr`: it
 	// loads here and in no other page.
+	import { VIEW } from '$lib/words.js';
 	import { untrack } from 'svelte';
 	import { page as route } from '$app/state';
 	import { replaceState } from '$app/navigation';
@@ -120,21 +121,21 @@
 	});
 </script>
 
-<svelte:head><title>{showing ?? 'viewer'} · {dataset}</title></svelte:head>
+<svelte:head><title>{showing ?? VIEW.viewer} · {dataset}</title></svelte:head>
 
 <div class="window">
 	<header class="row small">
 		<span class="mono node" data-testid="view-node" title={showing}><bdi dir="ltr">{showing}</bdi></span>
-		{#if table}<span class="chip" data-testid="view-table">table {table}</span>{/if}
+		{#if table}<span class="chip" data-testid="view-table">{VIEW.table(table)}</span>{/if}
 		{#if labels}
 			<span class="chip" data-testid="view-label" data-state={shown}
-				>label {labels}{shown === 'missing' ? ': not found by the viewer' : ''}</span
+				>{VIEW.label(labels)}{shown === 'missing' ? VIEW.notFound : ''}</span
 			>
 		{/if}
 		<span class="muted">{dataset}</span>
 		<span class="grow"></span>
-		<span class="muted hint">drag to move · wheel to zoom</span>
-		<button class="quiet" title="ask where the files are again, and load the viewer again" onclick={again}>↻ load again</button>
+		<span class="muted hint">{VIEW.hint}</span>
+		<button class="quiet" title={VIEW.againTitle} onclick={again}>↻ {VIEW.again}</button>
 	</header>
 	{#if error}
 		<section class="words" data-testid="view-error">

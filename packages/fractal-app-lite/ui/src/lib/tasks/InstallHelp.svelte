@@ -4,16 +4,14 @@
 	import { reloadEnvironments } from '../stores/packages.svelte.js';
 	import { page } from '../stores/page.svelte.js';
 	import { sourceWords } from './packages.js';
+	import { TASKS } from '../words.js';
 
 	let { status } = $props();
 </script>
 
 <section class="card panel" data-testid="install-help">
-	<h2>Install a task package</h2>
-	<p>
-		This application installs nothing. The tasks of a package run in an environment that exists before the application
-		starts, and the application only reads where it is. An install from this page is planned, and it is not built.
-	</p>
+	<h2>{TASKS.installLink}</h2>
+	<p>{TASKS.installIntro}</p>
 	<ol>
 		<li>
 			<b>Make the environment</b>, in a terminal. Here that is a pixi environment with the name of the package:
@@ -26,13 +24,13 @@
 			<span class="mono">bin</span> of its environment, and start the application again.
 		</li>
 		<li>
-			<b>Read the environments again</b>
+			<b>{TASKS.reload}.</b>
 			{#if status.reload}
-				<button disabled={Boolean(page.working)} onclick={reloadEnvironments}>↻ read them now</button>
+				<button disabled={Boolean(page.working)} onclick={reloadEnvironments}>↻ {TASKS.reloadNow}</button>
 			{:else}
-				: start the application again.
+				{TASKS.restart}
 			{/if}
-			The package is then under "Found here, not registered", with a button to register it.
+			The package is then under “{TASKS.found}”, with a button to register it.
 		</li>
 	</ol>
 	<p class="muted">
@@ -40,13 +38,13 @@
 		default environment, with the folder <span class="mono">bin</span> of its package first on the path.
 	</p>
 
-	<div class="cap">What the application sees now</div>
+	<div class="cap">{TASKS.seesNow}</div>
 	<table>
 		<tbody>
 			<tr>
-				<td>the default environment</td>
+				<td>{TASKS.defaultEnvironment}</td>
 				<td class="mono">{status.default.bin}</td>
-				<td>{#if !status.default.exists}<span class="chip refuse">does not exist</span>{/if}</td>
+				<td>{#if !status.default.exists}<span class="chip refuse">{TASKS.doesNotExist}</span>{/if}</td>
 			</tr>
 			{#each status.packages as one (one.package + ' ' + one.version)}
 				<tr>
@@ -57,9 +55,9 @@
 			{/each}
 			{#each status.found as one (one.bin + '/' + one.command)}
 				<tr>
-					<td><span class="mono">{one.command}</span> <span class="muted small">not registered</span></td>
+					<td><span class="mono">{one.command}</span> <span class="muted small">{TASKS.notRegistered}</span></td>
 					<td class="mono">{one.bin}</td>
-					<td class="muted small">{one.environment === 'own' ? 'an environment of its own' : 'the default environment'}</td>
+					<td class="muted small">{one.environment === 'own' ? TASKS.ownEnvironment : TASKS.defaultEnvironment}</td>
 				</tr>
 			{/each}
 		</tbody>

@@ -17,12 +17,12 @@ test('the workflow of a run, what changed since, and the way back', async ({ pag
 	const bar = page.getByTestId('run-status');
 	await expect(bar.getByTestId('tab-plan')).toHaveAttribute('data-kind', 'nothing');
 	await expect(bar.getByTestId('tab-run')).toContainText('Run 1');
-	await expect(bar.getByTestId('tab-run')).toContainText('complete');
+	await expect(bar.getByTestId('tab-run').locator('[data-state="complete"]')).toBeVisible();
 	await expect(bar.getByTestId('tab-history')).toHaveText('History · 1');
 
 	// The run: its workflow is the workflow now.
 	await drawerTab(page, 'run');
-	await expect(runState(page)).toHaveText('complete');
+	await expect(runState(page)).toHaveAttribute('data-state', 'complete');
 	await expect(page.getByTestId('run-workflow-same')).toBeVisible();
 	await expect(jobs(page).locator('tbody tr')).toHaveCount(8);
 
@@ -45,7 +45,7 @@ test('the workflow of a run, what changed since, and the way back', async ({ pag
 	const editor = await openStep(page, 'Segment nuclei');
 	await editor.locator('#p-threshold').fill('0.3');
 	await editor.locator('#p-threshold').blur();
-	await (await openStep(page, 'Well table')).getByRole('button', { name: 'remove', exact: true }).click();
+	await (await openStep(page, 'Well table')).getByRole('button', { name: 'Remove', exact: true }).click();
 	await drawerTab(page, 'plan');
 	await expect(planRow(page, 'segment').locator('td').nth(1)).toHaveText('2');
 	const group = (name) => page.getByTestId('plan').locator(`[data-testid="plan-group"][data-group="${name}"]`);
@@ -53,7 +53,7 @@ test('the workflow of a run, what changed since, and the way back', async ({ pag
 	await expect(group('overwrite')).toHaveAttribute('data-count', '6');
 	await planRow(page, 'segment').click();
 	await expect(page).toHaveURL(/step=segment/);
-	await page.getByTestId('plan').getByRole('button', { name: 'show these nodes in the dataset' }).click();
+	await page.getByTestId('plan').getByRole('button', { name: 'Show these nodes in the dataset' }).click();
 	await expectLens(page, 'next');
 	await expect(page.getByTestId('lens-only')).toBeChecked();
 	await expect(page.getByTestId('lens-words')).toHaveAttribute('data-count', '8');
@@ -69,7 +69,7 @@ test('the workflow of a run, what changed since, and the way back', async ({ pag
 	await expect(copy).toContainText('parameter threshold');
 	await expect(copy.locator('.part', { hasText: 'parameter threshold' })).toContainText('0.5');
 	await expect(copy.locator('.part', { hasText: 'parameter threshold' })).toContainText('0.3');
-	await expect(copy).toContainText('in the run, not in the workflow now');
+	await expect(copy).toContainText('In the run, not in the workflow now');
 
 	// "Restore" brings the workflow of the run back, and undo takes the restore back.
 	await copy.getByRole('button', { name: 'Restore this workflow' }).click();
@@ -90,7 +90,7 @@ test('the workflow of a run, what changed since, and the way back', async ({ pag
 	await page.getByTestId('run-button').click();
 	await page.getByTestId('run-confirm').getByRole('button', { name: /Run, and delete 2 nodes/ }).click();
 	await expect(runDetail(page).getByRole('heading', { name: 'Run 2' })).toBeVisible();
-	await expect(runState(page)).toHaveText('complete');
+	await expect(runState(page)).toHaveAttribute('data-state', 'complete');
 	await expect(page.getByTestId('run-workflow-same')).toBeVisible();
 
 	// The page reads its run again when the dataset changes, and that answer can

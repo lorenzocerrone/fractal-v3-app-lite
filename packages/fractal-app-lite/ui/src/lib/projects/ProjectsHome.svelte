@@ -6,7 +6,7 @@
 	import { api } from '../api.js';
 	import { removeProject } from '../stores/actions.js';
 	import DemoProjects from './DemoProjects.svelte';
-	import { DEMOS } from '../words.js';
+	import { DEMOS, PROJECTS, RUNS, TONE, runStateOf, runStateLabel, busyLabel } from '../words.js';
 	import { activity } from '../stores/activity.svelte.js';
 	import { catalog } from '../stores/catalog.svelte.js';
 	import { page, fail } from '../stores/page.svelte.js';
@@ -22,7 +22,6 @@
 	let filter = $state('');
 
 	const href = (name) => `/projects/${encodeURIComponent(name)}`;
-	const tone = { complete: 'ok', incomplete: 'warn', stopped: 'refuse', active: 'accent' };
 	const shown = $derived(sorted(catalog.datasets, order).filter((one) => matches(one, filter)));
 
 	// The list is as the server has it now: when the page comes here, and when a run
@@ -39,37 +38,34 @@
 
 <div class="sheet">
 	<div class="row">
-		<h2>Projects</h2>
-		<span class="muted small">a dataset, its workflow and its runs</span>
+		<h2>{PROJECTS.title}</h2>
 		<span class="grow"></span>
 		{#if catalog.datasets.length > 1}
-			<input class="filter" placeholder="filter" aria-label="filter the projects" bind:value={filter} />
-			<select bind:value={order} aria-label="the order of the projects">
-				<option value="recent">opened last</option>
-				<option value="name">by title</option>
+			<input class="filter" placeholder={PROJECTS.filter} aria-label={PROJECTS.filterLabel} data-testid="project-filter" bind:value={filter} />
+			<select bind:value={order} aria-label={PROJECTS.orderLabel}>
+				<option value="recent">{PROJECTS.recent}</option>
+				<option value="name">{PROJECTS.byTitle}</option>
 			</select>
 		{/if}
 		{#if catalog.datasets.length}
-			<button class="primary" onclick={() => (adding = {})}>+ New project</button>
+			<button class="primary" onclick={() => (adding = {})}>{PROJECTS.add}</button>
 		{/if}
 	</div>
 
 	{#if page.ready && !catalog.datasets.length}
 		<section class="card start" data-testid="no-projects">
-			<h3>Start with a project</h3>
-			<p class="muted">
-				A project is one dataset on the disk, the workflow that makes it, and the runs of that workflow.
-			</p>
+			<h3>{PROJECTS.start}</h3>
+			<p class="muted">{PROJECTS.startHelp}</p>
 			<h4>{DEMOS.heading}</h4>
 			<DemoProjects oncreated={(record) => goto(href(record.name))} />
 			<h4>{DEMOS.ownData}</h4>
 			<div class="row">
-				<button onclick={() => (adding = {})}>+ New project</button>
-				<span class="muted">Your own data: a title, a folder for the dataset, and a workflow.</span>
+				<button onclick={() => (adding = {})}>{PROJECTS.add}</button>
+				<span class="muted">{PROJECTS.ownDataHelp}</span>
 			</div>
 		</section>
 	{:else if !page.ready}
-		<div class="muted">Loading…</div>
+		<div class="muted">{PROJECTS.loading}</div>
 	{/if}
 
 	<div class="list" data-testid="projects">
@@ -81,14 +77,17 @@
 					<a class="open" href={href(one.name)}>{title}</a>
 					{#if title !== one.name}<span class="mono muted">{one.name}</span>{/if}
 					<span class="grow"></span>
-					{#if one.busy}<span class="chip accent">{one.busy}…</span>{/if}
+					{#if one.busy}<span class="chip accent">{busyLabel(one.busy)}</span>{/if}
 					{#if one.last_run}
-						<a class="chip {one.last_run.error ? 'refuse' : tone[one.last_run.state]}" href="{href(one.name)}?run={one.last_run.run}" title={one.last_run.error || 'open the run'}
-							>run {one.last_run.number} · {one.last_run.error ? 'failed' : one.last_run.state}</a
+						<a
+							class="chip {one.last_run.error ? 'refuse' : TONE[one.last_run.state]}"
+							href="{href(one.name)}?run={one.last_run.run}"
+							title={one.last_run.error || PROJECTS.openRun}
+							data-state={runStateOf(one.last_run)}>{RUNS.run(one.last_run.number)} · {runStateLabel(one.last_run)}</a
 						>
 						<span class="muted small">{ago(one.last_run.ended || one.last_run.started)}</span>
 					{:else if !one.busy}
-						<span class="muted small">no run yet</span>
+						<span class="muted small">{RUNS.noRun}</span>
 					{/if}
 				</div>
 				{#if one.project?.description}<div class="description">{one.project.description}</div>{/if}
@@ -96,40 +95,43 @@
 					<span>{workflowLine(one.workflow)}</span>
 					<span class="muted">·</span>
 					<span>{nodeLine(one.nodes)}</span>
-					{#if one.nodes?.no_data}<span class="chip temp" title="nodes that a run removed the data of">{one.nodes.no_data} with no data</span>{/if}
+					{#if one.nodes?.no_data}<span class="chip temp" title={PROJECTS.noDataTitle}>{PROJECTS.noData(one.nodes.no_data)}</span>{/if}
 					{#each missing as lost}
-						<a class="chip warn" href={address(lost.package, lost.version)} title="The workflow names a task package that is not registered"
-							>{lost.package} {lost.version} is not registered</a
+						<a class="chip warn" href={address(lost.package, lost.version)} title={PROJECTS.notRegisteredTitle}
+							>{PROJECTS.notRegistered(lost.package, lost.version)}</a
 						>
 					{/each}
 				</div>
 				<div class="row foot">
-					<span class="mono muted folder" title="the folder of the dataset">{one.folder}</span>
+					<span class="mono muted folder" title={PROJECTS.folderTitle}>{one.folder}</span>
 					<span class="grow"></span>
 					{#if removing === one.name}
-						<span class="small">Remove the project? Its folder stays as it is.</span>
-						<button class="danger" disabled={Boolean(page.working)} onclick={() => remove(one.name)}>Remove</button>
-						<button class="quiet" onclick={() => (removing = null)}>cancel</button>
+						<span class="small">{PROJECTS.removeAsk}</span>
+						<button class="danger" disabled={Boolean(page.working)} onclick={() => remove(one.name)}>{PROJECTS.removeIt}</button>
+						<button class="quiet" onclick={() => (removing = null)}>{PROJECTS.cancel}</button>
 					{:else}
-						<button class="quiet" title="the title and the description" onclick={() => (editing = one)}>edit</button>
-						<button class="quiet" title="a new project that starts from the workflow of this one" onclick={() => (adding = { copy: one.name })}
-							>duplicate</button
-						>
-						<a class="quiet" href="/api/datasets/{encodeURIComponent(one.name)}/export" download title="the project as a file: its title, its description and its workflow"
-							>export</a
+						<button class="quiet" title={PROJECTS.editTitle} onclick={() => (editing = one)}>{PROJECTS.edit}</button>
+						<button class="quiet" title={PROJECTS.duplicateTitle} onclick={() => (adding = { copy: one.name })}>{PROJECTS.duplicate}</button>
+						<a
+							class="quiet"
+							href="/api/datasets/{encodeURIComponent(one.name)}/export"
+							download
+							data-testid="export-project"
+							title={PROJECTS.exportTitle}>{PROJECTS.export}</a
 						>
 						<button
 							class="quiet danger"
 							disabled={Boolean(one.busy)}
-							title="Remove the project from the application: its workflow and its runs. The folder of the dataset stays as it is."
-							onclick={() => (removing = one.name)}>remove…</button
+							data-testid="remove-project"
+							title={PROJECTS.removeTitle}
+							onclick={() => (removing = one.name)}>{PROJECTS.remove}</button
 						>
 					{/if}
 				</div>
 			</section>
 		{/each}
 		{#if catalog.datasets.length && !shown.length}
-			<div class="muted">No project has “{filter}”.</div>
+			<div class="muted">{PROJECTS.noMatch(filter)}</div>
 		{/if}
 	</div>
 </div>
@@ -165,8 +167,8 @@
 		gap: 4px;
 	}
 	.open {
-		font-weight: 600;
-		font-size: 14px;
+		font-weight: var(--weight-bold);
+		font-size: var(--text-lg);
 		text-decoration: none;
 	}
 	.open:hover {

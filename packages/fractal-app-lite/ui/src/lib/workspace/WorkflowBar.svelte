@@ -9,7 +9,7 @@
 	import Filters from '../Filters.svelte';
 	import Sources from '../Sources.svelte';
 	import { Menu } from '../ui/index.js';
-	import { WORKFLOW_BAR } from '../words.js';
+	import { WORKFLOW_BAR, ACTIONS } from '../words.js';
 
 	const toggle = (panel) => set('panel', layout.panel === panel ? null : panel);
 
@@ -94,7 +94,7 @@
 		<div class="row">
 			<h3>Import {importing.name}</h3>
 			<span class="grow"></span>
-			<button class="quiet" onclick={() => (importing = null)}>cancel</button>
+			<button class="quiet" onclick={() => (importing = null)}>{ACTIONS.cancel}</button>
 		</div>
 		{#if importing.error}
 			<div class="notice small">{importing.error}</div>

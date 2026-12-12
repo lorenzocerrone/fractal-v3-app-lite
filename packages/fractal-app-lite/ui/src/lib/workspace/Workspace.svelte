@@ -19,7 +19,7 @@
 	import Versions from '../versions/Versions.svelte';
 	import CompareOffer from '../versions/CompareOffer.svelte';
 	import { versions, openVersions } from '../versions/store.svelte.js';
-	import { VERSIONS } from '../words.js';
+	import { VERSIONS, RAILS } from '../words.js';
 	import DatasetPane from './DatasetPane.svelte';
 	import RunDrawer from '../run/RunDrawer.svelte';
 	import Outline from './Outline.svelte';
@@ -126,8 +126,8 @@
 	{#if !full}
 		<div class="panes">
 			{#if noOutline}
-				<button class="rail left" title="show the outline of the workflow" data-testid="outline-rail" onclick={() => fold('outline', false)}>
-					<span>workflow</span>
+				<button class="rail left" title={RAILS.workflowTitle} data-testid="outline-rail" onclick={() => fold('outline', false)}>
+					<span>{RAILS.workflow}</span>
 				</button>
 			{:else}
 				<aside class="pane" style:width="{outline}px">
@@ -139,8 +139,8 @@
 				<EditorPane {selected} />
 			</section>
 			{#if noDataset}
-				<button class="rail" title="show the dataset" data-testid="dataset-rail" onclick={() => fold('dataset', false)}>
-					<span>dataset</span>
+				<button class="rail" title={RAILS.datasetTitle} data-testid="dataset-rail" onclick={() => fold('dataset', false)}>
+					<span>{RAILS.dataset}</span>
 				</button>
 			{:else}
 				<Handle
