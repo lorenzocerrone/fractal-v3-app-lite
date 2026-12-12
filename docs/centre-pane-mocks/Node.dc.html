@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>A node in the centre</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0;font:13px/1.45 system-ui,-apple-system,'Segoe UI',sans-serif;color:#1f2328;background:#f7f7f8}
+button{font:inherit;cursor:pointer}
+h1,h2,h3,p{margin:0}
+a{color:#3b6fb6}a:hover{color:#2a5490}
+.t{width:100%;border-collapse:separate;border-spacing:0;overflow:clip}
+.t th,.t td{padding:7px 10px;text-align:left;vertical-align:top;border-bottom:1px solid #e3e5e8}
+.t thead th{font-size:12px;font-weight:500;color:#424a53}
+.t tbody tr:last-child th,.t tbody tr:last-child td{border-bottom:none}
+</style>
+</helmet>
+<div style="min-height: 100vh; display: flex; flex-direction: column">
+<header style="display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 14px; background: #fff; border-bottom: 1px solid #e3e5e8; flex-wrap: wrap">
+<strong style="font-size: 15px">Fractal</strong>
+<a href="#projects" style="color: #424a53; text-decoration: none">Projects</a>
+<span style="color: #6b7280">/</span>
+<h1 style="font-size: 15px; font-weight: 600">Liver sections</h1>
+<span style="flex: 1"></span>
+<button style="height: 30px; padding: 0 14px; border: none; border-radius: 6px; background: #3b6fb6; color: #fff; font-weight: 600">Run · 47 jobs · about 6 min</button>
+</header>
+
+<div style="flex: 1; display: flex; flex-wrap: wrap; min-height: 0">
+<aside style="flex: 1 1 220px; max-width: 220px; background: #fff; border-right: 1px solid #e3e5e8; padding: 12px; display: flex; flex-direction: column; gap: 6px">
+<button style="display: flex; align-items: center; gap: 8px; padding: 8px; border: 1px solid #e3e5e8; border-radius: 6px; background: #fff; text-align: left"><strong style="flex: 1; font-size: 15px; color: #1f2328">Workflow</strong><span style="color: #424a53">7 steps</span></button>
+<span style="font-size: 12px; font-weight: 500; color: #424a53; padding: 6px 0 0 2px">Scans</span>
+<button style="display: flex; align-items: center; gap: 7px; padding: 7px 8px; border: 1px solid #e3e5e8; border-radius: 6px; background: #fff; text-align: left"><span style="width: 9px; height: 9px; border-radius: 50%; background: #8b909a"></span><span style="flex: 1; font-weight: 500; color: #1f2328">Scan raw data</span><span style="padding: 0 7px; border-radius: 9px; background: #e6f3ea; color: #2a7347">Scanned</span></button>
+<span style="font-size: 12px; font-weight: 500; color: #424a53; padding: 6px 0 0 2px">Steps · the one that made the node is outlined</span>
+<sc-for list="{{steps}}" as="s" hint-placeholder-count="7">
+<button style="display: flex; align-items: center; gap: 7px; padding: 7px 8px; border: 1.5px solid {{s.line}}; border-radius: 6px; background: #fff; text-align: left"><span style="width: 9px; height: 9px; border-radius: 2px; background: {{s.color}}"></span><span style="flex: 1; font-weight: 500; color: #1f2328">{{s.name}}</span><span style="padding: 0 7px; border-radius: 9px; background: {{s.soft}}; color: {{s.strong}}; white-space: nowrap">{{s.chip}}</span></button>
+</sc-for>
+<button style="align-self: flex-start; height: 28px; padding: 0 10px; border: 1px dashed #cfd4da; border-radius: 6px; background: #fff; color: #424a53">+ Step…</button>
+</aside>
+
+<main style="flex: 999 1 560px; min-width: 0; padding: 14px 20px; display: flex; flex-direction: column; gap: 14px">
+<div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap">
+<span style="width: 12px; height: 12px; border-radius: 3px; background: #c0621d"></span>
+<h2 style="font-size: 18px">labels/nuclei</h2>
+<span style="padding: 1px 9px; border-radius: 10px; background: #e6f3ea; color: #2a7347; font-weight: 500">Exists</span><span style="padding: 1px 9px; border-radius: 10px; background: #fbf0d6; color: #8f5f00; font-weight: 500">Made again by the next run</span>
+<span style="flex: 1"></span>
+</div>
+<span style="font-family: ui-monospace, Menlo, monospace; font-size: 12px; color: #424a53">liver_sections/mouse_2/section_03.zarr/labels/nuclei · label of an image</span>
+
+<div style="display: flex; gap: 14px; flex-wrap: wrap; align-items: flex-start">
+<section style="flex: 0 1 290px; min-width: 0; background: #fff; border: 1px solid #e3e5e8; border-radius: 8px; padding: 14px; display: flex; flex-direction: column; gap: 10px">
+<h3 style="font-size: 15px">Preview</h3>
+<span role="img" aria-label="A small picture of the image with the outline of its labels" style="width: 100%; aspect-ratio: 1 / 1; border-radius: 6px; background: {{picture}}"></span>
+<span style="font-size: 12px; color: #424a53">The labels over their image · coarsest level, 512 × 512 of 8192 × 8192 px · channel DAPI</span>
+<div style="display: flex; gap: 8px; flex-wrap: wrap"><button style="height: 28px; padding: 0 10px; border: 1px solid #cfd4da; border-radius: 6px; background: #fff; color: #1f2328">Open in the viewer</button><button style="height: 28px; padding: 0 10px; border: 1px solid #cfd4da; border-radius: 6px; background: #fff; color: #1f2328">Open in napari</button></div>
+<span style="font-size: 12px; color: #424a53">Read by the page through the data service, as the viewer does. As made in run 13: the next run replaces it.</span>
+</section>
+<section style="flex: 1 1 340px; min-width: 0; background: #fff; border: 1px solid #e3e5e8; border-radius: 8px; padding: 14px; display: flex; flex-direction: column; gap: 10px">
+<h3 style="font-size: 15px">Made by</h3>
+<span style="display: flex; align-items: center; gap: 6px"><span style="width: 9px; height: 9px; border-radius: 2px; background: #59a14f"></span><strong>Segment nuclei</strong></span>
+<span style="color: #424a53">Run 13 · yesterday 17:31 · job 38 · 43 s · <a href="#log">its log</a></span>
+<div style="overflow-x: auto">
+<table class="t">
+<thead><tr>
+<th scope="col" style="width: 40%">Parameter</th>
+<th scope="col" style="width: 30%">When it was made</th>
+<th scope="col" style="width: 30%">In the workflow now</th>
+</tr></thead>
+<tbody>
+<tr><th scope="row" style="font-weight: 600; background: #fbf0d6">threshold</th><td style="background: #fbf0d6">1200</td><td style="background: #fbf0d6; font-weight: 600; color: #6b4700">1000</td></tr>
+<tr><th scope="row" style="font-weight: 500">channel</th><td>DAPI</td><td style="color: #424a53">DAPI</td></tr>
+<tr><th scope="row" style="font-weight: 500">smallest object</th><td>40</td><td style="color: #424a53">40</td></tr>
+</tbody>
+</table>
+</div>
+<span style="color: #6b4700">The threshold changed after it was made: the next run makes it again.</span>
+<a href="#step">Open the step</a>
+</section>
+
+<section style="flex: 1 1 340px; min-width: 0; background: #fff; border: 1px solid #e3e5e8; border-radius: 8px; padding: 14px; display: flex; flex-direction: column; gap: 10px">
+<h3 style="font-size: 15px">Its runs</h3>
+<div style="overflow-x: auto">
+<table class="t">
+<thead><tr>
+<th scope="col" style="width: 22%">Run</th>
+<th scope="col" style="width: 30%">When</th>
+<th scope="col" style="width: 48%">What happened</th>
+</tr></thead>
+<tbody>
+<tr><th scope="row" style="font-weight: 600">Next run</th><td style="color: #424a53">not started</td><td style="color: #6b4700">Made again, threshold 1000</td></tr>
+<tr><th scope="row" style="font-weight: 500"><a href="Run.dc.html">Run 13</a></th><td>yesterday 17:31</td><td>Made again, threshold 1200</td></tr>
+<tr><th scope="row" style="font-weight: 500"><a href="#run11">Run 11</a></th><td>Tuesday 10:12</td><td>Made again, threshold 1500</td></tr>
+<tr><th scope="row" style="font-weight: 500"><a href="#run9">Run 9</a></th><td>Monday 16:05</td><td>Made for the first time</td></tr>
+</tbody>
+</table>
+</div>
+<h3 style="font-size: 15px">Read by</h3>
+<span style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap"><span style="display: flex; align-items: center; gap: 6px"><span style="width: 9px; height: 9px; border-radius: 2px; background: #4a9a95"></span><strong>Measure nuclei</strong></span><span style="color: #424a53">· its job runs again in the next run</span></span>
+</section>
+</div>
+<p style="font-size: 12px; color: #424a53">This is the record that the dataset pane shows under the tree today, with the room to say more: a small picture, the parameters then and now, and the runs.</p>
+</main>
+
+<aside style="flex: 1 1 250px; max-width: 260px; background: #fff; border-left: 1px solid #e3e5e8; padding: 12px; display: flex; flex-direction: column; gap: 8px">
+<div style="display: flex; align-items: center; gap: 8px"><h2 style="font-size: 13px; flex: 1">Dataset</h2><span style="padding: 1px 8px; border: 1px solid #cfd4da; border-radius: 6px; color: #424a53">Show: next run</span></div>
+<div style="display: flex; flex-direction: column; gap: 2px; font-size: 12px">
+<sc-for list="{{tree}}" as="n" hint-placeholder-count="14">
+<span style="display: flex; align-items: center; gap: 6px; padding: 2px 4px 2px {{n.pad}}px; border-radius: 4px; background: {{n.bg}}; font-weight: {{n.weight}}"><span style="width: 8px; height: 8px; border-radius: 2px; background: {{n.color}}"></span><span style="flex: 1; color: #1f2328">{{n.name}}</span><span style="color: {{n.markInk}}">{{n.mark}}</span></span>
+</sc-for>
+</div>
+<p style="font-size: 12px; color: #424a53">A click on a node of the tree puts it in the centre.</p>
+</aside>
+</div>
+
+<footer style="display: flex; align-items: center; gap: 16px; min-height: 32px; padding: 0 14px; background: #fff; border-top: 1px solid #e3e5e8; flex-wrap: wrap; color: #424a53">
+<strong style="color: #1f2328">Runs</strong>
+<span>Run 13 · done · 69 jobs · yesterday 17:40</span>
+<span style="flex: 1"></span>
+<a href="Run.dc.html">Run 13</a><a href="History.dc.html">History</a>
+</footer>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":980}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const OK = { strong: '#2a7347', soft: '#e6f3ea' };
+    const AGAIN = { strong: '#8f5f00', soft: '#fbf0d6' };
+    const TYPE = { image: '#3b6fb6', label: '#c0621d', table: '#13806f', folder: '#8b909a' };
+    const META = [
+      ['Convert', '#4e79a7', OK, '✓'],
+      ['Illumination correction', '#e08a3c', OK, '✓'],
+      ['Segment nuclei', '#59a14f', AGAIN, '22 again'],
+      ['Segment cells', '#b6577a', OK, '✓'],
+      ['Measure nuclei', '#4a9a95', AGAIN, '22 again'],
+      ['Measure cells', '#9c755f', OK, '✓'],
+      ['Summary table', '#8a6fb3', AGAIN, '3 again'],
+    ];
+    const steps = META.map((m) => ({ name: m[0], color: m[1], strong: m[2].strong, soft: m[2].soft, chip: m[3], line: m[0] === 'Segment nuclei' ? '#1f2328' : '#e3e5e8' }));
+    const row = (pad, name, type, mark) => ({ pad: 4 + pad * 14, name, color: TYPE[type], mark: mark || '', markInk: '#8f5f00', bg: 'transparent', weight: 400 });
+    const tree = [
+      row(0, 'liver_sections', 'folder'),
+      row(1, 'mouse_1', 'folder'),
+      row(2, 'summary', 'table', 'again'),
+      row(2, 'section_01.zarr', 'image'),
+      row(3, 'labels/nuclei', 'label', 'again'),
+      row(3, 'tables/nuclei', 'table', 'again'),
+      row(2, '7 more images', 'image'),
+      row(1, 'mouse_2', 'folder'),
+      row(2, 'summary', 'table', 'again'),
+      row(2, 'section_03.zarr', 'image'),
+      Object.assign(row(3, 'labels/nuclei', 'label', 'again'), { bg: '#e8eff8', weight: 600 }),
+      row(3, 'tables/nuclei', 'table', 'again'),
+      row(2, '6 more images', 'image'),
+      row(1, 'mouse_3', 'folder'),
+      row(2, 'summary', 'table', 'again'),
+      row(2, '7 images', 'image'),
+    ];
+    const rnd = (s) => { const x = Math.sin(s * 127.1) * 43758.5453; return x - Math.floor(x); };
+    const parts = [];
+    for (let i = 0; i < 46; i += 1) {
+      const x = (5 + rnd(31 + i) * 90).toFixed(1), y = (5 + rnd(81 + i) * 90).toFixed(1);
+      const r = 3 + rnd(121 + i) * 3;
+      parts.push('radial-gradient(circle at ' + x + '% ' + y + '%, transparent 0 ' + (r + 0.8).toFixed(1) + 'px, #ffa14a ' + (r + 0.8).toFixed(1) + 'px ' + (r + 2).toFixed(1) + 'px, transparent ' + (r + 2.7).toFixed(1) + 'px)');
+      parts.push('radial-gradient(circle at ' + x + '% ' + y + '%, rgba(125,170,255,.95) 0 ' + (r - 1).toFixed(1) + 'px, rgba(125,170,255,0) ' + (r + 1).toFixed(1) + 'px)');
+    }
+    parts.push('#090c12');
+    return { steps, tree, picture: parts.join(', ') };
+  }
+}
+</script>
+</body>
+</html>

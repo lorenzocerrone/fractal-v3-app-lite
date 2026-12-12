@@ -1,0 +1,28 @@
+# UI mocks of the centre pane (2026-12-12)
+
+A copy of the page "Workflow-first" of the design canvas "Workspace centre pane: ideas"
+(https://claude.ai/artifact/XKHaGaCssbherqMrpCyBhH), kept here so that the sessions that
+build `docs/centre-pane-plan.md` have them in the repository. The user approved these
+mocks with the plan: a step of the plan builds what they show. The files open only in
+the canvas viewer, not as plain HTML; a session reads them as text (the body is HTML
+with inline styles, and the script at the end holds the made-up data).
+
+| file | board |
+| --- | --- |
+| `Step.dc.html` | M · A step selected: the editor of today, the line of its runs, "Run 13 used 1200 · take it back", the example output. |
+| `StepRunning.dc.html` | Q · A step selected while a run goes on, a run that another started: the status line says it and offers "Show run 14". |
+| `Workflow.dc.html` | F · The workflow selected: the graph and the plan of the next run, with a reason for each step. |
+| `Run.dc.html` | G · A run selected: its progress on the graph, its jobs, its log. |
+| `Node.dc.html` | H · An image node selected: what made it, then and now, its runs, a small picture. |
+| `NodeTable.dc.html` | L · A table node selected: the same, with its first rows. |
+| `History.dc.html` | O · The history: the runs and the saved versions as one list. |
+| `Compare.dc.html` | P · The changes between two workflows: the list, the graph with marks, the cost of a restore. |
+| `Zoom.dc.html` | N · The graph in a window that moves and zooms, left to right. Large: read the first 60 lines and the script at the end. |
+| `canvas.json` | The layout of the canvas and its notes. |
+
+All numbers are made up. F and G draw the graph by hand; N uses the layout of the app,
+turned by a quarter, so its edges are an approximation. The sentences that start with
+"New:" or "Unchanged:" are notes for the reader of the mock, not text of the page.
+
+Not copied: the three static scale sheets (I, J, K), and the page "Data-first", a
+direction that the user set aside.
