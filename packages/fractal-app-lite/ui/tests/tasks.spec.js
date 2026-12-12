@@ -23,16 +23,16 @@ test('a task package: where it runs, its tasks, and it goes and comes back', asy
 	await expect(page).toHaveURL(/\/tasks\/example-tasks\?version=1\.0\.0$/);
 	const detail = page.getByTestId('package-detail');
 	await expect(detail.getByRole('heading', { name: PACKAGE })).toBeVisible();
-	await expect(detail.getByTestId('package-state')).toHaveText('ready');
+	await expect(detail.getByTestId('package-state')).toHaveAttribute('data-state', 'ok');
 	await expect(detail.getByTestId('package-bin')).toHaveText(/\/bin$/);
-	await expect(detail).toContainText('the default environment');
+	await expect(detail).toContainText('The default environment');
 	await expect(detail.getByTestId('package-users').getByRole('link', { name: 'tasks-a', exact: true })).toBeVisible();
 
 	// A task: what it does, what it takes, and its parameters with their defaults.
 	// The form changes nothing.
 	const task = (name) => detail.getByTestId('task-row').filter({ has: exact(page, name) });
 	await expect(detail.getByTestId('task-row')).toHaveCount(5);
-	await expect(detail.getByTestId('task-row').first()).toContainText('scan task');
+	await expect(detail.getByTestId('task-row').first().getByTestId('scan-task')).toBeVisible();
 	await expect(task('segment')).toHaveAttribute('data-open', 'false');
 	await task('segment').getByRole('link').click();
 	await expect(page).toHaveURL(/version=1\.0\.0&task=segment$/);
@@ -62,18 +62,18 @@ test('a task package: where it runs, its tasks, and it goes and comes back', asy
 	await expect(task('segment')).toHaveAttribute('data-open', 'true');
 
 	// Unregister: the page says what stays and which projects use the package.
-	await detail.getByRole('button', { name: 'unregister…' }).click();
+	await detail.getByTestId('unregister').click();
 	await expect(detail.getByTestId('unregister-words')).toContainText('Its environment stays as it is');
 	await expect(detail.getByTestId('unregister-words')).toContainText(/projects? uses? it/);
-	await detail.getByRole('button', { name: 'cancel' }).click();
+	await detail.getByRole('button', { name: 'Cancel' }).click();
 	await expect(detail.getByTestId('unregister-words')).toHaveCount(0);
-	await detail.getByRole('button', { name: 'unregister…' }).click();
+	await detail.getByTestId('unregister').click();
 	await detail.getByRole('button', { name: 'Unregister', exact: true }).click();
 	await expect(page).toHaveURL(/\/tasks$/);
 	await expect(row).toHaveCount(0);
 	// The environment is as it was: its command is found, and the workflows that
 	// name the package miss it.
-	await expect(found).toContainText('in the default environment');
+	await expect(found).toContainText('Default environment');
 	await expect(missing.getByRole('link', { name: 'tasks-a', exact: true })).toBeVisible();
 
 	// The project says it, and leads back here.
@@ -84,20 +84,20 @@ test('a task package: where it runs, its tasks, and it goes and comes back', asy
 	await expect(lost).toContainText('No registered manifest has the task');
 	await lost.getByRole('link', { name: 'Tasks' }).click();
 	await expect(page).toHaveURL(/\/tasks\/example-tasks\?version=1\.0\.0$/);
-	await expect(page.getByTestId('no-package')).toContainText('No task package with this name and this version is registered');
+	await expect(page.getByTestId('no-package')).toContainText('No task package example-tasks 1.0.0 is registered');
 	await expect(page.getByTestId('no-package').getByRole('link', { name: 'tasks-a', exact: true })).toBeVisible();
 
 	// A command that no environment has is refused, with the reason on the page.
 	await page.getByTestId('no-package').getByRole('link', { name: 'Register a task package' }).click();
 	const register = page.getByTestId('register-package');
-	await register.getByLabel('the command of the package').fill('no-such-tasks');
+	await register.getByLabel('The command of the package').fill('no-such-tasks');
 	await register.getByRole('button', { name: 'Register', exact: true }).click();
 	await expect(page.getByTestId('error')).toContainText('no-such-tasks is not a command of the environment');
 
 	// Register what the place holds: one click, and the package is back.
 	await found.getByRole('button', { name: 'Register' }).click();
 	await expect(page).toHaveURL(/\/tasks\/example-tasks\?version=1\.0\.0$/);
-	await expect(detail.getByTestId('package-state')).toHaveText('ready');
+	await expect(detail.getByTestId('package-state')).toHaveAttribute('data-state', 'ok');
 	await expect(row).toHaveAttribute('data-state', 'ok');
 	await expect(found).toHaveCount(0);
 	await expect(missing).toHaveCount(0);
@@ -111,11 +111,11 @@ test('how a package gets an environment, and what the application sees', async (
 	await page.getByRole('link', { name: 'Install a task package' }).click();
 	await expect(page).toHaveURL(/\/tasks\?show=install$/);
 	const help = page.getByTestId('install-help');
-	await expect(help).toContainText('This application installs nothing');
-	await expect(help.locator('tr', { hasText: 'the default environment' }).first()).toContainText('/bin');
-	await expect(help.locator('tr', { hasText: `${PACKAGE} 1.0.0` })).toContainText('the default environment');
+	await expect(help).toContainText('The application installs nothing');
+	await expect(help.locator('tr', { hasText: 'Default environment' }).first()).toContainText('/bin');
+	await expect(help.locator('tr', { hasText: `${PACKAGE} 1.0.0` })).toContainText('The default environment');
 	// The application made its runner: it reads the map of the environments again.
-	await help.getByRole('button', { name: /read them now/ }).click();
+	await help.getByRole('button', { name: /Reload now/ }).click();
 	await expect(page.getByTestId('error')).toHaveCount(0);
 	await expect(page.getByTestId('package-row').filter({ has: exact(page, PACKAGE) })).toHaveAttribute('data-state', 'ok');
 
@@ -123,10 +123,10 @@ test('how a package gets an environment, and what the application sees', async (
 	// that names a program outside the environment is refused.
 	await page.getByRole('link', { name: 'Register by a command or a manifest' }).click();
 	const register = page.getByTestId('register-package');
-	const text = register.getByLabel('the JSON of a manifest');
+	const text = register.getByLabel('The JSON of a manifest');
 	await text.fill('{"package": ');
 	await register.getByRole('button', { name: 'Register the manifest' }).click();
-	await expect(page.getByTestId('error')).toContainText('the manifest is not JSON');
+	await expect(page.getByTestId('error')).toContainText('The manifest is not JSON');
 	const manifest = (await (await request.get('/api/packages')).json()).find((one) => one.package === PACKAGE);
 	const other = { ...manifest, package: 'other-tasks', tasks: [{ ...manifest.tasks[0], command: '/bin/sh -c x' }], scan_tasks: [] };
 	await text.fill(JSON.stringify(other));

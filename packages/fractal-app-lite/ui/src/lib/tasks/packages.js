@@ -1,5 +1,6 @@
 // The addresses and the words of the Tasks page. Pure functions, with tests for
 // `node --test`.
+import { PACKAGE_STATES } from '../words.js';
 
 /** The address of a task package, of one version of it, and of one task. */
 export function address(name, version = null, task = null) {
@@ -24,19 +25,14 @@ export function chosen(packages, name, version = null) {
 	return (version ? named.find((one) => one.version === version) : named[0]) ?? null;
 }
 
-/** The chip of the environment of a package: a tone and a few words. */
-export const STATE = {
-	ok: { tone: 'ok', text: 'ready' },
-	broken: { tone: 'refuse', text: 'a command is missing' },
-	missing: { tone: 'refuse', text: 'no environment' }
-};
-export const stateOf = (entry) => STATE[entry?.environment?.state] ?? { tone: '', text: 'not known' };
+/** The chip of the environment of a package: a tone, a few words and a title. */
+export const stateOf = (entry) => PACKAGE_STATES[entry?.environment?.state] ?? PACKAGE_STATES.unknown;
 
 /** Where the environment of a package comes from, in words. */
 export function sourceWords(source) {
-	if (source === 'version') return 'an environment of its own, for this version';
-	if (source === 'package') return 'an environment of its own';
-	return 'the default environment, with the harness and the system tasks';
+	if (source === 'version') return 'An environment of its own, for this version';
+	if (source === 'package') return 'An environment of its own';
+	return 'The default environment, with the harness and the system tasks';
 }
 
 const count = (number, one, many = `${one}s`) => `${number} ${number === 1 ? one : many}`;

@@ -21,7 +21,7 @@ test('a project from a folder to its removal', async ({ page, request }, info) =
 	const source = row(page, 'source');
 	await expect(source).toContainText('4 steps · 1 scan');
 	await expect(source).toContainText('1 plate · 2 wells · 2 images · 2 labels · 6 tables');
-	await expect(source).toContainText('run 1 · complete');
+	await expect(source.locator('[data-state="complete"]')).toContainText('Run 1');
 
 	// A new project: the server checks the folder while the user chooses it.
 	await page.getByRole('button', { name: '+ New project' }).click();
@@ -87,7 +87,7 @@ test('a project from a folder to its removal', async ({ page, request }, info) =
 
 	// The project as a file.
 	const download = page.waitForEvent('download');
-	await rows.first().getByRole('link', { name: 'export' }).click();
+	await rows.first().getByTestId('export-project').click();
 	const saved = info.outputPath('project.json');
 	await (await download).saveAs(saved);
 	const file = JSON.parse(readFileSync(saved, 'utf8'));
@@ -108,13 +108,13 @@ test('a project from a folder to its removal', async ({ page, request }, info) =
 
 	// The last run of a project is a link from the list to the run.
 	await page.goto('/projects');
-	await row(page, 'source').getByRole('link', { name: /run 1/ }).click();
+	await row(page, 'source').getByRole('link', { name: /Run 1/ }).click();
 	await expect(page).toHaveURL(/\/projects\/source\?run=/);
 	await expect(runDetail(page)).toContainText('Run 1');
 
 	// A removed project leaves its folder as it is.
 	await page.goto('/projects');
-	await row(page, 'Plate-12').getByRole('button', { name: 'remove…' }).click();
+	await row(page, 'Plate-12').getByTestId('remove-project').click();
 	await row(page, 'Plate-12').getByRole('button', { name: 'Remove', exact: true }).click();
 	await expect(row(page, 'Plate-12')).toHaveCount(0);
 	await expect(row(page, 'Plate-12-DAPI')).toHaveCount(1);
@@ -150,10 +150,10 @@ test('a run of another project is in view from every page', async ({ page, reque
 	const toggle = page.getByTestId('activity');
 	await toggle.click();
 	const panel = page.getByTestId('activity-panel');
-	await expect(panel).toContainText('Nothing runs');
+	await expect(panel.getByTestId('activity-idle')).toBeVisible();
 	const run = await finishRun(api, 'watched');
 	const line = panel.getByRole('link', { name: /watched/ }).first();
-	await expect(line).toContainText('run 1 · complete');
+	await expect(line.locator('[data-state="complete"]')).toContainText('Run 1');
 	await line.click();
 	await expect(page).toHaveURL(new RegExp(`/projects/watched\\?run=${run}$`));
 	await expect(panel).toHaveCount(0);

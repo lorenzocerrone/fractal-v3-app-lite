@@ -61,7 +61,7 @@ test('a run that the page follows, a stop and a failure of the framework', async
 	await expect(page.getByTestId('run-error')).toContainText('A system task or the runner failed');
 	await showWorkflow(page);
 	await expect(banner).toBeVisible();
-	await banner.getByRole('button', { name: 'open the run' }).click();
+	await banner.getByTestId('open-failed-run').click();
 	await expect(page.getByTestId('run-error')).toBeVisible();
 
 	// The next run goes on, and the banner goes away.

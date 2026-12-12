@@ -1,6 +1,8 @@
 <script>
 	// A dialog above the page, for one task with a start and an end. Escape and the
 	// cross close it.
+	import { DIALOG } from '$lib/words.js';
+
 	let { title, onclose, children, footer = null, width = 560, testid = null } = $props();
 
 	let dialog;
@@ -15,7 +17,7 @@
 	<header class="row">
 		<h2>{title}</h2>
 		<span class="grow"></span>
-		<button class="quiet" aria-label="close" onclick={() => dialog.close()}>×</button>
+		<button class="quiet" aria-label={DIALOG.close} title={DIALOG.close} onclick={() => dialog.close()}>×</button>
 	</header>
 	<div class="body">{@render children()}</div>
 	{#if footer}<footer class="row">{@render footer()}</footer>{/if}

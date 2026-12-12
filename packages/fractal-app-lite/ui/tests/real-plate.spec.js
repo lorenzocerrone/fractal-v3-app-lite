@@ -68,10 +68,10 @@ test('a real plate from raw files to a table of measurements, in the page', asyn
 	await showTasks(page);
 	for (const command of [CONVERTER.package, ANALYSIS.package]) {
 		const found = page.getByTestId('found-package').filter({ has: page.getByText(command, { exact: true }) });
-		await expect(found).toContainText('in an environment of its own');
+		await expect(found).toContainText('Own environment');
 		await found.getByRole('button', { name: 'Register' }).click();
 		await expect(page.getByTestId('package-detail').getByRole('heading', { name: command, exact: true })).toBeVisible();
-		await expect(page.getByTestId('package-state')).toHaveText('ready');
+		await expect(page.getByTestId('package-state')).toHaveAttribute('data-state', 'ok');
 	}
 
 	// The workflow from a file.

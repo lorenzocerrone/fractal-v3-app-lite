@@ -7,6 +7,7 @@
 	import ParameterForm from '../ParameterForm.svelte';
 	import TaskDoc from './TaskDoc.svelte';
 	import { address, stateOf, sourceWords, tasksOf, firstLine, resourceWords, removeWords } from './packages.js';
+	import { TASKS } from '../words.js';
 
 	// `entry`: the package in the status. `manifest`: its manifest. `open`: the name
 	// of the task of the address, or null.
@@ -47,24 +48,22 @@
 	<div class="row">
 		<h2>{entry.package}</h2>
 		<span class="chip">{entry.version}</span>
-		<span class="chip {state.tone}" data-testid="package-state">{state.text}</span>
+		<span class="chip {state.tone}" data-testid="package-state" data-state={entry.environment.state} title={state.title}>{state.text}</span>
 		<span class="grow"></span>
 		{#if removing}
-			<button class="danger" disabled={Boolean(page.working)} onclick={remove}>Unregister</button>
-			<button class="quiet" onclick={() => (removing = false)}>cancel</button>
+			<button class="danger" disabled={Boolean(page.working)} onclick={remove}>{TASKS.unregisterIt}</button>
+			<button class="quiet" onclick={() => (removing = false)}>{TASKS.cancel}</button>
 		{:else}
 			{#if entry.commands.length === 1 && entry.environment.state === 'ok'}
 				<button
 					class="quiet"
 					disabled={Boolean(page.working)}
-					title="Run “{entry.commands[0]} manifest” in the environment, and register what it prints"
-					onclick={readAgain}>↻ read its manifest again</button
+					title={TASKS.readAgainTitle(entry.commands[0])}
+					onclick={readAgain}>↻ {TASKS.readAgain}</button
 				>
 			{/if}
-			<button
-				class="quiet danger"
-				title="Remove the package from the application. Its environment stays as it is."
-				onclick={() => (removing = true)}>unregister…</button
+			<button class="quiet danger" data-testid="unregister" title={TASKS.unregisterTitle} onclick={() => (removing = true)}
+				>{TASKS.unregister}</button
 			>
 		{/if}
 	</div>
@@ -79,30 +78,30 @@
 	{/each}
 
 	<dl class="facts">
-		<dt>environment</dt>
+		<dt>{TASKS.environment}</dt>
 		<dd>
 			<span class="mono" data-testid="package-bin">{entry.environment.bin}</span>
 			<div class="muted small">{sourceWords(entry.environment.source)}</div>
 		</dd>
-		<dt>{entry.commands.length === 1 ? 'command' : 'commands'}</dt>
+		<dt>{TASKS.commands(entry.commands.length)}</dt>
 		<dd class="mono">{entry.commands.join(', ') || '—'}</dd>
-		<dt>used by</dt>
+		<dt>{TASKS.usedBy}</dt>
 		<dd data-testid="package-users">
 			{#each entry.used_by as user, index}{index ? ', ' : ''}<a href={project(user.dataset)}>{user.title}</a>{:else}<span class="muted"
-					>no project</span
+					>{TASKS.noProject}</span
 				>{/each}
 		</dd>
 	</dl>
 
 	<div class="row tasks-head">
-		<span class="cap">{all.length} {all.length === 1 ? 'task' : 'tasks'}</span>
+		<h3>{TASKS.tasks(all.length)}</h3>
 		<span class="grow"></span>
 		{#if all.length > 6}
-			<input class="filter" placeholder="find a task" aria-label="find a task" bind:value={filter} />
+			<input class="filter" placeholder={TASKS.find} aria-label={TASKS.find} bind:value={filter} />
 		{/if}
 	</div>
 	{#if !manifest}
-		<div class="muted">The page reads the manifest…</div>
+		<div class="muted">{TASKS.readingManifest}</div>
 	{/if}
 	{#each shown as { task, scan, key } (key)}
 		{@const isOpen = open === task.name}
@@ -110,27 +109,27 @@
 			<a class="head" href={toggle(task)} data-sveltekit-replacestate data-sveltekit-noscroll aria-expanded={isOpen}>
 				<span class="muted caret">{isOpen ? '▾' : '▸'}</span>
 				<b class="mono">{task.name}</b>
-				{#if scan}<span class="chip offer">scan task</span>{/if}
+				{#if scan}<span class="chip offer" data-testid="scan-task" title={TASKS.scanTaskTitle}>{TASKS.scanTask}</span>{/if}
 				<span class="chip">OME-Zarr {task.ome_zarr_version}</span>
 				{#if !isOpen}<span class="muted small about">{firstLine(task)}</span>{/if}
 			</a>
 			{#if isOpen}
 				<div class="body">
 					<TaskDoc {task} {reference} />
-					<div class="cap">parameters</div>
+					<div class="cap">{TASKS.parameters}</div>
 					<ParameterForm schema={task.parameters} values={{}} readonly idPrefix="{key}-" />
 					{#if resourceWords(task.resources)}
-						<div class="muted small">one job needs {resourceWords(task.resources)}</div>
+						<div class="muted small">{TASKS.oneJob} {resourceWords(task.resources)}</div>
 					{/if}
 					{#if task.other_outputs}
-						<div class="muted small">The task can create nodes that its manifest does not name.</div>
+						<div class="muted small">{TASKS.otherOutputs}</div>
 					{/if}
 				</div>
 			{/if}
 		</div>
 	{/each}
 	{#if all.length && !shown.length}
-		<div class="muted">No task has “{filter}”.</div>
+		<div class="muted">{TASKS.noMatch(filter)}</div>
 	{/if}
 </section>
 
