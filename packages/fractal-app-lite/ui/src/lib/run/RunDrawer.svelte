@@ -9,11 +9,14 @@
 	// A run that goes on and that the centre does not show, as a run that another
 	// started (an agent, another window): the line says who started it, and offers it
 	// by its name at the right. It never takes the centre. A run that starts is said in
-	// a polite status region; the focus stays where it is.
+	// a polite status region; the focus stays where it is. A comparison that waits for
+	// the choice of the person is at the right too, with who asks and "Open"
+	// (`versions/CompareOffer.svelte`).
 	import { page } from '../stores/page.svelte.js';
 	import { history } from '../stores/runs.svelte.js';
 	import { inCentre, openRun, select } from '../stores/selection.svelte.js';
 	import { flow } from '../stores/workflow.svelte.js';
+	import CompareOffer from '../versions/CompareOffer.svelte';
 	import { planTotals } from './runButton.js';
 	import { stepProgress } from './progress.js';
 	import { RUNS, RUN_VIEW, RUN_STATUS, STATES, VERSIONS, runStateOf, runStateLabel } from '../words.js';
@@ -110,6 +113,7 @@
 		<span class="muted">{RUNS.noRun}</span>
 	{/if}
 	<span class="grow"></span>
+	<CompareOffer />
 	{#if offered}
 		<button
 			class="link"

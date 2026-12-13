@@ -15,8 +15,9 @@
 	const kind = $derived(inCentre(selected).kind);
 	// A view with a graph takes the room of the centre, and the centre does not
 	// scroll: what is under the graph scrolls in its own box. In a window too low for
-	// the floor of the graph and of that box, the centre scrolls.
-	const GRAPHS = ['workflow', 'run', 'changes'];
+	// the floor of the graph and of that box, the centre scrolls. A comparison takes
+	// the room of the centre too, for its two viewers.
+	const GRAPHS = ['workflow', 'run', 'changes', 'comparison'];
 	const View = $derived(VIEWS[kind]);
 	const stepIndex = $derived(flow.draft.steps.findIndex((one) => one.id === selected));
 	const scanIndex = $derived(flow.draft.scans.findIndex((one) => one.id === selected));

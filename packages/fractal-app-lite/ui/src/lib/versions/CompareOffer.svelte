@@ -1,33 +1,57 @@
 <script>
-	// A comparison waits for the choice of the person: an agent asked which of two
-	// results is the better one. The page offers to open it, and the person can put
-	// it aside; a comparison that is opened after it is offered again.
+	// The comparisons that wait for the choice of the person, in the status line (boards
+	// R and T9): an agent asked which of two results is the better one, or a person
+	// opened one. One that waits says who asks, and "Open" shows it in the centre;
+	// several say how many, and "Open" shows the history, which lists them. The page
+	// never opens one by itself. "Later" puts them aside: a comparison that is opened
+	// after it is offered again.
+	import LinkButton from '../run/LinkButton.svelte';
 	import { page } from '../stores/page.svelte.js';
-	import { ASKS } from '../words.js';
+	import { inCentre, select } from '../stores/selection.svelte.js';
+	import { ASKS, COMPARISON } from '../words.js';
 	import { asks, putAside } from './store.svelte.js';
 	import { offer } from './versions.js';
 
 	const found = $derived(page.name ? offer(page.name, asks.open, asks.aside) : null);
+	const one = $derived(found?.ids.length === 1 ? asks.open.find((comparison) => comparison.id === found.ids[0]) : null);
+	const asker = $derived(one?.author?.kind === 'agent' ? one.author.name || null : null);
+	const centre = $derived(inCentre());
+	const shown = $derived(one ? centre.kind === 'comparison' && centre.id === one.id : centre.kind === 'history');
+
+	const open = () => select(one ? { show: 'comparison', comparison: one.id } : { show: 'history' }, { link: true });
 </script>
 
 {#if found}
-	<div class="notice row offer" role="status" data-testid="compare-offer" data-ids={found.ids.join(' ')}>
-		<span class="grow">
-			<b>{found.text}</b>{#if found.question}<span data-testid="compare-question">: {found.question}</span>{/if}
-		</span>
-		<a class="button" href={found.href} data-testid="compare-open" title={found.title || null}>{ASKS.open}</a>
-		<button class="quiet" title={ASKS.laterTitle} data-testid="compare-later" onclick={() => putAside(found.ids)}
-			>{ASKS.later}</button
+	<span class="offer" data-testid="compare-offer" data-ids={found.ids.join(' ')} title={found.title || null}>
+		{#if asker}<span class="chip accent" data-testid="compare-asker">{asker}</span><span aria-hidden="true">·</span>{/if}
+		<span>{one ? COMPARISON.waits : COMPARISON.waitsMany(found.ids.length)}</span>
+		<LinkButton
+			class={shown ? 'in-centre' : ''}
+			aria-current={shown ? 'true' : undefined}
+			title={one ? COMPARISON.openTitle : COMPARISON.openManyTitle}
+			data-testid="compare-open"
+			onclick={open}>{ASKS.open}</LinkButton
 		>
-	</div>
+		<LinkButton class="later" title={ASKS.laterTitle} data-testid="compare-later" onclick={() => putAside(found.ids)}>{ASKS.later}</LinkButton>
+	</span>
 {/if}
 
 <style>
 	.offer {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		min-width: 0;
+		color: var(--muted);
+	}
+	.offer > :global(*) {
 		flex: none;
-		gap: 8px;
-		margin: 8px 12px 0;
-		background: var(--accent-soft);
-		color: var(--ink);
+	}
+	.offer :global(.in-centre) {
+		text-decoration-color: var(--ink);
+	}
+	.offer :global(.later) {
+		font-weight: var(--weight-normal);
+		color: var(--muted);
 	}
 </style>

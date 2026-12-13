@@ -1,6 +1,11 @@
-// The comparison of two labels of one image, for the page that shows it
-// (`routes/compare/[name]`). Pure functions, with tests for `node --test`.
+// The comparison of two labels of one image, for the centre of the workspace that
+// shows it (`centre/ComparisonView.svelte`) and for the table of the comparisons in
+// the history. Pure functions, with tests for `node --test`.
 import { viewTarget } from '../viewer/window.js';
+import { diff } from '../workflow/diff.js';
+import { normal } from '../workflow/normal.js';
+import { nothing, writeQuery } from '../stores/query.js';
+import { madeBy } from '../workspace/made.js';
 
 /** The two results of a comparison: the key that the server gives each, and its letter on the page. */
 export const SIDES = [
@@ -9,12 +14,13 @@ export const SIDES = [
 ];
 
 /**
- * The address of the page of the comparisons of a dataset: one comparison with its
- * `id`, and with none the list of them, where a person opens a new one.
+ * The address of the comparisons of a dataset: the workspace of its project, with one
+ * comparison in the centre with its `id`, and with none the history, which lists them
+ * and where a person opens a new one.
  */
 export function compareAddress(dataset, id = null) {
-	const page = `/compare/${encodeURIComponent(dataset)}`;
-	return id ? `${page}?${new URLSearchParams({ id })}` : page;
+	const query = id ? { ...nothing(), show: 'comparison', comparison: id } : { ...nothing(), show: 'history' };
+	return `/projects/${encodeURIComponent(dataset)}${writeQuery(query)}`;
 }
 
 /**
@@ -70,3 +76,94 @@ export function request({ question, image, a, b }) {
 	if (!text || !image || !a || !b || a === b) return null;
 	return { question: text, image, a: { node: a, note: '' }, b: { node: b, note: '' } };
 }
+
+/**
+ * The state of a comparison in the history and in its view: { kind, letter }.
+ * `kind`: 'waiting', or 'kept' with the letter of the side that the person kept.
+ */
+export const stateOf = (comparison) => {
+	const letter = keptLetter(comparison);
+	return letter ? { kind: 'kept', letter } : { kind: 'waiting', letter: null };
+};
+
+/**
+ * What the page knows of a side of a comparison from the node record of its label:
+ * { run, step }. `run`: the id of the run that made it, or null (a label that a
+ * person brought, or a scan found); `step`: the id of the step that made it, or null.
+ * `steps`: the steps of the workflow of now, which tell the step of a node that has
+ * no owner, by its task.
+ */
+export function madeOf(node, steps = []) {
+	if (!node || node.provenance?.scan) return { run: null, step: null };
+	const at = madeBy(node, steps);
+	return { run: node.job_mark?.run ?? null, step: node.owner ?? (at < 0 ? null : steps[at].id) };
+}
+
+/** The parameter rows of the changes from one workflow to another, and how many
+ * other parts and entries changed. */
+function parameterRows(changes, steps) {
+	const rows = [];
+	let more = 0;
+	for (const one of changes) {
+		if (one.change !== 'changed' || one.kind !== 'step') {
+			more += Math.max(1, one.parts.length);
+			continue;
+		}
+		for (const part of one.parts) {
+			if (!part.what.startsWith('parameter ')) {
+				more++;
+				continue;
+			}
+			rows.push({ steps: steps(one.id), parameter: part.what.slice('parameter '.length), a: part.before, b: part.after });
+		}
+	}
+	return { rows, more };
+}
+
+/**
+ * What differs between the two sides of a comparison (board R): each side is a node,
+ * a node says the run that made it, and a run holds its workflow. `sides`: the two
+ * sides, A then B, each { letter, run, step, workflow } (`madeOf`, and the workflow
+ * of the run, null while the page reads it).
+ *
+ * The answer: { state, missing, rows, more, sameRun }.
+ * - `state`: 'no-run' when a side has no run (`missing`: their letters), 'reading'
+ *   while a workflow is not read, else 'ready'.
+ * - `rows`: one for each parameter that differs, by `diff.js`: { steps, parameter, a,
+ *   b }, `steps` the step of the row in each workflow ({ id, name, index }, one when
+ *   it is one step). When two steps made the two sides, their parameters are compared
+ *   first; then each step that both workflows hold.
+ * - `more`: how many other things differ (a step added, an input, a task).
+ * - `sameRun`: one run made both sides.
+ */
+export function differs(sides) {
+	const missing = sides.filter((side) => !side.run).map((side) => side.letter);
+	if (missing.length) return { state: 'no-run', missing, rows: [], more: 0, sameRun: false };
+	if (sides.some((side) => !side.workflow)) return { state: 'reading', missing: [], rows: [], more: 0, sameRun: false };
+	const [a, b] = sides.map((side) => ({ ...side, workflow: normal(side.workflow) }));
+	const stepOf = (side, id) => {
+		const index = side.workflow.steps.findIndex((one) => one.id === id);
+		return index < 0 ? null : { id, name: side.workflow.steps[index].name || id, index, step: side.workflow.steps[index] };
+	};
+	const plain = ({ id, name, index }) => ({ id, name, index });
+	const rows = [];
+	let more = 0;
+	// Two steps made the two sides: their parameters, as if one step.
+	const [one, two] = [stepOf(a, a.step), stepOf(b, b.step)];
+	if (one && two && one.id !== two.id) {
+		const only = (found) => ({ scans: [], steps: [{ ...found.step, id: 'made', name: '' }], filters: {}, sources: {} });
+		const found = parameterRows(diff(only(one), only(two)), () => [plain(one), plain(two)]);
+		rows.push(...found.rows);
+	}
+	const found = parameterRows(diff(a.workflow, b.workflow), (id) => {
+		const [here, there] = [stepOf(a, id), stepOf(b, id)];
+		return [plain(there ?? here)];
+	});
+	rows.push(...found.rows);
+	more += found.more;
+	return { state: 'ready', missing: [], rows, more, sameRun: a.run === b.run };
+}
+
+/** The values of the rows of `differs` for one side (`a` or `b`), for the head of
+ * that side: [{ parameter, value }], at most `count`. */
+export const valuesOf = (rows, key, count = 2) => rows.slice(0, count).map((row) => ({ parameter: row.parameter, value: row[key] }));

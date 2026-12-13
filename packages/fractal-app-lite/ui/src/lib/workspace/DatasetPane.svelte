@@ -23,7 +23,9 @@
 	import { planTotals } from '../run/runButton.js';
 	import { Segmented, stepColour, stateColours } from '../ui/index.js';
 	import { madeBy } from './made.js';
-	import { DATASET, FOOT, STATES } from '../words.js';
+	import { comparisonsHeld } from '../compare/store.svelte.js';
+	import { SIDES } from '../compare/comparison.js';
+	import { COMPARISON, DATASET, FOOT, STATES } from '../words.js';
 
 	let { selected = null } = $props(); // the step or the scan in the editor
 
@@ -33,6 +35,12 @@
 	// two sides of a comparison). Classes only: the look gives them a style.
 	const centre = $derived(inCentre(selected));
 	const near = $derived(related(selected).nodes);
+	// A comparison in the centre: its two labels are marked A and B, by their paths.
+	const lettered = $derived.by(() => {
+		if (centre.kind !== 'comparison') return new Map();
+		const one = comparisonsHeld()?.find((comparison) => comparison.id === centre.id);
+		return new Map(one ? SIDES.map(({ key, letter }) => [one[key].node, letter]) : []);
+	});
 	let collapsed = $state(new Set());
 	let synced = $state(null);
 	let box = $state(null); // the element that scrolls the tree
@@ -338,6 +346,11 @@
 					{#if row.mark}<span class="mark" style={markColours(row.mark)} title={row.mark.title}
 							>{row.mark.text}<span class="box" aria-hidden="true"></span></span
 						>{/if}
+					{#if !one.ghost && lettered.has(one.path)}
+						<b class="side" title={COMPARISON.sideTitle(lettered.get(one.path))} data-testid="tree-side"
+							data-side={lettered.get(one.path).toLowerCase()}>{lettered.get(one.path)}</b
+						>
+					{/if}
 				</div>
 			{/each}
 			<div style:height="{shown.after}px"></div>
@@ -475,6 +488,14 @@
 		border-radius: 2px;
 		background: var(--soft, var(--accent-soft));
 		border: 1.5px solid var(--strong, var(--accent));
+	}
+	/* A side of the comparison in the centre: its letter. */
+	.side {
+		flex: none;
+		min-width: 12px;
+		text-align: right;
+		font-size: var(--text-sm);
+		font-weight: var(--weight-title);
 	}
 	.caret {
 		flex: none;

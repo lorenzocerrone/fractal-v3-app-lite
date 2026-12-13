@@ -198,10 +198,8 @@ export const PLATE = {
 // The words of the comparison: two results that no number tells apart, side by
 // side, and the choice of a person.
 
-/** The page of the comparisons of a project, and of one comparison. */
+/** A comparison in the centre, and the form of a new one (`COMPARISON` has the rest). */
 export const COMPARE = {
-	title: 'Compare',
-	back: 'Back to the project',
 	all: 'All comparisons',
 	asks: (name) => `${name} asks`,
 	image: 'Image',
@@ -211,13 +209,10 @@ export const COMPARE = {
 	withLabelsTitle: 'The image, with the label of each side over it.',
 	imageOnly: 'Image only',
 	imageOnlyTitle: 'The image alone, with no label over it.',
-	together: 'Drag to move, wheel to zoom: the two views move together.',
 	keep: (letter) => `Keep ${letter}`,
 	keepTitle: (letter) => `Choose ${letter} as the better result. The choice is final.`,
 	kept: 'Kept',
 	notKept: 'Not kept',
-	open: 'Waiting for your choice',
-	chosen: (letter) => `You kept ${letter}`,
 	alreadyChosen: 'This comparison already had its choice: it stands.',
 	labelMissing: 'The viewer did not find this label on the image.',
 	labelElsewhere: 'The viewer cannot draw this label over the image: it shows the image alone.',
@@ -225,18 +220,6 @@ export const COMPARE = {
 	cannotOpen: 'The viewer cannot open this image',
 	loadAgain: 'Load again',
 	loadAgainTitle: 'Ask where the files are again, and load the two viewers again.',
-	loading: 'Loading…',
-	noProject: (name) => `No project ${name}`,
-	noProjectHelp: 'The application knows no project with this name.',
-	toProjects: 'Go to the projects',
-	none: (id) => `No comparison ${id}`,
-	noneHelp: 'This project has no comparison with this name.',
-	openOnes: 'Waiting for a choice',
-	noneOpen: 'No comparison waits for a choice.',
-	chosenOnes: 'Chosen',
-	openIt: 'Open',
-	fresh: 'New comparison',
-	freshHelp: 'Two labels of one image, side by side. You keep the better one.',
 	nothingToCompare: 'No image has two labels yet: a comparison needs two labels of one image.',
 	labelOf: (letter) => `Label ${letter}`,
 	choose: 'Choose…',
@@ -993,4 +976,50 @@ export const STEP_RUNS = {
 	exampleNone: 'No output of this step exists yet: a run makes one.',
 	another: (type) => `Another ${type === 'table' ? 'table' : 'image'}`,
 	showNode: 'Show the node in the centre'
+};
+
+// A comparison of two results in the centre (boards R and T9), the line of the ones
+// that wait in the status line, and the table of the comparisons in the history
+// (boards O and T7).
+export const COMPARISON = {
+	title: 'Comparisons',
+	allTitle: 'Every comparison of the project, in the history',
+	waiting: 'waiting',
+	waitingTitle: 'Waiting for the choice of a person',
+	kept: (letter) => `${letter} kept`,
+	keptTitle: (letter) => `A person kept ${letter}: the choice is final`,
+	together: 'views move together',
+	togetherTitle: 'Drag to move, wheel to zoom: the two views move together.',
+	differs: 'Differs',
+	differsTitle: 'The parameters that differ between the workflows of the runs that made A and B',
+	step: 'Step',
+	parameter: 'Parameter',
+	nothingElse: 'nothing else',
+	more: (count) => `${count} more ${count === 1 ? 'change' : 'changes'}`,
+	same: 'The same parameters',
+	sameRun: (run) => `Both made in ${run}`,
+	noRun: (letters) => `${letters.join(' and ')}: made by no run`,
+	noRunTitle: 'A label that no run of the workflow made, as one that a person brought: no parameter to compare',
+	reading: 'Reading the runs…',
+	changes: 'Changes',
+	changesTitle: 'Show the changes between the workflows of the two runs',
+	run: (label) => label,
+	runTitle: 'Show the run that made this side',
+	sideTitle: (letter) => `${letter} of the comparison in the centre`,
+	missing: (id) => `No comparison ${id}`,
+	loading: 'Loading the comparison…',
+	// The status line.
+	waits: 'waiting for your choice',
+	waitsMany: (count) => `${count} comparisons waiting for your choice`,
+	openTitle: 'Show the comparison in the centre',
+	openManyTitle: 'Show the comparisons in the history',
+	// The table of the history.
+	comparison: 'Comparison',
+	by: 'By',
+	state: 'State',
+	none: 'No comparison yet.',
+	fresh: 'New comparison',
+	freshTitle: 'Two labels of one image side by side: you keep the better one',
+	cancel: 'Cancel',
+	openRow: 'Show the comparison in the centre'
 };

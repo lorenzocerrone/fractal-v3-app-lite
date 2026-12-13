@@ -47,12 +47,12 @@ test('the offer opens the one comparison that waits, or the list of them', () =>
 	const two = { id: 'c2', question: 'Which label?', author: { kind: 'person' }, state: 'open' };
 	assert.equal(offer('demo', []), null);
 	const single = offer('demo', [one]);
-	assert.equal(single.href, '/compare/demo?id=c1');
+	assert.equal(single.href, '/projects/demo?show=comparison&comparison=c1');
 	assert.match(single.text, /^Claude asks/);
 	assert.equal(single.question, 'Which threshold?');
 	assert.deepEqual(single.ids, ['c1']);
 	const both = offer('demo', [one, two]);
-	assert.equal(both.href, '/compare/demo');
+	assert.equal(both.href, '/projects/demo?show=history');
 	assert.deepEqual(both.ids, ['c1', 'c2']);
 	// One that the person put aside is not offered again; a new one is.
 	assert.deepEqual(offer('demo', [one, two], ['c1']).ids, ['c2']);
