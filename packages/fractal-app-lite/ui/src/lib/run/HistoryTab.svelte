@@ -14,8 +14,9 @@
 	import { flow } from '../stores/workflow.svelte.js';
 	import { Segmented } from '../ui/index.js';
 	import { versions, readWorkflowOf } from '../versions/store.svelte.js';
-	import { authorMark, historyRows, againstWords, dayTime, changesOf, showChanges } from '../versions/versions.js';
+	import { historyRows, againstWords, dayTime, changesOf, showChanges } from '../versions/versions.js';
 	import LinkButton from './LinkButton.svelte';
+	import By from '../agent/By.svelte';
 	import { duration } from './times.js';
 	import { TONE } from './words.js';
 	import { HISTORY, RUNS, STATES, runStateOf, runStateLabel } from '../words.js';
@@ -80,7 +81,6 @@
 				<tbody>
 					{#each shown as row (row.key)}
 						{@const run = row.kind === 'run' ? row.of : null}
-						{@const mark = authorMark(row.of.author)}
 						{@const count = against[row.key]}
 						<tr
 							class="pick"
@@ -108,9 +108,7 @@
 									></span
 								></td
 							>
-							<td><span class="chip {mark.kind === 'agent' ? 'accent' : ''}" title={mark.title} data-testid="history-by" data-kind={mark.kind}
-									>{mark.label}</span
-								></td>
+							<td><By author={row.of.author} data-testid="history-by" /></td>
 							<td
 								>{#if run}<span
 										class="state {run.error ? 'refuse' : TONE[run.state]}"

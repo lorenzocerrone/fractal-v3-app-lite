@@ -8,6 +8,7 @@
 	// region of the status line (`onsay`).
 	import { untrack } from 'svelte';
 	import LinkButton from '../run/LinkButton.svelte';
+	import AgentMark from '../agent/AgentMark.svelte';
 	import { page } from '../stores/page.svelte.js';
 	import { inCentre, select } from '../stores/selection.svelte.js';
 	import { ASKS, COMPARISON } from '../words.js';
@@ -44,7 +45,7 @@
 
 {#if found}
 	<span class="offer" data-testid="compare-offer" data-ids={found.ids.join(' ')} title={found.title || null}>
-		{#if asker}<span class="chip accent" data-testid="compare-asker">{asker}</span><span aria-hidden="true">·</span>{/if}
+		{#if asker}<AgentMark name={asker} data-testid="compare-asker" /><span aria-hidden="true">·</span>{/if}
 		<span>{one ? COMPARISON.waits : COMPARISON.waitsMany(found.ids.length)}</span>
 		<LinkButton
 			class={shown ? 'in-centre' : ''}

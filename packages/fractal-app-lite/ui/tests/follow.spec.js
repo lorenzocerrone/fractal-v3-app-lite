@@ -1,6 +1,6 @@
 // The page follows an agent: a workflow that an agent writes is in the page at once,
-// as one change of the undo; the activity line says what the agent wrote and what
-// its preview found; and when the agent writes while an edit of the page waits, the
+// as one change of the undo; the button of the agent says what the agent wrote and
+// what its preview found, and lists what it did; and when the agent writes while an edit of the page waits, the
 // page saves nothing until the person takes theirs or keeps the draft.
 import { test, expect } from '@playwright/test';
 import { demo, openProject, openStep, outlineRow, dropFocus, runButton } from './helpers.js';
@@ -38,7 +38,9 @@ function addTrial(workflow) {
 	workflow.steps.push({ ...segment, id: 'trial', name: 'Trial', parameters: { label_name: 'trial', threshold: 0.7 } });
 }
 
-const line = (page) => page.getByTestId('agent-line');
+// What the button of the agent says it did last, with the time after it.
+const line = (page) => page.getByTestId('agent-doing');
+const button = (page) => page.getByTestId('agent-button');
 const theirs = (page) => page.getByTestId('theirs');
 const undo = async (page) => {
 	await dropFocus(page);
@@ -50,25 +52,37 @@ test('a write and a preview of an agent are in the page, and undo takes the writ
 	await demo(request, name);
 	const claude = await agent(request, name);
 	await openProject(page, name);
-	// A project that only a person edits has no activity line.
-	await expect(page.getByTestId('agent-activity')).toHaveCount(0);
+	// A project that only a person edits has no button of an agent.
+	await expect(button(page)).toHaveCount(0);
 
-	// The agent adds a step: the outline has it, and the line says so.
+	// The agent adds a step: the outline has it, and the button says so, with the
+	// mark of the agent; the status region says it too.
 	await claude.write(addTrial);
 	await expect(outlineRow(page, 'Trial')).toHaveCount(1);
-	await expect(line(page)).toHaveAttribute('data-action', 'write');
-	await expect(line(page)).toHaveText('Claude added the step Trial');
+	await expect(button(page)).toHaveAttribute('data-action', 'write');
+	await expect(button(page).locator('[data-kind="agent"]')).toHaveText('Claude');
+	await expect(line(page)).toContainText(/^added the step Trial · /);
+	await expect(page.getByTestId('status-said')).toHaveText('Claude added the step Trial');
 	await expect(theirs(page)).toHaveCount(0);
 
 	// The agent previews: the numbers of its preview, after its write.
 	await claude.preview();
-	await expect(line(page)).toHaveAttribute('data-action', 'preview');
-	await expect(line(page)).toContainText(/^Claude previewed: \d+ jobs?, /);
+	await expect(button(page)).toHaveAttribute('data-action', 'preview');
+	await expect(line(page)).toContainText(/^previewed: \d+ jobs?, /);
 	// They are the numbers of the Run button.
 	const [, jobs] = (await line(page).textContent()).match(/previewed: (\d+) job/);
 	await expect(runButton(page)).toHaveAttribute('data-jobs', jobs);
-	await page.getByTestId('agent-earlier').click();
-	await expect(page.getByTestId('agent-lines').locator('li')).toContainText(['Claude added the step Trial']);
+	// The button opens the list of what the agent did, the newest first.
+	await expect(button(page)).toHaveAttribute('aria-expanded', 'false');
+	await button(page).click();
+	await expect(button(page)).toHaveAttribute('aria-expanded', 'true');
+	const lines = page.getByTestId('agent-list').getByTestId('agent-line');
+	await expect(lines).toHaveCount(2);
+	await expect(lines.nth(0)).toHaveAttribute('data-action', 'preview');
+	await expect(lines.nth(1)).toContainText('added the step Trial');
+	await page.keyboard.press('Escape');
+	await expect(page.getByTestId('agent-list')).toHaveCount(0);
+	await expect(button(page)).toBeFocused();
 
 	// The page saved nothing over the write of the agent.
 	await page.waitForTimeout(800);
@@ -76,7 +90,7 @@ test('a write and a preview of an agent are in the page, and undo takes the writ
 
 	// A second write, of a parameter: its own line, and its own change of the undo.
 	await claude.write((workflow) => (workflow.steps.find((one) => one.id === 'segment').parameters.threshold = 0.3));
-	await expect(line(page)).toHaveText('Claude set threshold of the step Segment nuclei to 0.3');
+	await expect(line(page)).toContainText(/^set threshold of the step Segment nuclei to 0.3 · /);
 
 	// Undo takes back the last write of the agent, then the one before, as edits of
 	// the person: the page saves them, from the revision of the agent.
@@ -88,12 +102,13 @@ test('a write and a preview of an agent are in the page, and undo takes the writ
 	await expect.poll(async () => ids(await stored(request, name))).not.toContain('trial');
 	await expect(theirs(page)).toHaveCount(0);
 
-	// A reload: the page reads the workflow with its revision, and the line is new.
+	// A reload: the page reads the workflow with its revision, and the list is new.
 	await page.reload();
 	await expect(page.getByTestId('project-name')).toHaveText(name);
-	await expect(page.getByTestId('agent-activity')).toHaveCount(0);
+	await expect(button(page)).toHaveCount(0);
 	await claude.write(addTrial);
-	await expect(line(page)).toHaveText('Claude added the step Trial');
+	await expect(line(page)).toContainText(/^added the step Trial/);
+	await expect(button(page)).toHaveAttribute('data-count', '1');
 });
 
 test('an agent writes while an edit of the page waits: take theirs, or keep mine', async ({ page, request }) => {
@@ -124,7 +139,7 @@ test('an agent writes while an edit of the page waits: take theirs, or keep mine
 	await edit('0.6', () => claude.write(addTrial));
 	await expect(theirs(page)).toBeVisible();
 	await expect(theirs(page)).toHaveAttribute('data-author', 'Claude');
-	await expect(line(page)).toHaveText('Claude added the step Trial');
+	await expect(line(page)).toContainText(/^added the step Trial/);
 	// The notice says what they did, and not the edit of the person.
 	await expect(page.getByTestId('theirs-changes')).toHaveText('Theirs: added the step Trial.');
 	// Nothing is saved until the person chooses: the server holds the workflow of
@@ -137,7 +152,7 @@ test('an agent writes while an edit of the page waits: take theirs, or keep mine
 
 	// A second write of the agent while the person has not chosen: theirs is the last one.
 	await claude.write((workflow) => (workflow.steps.find((one) => one.id === 'trial').name = 'Trial B'));
-	await expect(line(page)).toHaveText('Claude renamed the step Trial to Trial B');
+	await expect(line(page)).toContainText(/^renamed the step Trial to Trial B/);
 
 	// The draft is in this page only: the page does not leave the project before
 	// the choice, and the notice says why. A change of the selection is no leave.

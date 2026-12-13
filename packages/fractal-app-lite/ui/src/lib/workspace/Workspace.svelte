@@ -2,9 +2,9 @@
 	// The workspace of a project, in one page: the outline of the workflow, the
 	// centre (the step in the editor, or what the selection shows), the dataset, and
 	// the status line of the runs at the bottom, with the comparisons that wait for the
-	// person. What the user selects in one pane, the others show. Above the panes: what
-	// an agent did in the project, and the choice when it wrote while the user was
-	// editing.
+	// person. What the user selects in one pane, the others show. Above the panes: the
+	// choice when an agent wrote while the user was editing. What an agent did is in
+	// the button of the top bar (`agent/AgentButton.svelte`).
 	import { untrack } from 'svelte';
 	import { afterNavigate, beforeNavigate } from '$app/navigation';
 	import { page as route } from '$app/state';
@@ -14,7 +14,6 @@
 	import { selection, select, adopt, openRun } from '../stores/selection.svelte.js';
 	import { flow, undo, redo } from '../stores/workflow.svelte.js';
 	import Handle from '../shell/Handle.svelte';
-	import ActivityLine from '../agent/ActivityLine.svelte';
 	import Theirs from '../agent/Theirs.svelte';
 	import { RAILS } from '../words.js';
 	import DatasetPane from './DatasetPane.svelte';
@@ -110,7 +109,6 @@
 <svelte:window onkeydown={keys} />
 
 <div class="workspace" bind:clientWidth={width} data-testid="workspace">
-	<ActivityLine />
 	<Theirs {held} />
 	<div class="panes">
 		{#if noOutline}

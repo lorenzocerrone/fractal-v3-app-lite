@@ -7,7 +7,7 @@
 //
 // A message also says the last write of the workflow (``workflow``) and what an agent
 // did (``activity``). The page follows a write that is not its own, see
-// ``workflow.svelte.js``, and says what the agent did in the activity line of
+// ``workflow.svelte.js``, and says what the agent did in the button of the agent of
 // ``lib/agent``.
 //
 // The page reads the comparisons that wait for the person when a message says that
@@ -32,7 +32,7 @@ let entry = 0;
 // The save of the draft of the dataset that the page left.
 let left = Promise.resolve();
 // The news of the workflow and of an agent are read one message after the other: the
-// activity line says them in the order of the server.
+// button of the agent lists them in the order of the server.
 let news = Promise.resolve();
 
 /** What every page reads at its start: the projects and the task packages. */

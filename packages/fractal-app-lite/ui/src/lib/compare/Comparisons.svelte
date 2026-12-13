@@ -9,7 +9,7 @@
 	import { data } from '../stores/data.svelte.js';
 	import { page, path } from '../stores/page.svelte.js';
 	import { inCentre, select } from '../stores/selection.svelte.js';
-	import { authorMark } from '../versions/versions.js';
+	import By from '../agent/By.svelte';
 	import { COMPARE, COMPARISON } from '../words.js';
 	import { comparable, request, stateOf } from './comparison.js';
 	import { comparisonsHeld, followComparisons, readAllComparisons } from './store.svelte.js';
@@ -139,7 +139,6 @@
 			<thead><tr><th>{COMPARISON.comparison}</th><th>{COMPARISON.by}</th><th class="num">{COMPARISON.state}</th></tr></thead>
 			<tbody>
 				{#each rows as one (one.id)}
-					{@const mark = authorMark(one.author)}
 					{@const state = stateOf(one)}
 					<tr
 						class="pick"
@@ -162,7 +161,7 @@
 								}}>{one.question}</button
 							></td
 						>
-						<td><span class="chip {mark.kind === 'agent' ? 'accent' : ''}" title={mark.title} data-kind={mark.kind}>{mark.label}</span></td>
+						<td><By author={one.author} data-testid="comparison-by" /></td>
 						<td class="num"
 							>{#if state.kind === 'kept'}<span class="kept" title={COMPARISON.keptTitle(state.letter)}>{COMPARISON.kept(state.letter)}</span
 								>{:else}<span class="waiting" title={COMPARISON.waitingTitle}>{COMPARISON.waiting}</span>{/if}</td
