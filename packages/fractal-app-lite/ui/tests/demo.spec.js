@@ -52,7 +52,7 @@ test('the demo story', async ({ page }) => {
 	await expect(runState(page)).toHaveAttribute('data-state', 'complete');
 	await show(page, 'history');
 	const last = runs.locator('tbody tr').first();
-	await expect(last.locator('td').first()).toHaveText('2');
+	await expect(last).toHaveAttribute('data-number', '2');
 	await expect(last.locator('[data-state="complete"]')).toBeVisible();
 	await show(page, 'plan');
 	await expect(page.getByTestId('run-status')).toHaveAttribute('data-kind', 'nothing');

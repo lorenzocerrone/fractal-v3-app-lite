@@ -22,6 +22,7 @@
 	import { flow } from '../stores/workflow.svelte.js';
 	import { StateChip } from '../ui/index.js';
 	import { diff } from '../workflow/diff.js';
+	import { showChanges, runVersion } from '../versions/versions.js';
 	import { runProgress } from '../workflow/graph.js';
 	import { TONE } from '../run/words.js';
 	import { OUTLINE, FOOT, RUNS, STATES, VERSIONS, WORKFLOW_VIEW, runStateOf, runStateLabel } from '../words.js';
@@ -121,7 +122,7 @@
 							title={WORKFLOW_VIEW.sinceTitle}
 							data-testid="fact-since"
 							data-count={since}
-							onclick={() => openRun(lastRun.run.run, { link: true })}>{WORKFLOW_VIEW.changes(since)}</LinkButton
+							onclick={() => select(showChanges(runVersion(lastRun.run.run)), { link: true })}>{WORKFLOW_VIEW.changes(since)}</LinkButton
 						>
 					{:else}
 						<span class="muted" data-testid="fact-since" data-count="0">{VERSIONS.same}</span>

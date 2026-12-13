@@ -1,15 +1,16 @@
 // The versions of the workflow of the dataset on the page, and the comparisons that
-// wait for the person. The panel of the versions reads the list when it opens, and
-// again when the server says that something changed while it is open; the workflow
-// of each version is read once, since a version does not change. The comparisons
-// that are open are read on each news of the server, so the page can offer them.
+// wait for the person. A view that shows the versions (the history, the changes)
+// follows them: the list is read when it opens, and again when the server says that
+// something changed while one is open. The workflow of a version is read when a view
+// needs it, once, since a version does not change. The comparisons that are open are
+// read on each news of the server, so the page can offer them.
 import { api } from '../api.js';
 import { page, path, fail } from '../stores/page.svelte.js';
-import { flow, replace, saveNow } from '../stores/workflow.svelte.js';
+import { flow, replace, saveNow, undo, takeTheirs } from '../stores/workflow.svelte.js';
 import { normal } from '../workflow/normal.js';
 
 export const versions = $state({
-	open: false, // the panel is on the page
+	open: 0, // the views on the page that follow the versions
 	list: null, // [{ id, name, time, author }], the newest first; null: not read yet
 	workflows: {}, // the workflow of each version that the page read, by id
 	saving: false
@@ -41,9 +42,7 @@ export function forgetVersions() {
 	asks.aside = [];
 }
 
-/** Read the list of the versions again, and the workflow of each one that the page
- * has not read yet. A workflow that fails to come stays "Reading…" until the next
- * read; the others are put as each one comes. */
+/** Read the list of the versions again. */
 export async function readVersions() {
 	if (!page.name) return;
 	const mine = ++reads;
@@ -57,33 +56,40 @@ export async function readVersions() {
 	}
 	if (mine !== reads || at !== entry) return;
 	versions.list = list;
-	for (const one of list) {
-		if (one.id in versions.workflows || fetching.has(one.id)) continue;
-		fetching.add(one.id);
-		api
-			.get(path(`/versions/${encodeURIComponent(one.id)}`))
-			.then((found) => {
-				if (at === entry) versions.workflows = { ...versions.workflows, [one.id]: found.workflow };
-			})
-			.catch((error) => {
-				if (at === entry) fail(error);
-			})
-			.finally(() => {
-				if (at === entry) fetching.delete(one.id);
-			});
-	}
 }
 
-export function openVersions() {
-	versions.open = true;
+/** Read the workflow of a version, once: a view needs it (a row of the history in
+ * view, a side of the changes). A workflow that fails to come is asked again at the
+ * next need. */
+export function readWorkflowOf(id) {
+	if (!page.name || !id || id in versions.workflows || fetching.has(id)) return;
+	const at = entry;
+	fetching.add(id);
+	api
+		.get(path(`/versions/${encodeURIComponent(id)}`))
+		.then((found) => {
+			if (at === entry) versions.workflows = { ...versions.workflows, [id]: found.workflow };
+		})
+		.catch((error) => {
+			if (at === entry) fail(error);
+		})
+		.finally(() => {
+			if (at === entry) fetching.delete(id);
+		});
+}
+
+/** A view of the versions is on the page: it reads the list, and follows it until
+ * the function that this returns is called. */
+export function followVersions() {
+	versions.open++;
 	readVersions();
+	return () => {
+		versions.open = Math.max(0, versions.open - 1);
+	};
 }
 
-export function closeVersions() {
-	versions.open = false;
-}
-
-/** The server says that something changed: the open panel reads its list again. */
+/** The server says that something changed: a view that follows the versions reads
+ * the list again. */
 export function versionsChanged() {
 	if (versions.open) readVersions();
 }
@@ -103,16 +109,32 @@ export async function saveVersion(name) {
 	}
 }
 
-/** A version takes the place of the workflow, as one change that undo takes back: a
- * restore is a write of the workflow. */
-export async function restoreVersion(id) {
-	const workflow = versions.workflows[id];
-	if (!workflow) return;
+/**
+ * A version takes the place of the workflow, as one change that undo takes back: a
+ * restore is a write of the workflow, sent with the revision that the page read
+ * (`If-Match`). `workflow`: the workflow of the version, when the caller holds it.
+ * The answer: { state, author }. `state`: 'restored'; 'refused' when another wrote
+ * the workflow since the page read it (the server keeps theirs, and the page takes
+ * it: nothing of the restore stays), with the name of the agent when the page knows
+ * it; or 'failed'.
+ */
+export async function restoreVersion(id, workflow = versions.workflows[id]) {
+	if (!workflow || flow.theirs) return { state: 'failed', author: null };
 	replace(normal($state.snapshot(workflow)));
 	try {
 		await saveNow();
+		return { state: 'restored', author: null };
 	} catch (error) {
-		fail(error);
+		if (!flow.theirs) {
+			fail(error);
+			return { state: 'failed', author: null };
+		}
+		const author = flow.theirs.author?.kind === 'agent' ? (flow.theirs.author.name ?? null) : null;
+		// The server refused the write: the workflow of another came first. The restore
+		// goes, and the page shows what the server holds; undo finds the draft of before.
+		undo();
+		takeTheirs();
+		return { state: 'refused', author };
 	}
 }
 

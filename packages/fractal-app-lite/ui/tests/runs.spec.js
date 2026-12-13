@@ -11,14 +11,14 @@ test('the runs come in pages', async ({ page, request }) => {
 	await show(page, 'history');
 	const rows = page.getByTestId('runs').locator('tbody tr');
 	await expect(rows).toHaveCount(50);
-	await page.getByRole('button', { name: 'load more runs' }).click();
+	await page.getByRole('button', { name: 'More runs' }).click();
 	await expect(rows).toHaveCount(60);
-	await expect(page.getByRole('button', { name: 'load more runs' })).toHaveCount(0);
+	await expect(page.getByRole('button', { name: 'More runs' })).toHaveCount(0);
 
 	// A new read of the project keeps every run, and offers no page that does not
 	// exist: the list is exactly as long as what the page asked for.
 	await page.getByRole('button', { name: 'Sync' }).click();
 	await expect(page.getByText('The sync read')).toBeVisible();
 	await expect(rows).toHaveCount(60);
-	await expect(page.getByRole('button', { name: 'load more runs' })).toHaveCount(0);
+	await expect(page.getByRole('button', { name: 'More runs' })).toHaveCount(0);
 });

@@ -61,20 +61,21 @@ test('the workflow of a run, what changed since, and the way back', async ({ pag
 	await expect(page.getByTestId('tree').locator('.node[data-mark="rerun"]')).toHaveCount(6);
 	await expect(page.getByTestId('tree').locator('.node[data-mark="deleted"]')).toHaveCount(2);
 
-	// The run of before: its workflow has two changes since, in words.
+	// The run of before: its workflow has two changes since, and they open the changes.
 	await show(page, 'run');
 	const changes = page.getByTestId('run-workflow-changes');
-	await expect(changes).toContainText('2 changes since');
+	await expect(changes).toHaveAttribute('data-count', '2');
 	await changes.click();
-	const copy = page.getByTestId('run-workflow');
-	await expect(copy).toContainText('parameter threshold');
-	await expect(copy.locator('.part', { hasText: 'parameter threshold' })).toContainText('0.5');
-	await expect(copy.locator('.part', { hasText: 'parameter threshold' })).toContainText('0.3');
-	await expect(copy).toContainText('In the run, not in the workflow now');
+	const view = page.getByTestId('changes-view');
+	await expect(page.getByTestId('centre')).toHaveAttribute('data-show', 'changes');
+	const threshold = view.locator('[data-testid="change-row"][data-id="segment"][data-what="threshold"]');
+	await expect(threshold.locator('.before')).toHaveText('0.5');
+	await expect(threshold.locator('.after')).toHaveText('0.3');
+	await expect(view.locator('[data-testid="change-row"][data-id="well_table"]')).toHaveAttribute('data-change', 'removed');
 
 	// "Restore" brings the workflow of the run back, and undo takes the restore back.
-	await copy.getByRole('button', { name: 'Restore this workflow' }).click();
-	await expect(page.getByTestId('run-workflow-same')).toBeVisible();
+	await view.getByTestId('restore').click();
+	await expect(view).toHaveAttribute('data-count', '0');
 	await expect
 		.poll(async () => {
 			const flow = await stored(request);
@@ -83,7 +84,7 @@ test('the workflow of a run, what changed since, and the way back', async ({ pag
 		.toEqual([4, 0.5]);
 	await expect(page.getByTestId('run-status')).toHaveAttribute('data-kind', 'nothing');
 	await page.getByRole('button', { name: 'undo', exact: true }).click();
-	await expect(page.getByTestId('run-workflow-changes')).toContainText('2 changes since');
+	await expect(view).toHaveAttribute('data-count', '2');
 	await expect.poll(async () => (await stored(request)).steps.length).toBe(3);
 
 	// A second run, with the workflow as it is now. Every run is in the history, and
