@@ -44,10 +44,19 @@ async function withFiles(dataset, read) {
 
 const pathOf = (path) => path.split('/').map(encodeURIComponent).join('/');
 
-/** The attributes of the group of a node. */
+/**
+ * The group of a node, and the way to open its arrays: Zarr v3 first, as the
+ * application writes, and v2 when the group has no `zarr.json`. One request for a
+ * group of v3, where `zarr.open` asks v2 first.
+ */
 async function groupOf(base, path) {
-	const root = zarr.root(new zarr.FetchStore(base));
-	return zarr.open(root.resolve(path), { kind: 'group' });
+	const location = zarr.root(new zarr.FetchStore(base)).resolve(path);
+	try {
+		return { group: await zarr.open.v3(location, { kind: 'group' }), open: zarr.open.v3 };
+	} catch (error) {
+		if (!(error instanceof zarr.NotFoundError)) throw error;
+		return { group: await zarr.open.v2(location, { kind: 'group' }), open: zarr.open.v2 };
+	}
 }
 
 /**
@@ -56,12 +65,12 @@ async function groupOf(base, path) {
  * when the plane is not too large, `values` and the channel (`{ label, window }`).
  */
 async function readLevel(base, path) {
-	const group = await groupOf(base, path);
+	const { group, open } = await groupOf(base, path);
 	const multiscale = multiscalesOf(group.attrs);
 	if (!multiscale) throw new Error(`${path} has no multiscales`);
 	const levels = levelsOf(multiscale);
-	const coarsest = await zarr.open(group.resolve(levels.coarsest), { kind: 'array' });
-	const finest = levels.count > 1 ? await zarr.open(group.resolve(levels.finest), { kind: 'array' }) : coarsest;
+	const coarsest = await open(group.resolve(levels.coarsest), { kind: 'array' });
+	const finest = levels.count > 1 ? await open(group.resolve(levels.finest), { kind: 'array' }) : coarsest;
 	const axes = axesOf(multiscale, coarsest.shape.length);
 	const plane = planeOf(coarsest.shape, axes);
 	const full = planeOf(finest.shape, axesOf(multiscale, finest.shape.length));
@@ -97,7 +106,7 @@ export function readPicture(dataset, path, image = null) {
  */
 export function readTable(dataset, path) {
 	return withFiles(dataset, async (base) => {
-		const group = await groupOf(base, path);
+		const { group } = await groupOf(base, path);
 		const format = formatOf(group.attrs);
 		if (!readable(format)) return { format };
 		const file = await asyncBufferFromUrl({ url: `${base}/${pathOf(path)}/table.parquet` });

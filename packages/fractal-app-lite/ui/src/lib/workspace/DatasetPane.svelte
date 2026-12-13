@@ -64,13 +64,6 @@
 	// A node goes to the centre: a click on its row or on its well, the keys.
 	const show = (key) => select({ node: key, show: 'node' });
 
-	// An address that names a node and nothing else for the centre shows the node: a
-	// link from another page, or the record of before. An address that names a step
-	// shows the step.
-	$effect(() => {
-		if (selection.node && !selection.show && !selection.step) untrack(() => select({ show: 'node' }, { replace: true }));
-	});
-
 	// The mark of the lens on a row: a small box in the colour of the state that it
 	// says (or of the lens: blue, and green for what a step made), and its words.
 	function markColours(mark) {

@@ -35,7 +35,8 @@
 	});
 	$effect(() => {
 		if (!over || !objects) return;
-		const colour = rgbOf(getComputedStyle(over).getPropertyValue('--accent-soft')) ?? [216, 233, 255];
+		const colour = rgbOf(getComputedStyle(over).getPropertyValue('--accent-soft'));
+		if (!colour) return;
 		const factor = factorOf(objects.plane);
 		const [width, height] = [objects.plane.width * factor, objects.plane.height * factor];
 		const values = enlarge(objects.values, objects.plane.width, objects.plane.height, factor);
@@ -60,8 +61,14 @@
 		data-width={main.plane.width}
 		data-height={main.plane.height}
 	>
-		{#if image}<canvas bind:this={under}></canvas>{/if}
-		{#if objects}<canvas class="objects" class:hidden={image && shown === 'image'} bind:this={over}></canvas>{/if}
+		{#if image}<canvas role="img" aria-label={PREVIEW.pictureLabel} bind:this={under}></canvas>{/if}
+		{#if objects}<canvas
+				class="objects"
+				class:hidden={image && shown === 'image'}
+				role="img"
+				aria-label={PREVIEW.objectsLabel}
+				bind:this={over}
+			></canvas>{/if}
 	</div>
 	<div class="foot">
 		<span class="muted size">{PREVIEW.size(main.plane, main.full)}</span>

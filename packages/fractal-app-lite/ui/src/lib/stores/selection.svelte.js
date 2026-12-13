@@ -9,6 +9,7 @@ import { goto } from '$app/navigation';
 import { FILLED } from '../centre/views.js';
 import { asks } from '../versions/store.svelte.js';
 import { data } from './data.svelte.js';
+import { flow } from './workflow.svelte.js';
 import { readQuery, writeQuery, historyMode, nothing, centreOf, relatedOf } from './query.js';
 
 export const selection = $state(nothing());
@@ -44,11 +45,16 @@ export function select(patch, { link = false, replace = false } = {}) {
 	}).catch(() => {});
 }
 
-/** The address of the page changed: the selection is what it names. */
+/**
+ * The address of the page changed: the selection is what it names. An address that
+ * the page did not write, and that names a node and nothing else for the centre (a
+ * link, the first load), shows the node, one time.
+ */
 export function adopt(url) {
 	const found = readQuery(url.search);
 	const query = writeQuery(found);
-	if (asked.has(query)) {
+	const ours = asked.has(query);
+	if (ours) {
 		if (query !== latest) {
 			asked.delete(query);
 			return;
@@ -56,6 +62,7 @@ export function adopt(url) {
 		asked.clear();
 	}
 	Object.assign(selection, found);
+	if (!ours && found.node && !found.show && !found.step) select({ show: 'node' }, { replace: true });
 }
 
 /** The page left the project: nothing is selected. */
@@ -73,7 +80,7 @@ export const inCentre = (step = selection.step) => centreOf(selection, FILLED, s
 
 /** What is related to the centre: `{ steps, nodes }`, the rows that the side panes mark. */
 export const related = (step = selection.step) =>
-	relatedOf(inCentre(step), { nodes: data.nodes, comparisons: asks.open });
+	relatedOf(inCentre(step), { nodes: data.nodes, comparisons: asks.open, steps: flow.draft?.steps ?? [] });
 
 /**
  * Show a run in the centre, with its jobs. `run`: its id, or null for the run that the

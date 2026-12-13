@@ -102,6 +102,11 @@ test('what is related to the centre: the step of a node, the sides of a comparis
 	});
 	assert.deepEqual(relatedOf({ kind: 'comparison', id: 'c9' }, { nodes, comparisons }), none);
 	assert.deepEqual(relatedOf({ kind: 'step', id: 'segment' }, { nodes }), none);
+	// A node that the next run makes again has no owner: its task tells its step.
+	const again = [{ path: 'p/A/1/0/labels/d', id: null, provenance: { task: { package: 'x', name: 'seg' } } }];
+	const steps = [{ id: 'convert', task: { package: 'x', name: 'convert' } }, { id: 'segment', task: { package: 'x', name: 'seg' } }];
+	assert.deepEqual(relatedOf({ kind: 'node', id: 'p/A/1/0/labels/d|' }, { nodes: again, steps }), { steps: ['segment'], nodes: [] });
+	assert.deepEqual(relatedOf({ kind: 'node', id: 'p/A/1/0/labels/d|' }, { nodes: again }), none);
 });
 
 test('another view of the centre is a place in the history', () => {

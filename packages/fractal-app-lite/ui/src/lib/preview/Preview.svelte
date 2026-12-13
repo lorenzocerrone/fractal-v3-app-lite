@@ -28,18 +28,28 @@
 	let reading = $state(true);
 	let note = $state(''); // what the head says beside the title
 
+	// The record of the node comes again at each refresh of the nodes: the preview
+	// reads again only when its path, its kind or its image change.
+	const path = $derived(node.path);
 	const kind = $derived(PICTURED.includes(node.type) ? 'picture' : 'table');
 	const image = $derived(imageOfLabel(node, parent));
 
+	// The read starts after a short wait: the keys of the tree go through many nodes,
+	// and only the one where they stop is read.
+	const WAIT = 150;
+
 	$effect(() => {
-		const [name, path, under, what] = [dataset, node.path, image, kind];
+		const [name, where, under, what] = [dataset, path, image, kind];
 		let gone = false;
 		found = null;
 		error = null;
 		reading = true;
 		note = '';
-		import('./read.js')
-			.then((read) => (what === 'picture' ? read.readPicture(name, path, under) : read.readTable(name, path)))
+		new Promise((done) => setTimeout(done, WAIT))
+			.then(() => (gone ? null : import('./read.js')))
+			.then((read) =>
+				!read ? null : what === 'picture' ? read.readPicture(name, where, under) : read.readTable(name, where)
+			)
 			.then((answer) => {
 				if (!gone) found = answer;
 			})

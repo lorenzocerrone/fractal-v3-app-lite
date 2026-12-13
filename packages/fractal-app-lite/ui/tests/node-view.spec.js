@@ -5,7 +5,7 @@
 import { test, expect } from '@playwright/test';
 import { copyFileSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { demo, finishRun, openProject } from './helpers.js';
+import { demo, finishRun, openProject, outlineRow } from './helpers.js';
 
 const centre = (page) => page.getByTestId('centre');
 const detail = (page) => page.getByTestId('node-detail');
@@ -120,6 +120,9 @@ test('the first rows of a table in Parquet, and no rows of another format', asyn
 	await expect(centre(page)).toHaveAttribute('data-show', 'node');
 	await expect(detail(page).getByTestId('node-mark')).toHaveAttribute('data-state', 'rerun');
 	await expect(detail(page).getByTestId('node-next-run')).toHaveAttribute('data-state', 'rerun');
+	// The next run makes it again, so it has no owner: its task tells the step that
+	// made it, which the outline marks.
+	await expect(outlineRow(page, 'Measure')).toHaveClass(/centre-related/);
 	await expect(preview(page)).toHaveAttribute('data-kind', 'table');
 	await expect(preview(page)).toHaveAttribute('data-state', 'shown');
 	const rows = preview(page).getByTestId('preview-table');
@@ -134,6 +137,17 @@ test('the first rows of a table in Parquet, and no rows of another format', asyn
 	await expect(rows).toHaveAttribute('data-columns', '8');
 	await expect(rows.locator('thead th').last()).toHaveText('phase');
 	await expect(rows.locator('tbody tr').first().locator('td').last()).toHaveText('G1');
+
+	// A write of the workflow makes the page read the nodes again: the preview is the
+	// same, and reads nothing again (its columns stay).
+	const reads = [];
+	page.on('request', (one) => one.url().includes('/tables/') && reads.push(one.url()));
+	workflow.steps.find((step) => step.id === 'segment').parameters.threshold = 0.35;
+	await api.put(`/datasets/${name}/workflow`, workflow);
+	await expect.poll(async () => (await page.getByTestId('lens-words').textContent()) ?? '').toContain('re-run');
+	await page.waitForTimeout(1000);
+	await expect(rows).toHaveAttribute('data-columns', '8');
+	expect(reads).toEqual([]);
 
 	// A table of regions in AnnData: no rows, and the record says why.
 	await row(page, `${ROIS}|`).click();

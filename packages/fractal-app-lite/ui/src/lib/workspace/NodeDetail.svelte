@@ -28,9 +28,9 @@
 	} from '../viewer/window.js';
 	import LinkButton from '../run/LinkButton.svelte';
 	import Preview, { hasPreview } from '../preview/Preview.svelte';
-	import { StateChip, stepColour } from '../ui/index.js';
+	import { StateChip, stepColour, stateColours } from '../ui/index.js';
 	import { TONE } from '../run/words.js';
-	import { NODE_RECORD as WORDS, NODE_VIEW, ACTIONS, FOOT, runStateOf, runStateLabel } from '../words.js';
+	import { NODE_RECORD as WORDS, NODE_VIEW, ACTIONS, FOOT, STATES, runStateOf, runStateLabel } from '../words.js';
 	import { madeBy, inputsOf } from './made.js';
 
 	// `node`: a node record, or a node that the next run creates (`ghost`). `marks`:
@@ -57,6 +57,11 @@
 	// What the next run does to the node, and to each of its inputs.
 	const fate = $derived(marks.get(nodeKey(node)) ?? null);
 	const fateWord = (mark) => (mark.state === 'rerun' ? FOOT.madeAgain : mark.text);
+	// Its colours: the ones of its state in the scale of the page, as the tree has them.
+	function fateColours(mark) {
+		const { strong, soft } = stateColours(STATES[mark.state]?.scale);
+		return `--strong: ${strong}; --soft: ${soft}`;
+	}
 
 	// The run of the node, when the page has it in its list.
 	const run = $derived(node.job_mark && !isScan ? history.runs.find((one) => one.run === node.job_mark.run) : null);
@@ -140,7 +145,7 @@
 			<span class="exists" title={NODE_VIEW.existsTitle}>{NODE_VIEW.exists}</span>
 		{/if}
 		{#if fate && !node.ghost}
-			<span class="fate {fate.state}" data-testid="node-mark" data-state={fate.state ?? null} title={fate.title}
+			<span class="fate" style={fateColours(fate)} data-testid="node-mark" data-state={fate.state ?? null} title={fate.title}
 				>{fateWord(fate)}</span
 			>
 		{/if}
@@ -353,7 +358,7 @@
 											</td>
 											<td class="num nowrap">
 												{#if mark}
-													<span class="fate {mark.state}" title={mark.title}>{fateWord(mark)}</span>
+													<span class="fate" style={fateColours(mark)} title={mark.title}>{fateWord(mark)}</span>
 												{:else if has(nodeKey(one))}
 													<StateChip state="exists" quiet>{NODE_VIEW.exists}</StateChip>
 												{/if}
@@ -380,7 +385,7 @@
 								<tr class="next" data-testid="node-next-run" data-state={fate.state ?? null}>
 									<td><strong>{NODE_VIEW.nextRun}</strong></td>
 									<td class="muted">{NODE_VIEW.notStarted}</td>
-									<td class="num"><span class="fate {fate.state}" title={fate.title}>{fateWord(fate)}</span></td>
+									<td class="num"><span class="fate" style={fateColours(fate)} title={fate.title}>{fateWord(fate)}</span></td>
 								</tr>
 							{/if}
 							{#if run}
@@ -448,26 +453,15 @@
 		font-weight: var(--weight-bold);
 		white-space: nowrap;
 	}
-	/* What the next run does: "made again" is the pale blue with its line, as a card
-	   that runs next; the other fates say their word in their colour. */
+	/* What the next run does: its word, dark, on the pale of its state with its line
+	   (`stateColours`): "made again" is the pale blue of what runs next. */
 	.fate {
 		padding: 1px 7px;
 		border-radius: 4px;
-		border: 1px solid var(--edge);
-		background: var(--band);
+		border: 1px solid var(--strong, var(--edge));
+		background: var(--soft, var(--band));
 		font-weight: var(--weight-bold);
 		white-space: nowrap;
-	}
-	.fate.rerun,
-	.fate.new,
-	.fate.maybe {
-		border-color: var(--accent);
-		background: var(--accent-soft);
-	}
-	.fate.deleted {
-		color: var(--refuse);
-		border-color: var(--refuse);
-		background: var(--refuse-soft);
 	}
 	.actions {
 		display: flex;

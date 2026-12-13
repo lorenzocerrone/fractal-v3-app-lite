@@ -926,5 +926,9 @@ export const PREVIEW = {
 			.join(' · '),
 	chooseColumns: 'Columns',
 	chooseColumnsLabel: 'The columns in view',
-	format: (format) => `No preview: the page reads tables in Parquet, and this one is in ${format}.`
+	format: (format) => `No preview: the page reads tables in Parquet, and this one is in ${format}.`,
+	formats: { parquet: 'Parquet', anndata: 'AnnData', anndata_v1: 'AnnData', csv: 'CSV', json: 'JSON' },
+	noFormat: 'no known format',
+	pictureLabel: 'One plane of the coarsest level of the image',
+	objectsLabel: 'The objects of the label, over the image'
 };

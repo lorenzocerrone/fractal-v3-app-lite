@@ -3,6 +3,7 @@
 // is read in the page with hyparquet, by ranges of bytes: the footer, then the first
 // rows of the columns in view, and nothing else. Other formats have no preview yet.
 // Pure functions, with tests for `node --test`; the reads are in `read.js`.
+import { PREVIEW } from '../words.js';
 
 /** The rows and the columns that the preview shows at first. */
 export const ROWS = 6;
@@ -19,8 +20,7 @@ export const readable = (format) => format === 'parquet';
 
 /** The words of a format: `Parquet`, `AnnData`. */
 export function formatWords(format) {
-	const names = { parquet: 'Parquet', anndata: 'AnnData', anndata_v1: 'AnnData', csv: 'CSV', json: 'JSON' };
-	return names[format] ?? format ?? 'no known format';
+	return PREVIEW.formats[format] ?? format ?? PREVIEW.noFormat;
 }
 
 /** Whether a column of the Parquet schema holds numbers: they go to the right. */
