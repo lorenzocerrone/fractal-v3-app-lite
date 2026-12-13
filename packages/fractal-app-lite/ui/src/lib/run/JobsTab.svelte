@@ -7,7 +7,7 @@
 	import { flow } from '../stores/workflow.svelte.js';
 	import { stepColourOf } from '../ui/index.js';
 	import { TONE, seconds, where } from './words.js';
-	import { STATES, RUNS } from '../words.js';
+	import { STATES, RUNS, RUN_VIEW } from '../words.js';
 
 	let onlyFailed = $state(false);
 	const run = $derived(history.run);
@@ -27,7 +27,7 @@
 		</div>
 		<div class="list">
 			{#if all.length === 0}
-				<div class="muted small">The run started no job.</div>
+				<div class="muted small">{RUN_VIEW.noJobs}</div>
 			{:else}
 				<table>
 					<thead
@@ -42,7 +42,7 @@
 								<td
 									><button
 										class="link mono"
-										title="show the node in the dataset"
+										title={RUN_VIEW.showNodeTitle}
 										onclick={() => select({ node: nodeKey(job.primary) }, { link: true })}>{where(job.primary)}</button
 									></td
 								>
@@ -56,7 +56,7 @@
 						{/each}
 					</tbody>
 				</table>
-				{#if jobs.length > 400}<div class="muted small">… and {jobs.length - 400} more jobs.</div>{/if}
+				{#if jobs.length > 400}<div class="muted small">{RUN_VIEW.moreJobs(jobs.length - 400)}</div>{/if}
 			{/if}
 		</div>
 	</section>

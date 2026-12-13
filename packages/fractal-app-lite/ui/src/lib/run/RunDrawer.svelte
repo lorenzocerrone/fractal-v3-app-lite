@@ -102,6 +102,22 @@
 		border-top: 1px solid var(--line);
 		font-size: var(--text-sm);
 		white-space: nowrap;
+		overflow: hidden;
+	}
+	/* In a narrow window the run gives way, and the links at the right stay. */
+	.status > :global(*) {
+		flex: none;
+	}
+	.status > .run {
+		flex: 0 1 auto;
+		overflow: hidden;
+	}
+	.status > .run > :global(*) {
+		flex: none;
+	}
+	.grow {
+		flex: 1 1 0;
+		min-width: 0;
 	}
 	.title {
 		font-weight: var(--weight-title);

@@ -757,5 +757,18 @@ export const RUN_VIEW = {
 	historyTitle: 'Every run of the project, and the scans of the raw data',
 	lastRunTitle: 'The last run that ended',
 	running: 'running',
-	runningTitle: 'The steps that have jobs in the run that goes on'
+	runningTitle: 'The steps that have jobs in the run that goes on',
+	noJobs: 'The run started no job.',
+	moreJobs: (count) => `… and ${count} more jobs.`,
+	showStepTitle: 'show the step in the editor',
+	showNodeTitle: 'show the node in the dataset',
+	noLog: 'No job is selected. A job of a run, or the run of a node, shows its log here.',
+	unreadable: (reason) => `The log of this job cannot be read: ${reason}`,
+	cut: (bytes) => `… the first ${bytes} bytes are not shown.`,
+	silent: 'The task printed nothing.',
+	deleted: (count) => `${count} nodes deleted`,
+	frameworkFailed: 'A system task or the runner failed: no job of the run is to blame, and a new run goes on from here.',
+	applicationFailed: 'The application failed or stopped during the run.',
+	stopped: 'Stopped by the user. The next run applies the jobs that ended, and goes on.',
+	incomplete: 'A second run of the same workflow can change the dataset: it creates the failed jobs again.'
 };

@@ -76,7 +76,7 @@
 		{#if failure(run)}<span class="chip refuse">{failure(run)}</span>{/if}
 		<span class="muted">{clock(run.started)} {seconds(run.started, run.ended)}</span>
 		<span class="grow"></span>
-		{#if run.deleted}<span class="chip">{run.deleted} nodes deleted</span>{/if}
+		{#if run.deleted}<span class="chip">{RUN_VIEW.deleted(run.deleted)}</span>{/if}
 		{#if resultsAddress}
 			<a
 				class="button"
@@ -106,12 +106,11 @@
 	{#if run.error}
 		<div class="notice small" data-testid="run-error">
 			<b>{failure(run)}.</b>
-			{#if run.error_kind === 'framework'}A system task or the runner failed: no job of the run is to blame, and a
-				new run goes on from here.{:else}The application failed or stopped during the run.{/if}
+			{run.error_kind === 'framework' ? RUN_VIEW.frameworkFailed : RUN_VIEW.applicationFailed}
 			<pre class="error">{run.error}</pre>
 		</div>
 	{:else if run.state === 'stopped'}
-		<div class="muted small">Stopped by the user. The next run applies the jobs that ended, and goes on.</div>
+		<div class="muted small">{RUN_VIEW.stopped}</div>
 	{/if}
 
 	<section class="facts" aria-label={RUN_VIEW.facts} data-testid="run-facts">
@@ -174,7 +173,7 @@
 				</tbody>
 			</table>
 			{#if run.state === 'incomplete'}
-				<div class="muted small">A second run of the same workflow can change the dataset: it creates the failed jobs again.</div>
+				<div class="muted small">{RUN_VIEW.incomplete}</div>
 			{/if}
 			<RunWorkflowDiff {run} />
 		</div>

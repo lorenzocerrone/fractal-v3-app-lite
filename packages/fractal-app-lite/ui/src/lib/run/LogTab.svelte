@@ -94,14 +94,14 @@
 	</div>
 	<div class="body">
 		{#if !id}
-			<div class="muted">No job is selected. A job of a run, or the run of a node, shows its log here.</div>
+			<div class="muted">{RUN_VIEW.noLog}</div>
 		{:else}
 			{#if job?.error}<pre class="error">{job.error}</pre>{/if}
 			{#if log?.missing}
-				<div class="muted">The log of this job cannot be read: {log.missing}</div>
+				<div class="muted">{RUN_VIEW.unreadable(log.missing)}</div>
 			{:else if log}
-				{#if log.start > 0}<div class="muted small">… the first {log.start} bytes are not shown.</div>{/if}
-				<pre class="log" data-testid="log" bind:this={box}>{log.text || (following ? '' : 'The task printed nothing.')}</pre>
+				{#if log.start > 0}<div class="muted small">{RUN_VIEW.cut(log.start)}</div>{/if}
+				<pre class="log" data-testid="log" bind:this={box}>{log.text || (following ? '' : RUN_VIEW.silent)}</pre>
 				{#if log.harness}<pre class="log harness">{log.harness}</pre>{/if}
 			{:else}
 				<span class="muted">…</span>
@@ -112,8 +112,8 @@
 					<span class="mono small">{where(job.primary)}</span>
 				</div>
 				<div class="row">
-					<button title="show the step in the editor" onclick={() => select({ step: job.step }, { link: true })}>{RUN_VIEW.openStep}</button>
-					<button title="show the node in the dataset" onclick={() => select({ node: nodeKey(job.primary) }, { link: true })}
+					<button title={RUN_VIEW.showStepTitle} onclick={() => select({ step: job.step }, { link: true })}>{RUN_VIEW.openStep}</button>
+					<button title={RUN_VIEW.showNodeTitle} onclick={() => select({ node: nodeKey(job.primary) }, { link: true })}
 						>{RUN_VIEW.showInput}</button
 					>
 				</div>
