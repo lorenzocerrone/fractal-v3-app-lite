@@ -1,3 +1,9 @@
+<script module>
+	// The place of the window (its zoom and its shift) that the person gave it, for
+	// each workflow of the page: a graph that comes back finds it.
+	const places = new Map();
+</script>
+
 <script>
 	// The scans and the steps as a graph: an edge from each scan and each step that a
 	// step reads from (through its filters and its sources too), drawn in layers.
@@ -13,12 +19,19 @@
 	// The graph is in two layers: the layout reads the shape of the workflow only
 	// (`workflow/graph.js`), and the states, the run and the marks are laid over it,
 	// so a live update never lays it out again.
+	//
+	// The graph is in a window that moves and zooms (board N): a drag or two fingers
+	// move it, a mouse wheel or a pinch zooms at the pointer, the controls and + − 0
+	// zoom, and the arrows go along the edges. `workflow/zoom.js` holds the logic.
+	import { untrack } from 'svelte';
 	import { taskOf } from './stores/catalog.svelte.js';
 	import { flow, stepState, stepCounts } from './stores/workflow.svelte.js';
-	import { STATES, STEP_COUNTS, GRAPH, GRAPH_LOOK, SCAN, TEMPORARY, OUTLINE, CHANGES } from './words.js';
+	import { STATES, STEP_COUNTS, GRAPH, GRAPH_LOOK, GRAPH_ZOOM, SCAN, TEMPORARY, OUTLINE, CHANGES } from './words.js';
+	import { page } from './stores/page.svelte.js';
 	import { StateChip, stateColours, stepColour } from './ui/index.js';
 	import { graphShape, drawShape, endShape, cardState, cardLines, cardHeight } from './workflow/graph.js';
 	import { graphEdges, edgeKind, mainLink, linkProblem, worst, linkWords, lineage } from './workflow/edges.js';
+	import { ZOOM, fitAll, frame, boxOf, opening, zoomTo, wheel, intoView, names, along } from './workflow/zoom.js';
 	import DagLegend from './DagLegend.svelte';
 
 	// `workflow`: the workflow to draw. `progress`: a run, `{ active, steps }` of
@@ -209,15 +222,153 @@
 			.filter(Boolean)
 			.join(' · ');
 	};
+
+	// The window: its size, and the room that the controls take at its top.
+	const TOP = 40;
+	let windowElement = $state(null);
+	let roomWidth = $state(0);
+	let roomHeight = $state(0);
+	const view = $derived({ width: roomWidth, height: roomHeight, top: TOP });
+	const card = $derived({ width: WIDTH, height });
+	// The steps that run again (or run now, during a run), and their box.
+	const again = $derived(new Set(nodes.filter((node) => node.next).map((node) => node.id)));
+	const againBox = $derived(boxOf(drawn.nodes, again, card));
+
+	// The place of the graph in the window: `{ k, tx, ty }`. Until the person moves it,
+	// it is the place where the window opens, and follows the size of the window and
+	// of the graph; after, it stays, for this workflow ("the changes" have their own).
+	const key = $derived(`${page.name}\n${marks ? 'changes' : 'workflow'}`);
+	let place = $state({ k: 1, tx: 0, ty: 0 });
+	let moved = $state(false);
+	// A move of a control or of the keyboard glides; a drag and a wheel do not.
+	let glide = $state(false);
+	$effect.pre(() => {
+		const kept = places.get(key);
+		untrack(() => {
+			moved = Boolean(kept);
+			if (kept) place = kept;
+		});
+	});
+	$effect(() => {
+		if (moved || !roomWidth || !roomHeight) return;
+		const opened = opening(view, drawn, againBox);
+		untrack(() => {
+			glide = false;
+			place = opened;
+		});
+	});
+	function moveTo(next, smooth = false) {
+		glide = smooth;
+		place = next;
+		moved = true;
+		places.set(key, next);
+	}
+	const zoomBy = (factor) => moveTo(zoomTo(place, place.k * factor, view), true);
+	const fit = () => moveTo(fitAll(view, drawn), true);
+	const fitNext = () => againBox && moveTo(frame(view, againBox), true);
+	const full = () => moveTo(zoomTo(place, 1, view), true);
+
+	// A drag of the background moves the graph; a card and an edge keep their click.
+	let drag = $state(null);
+	function down(event) {
+		if (event.button !== 0 || event.target.closest('.card, .edge, .controls')) return;
+		drag = { x: event.clientX, y: event.clientY, tx: place.tx, ty: place.ty };
+		event.currentTarget.setPointerCapture(event.pointerId);
+	}
+	function dragged(event) {
+		if (drag) moveTo({ ...place, tx: drag.tx + event.clientX - drag.x, ty: drag.ty + event.clientY - drag.y });
+	}
+	const up = () => (drag = null);
+	// A wheel over the window is its own: it does not scroll the page. Svelte would
+	// make it passive.
+	$effect(() => {
+		const element = windowElement;
+		if (!element) return;
+		const turned = (event) => {
+			event.preventDefault();
+			const box = element.getBoundingClientRect();
+			moveTo(wheel(place, event, event.clientX - box.left, event.clientY - box.top));
+		};
+		element.addEventListener('wheel', turned, { passive: false });
+		return () => element.removeEventListener('wheel', turned);
+	});
+
+	// The step with the focus: the graph moves to it. A focus scrolls the window by
+	// itself: that scroll goes, and the place takes it.
+	let focused = $state(null);
+	function focusIn(event) {
+		const step = event.target.closest?.('.card')?.dataset.step ?? null;
+		focused = step;
+		const node = step ? drawn.nodes.find((one) => one.id === step) : null;
+		const line = event.target.closest?.('.edge')?.dataset.edge;
+		const edge = line ? edges.find((one) => `${one.from}>${one.to}` === line) : null;
+		const box = node
+			? [node.x, node.y, node.x + WIDTH, node.y + height]
+			: edge
+				? [edge.end[0] - 20, edge.end[1] - 20, edge.end[0] + 20, edge.end[1] + 20]
+				: null;
+		if (!box) return;
+		const next = intoView(place, view, box);
+		if (next.tx !== place.tx || next.ty !== place.ty) moveTo(next, true);
+	}
+	function unscroll() {
+		windowElement.scrollLeft = 0;
+		windowElement.scrollTop = 0;
+	}
+	// + − 0 zoom; the arrows go from a step along the edges, or to its neighbour.
+	function keys(event) {
+		if (event.ctrlKey || event.metaKey || event.altKey) return;
+		if (event.key === '+' || event.key === '=') zoomBy(ZOOM.step);
+		else if (event.key === '-' || event.key === '_') zoomBy(1 / ZOOM.step);
+		else if (event.key === '0') full();
+		else if (event.key.startsWith('Arrow') && event.target.closest('.card')) {
+			const to = along(drawn, event.target.closest('.card').dataset.step, event.key, direction);
+			if (to) windowElement.querySelector(`.card[data-step="${CSS.escape(to)}"]`)?.focus({ preventScroll: true });
+		} else return;
+		event.preventDefault();
+	}
+
+	// The names: never under 11 px. Under the zoom where they read, only the steps
+	// that run again, the selected step and the step under the pointer or with the
+	// focus have theirs, beside the card.
+	const shown = $derived(names(place.k));
+	const named = $derived(
+		shown.all ? [] : nodes.filter((node) => again.has(node.id) || [selected, hover?.node, focused].includes(node.id))
+	);
 </script>
 
-<!-- The window of the graph: it scrolls when the graph is larger, so the legend
-     under it stays in view. -->
-<div class="window" data-testid="dag-window">
+<!-- The window of the graph: it moves and zooms, and the legend under it stays in
+     view. `data-zoom` and `data-names` are for the tests. Its keys and its drag are
+     of the cards and the background in it: each card is a button. -->
+<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+<div
+	class="window"
+	class:dragging={drag}
+	bind:this={windowElement}
+	bind:clientWidth={roomWidth}
+	bind:clientHeight={roomHeight}
+	role="group"
+	aria-label={GRAPH_ZOOM.window}
+	data-testid="dag-window"
+	data-zoom={place.k}
+	data-names={shown.all ? 'all' : 'some'}
+	onpointerdown={down}
+	onpointermove={dragged}
+	onpointerup={up}
+	onpointercancel={up}
+	onfocusin={focusIn}
+	onfocusout={() => (focused = null)}
+	onkeydown={keys}
+	onscroll={unscroll}
+>
 	<div
 		class="graph"
+		class:glide
+		class:few={!shown.all}
 		style:width="{drawn.width}px"
 		style:height="{drawn.height}px"
+		style:transform="translate({place.tx}px, {place.ty}px) scale({place.k})"
+		style:--lift={shown.lift}
 		role="group"
 		aria-label={GRAPH_LOOK.label}
 		data-direction={direction}
@@ -234,7 +385,7 @@
 					data-type={edge.type}
 					role="button"
 					tabindex="0"
-					aria-label="{edge.title}: {edge.lines.map((line) => `${line.read} to ${line.feeds}`).join('; ')}{edge.problem
+					aria-label="{edge.title}, {GRAPH_LOOK.kinds[edge.kind]}: {edge.lines.map((line) => `${line.read} to ${line.feeds}`).join('; ')}{edge.problem
 						? `; ${edge.problem.text}`
 						: ''}"
 					onpointerenter={(event) => enterEdge(edge, event)}
@@ -336,6 +487,32 @@
 			</button>
 		{/each}
 	</div>
+	<!-- The names that stay under the zoom where names read: at 11 px, above their
+	     card. The button of the card has its name already. -->
+	{#each named as node (node.id)}
+		<span
+			class="tag"
+			style:left="{place.tx + node.x * place.k}px"
+			style:top="{place.ty + node.y * place.k}px"
+			style:max-width="{Math.max(WIDTH * place.k, 140)}px"
+			aria-hidden="true"
+			data-testid="dag-name"
+			data-step={node.id}>{node.label}</span
+		>
+	{/each}
+	<div class="controls" role="toolbar" aria-label={GRAPH_ZOOM.controls} data-testid="dag-controls">
+		<button aria-label={GRAPH_ZOOM.zoomOut} title={GRAPH_ZOOM.zoomOut} data-testid="dag-zoom-out" disabled={place.k <= ZOOM.min} onclick={() => zoomBy(1 / ZOOM.step)}
+			>−</button
+		>
+		<span class="percent" data-testid="dag-zoom">{GRAPH_ZOOM.zoom(Math.round(place.k * 100))}</span>
+		<button aria-label={GRAPH_ZOOM.zoomIn} title={GRAPH_ZOOM.zoomIn} data-testid="dag-zoom-in" disabled={place.k >= ZOOM.max} onclick={() => zoomBy(ZOOM.step)}
+			>+</button
+		>
+		<span class="rule"></span>
+		<button title={GRAPH_ZOOM.fitTitle} data-testid="dag-fit" onclick={fit}>{GRAPH_ZOOM.fit}</button>
+		<button title={GRAPH_ZOOM.fitNextTitle} data-testid="dag-fit-next" disabled={!againBox} onclick={fitNext}>{GRAPH_ZOOM.fitNext}</button>
+		<button title={GRAPH_ZOOM.fullTitle} data-testid="dag-full" onclick={full}>{GRAPH_ZOOM.full}</button>
+	</div>
 </div>
 
 {#if nodes.length}<DagLegend active={progress.active} ended={Boolean(progress.ended)} changes={marks ? { removed } : null} />{/if}
@@ -345,6 +522,7 @@
 			? 'calc(-100% - 14px)'
 			: '14px'})" data-testid="dag-tip">
 		<div class="title">{tipEdge.title}</div>
+		<div class="muted" data-testid="dag-tip-kind" data-kind={tipEdge.kind}>{GRAPH_LOOK.kinds[tipEdge.kind]}</div>
 		{#each tipEdge.lines as line}
 			<div class="link" data-testid="dag-tip-link" data-read={line.read} data-argument={line.argument} data-relation={line.relation}>
 				<div><span class="mono">{line.read}</span> → {line.feeds}</div>
@@ -366,18 +544,79 @@
 {/if}
 
 <style>
-	/* It takes the room that its box gives, and the graph sits in its middle. */
+	/* It takes the room that its box gives; the graph moves and zooms in it. */
 	.window {
 		flex: 1 1 auto;
 		align-self: stretch;
 		min-height: 0;
-		display: flex;
-		overflow: auto;
+		position: relative;
+		overflow: hidden;
+		touch-action: none;
+		cursor: grab;
+	}
+	.window.dragging {
+		cursor: grabbing;
+		user-select: none;
 	}
 	.graph {
-		flex: none;
-		position: relative;
-		margin: auto;
+		position: absolute;
+		left: 0;
+		top: 0;
+		transform-origin: 0 0;
+	}
+	/* A move of a control or of the keyboard glides (none with reduced motion,
+	   `app.css`). */
+	.graph.glide {
+		transition: transform 0.2s ease-out;
+	}
+	/* The controls of the zoom, at the top left, over the graph. */
+	.controls {
+		position: absolute;
+		left: 0;
+		top: 0;
+		display: flex;
+		align-items: center;
+		gap: 4px;
+		padding: 3px;
+		border: 1px solid var(--line);
+		border-radius: var(--radius-lg);
+		background: color-mix(in srgb, var(--card) 94%, transparent);
+		cursor: default;
+	}
+	.controls button {
+		height: 26px;
+		min-width: 26px;
+		padding: 0 8px;
+		font-size: var(--text-sm);
+	}
+	.controls .percent {
+		min-width: 40px;
+		text-align: center;
+		font-size: var(--text-sm);
+		font-variant-numeric: tabular-nums;
+		color: var(--muted);
+	}
+	.controls .rule {
+		width: 1px;
+		height: 16px;
+		margin: 0 2px;
+		background: var(--line);
+	}
+	/* A name that stays under the zoom where names read: 11 px, above its card. */
+	.tag {
+		position: absolute;
+		transform: translateY(calc(-100% - 2px));
+		padding: 0 4px;
+		border-radius: var(--radius-sm);
+		background: color-mix(in srgb, var(--card) 90%, transparent);
+		font-size: var(--text-xs);
+		font-weight: var(--weight-bold);
+		line-height: 15px;
+		color: var(--ink);
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		pointer-events: none;
 	}
 	svg {
 		position: absolute;
@@ -496,10 +735,16 @@
 		line-clamp: 2;
 		overflow: hidden;
 		overflow-wrap: anywhere;
-		font-size: var(--text-sm);
+		/* Never under 11 px: larger in the card as the zoom goes down. */
+		font-size: calc(var(--text-sm) * var(--lift, 1));
 		font-weight: var(--weight-bold);
 		line-height: 1.2;
 		color: var(--ink);
+	}
+	/* Under the zoom where names read, the names go: the ones that stay are beside the
+	   card (`.tag`). */
+	.few .name {
+		opacity: 0;
 	}
 	/* The state: one line for each thing that it says, as the row of the list. */
 	.state {
@@ -542,8 +787,21 @@
 	}
 	/* Runs next, or runs now: the blue border, and the pale blue fill on the state
 	   with dark words. A mark (changed, added): the pale blue with its word. */
+	/* Not the colour alone: a thick edge, and a mark in the corner. */
 	.card.next {
-		border: 1.5px solid var(--accent);
+		border: 3px solid var(--accent);
+	}
+	.card.next::after {
+		content: '';
+		position: absolute;
+		top: 0;
+		right: 0;
+		border-style: solid;
+		border-width: 0 11px 11px 0;
+		border-color: transparent var(--accent) transparent transparent;
+	}
+	.card.next .band {
+		padding-right: 14px;
 	}
 	.card.next .state,
 	.card.marked .state {

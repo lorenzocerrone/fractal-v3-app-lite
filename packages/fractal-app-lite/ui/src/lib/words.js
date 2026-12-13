@@ -324,6 +324,21 @@ export const GRAPH_LOOK = {
 	types: { image: 'images', label: 'labels', table: 'tables' }
 };
 
+/** The window of the graph, which moves and zooms (board N). */
+export const GRAPH_ZOOM = {
+	window: 'The graph: drag or two fingers to move it, a wheel or a pinch to zoom; the arrows go along the edges, + − 0 zoom',
+	controls: 'Zoom',
+	zoomOut: 'Zoom out',
+	zoomIn: 'Zoom in',
+	zoom: (percent) => `${percent}%`,
+	fit: 'Fit all',
+	fitTitle: 'The whole graph in the window',
+	fitNext: 'Fit what runs',
+	fitNextTitle: 'The steps that the next run runs again, in the window',
+	full: '100%',
+	fullTitle: 'At 100%'
+};
+
 /** The workflow as a whole, above the editor. */
 export const WORKFLOW_BAR = {
 	filters: 'Filters',
