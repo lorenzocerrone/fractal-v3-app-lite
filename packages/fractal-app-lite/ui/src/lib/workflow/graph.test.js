@@ -1,7 +1,7 @@
 // Run with `node --test` (pixi run -e app ui-unit).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { graphShape, drawShape, endShape, runProgress, cardState } from './graph.js';
+import { graphShape, drawShape, endShape, runProgress, cardState, cardLines, cardHeight } from './graph.js';
 import { graphEdges } from './edges.js';
 
 // A scan, a step that reads it, and a step that reads the image of the first.
@@ -102,4 +102,20 @@ test('the state of a card: the run while it goes on, then what the next run does
 	assert.equal(cardState(false, null, { exist: 3 }), 'exists');
 	assert.equal(cardState(false, null, {}), null);
 	assert.equal(cardState(false, null, null), null);
+});
+
+test('a card has a line for each thing that it says, and grows with them', () => {
+	const keys = ['jobs', 'waiting', 'exist'];
+	const step = { task: {}, preview: { jobs: 8, exist: 4 } };
+	assert.equal(cardLines({ scan: true }, keys), 1);
+	assert.equal(cardLines({ task: null, preview: { jobs: 8 } }, keys), 1);
+	assert.equal(cardLines({ task: {}, preview: {} }, keys), 1);
+	assert.equal(cardLines(step, keys), 2);
+	assert.equal(cardLines({ ...step, failed: 8 }, keys), 3);
+	assert.equal(cardLines({ ...step, failed: 8, temporary: true }, keys), 4);
+	assert.equal(cardLines({ ...step, running: true, failed: 2 }, keys), 2);
+	assert.equal(cardLines({ ...step, mark: 'changed' }, keys), 1);
+	assert.equal(cardHeight(1), 64);
+	assert.equal(cardHeight(3), 100);
+	assert.equal(cardHeight(0), 64);
 });

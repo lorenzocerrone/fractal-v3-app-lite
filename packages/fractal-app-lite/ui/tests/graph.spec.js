@@ -1,7 +1,7 @@
 // The workflow as a graph: each edge says what it carries and what is wrong with
 // it, lights its lineage, and opens the node argument that it feeds.
 import { test, expect } from '@playwright/test';
-import { rmSync, writeFileSync } from 'node:fs';
+import { readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { demo, openProject } from './helpers.js';
 
@@ -130,7 +130,8 @@ test('the graph during a run and after it: done of total, then what exists', asy
 	await page.getByTestId('outline-view').locator('[data-value="graph"]').click();
 	const box = (step) => page.locator(`[data-testid="dag-node"][data-step="${step}"]`);
 	await expect(page.getByTestId('dag-legend').locator('[data-key="next"]')).toBeVisible();
-	// The place of a card, which a live update leaves as it is.
+	// The place of a card: the same before, during and after the run, whose cards
+	// say one thing each. (That the layout reads the shape only is a unit test.)
 	const place = async (step) => box(step).evaluate((card) => `${card.style.left} ${card.style.top}`);
 	const before = await place('measure');
 
@@ -154,4 +155,36 @@ test('the graph during a run and after it: done of total, then what exists', asy
 	await expect(page.locator('[data-testid="dag-node"].next')).toHaveCount(0);
 	await expect(page.getByTestId('dag-legend').locator('[data-key="next"]')).toBeVisible();
 	expect(await place('measure')).toBe(before);
+});
+
+test('after a run with failures, a card says its failed jobs with the rest, cut nowhere', async ({ page, request }) => {
+	const name = 'graph-failed';
+	const api = await demo(request, name, { fields: 2 });
+	// The raw file of one field goes: its job of convert fails, and the jobs after
+	// it are blocked.
+	const raw = (await api.get(`/datasets/${name}/workflow`)).scans[0].parameters.raw_path;
+	rmSync(join(raw, readdirSync(raw).find((file) => file.endsWith('.npy'))));
+	const { run } = await api.post(`/datasets/${name}/runs`);
+	await expect.poll(async () => (await api.get(`/runs/${run}`)).state, { timeout: 120_000 }).not.toBe('active');
+	await openProject(page, name);
+	await page.getByTestId('outline-view').locator('[data-value="graph"]').click();
+	const convert = page.locator('[data-testid="dag-node"][data-step="convert"]');
+	const failed = convert.getByTestId('dag-failed');
+	await expect(failed).toHaveAttribute('data-count', '1');
+	await expect(convert.locator('[data-state="exists"]')).toHaveAttribute('data-count', /^[1-9]\d*$/);
+	await failed.scrollIntoViewIfNeeded();
+	await expect(failed).toBeInViewport();
+	// Each line of the state is whole, inside its card.
+	const cut = await page.locator('[data-testid="dag-node"]').evaluateAll((cards) =>
+		cards.flatMap((card) => {
+			const box = card.getBoundingClientRect();
+			return [...card.querySelector('.state').children]
+				.filter((line) => {
+					const at = line.getBoundingClientRect();
+					return line.scrollWidth > line.clientWidth || at.bottom > box.bottom + 0.5 || at.right > box.right + 0.5;
+				})
+				.map((line) => `${card.dataset.step}: ${line.textContent}`);
+		})
+	);
+	expect(cut).toEqual([]);
 });

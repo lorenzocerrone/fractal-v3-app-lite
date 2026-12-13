@@ -68,3 +68,19 @@ export function cardState(active, now, state) {
 	if (state.closed || state.exist) return 'exists';
 	return null;
 }
+
+/**
+ * The lines of the state of a card, one for each thing that it says, as the row of
+ * the list: the counts of the preview whose key is in `keys` (or the jobs that ended
+ * during a run, or a mark), the jobs that failed, and "Intermediate". A scan and a
+ * step with no task say one thing.
+ */
+export function cardLines({ scan, task, mark, running, preview, failed, temporary }, keys) {
+	if (scan || !task) return 1;
+	const first = mark || running ? 1 : Math.max(1, keys.filter((key) => preview?.[key]).length);
+	return first + (failed ? 1 : 0) + (temporary ? 1 : 0);
+}
+
+/** The height of a card with `lines` lines of state: its band and a line of 22 px,
+ * and 18 px for each other line. */
+export const cardHeight = (lines) => 64 + 18 * (Math.max(1, lines) - 1);

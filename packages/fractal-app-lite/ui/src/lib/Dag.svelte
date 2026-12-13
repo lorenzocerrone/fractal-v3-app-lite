@@ -17,19 +17,20 @@
 	import { flow, stepState, stepCounts } from './stores/workflow.svelte.js';
 	import { STATES, STEP_COUNTS, GRAPH, GRAPH_LOOK, SCAN, TEMPORARY, OUTLINE } from './words.js';
 	import { StateChip, stateColours, stepColour } from './ui/index.js';
-	import { graphShape, drawShape, endShape, cardState } from './workflow/graph.js';
+	import { graphShape, drawShape, endShape, cardState, cardLines, cardHeight } from './workflow/graph.js';
 	import { graphEdges, edgeKind, mainLink, linkProblem, worst, linkWords, lineage } from './workflow/edges.js';
 	import DagLegend from './DagLegend.svelte';
 
 	// `workflow`: the workflow to draw. `progress`: a run, `{ active, steps }` of
-	// `runProgress`. `marks`: a mark by the id of a step, 'changed' or 'added'.
+	// `runProgress`. `marks`: a mark by the id of a step, 'changed' or 'added'; null
+	// for a graph with no marks.
 	// `direction`: the way of the ranks; only 'down' is drawn for now. `selected`: the
 	// id of the scan or of the step in the editor. `onopen(step, argument)`: open the
 	// node argument of a step in the editor.
 	let {
 		workflow,
 		progress = { active: false, steps: {} },
-		marks = {},
+		marks = null,
 		direction = 'down',
 		selected = null,
 		onselect = () => {},
@@ -37,20 +38,14 @@
 	} = $props();
 
 	const WIDTH = 118;
-	const HEIGHT = 64;
-	const SIZE = { width: WIDTH, height: HEIGHT, row: HEIGHT + 34 };
+	// The space between two ranks, under the tallest card.
+	const GAP = 34;
 	const TYPES = ['image', 'label', 'table'];
 	// Half the size of the shape at the end of an edge: it sits on the card, and the
 	// badge of a problem above it.
 	const END = 4.5;
 
-	// The shape, and its layout: the layout runs again only when the shape changes
-	// (`graphShape` is a string), not at each edit of a value or each live update.
-	const found = $derived(graphEdges(workflow));
-	const shape = $derived(graphShape(workflow, found));
-	const drawn = $derived(drawShape(shape, SIZE));
-
-	// What is laid over it: the names, the colours, the states and the run.
+	// What is laid over the layout: the names, the colours, the states and the run.
 	const scans = $derived(new Map((workflow.scans || []).map((scan) => [scan.id, scan])));
 	const steps = $derived(new Map(workflow.steps.map((step, index) => [step.id, { step, index }])));
 	const nodeTask = (id) =>
@@ -58,6 +53,46 @@
 	const labelOf = (id) => (steps.has(id) ? steps.get(id).step.name || id : id);
 	const notProbed = (id) =>
 		(flow.preview?.check || []).some((reason) => reason.startsWith(`the scan ${id} has not probed`));
+
+	// Each card, by the id of its scan or of its step: what it says, and how many
+	// lines that takes.
+	const cards = $derived(
+		new Map(
+			[...scans.keys(), ...steps.keys()].map((id) => {
+				const scan = scans.has(id);
+				const now = progress.steps?.[id] ?? null;
+				const preview = scan ? null : stepState(id);
+				// During a run, a step of the run has the blue of what runs; else a step
+				// with jobs in the next run.
+				const running = Boolean(progress.active && now?.total);
+				const card = {
+					label: labelOf(id),
+					colour: scan ? null : stepColour(steps.get(id).index),
+					temporary: Boolean(steps.get(id)?.step.temporary),
+					task: nodeTask(id),
+					preview,
+					state: scan ? null : cardState(progress.active, now, preview),
+					now,
+					running,
+					next: running || (!progress.active && (preview?.jobs || 0) > 0),
+					mark: scan || !marks ? null : (marks[id] ?? null)
+				};
+				const keys = STEP_COUNTS.map((one) => one.key);
+				return [id, { ...card, lines: cardLines({ ...card, scan, failed: now?.failed }, keys) }];
+			})
+		)
+	);
+	// The cards of a graph have one height, the one of the tallest: so a card says
+	// all that the row of the list says, and the edges leave from its foot.
+	const height = $derived(cardHeight(Math.max(1, ...[...cards.values()].map((card) => card.lines))));
+
+	// The shape, and its layout: the layout runs again only when the shape changes
+	// (`graphShape` is a string) or the height of the cards does, not at each edit
+	// of a value or each live update.
+	const found = $derived(graphEdges(workflow));
+	const shape = $derived(graphShape(workflow, found));
+	const drawn = $derived(drawShape(shape, { width: WIDTH, height, row: height + GAP }));
+	const nodes = $derived(drawn.nodes.map((node) => ({ ...node, ...cards.get(node.id) })));
 
 	const edges = $derived.by(() => {
 		const byKey = new Map(found.map((edge) => [`${edge.from}\n${edge.to}`, edge]));
@@ -91,30 +126,6 @@
 			};
 		});
 	});
-
-	const nodes = $derived(
-		drawn.nodes.map((node) => {
-			const now = progress.steps?.[node.id] ?? null;
-			const preview = node.scan ? null : stepState(node.id);
-			const state = node.scan ? null : cardState(progress.active, now, preview);
-			// During a run, a step of the run has the blue of what runs; else a step
-			// with jobs in the next run.
-			const running = Boolean(progress.active && now?.total);
-			return {
-				...node,
-				label: labelOf(node.id),
-				colour: node.scan ? null : stepColour(steps.get(node.id)?.index),
-				temporary: Boolean(steps.get(node.id)?.step.temporary),
-				task: nodeTask(node.id),
-				preview,
-				state,
-				now,
-				running,
-				next: running || (!progress.active && (preview?.jobs || 0) > 0),
-				mark: node.scan ? null : (marks[node.id] ?? null)
-			};
-		})
-	);
 
 	// What the pointer or the focus is on: { node } or { edge }; and the nodes that
 	// it lights: the whole lineage of a node, and for an edge what is upstream of
@@ -188,7 +199,7 @@
 	style:width="{drawn.width}px"
 	style:height="{drawn.height}px"
 	role="group"
-	aria-label="the steps as a graph"
+	aria-label={GRAPH_LOOK.label}
 	data-direction={direction}
 >
 	<svg width={drawn.width} height={drawn.height}>
@@ -248,6 +259,7 @@
 			class:dim={dimNode(node.id)}
 			style:left="{node.x}px"
 			style:top="{node.y}px"
+			style:height="{height}px"
 			style:--step={node.colour}
 			data-testid="dag-node"
 			data-step={node.id}
@@ -284,12 +296,12 @@
 					{/each}
 					{#if !STEP_COUNTS.some((one) => node.preview[one.key])}<span data-state="none">{STATES.none.label}</span>{/if}
 				{:else}
-					<span>…</span>
+					<span>{GRAPH_LOOK.waiting}</span>
 				{/if}
 				{#if node.now?.failed}<StateChip state="failed" quiet count={node.now.failed} data-testid="dag-failed" data-count={node.now.failed}
 						>{STATES.failed.word}</StateChip
 					>{/if}
-				{#if node.temporary && !node.running}<span class="temp" data-testid="dag-intermediate">{TEMPORARY.label}</span>{/if}
+				{#if node.temporary}<span class="temp" data-testid="dag-intermediate">{TEMPORARY.label}</span>{/if}
 			</span>
 		</button>
 	{/each}
@@ -398,7 +410,6 @@
 		--step: var(--offer);
 		position: absolute;
 		width: 118px;
-		height: 64px;
 		box-sizing: border-box;
 		display: flex;
 		flex-direction: column;
@@ -414,8 +425,9 @@
 		border-color: var(--muted);
 	}
 	.band {
-		flex: 1;
-		min-height: 0;
+		flex: none;
+		height: 41px;
+		box-sizing: border-box;
 		display: flex;
 		align-items: center;
 		gap: 7px;
@@ -448,21 +460,28 @@
 		line-height: 1.2;
 		color: var(--ink);
 	}
+	/* The state: one line for each thing that it says, as the row of the list. */
 	.state {
-		flex: none;
-		height: 22px;
+		flex: 1;
 		display: flex;
-		align-items: center;
-		gap: 8px;
+		flex-direction: column;
+		align-items: flex-start;
+		justify-content: center;
 		padding: 0 8px;
+		line-height: 18px;
 		white-space: nowrap;
-		overflow: hidden;
 		font-size: var(--text-sm);
 		font-variant-numeric: tabular-nums;
 		color: var(--muted);
 	}
+	.state > :global(*) {
+		max-width: 100%;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
 	.state :global(.state-chip) {
 		font-size: var(--text-sm);
+		line-height: 18px;
 	}
 	.state .ok {
 		color: var(--state-exists);
