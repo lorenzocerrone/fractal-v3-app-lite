@@ -366,3 +366,85 @@ def test_an_exact_output_of_a_task_with_other_outputs_is_gone_with_its_step(clie
     assert paths(found["gone"]) == left
     after = run(disk, draft)
     assert not set(left) & after and f"{IMAGE}/labels/s1" in after
+
+
+def test_the_reason_of_each_job_beside_the_effect(client, app, disk):
+    """``reasons`` and ``step_reasons`` of the preview (docs/centre-pane-plan.md, S1):
+    the threshold of the segmentation changed, and the later steps run after it."""
+    found = preview(client, app, document(world.workflow()))
+    assert {one["kind"] for one in found["reasons"]} == {"new"}
+    assert [one["step"] for one in found["step_reasons"]] == [
+        "convert",
+        "segment",
+        "measure",
+        "well_table",
+    ]
+    run(disk, document(world.workflow()))
+    found = preview(client, app, document(world.workflow()))
+    assert found["reasons"] == [] and found["step_reasons"] == []
+
+    found = preview(client, app, document(world.workflow(threshold=0.3)))
+    assert len(found["reasons"]) == 8 + 8 + 4 and found["reasons_more"] == 0
+    reason = next(one for one in found["reasons"] if one["primary"]["path"] == IMAGE)
+    assert reason == {
+        "step": "segment",
+        "primary": {"path": IMAGE, "id": None},
+        "kind": "changed",
+        "nodes": [{"path": f"{IMAGE}/labels/nuclei", "id": None}],
+        "task": None,
+        "parameters": [{"name": "threshold", "before": 0.5, "now": 0.3}],
+        "inputs": [],
+    }
+    steps = {one["step"]: one for one in found["step_reasons"]}
+    assert set(steps) == {"segment", "measure", "well_table"}
+    assert steps["segment"] == {
+        "step": "segment",
+        "new": 0,
+        "changed": 8,
+        "again": 0,
+        "task": [],
+        "parameters": [{"name": "threshold", "before": 0.5, "now": 0.3, "jobs": 8}],
+        "inputs": [],
+        "more": 0,
+    }
+    assert steps["measure"]["inputs"] == [{"name": "label", "after": ["segment"], "jobs": 8}]
+    assert steps["well_table"]["inputs"] == [{"name": "tables", "after": ["measure"], "jobs": 4}]
+
+    # With no ``new``, the preview has no effect and no reason.
+    answer = client.post(f"/api/datasets/{NAME}/preview", json={"workflow": None}).json()
+    assert "reasons" not in answer and "step_reasons" not in answer
+
+
+def test_the_reason_of_one_node_has_no_limit(client, app, disk, monkeypatch):
+    """``reasons_of``: the reason of the job that replaces one node, beyond the limit
+    of ``reasons``."""
+    run(disk, document(world.workflow()))
+    monkeypatch.setattr(Application, "MAX_NEW", 1)
+    draft = document(world.workflow(threshold=0.3))
+    table = "plate.zarr/B/2/tables/well"
+    body = {"workflow": draft, "new": True, "reasons_of": {"path": table, "id": None}}
+    app.sync(NAME)
+    answer = client.post(f"/api/datasets/{NAME}/preview", json=body).json()
+    assert len(answer["reasons"]) == 1 and answer["reasons_more"] == 8 + 8 + 4 - 1
+    (reason,) = answer["reasons_of"]
+    assert reason["step"] == "well_table" and reason["nodes"] == [{"path": table, "id": None}]
+    assert reason["inputs"] == [{"name": "tables", "after": ["measure"]}]
+    # With no ``new`` too; a node that no job replaces has none.
+    body = {"workflow": draft, "reasons_of": {"path": "plate.zarr"}}
+    answer = client.post(f"/api/datasets/{NAME}/preview", json=body).json()
+    assert answer["reasons_of"] == [] and "reasons" not in answer
+
+
+def test_the_reason_of_a_label_that_a_new_name_replaces(client, app, disk):
+    """``label_name`` nuclei -> cells: the run deletes the old label, and the reason
+    of the old label is the change of the name."""
+    run(disk, document(world.workflow()))
+    parameters = {"label_name": "cells", "threshold": 0.5}
+    draft = document(world.workflow(), segment={"parameters": parameters})
+    label = f"{IMAGE}/labels/nuclei"
+    app.sync(NAME)
+    body = {"workflow": draft, "reasons_of": {"path": label, "id": None}}
+    (reason,) = client.post(f"/api/datasets/{NAME}/preview", json=body).json()["reasons_of"]
+    assert reason["step"] == "segment" and reason["kind"] == "changed"
+    assert reason["nodes"] == [{"path": label, "id": None}]
+    assert reason["parameters"] == [{"name": "label_name", "before": "nuclei", "now": "cells"}]

@@ -357,7 +357,9 @@ def create_app(application: Application | None = None) -> FastAPI:
     @api.post("/api/datasets/{dataset}/preview")
     def preview(dataset: str, request: Request, body: PreviewRequest | None = None):
         """The preview and the selection counts of the workflow, or of a draft that the
-        body holds. It changes nothing."""
+        body holds. With ``new``, what the next run does to the nodes and the reason
+        of each of its jobs, see ``Application.effect``; with ``reasons_of``, the
+        reason of the job that replaces one node. It changes nothing."""
         record = core.store.dataset(dataset)
         author = author_of(request)
         draft = body.workflow if body else None
@@ -375,6 +377,8 @@ def create_app(application: Application | None = None) -> FastAPI:
             task = definitions.get((step.task.package, step.task.name, step.task.version))
             readable[step.id] = readable_names(task) if task else []
         effect = core.effect(analysis, record.ome_zarr_version) if body and body.new else {}
+        if body and body.reasons_of is not None:
+            effect = effect | {"reasons_of": core._reasons_of_node(analysis, body.reasons_of)}
         return effect | {
             "check": core.check(dataset, draft),
             "preview": _json(found),
