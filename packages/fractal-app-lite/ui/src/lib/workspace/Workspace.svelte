@@ -12,7 +12,7 @@
 	import { layout, resize, view, folded, fold } from '../stores/layout.svelte.js';
 	import { fail } from '../stores/page.svelte.js';
 	import { history, showRun, noRun } from '../stores/runs.svelte.js';
-	import { selection, adopt, openRun } from '../stores/selection.svelte.js';
+	import { selection, select, adopt, openRun } from '../stores/selection.svelte.js';
 	import { flow, undo, redo } from '../stores/workflow.svelte.js';
 	import Handle from '../shell/Handle.svelte';
 	import ActivityLine from '../agent/ActivityLine.svelte';
@@ -68,6 +68,13 @@
 	// the last one.
 	const active = $derived(history.runs.find((one) => one.state === 'active'));
 	const wanted = $derived(selection.run ?? active?.run ?? history.runs[0]?.run ?? null);
+	// A run in the centre is one run: an address that shows a run and names none takes
+	// the one on the page, so that a run that another starts later does not take its
+	// place.
+	$effect(() => {
+		const shown = history.run?.run;
+		if (selection.show === 'run' && !selection.run && shown && shown === wanted) untrack(() => select({ run: shown }, { replace: true }));
+	});
 	$effect(() => {
 		const id = wanted;
 		untrack(() => {
