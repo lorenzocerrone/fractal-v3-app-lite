@@ -77,6 +77,14 @@
 			flex: none;
 		}
 	}
+	/* Under 800 px the places come closer, so that the bar holds in the fonts of
+	   another system too, which are wider. */
+	@media (max-width: 799px) {
+		.bar {
+			gap: 6px;
+			padding: 0 12px;
+		}
+	}
 	.history {
 		display: flex;
 		gap: 0;
