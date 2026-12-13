@@ -1,24 +1,34 @@
 <script>
-	// The middle of the workspace: the editor of the scan or of the step that the
-	// outline selects, below what belongs to the whole workflow.
+	// The centre of the workspace: what the selection shows (`show`), one thing at a
+	// time. The editor of the scan or of the step that the outline selects, with no
+	// `show` and for a kind whose view is not built yet (`centre/views.js`). What
+	// belongs to the whole workflow is above the step editor and the workflow view.
+	import { inCentre } from '../stores/selection.svelte.js';
 	import { flow } from '../stores/workflow.svelte.js';
+	import { VIEWS } from '../centre/views.js';
 	import WorkflowBar from './WorkflowBar.svelte';
 	import StepEditor from './StepEditor.svelte';
 	import ScanEditor from './ScanEditor.svelte';
 
 	let { selected } = $props(); // the id of the scan or of the step in the editor
 
+	const kind = $derived(inCentre(selected).kind);
+	const View = $derived(VIEWS[kind]);
 	const stepIndex = $derived(flow.draft.steps.findIndex((one) => one.id === selected));
 	const scanIndex = $derived(flow.draft.scans.findIndex((one) => one.id === selected));
 </script>
 
-<div class="editor">
-	<WorkflowBar />
-	{#if flow.preview?.error}
-		<div class="notice">{flow.preview.error}</div>
+<div class="editor" data-testid="centre" data-show={kind}>
+	{#if kind === 'step' || kind === 'workflow'}
+		<WorkflowBar />
+		{#if flow.preview?.error}
+			<div class="notice">{flow.preview.error}</div>
+		{/if}
 	{/if}
 
-	{#if stepIndex >= 0}
+	{#if kind !== 'step'}
+		<View />
+	{:else if stepIndex >= 0}
 		{#key selected}
 			<StepEditor step={flow.draft.steps[stepIndex]} index={stepIndex} />
 		{/key}

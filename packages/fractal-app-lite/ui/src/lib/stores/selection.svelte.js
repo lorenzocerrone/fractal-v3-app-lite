@@ -1,11 +1,15 @@
-// What the user selected in the workspace of a project: a step or a scan, a node, a
-// run and a job. Every pane reads it, and the address of the page holds it, so a
-// reload, a link and the back button keep it.
+// What the user selected in the workspace of a project: what the centre shows, a
+// step or a scan, a node, a run, a job, a comparison and the two sides of the
+// changes. Every pane reads it, and the address of the page holds it, so a reload, a
+// link and the back button keep it.
 //
 // The page shows a change at once, and the address follows. `adopt` reads the address
 // when the browser changed it: a link, back and forward, the first load.
 import { goto } from '$app/navigation';
-import { readQuery, writeQuery, historyMode, nothing } from './query.js';
+import { FILLED } from '../centre/views.js';
+import { asks } from '../versions/store.svelte.js';
+import { data } from './data.svelte.js';
+import { readQuery, writeQuery, historyMode, nothing, centreOf, relatedOf } from './query.js';
 
 export const selection = $state(nothing());
 
@@ -57,3 +61,14 @@ export function deselect() {
 	asked.clear();
 	latest = null;
 }
+
+/**
+ * What is in the centre: `{ kind, id }`, the kind that the centre shows and the id of
+ * the thing. `step`: the step or the scan in the step editor, when the page chose it.
+ */
+export const inCentre = (step = selection.step) => centreOf(selection, FILLED, step);
+
+/** What is related to the centre: `{ steps, nodes }`, the rows that the side panes mark. */
+export const related = (step = selection.step) =>
+	relatedOf(inCentre(step), { nodes: data.nodes, comparisons: asks.open });
+
