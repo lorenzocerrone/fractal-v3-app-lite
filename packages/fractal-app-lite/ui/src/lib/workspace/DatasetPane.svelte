@@ -5,7 +5,8 @@
 	// holds each node that exists and, with a lens, the nodes that the next run
 	// creates. The icon of a node says its type, in the colour of the step that made
 	// it: faint for a node whose data a clear removed, dashed for a node that does not
-	// exist yet. The foot counts the nodes, and the ones that the next run makes again.
+	// exist yet. A node that a run of an agent made has the mark of the agent (A5). The
+	// foot counts the nodes, and the ones that the next run makes again.
 	import { untrack } from 'svelte';
 	import { sync } from '../stores/actions.js';
 	import { data } from '../stores/data.svelte.js';
@@ -23,9 +24,11 @@
 	import { planTotals } from '../run/runButton.js';
 	import { Segmented, stepColour, stateColours } from '../ui/index.js';
 	import { madeBy } from './made.js';
+	import { agentRuns, agentOf } from './nodeAuthors.js';
+	import AgentMark from '../agent/AgentMark.svelte';
 	import { comparisonsHeld } from '../compare/store.svelte.js';
 	import { SIDES } from '../compare/comparison.js';
-	import { COMPARISON, DATASET, FOOT, STATES } from '../words.js';
+	import { COMPARISON, DATASET, FOOT, NODE_AUTHOR, STATES } from '../words.js';
 
 	let { selected = null } = $props(); // the step or the scan in the editor
 
@@ -68,6 +71,10 @@
 		const at = madeBy(node, flow.draft?.steps || []);
 		return at < 0 ? undefined : stepColour(at);
 	}
+
+	// The runs of an agent among the runs that the page holds: the nodes that they made
+	// have its mark.
+	const agents = $derived(agentRuns(history.runs));
 
 	// A node goes to the centre: a click on its row or on its well, the keys.
 	const show = (key) => select({ node: key, show: 'node' });
@@ -324,6 +331,7 @@
 			<div style:height="{shown.before}px"></div>
 			{#each rows.slice(shown.first, shown.last) as row (row.key)}
 				{@const one = row.node}
+				{@const agent = agentOf(one, agents)}
 				<!-- data-mark: the key of the state of the mark (lib/words.js), or the name
 				     that the lens marks (an argument, an output, a run). -->
 				<!-- svelte-ignore a11y_click_events_have_key_events -->
@@ -356,7 +364,7 @@
 					>
 					<!-- The step that made the node: the colour of its icon, and its name at the right. -->
 					<NodeDot type={one.type} hollow={one.state === 'no_data'} dashed={one.ghost} colour={colourOf(one)} />
-					<span class="name" title={one.id ?? one.name}>{one.id ?? one.name}</span>
+					<span class="name" title={one.id ?? one.name} data-testid="tree-name">{one.id ?? one.name}</span>
 					<span class="muted small kind">{one.fractal?.role || one.type}</span>
 					{#if one.state === 'no_data'}<span class="chip temp" title={DATASET.noDataTitle}>{DATASET.noData}</span>{/if}
 					<span class="grow"></span>
@@ -366,6 +374,13 @@
 						>
 					{/if}
 					{#if one.owner}<span class="muted small owner">{one.owner}</span>{/if}
+					{#if agent}<span class="author"
+							><span class="unseen">{`${NODE_AUTHOR.madeByRunOf} `}</span><AgentMark
+								name={agent}
+								title={NODE_AUTHOR.madeTitle(agent)}
+								data-testid="tree-agent"
+							/></span
+						>{/if}
 					{#if row.mark}<span class="mark" style={markColours(row.mark)} title={row.mark.title}
 							>{row.mark.text}<span class="box" aria-hidden="true"></span></span
 						>{/if}
@@ -563,6 +578,36 @@
 	.inside {
 		color: var(--ink);
 		font-weight: var(--weight-bold);
+	}
+	/* The mark of the agent whose run made the node. A long name of an agent gives way
+	   with the word of the type and before the name of the node, as the word does (a
+	   name that lost a part of a pixel would end in three dots): it is cut, at a third
+	   of the row at most, and whole in the title of the mark. */
+	.author {
+		position: relative;
+		flex: 0 100000 auto;
+		min-width: 0;
+		max-width: 33%;
+		display: flex;
+		font-size: 12px;
+	}
+	.author :global(.agent-mark) {
+		display: block;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+	.author :global(.agent-mark .diamond) {
+		display: inline-block;
+		margin: 0 6px 1px 1px;
+	}
+	/* Words for a reader of the screen only. */
+	.unseen {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+		clip-path: inset(50%);
+		white-space: nowrap;
 	}
 	.owner {
 		flex: 0 1 auto;
