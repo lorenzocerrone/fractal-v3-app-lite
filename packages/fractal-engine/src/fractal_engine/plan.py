@@ -662,9 +662,9 @@ class Analysis:
         stale: dict[tuple, list[str]] = {}  # by the task and the primary node
         for record in index.all:
             job = index.job_of.get(record.hash)
-            if job is None or job in self.required:
-                continue
             provenance = record.provenance
+            if job is None or job in self.required or not isinstance(provenance, JobProvenance):
+                continue
             key = (provenance.task.package, provenance.task.name, provenance.primary.path)
             key += (provenance.primary.id,)
             if job not in stale.setdefault(key, []):
@@ -706,6 +706,7 @@ class Analysis:
         the fewest differences."""
         records = self.index.of_job[before]
         provenance = records[0].provenance
+        assert isinstance(provenance, JobProvenance)  # a record of a job
         reason = JobReason(
             job.step,
             NodeRef(path=job.primary.node.path, id=job.primary.node.id),
