@@ -168,7 +168,7 @@
 	/* Under 800 px the mark is what is left, so that the Run button stays whole. */
 	@media (max-width: 800px) {
 		.toggle {
-			padding: 0 7px;
+			padding: 0 5px;
 		}
 		.caret {
 			display: none;
