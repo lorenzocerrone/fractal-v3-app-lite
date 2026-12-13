@@ -14,8 +14,7 @@
 	import { Segmented } from '../ui/index.js';
 	import { PARAMS, STEP_RUNS } from '../words.js';
 	import { shape, widgetOf, range, limits, limitKeys, broken, unitOf, changed } from './schema.js';
-	import { RUN_NOTES } from './notes.js';
-	import { valueText } from '../workspace/stepRuns.js';
+	import { RUN_NOTES, valueText } from './notes.js';
 	import About from './About.svelte';
 	import Field from './Field.svelte';
 
@@ -27,6 +26,8 @@
 
 	const runNotes = getContext(RUN_NOTES);
 	const note = $derived(nested || readonly ? null : (runNotes?.(name) ?? null));
+	// The note is said with the field, to a reader of the screen.
+	const described = $derived(note ? `${id}-used` : null);
 	const noteText = $derived.by(() => {
 		if (!note) return '';
 		const value = note.set ? valueText(note.value, PARAMS.none) : STEP_RUNS.theDefault;
@@ -147,10 +148,11 @@
 <div class="field" class:differs={note} data-testid="param" data-name={name} data-widget={widget}>
 	<div class="row">
 		{#if widget === 'boolean'}
-			<input {id} disabled={readonly} type="checkbox" checked={shown ?? false} onchange={(event) => put(event.target.checked)} />
+			<input {id} aria-describedby={described} disabled={readonly} type="checkbox" checked={shown ?? false} onchange={(event) => put(event.target.checked)} />
 		{:else if widget === 'segmented'}
 			<Segmented
 				{id}
+				aria-describedby={described}
 				size="sm"
 				label={name}
 				{options}
@@ -164,6 +166,7 @@
 			     text, so that an option that is a number stays a number. -->
 			<select
 				{id}
+				aria-describedby={described}
 				disabled={readonly}
 				value={value === undefined || value === null ? '' : String(value)}
 				onchange={(event) =>
@@ -175,7 +178,7 @@
 				{#each shaped.enum.filter((one) => one !== null) as option}<option>{option}</option>{/each}
 			</select>
 		{:else if widget === 'string'}
-			<input {id} disabled={readonly} value={value ?? ''} {placeholder} onchange={(event) => putText(event.target.value)} />
+			<input {id} aria-describedby={described} disabled={readonly} value={value ?? ''} {placeholder} onchange={(event) => putText(event.target.value)} />
 		{:else if widget === 'slider' || widget === 'number'}
 			{#if widget === 'slider'}
 				<input
@@ -183,6 +186,7 @@
 					class="slider"
 					class:unset={value === undefined || value === null}
 					aria-label="{name}, slider"
+					aria-describedby={described}
 					data-testid="param-slider"
 					data-name={name}
 					disabled={readonly}
@@ -195,6 +199,7 @@
 			{/if}
 			<input
 				{id}
+				aria-describedby={described}
 				class="number"
 				disabled={readonly}
 				type="number"
@@ -207,6 +212,7 @@
 		{:else if widget === 'group'}
 			<button
 				{id}
+				aria-describedby={described}
 				type="button"
 				class="quiet fold"
 				aria-expanded={open}
@@ -217,6 +223,7 @@
 		{:else}
 			<input
 				{id}
+				aria-describedby={described}
 				disabled={readonly}
 				class="mono json"
 				class:bad={badJson}
@@ -238,6 +245,7 @@
 				>{PARAMS.reset}</button
 			>{/if}
 		{#if note}<span
+				id={described}
 				class="used small"
 				data-testid="param-used"
 				data-name={name}

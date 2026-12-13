@@ -76,6 +76,9 @@ test('"Run 1 used 0.4" beside a parameter that differs from the last run, and on
 	await expect(used(editor, 'threshold')).toHaveAttribute('data-value', '0.4');
 	await expect(used(editor, 'min_size')).toHaveCount(0);
 	await expect(editor.getByTestId('param-used')).toHaveCount(1);
+	// A reader of the screen hears the note with the field.
+	const note = await used(editor, 'threshold').getAttribute('id');
+	await expect(editor.locator('#p-threshold')).toHaveAttribute('aria-describedby', note ?? '');
 
 	// The value of the run again: no note. Another one: the note again.
 	await editor.locator('#p-threshold').fill('0.4');
@@ -120,6 +123,9 @@ test('the description of a parameter and of the task is a tooltip: the pointer, 
 	await about.hover();
 	await expect(text).toBeVisible();
 	await expect(about).toHaveAttribute('aria-describedby', (await text.getAttribute('id')) ?? '');
+	// The pointer goes from the "i" to the text: the text stays.
+	await text.hover();
+	await expect(text).toBeVisible();
 	await page.mouse.move(0, 0);
 	await expect(text).toHaveCount(0);
 

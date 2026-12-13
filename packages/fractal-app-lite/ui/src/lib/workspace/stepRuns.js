@@ -91,14 +91,6 @@ export function notes(now, names, last = null, active = null) {
 	return found;
 }
 
-/** A value as the page writes it beside a parameter: a number or a text as it is,
- * null as `none`, an object or a list as JSON. */
-export function valueText(value, none = 'none') {
-	if (value === null) return none;
-	if (typeof value === 'string') return value;
-	return JSON.stringify(value);
-}
-
 /**
  * The outputs of a step that exist and have a preview, for the example output: the
  * nodes that the step made (`owner`), and the ones that the next run makes again for

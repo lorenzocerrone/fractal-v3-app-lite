@@ -50,7 +50,7 @@
 		{...rest}>i</button
 	>
 	{#if open}
-		<span class="tip" role="tooltip" {id} data-testid="about-text" data-name={name}>{text}</span>
+		<span class="tip" role="tooltip" {id} data-testid="about-text" data-name={name}><span class="box">{text}</span></span>
 	{/if}
 </span>
 
@@ -61,6 +61,7 @@
 		vertical-align: middle;
 	}
 	.i {
+		position: relative;
 		flex: none;
 		width: 14px;
 		height: 14px;
@@ -77,16 +78,28 @@
 		color: var(--muted);
 		cursor: pointer;
 	}
+	/* A larger target than the mark: 6 px around it take the pointer too. */
+	.i::before {
+		content: '';
+		position: absolute;
+		inset: -6px;
+	}
 	.i:hover,
 	.i[aria-expanded='true'] {
 		border-color: var(--ink);
 		color: var(--ink);
 	}
+	/* The text, 6 px under the mark: the gap is the padding of the tooltip, inside
+	   the element that follows the pointer, so the pointer can go to the text. */
 	.tip {
 		position: absolute;
-		top: calc(100% + 6px);
+		top: 100%;
 		left: -6px;
 		z-index: 30;
+		padding-top: 6px;
+	}
+	.box {
+		display: block;
 		width: max-content;
 		max-width: 320px;
 		padding: 7px 10px;

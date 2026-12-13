@@ -136,13 +136,26 @@
 	// in their copies of the workflow: the page reads each copy once.
 	const last = $derived(lastRunOf(history.runs, step.id));
 	const active = $derived(activeRun(history.runs));
+	// A read that fails is asked again a few seconds later, a few times.
 	let copies = $state({}); // the parameters of the step by the id of a run; null for a run with no such step
+	let retry = $state(0); // a change asks the effect again
+	const failed = {}; // the failed reads of each run
+	const reading = new Set(); // the runs whose copy is on its way
 	$effect(() => {
+		void retry;
 		for (const run of [last?.run, active?.run]) {
-			if (!run || run in copies) continue;
+			if (!run || run in copies || reading.has(run)) continue;
+			reading.add(run);
 			runForStep(run, step.id).then(
-				(record) => (copies = { ...copies, [run]: parametersIn(record.workflow, step.id) }),
-				() => {}
+				(record) => {
+					reading.delete(run);
+					copies = { ...copies, [run]: parametersIn(record.workflow, step.id) };
+				},
+				() => {
+					reading.delete(run);
+					failed[run] = (failed[run] || 0) + 1;
+					if (failed[run] <= 3) setTimeout(() => retry++, 3000);
+				}
 			);
 		}
 	});

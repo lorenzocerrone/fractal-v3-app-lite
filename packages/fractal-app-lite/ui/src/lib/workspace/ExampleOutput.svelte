@@ -13,7 +13,8 @@
 	import { flow } from '../stores/workflow.svelte.js';
 	import { WINDOW, FEATURES, canView, inWindow, viewAddress, viewTarget } from '../viewer/window.js';
 	import { NODE_VIEW, PARAMS, RUNS, STEP_RUNS } from '../words.js';
-	import { outputsOf, firstExample, valueText } from './stepRuns.js';
+	import { valueText } from '../params/notes.js';
+	import { outputsOf, firstExample } from './stepRuns.js';
 
 	// `step`: the step of the draft. `outputs`: the names of the outputs of its task.
 	// `near`: the path of the node of the example of the inputs, or null. `names`: the

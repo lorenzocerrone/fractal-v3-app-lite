@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { countsIn, ranIn, lastRunOf, activeRun, parametersIn, same, differences, notes, valueText, outputsOf, firstExample } from './stepRuns.js';
+import { countsIn, ranIn, lastRunOf, activeRun, parametersIn, same, differences, notes, outputsOf, firstExample } from './stepRuns.js';
 
 const run = (number, state, counts) => ({ run: `r${number}`, number, state, counts });
 
@@ -67,14 +67,6 @@ test('the notes: "used" by the last run, and "uses" by the run that goes on', ()
 	});
 	// A run goes on whose copy the page has not read yet: no note, not the last run's.
 	assert.deepEqual(notes({ threshold: 1000 }, names, last, { number: 14, parameters: null }), {});
-});
-
-test('a value beside a parameter', () => {
-	assert.equal(valueText(1200), '1200');
-	assert.equal(valueText('nuclei'), 'nuclei');
-	assert.equal(valueText(null), 'none');
-	assert.equal(valueText(true), 'true');
-	assert.equal(valueText({ label: 'DAPI' }), '{"label":"DAPI"}');
 });
 
 test('the outputs of a step for the example: made by it, or made again for it; a picture first, near the example', () => {
