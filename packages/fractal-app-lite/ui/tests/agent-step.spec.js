@@ -9,9 +9,9 @@ import { demo, openProject, openStep, openWorkflow, outlineRow } from './helpers
 
 /** The requests of an agent: each one says its name, and a write says the revision
  * that it read. */
-async function agent(request, name) {
+async function agent(request, name, author = 'Claude') {
 	const { token } = await (await request.get('/api/session')).json();
-	const headers = { 'x-fractal-token': token, 'x-fractal-author': 'Claude' };
+	const headers = { 'x-fractal-token': token, 'x-fractal-author': author };
 	const at = `/api/datasets/${name}`;
 	return {
 		headers,
@@ -92,10 +92,33 @@ test('a step that an agent changed has the mark, and its editor says what change
 	await expect(view).toHaveAttribute('data-count', '1');
 	await openStep(page, 'Segment nuclei');
 
-	// "Seen": the notice and the mark go.
-	await notice(page).getByTestId('agent-changed-seen').click();
+	// "Seen", from the keyboard: the notice and the mark go, and the title of the
+	// step takes the focus.
+	await notice(page).getByTestId('agent-changed-seen').focus();
+	await page.keyboard.press('Enter');
 	await expect(notice(page)).toHaveCount(0);
 	await expect(mark(page, 'Segment nuclei')).toHaveCount(0);
+	await expect(editor.getByRole('heading', { name: 'Segment nuclei' })).toBeFocused();
+});
+
+test('an edit of the person after the write does not change what the notice says the agent did', async ({ page, request }) => {
+	const name = 'agent-step-edit';
+	await demo(request, name);
+	const claude = await agent(request, name);
+	await open(page, name);
+	const editor = await openStep(page, 'Segment nuclei');
+	await claude.write(threshold(0.3));
+	const what = notice(page).getByTestId('agent-changed-what');
+	await expect(what).toHaveText('set threshold of the step Segment nuclei to 0.3');
+
+	// The person sets the threshold again, and another parameter of the step.
+	await editor.locator('#p-threshold').fill('0.7');
+	await editor.locator('#p-threshold').blur();
+	await editor.locator('#p-min_size').fill('9');
+	await editor.locator('#p-min_size').blur();
+	await expect.poll(async () => segment(await stored(request, name)).parameters.min_size).toBe(9);
+	await expect(what).toHaveText('set threshold of the step Segment nuclei to 0.3');
+	await expect(mark(page, 'Segment nuclei')).toBeVisible();
 });
 
 test('"Take it back" sends the values of before, and is refused over a newer write', async ({ page, request }) => {
@@ -112,6 +135,7 @@ test('"Take it back" sends the values of before, and is refused over a newer wri
 	await expect(editor.locator('#p-threshold')).toHaveValue('0.5');
 	await expect(notice(page)).toHaveCount(0);
 	await expect(mark(page, 'Segment nuclei')).toHaveCount(0);
+	await expect(editor.getByRole('heading', { name: 'Segment nuclei' })).toBeFocused();
 
 	// Again; the agent writes once more just before the page sends the take back.
 	await claude.write(threshold(0.3));
@@ -193,6 +217,7 @@ test('after a reload the workflow view says who wrote the workflow last, until "
 	await expect(mark(page, 'Segment nuclei')).toHaveCount(0);
 	await notice(page).getByTestId('agent-changed-seen').click();
 	await expect(notice(page)).toHaveCount(0);
+	await expect(page.getByTestId('workflow-view').getByRole('heading', { name: 'Workflow' })).toBeFocused();
 	await page.reload();
 	await expect(page.getByTestId('workflow-view')).toBeVisible();
 	await page.waitForTimeout(500);
@@ -217,8 +242,28 @@ test('an agent writes while an edit of the page waits: the notice of theirs has 
 	await editor.locator('#p-threshold').fill('0.6');
 	await editor.locator('#p-threshold').blur();
 	await expect(page.getByTestId('theirs').locator('[data-kind="agent"]')).toHaveText('Claude');
-	// The write waits for the choice: no mark yet.
+	// The write waits for the choice: no mark yet. Once taken, the step has it.
 	await expect(page.getByTestId('outline-agent')).toHaveCount(0);
+	await page.getByTestId('take-theirs').click();
+	await expect(mark(page, 'Segment')).toBeVisible();
+	await expect(notice(page).getByTestId('agent-changed-what')).toHaveText('renamed the step Segment nuclei to Segment');
+});
+
+test('a long name of an agent is cut in the list, and the time stays', async ({ page, request }) => {
+	const name = 'agent-long-name';
+	await demo(request, name);
+	const claude = await agent(request, name, 'research-assistant-with-a-long-name');
+	await open(page, name);
+	await openStep(page, 'Segment nuclei');
+	await claude.write(threshold(0.3));
+	const by = mark(page, 'Segment nuclei');
+	await expect(by).toHaveAttribute('data-author', 'research-assistant-with-a-long-name');
+	await expect(by.locator('.time')).toBeVisible();
+	// The time is inside the card, and the name is cut.
+	const card = await outlineRow(page, 'Segment nuclei').boundingBox();
+	const time = await by.locator('.time').boundingBox();
+	expect(time.x + time.width).toBeLessThanOrEqual(card.x + card.width);
+	expect(await by.locator('[data-kind="agent"]').evaluate((one) => one.scrollWidth > one.clientWidth)).toBe(true);
 });
 
 test('an output that a run of an agent made has the mark and the run', async ({ page, request }) => {

@@ -7,6 +7,8 @@
 	// (the last write, after a reload). `side`: the workflow before the write, as a
 	// side of the changes, or null. `back`: the take back, or null. `refused`: { author }
 	// when the server refused the last take back, or null. `seen`: the function of "Seen".
+	// `away`: what takes the focus when the notice goes ("Seen", a take back that
+	// worked), so that a keyboard does not start again from the top of the page.
 	import LinkButton from '../run/LinkButton.svelte';
 	import AgentMark from '../agent/AgentMark.svelte';
 	import { select } from '../stores/selection.svelte.js';
@@ -14,14 +16,19 @@
 	import { showChanges, when } from '../versions/versions.js';
 	import { AGENT_CHANGED } from '../words.js';
 
-	let { name, time = null, text, title = '', kind, side = null, back = null, refused = null, seen } = $props();
+	let { name, time = null, text, title = '', kind, side = null, back = null, refused = null, seen, away = null } = $props();
 
 	let taking = $state(false);
 	async function takeBack() {
 		if (taking) return;
 		taking = true;
-		await back();
+		const answer = await back();
 		taking = false;
+		if (answer?.state === 'taken') away?.();
+	}
+	function done() {
+		seen();
+		away?.();
 	}
 </script>
 
@@ -29,7 +36,7 @@
 	<AgentMark {name} />
 	<span class="what" title={title || null} data-testid="agent-changed-what">{text}</span>
 	{#if time}<span class="muted when">{when(time)}</span>{/if}
-	<span class="grow"></span>
+	<span class="gap" aria-hidden="true"></span>
 	{#if side}
 		<LinkButton title={AGENT_CHANGED.seeTitle} data-testid="agent-changed-see" onclick={() => select(showChanges(side), { link: true })}
 			>{AGENT_CHANGED.see}</LinkButton
@@ -43,7 +50,7 @@
 			onclick={takeBack}>{AGENT_CHANGED.back}</LinkButton
 		>
 	{/if}
-	<button title={AGENT_CHANGED.seenTitle} data-testid="agent-changed-seen" onclick={seen}>{AGENT_CHANGED.seen}</button>
+	<button title={AGENT_CHANGED.seenTitle} data-testid="agent-changed-seen" onclick={done}>{AGENT_CHANGED.seen}</button>
 	{#if refused}
 		<div class="notice warn refused" role="alert" data-testid="agent-changed-refused">{AGENT_CHANGED.refused(refused.author)}</div>
 	{/if}
@@ -70,6 +77,10 @@
 	.when {
 		font-variant-numeric: tabular-nums;
 		white-space: nowrap;
+	}
+	/* T10: the actions right after the words, a little apart. */
+	.gap {
+		width: 8px;
 	}
 	.refused {
 		flex-basis: 100%;

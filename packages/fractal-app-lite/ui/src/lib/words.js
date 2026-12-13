@@ -1095,7 +1095,7 @@ export const AGENT_CHANGED = {
 	seen: 'Seen',
 	seenTitle: 'Remove this notice and the mark',
 	refused: (who) => `${who ?? 'Someone else'} wrote the workflow just before: nothing was taken back.`,
-	side: (name, time) => `Before ${name}${time ? ` · ${time}` : ''}`,
+	side: (name, time) => `the workflow before ${name}${time ? ` · ${time}` : ''}`,
 	run: (number) => `run ${number}`,
 	runTitle: (name, number) => `${name} started run ${number}, which made these nodes: show the run`
 };

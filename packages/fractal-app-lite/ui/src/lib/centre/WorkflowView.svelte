@@ -33,6 +33,9 @@
 
 	$effect(() => followLastRun(history.runs, history.run));
 
+	// The title takes the focus when a notice of an agent goes.
+	let heading = $state(null);
+
 	const check = $derived(flow.preview?.check || []);
 	const totals = $derived(planTotals(flow.preview));
 	const seconds = $derived(totals?.work ? timeOf(planCounts(flow.preview), lastRun.times) : null);
@@ -76,7 +79,7 @@
 
 <div class="view" data-testid="workflow-view">
 	<div class="head">
-		<h2 class="text-title-xl">{OUTLINE.title}</h2>
+		<h2 class="text-title-xl" tabindex="-1" bind:this={heading}>{OUTLINE.title}</h2>
 		<span class="muted">{FOOT.steps(flow.draft.steps.length)}</span>
 	</div>
 
@@ -147,11 +150,12 @@
 				kind="removed"
 				side={one.side}
 				seen={() => seenRemoved(one.id)}
+				away={() => heading?.focus()}
 			/>
 		{/if}
 	{/each}
 	{#if agentWrites.last}
-		<AgentChanged name={agentWrites.last.author} text={AGENT_CHANGED.workflow(clock(agentWrites.last.time))} kind="workflow" seen={seenLast} />
+		<AgentChanged name={agentWrites.last.author} text={AGENT_CHANGED.workflow(clock(agentWrites.last.time))} kind="workflow" seen={seenLast} away={() => heading?.focus()} />
 	{/if}
 
 	<section class="box canvas" data-testid="workflow-graph">

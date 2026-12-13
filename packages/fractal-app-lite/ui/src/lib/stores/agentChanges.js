@@ -13,9 +13,11 @@ export const isBeforeSide = (id) => typeof id === 'string' && id.startsWith(BEFO
 
 /**
  * The marks after one write of an agent: by the id of a step, { author, time, side,
- * added }. `side`: the workflow before the first write that the person has not seen,
- * so a second write keeps the side of the first. A step that the write removed loses
- * its mark. `removed`: the steps and the scans that it removed, [{ id, name }].
+ * last, added }. `side`: the workflow before the first write that the person has not
+ * seen, so a second write keeps the side of the first. `last`: the side of this
+ * write, whose workflow after it says what the agent wrote. A step that the write
+ * removed loses its mark. `removed`: the steps and the scans that it removed, [{ id,
+ * name }].
  */
 export function markWrite(marks, { before, after, author, time, side }) {
 	const next = { ...marks };
@@ -28,7 +30,7 @@ export function markWrite(marks, { before, after, author, time, side }) {
 		}
 		if (one.kind !== 'step') continue;
 		const earlier = next[one.id];
-		next[one.id] = { author, time, side: earlier?.side ?? side, added: earlier?.added ?? one.change === 'added' };
+		next[one.id] = { author, time, side: earlier?.side ?? side, last: side, added: earlier?.added ?? one.change === 'added' };
 	}
 	return { marks: next, removed };
 }

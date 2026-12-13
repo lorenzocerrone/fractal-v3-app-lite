@@ -42,7 +42,8 @@
 	const sides = $derived(sidesOfWith(selection.with) ?? [null, null]);
 	const [fromId, toId] = $derived(sides);
 	// A side can be the workflow before a write of an agent, which the page holds in
-	// memory (step A2, `heldSide`).
+	// memory (step A2, `heldSide`). Its label is a whole phrase ("the workflow before
+	// Claude · 17:38"): the restore says it as it is.
 	const sideOfAny = (id) => heldSide(id)?.side ?? sideOf(id, history.runs, versions.list);
 	const from = $derived(fromId ? sideOfAny(fromId) : null);
 	const to = $derived(toId ? sideOfAny(toId) : null);
@@ -227,7 +228,7 @@
 							data-testid="restore"
 							disabled={!changes.length || restoring || !!flow.theirs}
 							title={flow.theirs ? CHANGES.restoreHeld : CHANGES.restoreTitle}
-							onclick={restore}>{CHANGES.restore(short(old))}</button
+							onclick={restore}>{old.held ? CHANGES.restoreOf(short(old)) : CHANGES.restore(short(old))}</button
 						>
 					</div>
 					{#if outcome?.state === 'refused'}

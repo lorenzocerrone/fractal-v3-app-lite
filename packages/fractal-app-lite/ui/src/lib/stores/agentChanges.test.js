@@ -29,7 +29,7 @@ test('a write marks the steps that it changed and added, and drops the ones that
 		{ before: BEFORE, after, author: 'Claude', time: 't1', side: 'before-4' }
 	);
 	assert.deepEqual(Object.keys(marks).sort(), ['segment', 'trial']);
-	assert.deepEqual(marks.segment, { author: 'Claude', time: 't1', side: 'before-4', added: false });
+	assert.deepEqual(marks.segment, { author: 'Claude', time: 't1', side: 'before-4', last: 'before-4', added: false });
 	assert.equal(marks.trial.added, true);
 	assert.deepEqual(removed, [{ id: 'measure', name: 'Measure' }]);
 	// The convert step is as it was: no mark.
@@ -49,7 +49,7 @@ test('a second write keeps the side of the first one, and the time of the last',
 	const two = flow(step('convert', 'Convert'), step('segment', 'Segment nuclei', { threshold: 900 }), step('measure', 'Measure'));
 	const first = markWrite({}, { before: BEFORE, after: one, author: 'Claude', time: 't1', side: 'before-4' }).marks;
 	const second = markWrite(first, { before: one, after: two, author: 'Claude', time: 't2', side: 'before-5' }).marks;
-	assert.deepEqual(second.segment, { author: 'Claude', time: 't2', side: 'before-4', added: false });
+	assert.deepEqual(second.segment, { author: 'Claude', time: 't2', side: 'before-4', last: 'before-5', added: false });
 });
 
 test('what changed in one step, and nothing of the others', () => {

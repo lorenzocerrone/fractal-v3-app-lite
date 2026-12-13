@@ -195,8 +195,10 @@
 	const values = $derived(Object.keys(step.parameters || {}).length);
 	const outputs = $derived(Object.entries(task?.outputs || {}));
 
-	// What an agent changed in the step, until the person says "Seen".
+	// What an agent changed in the step, until the person says "Seen". When its notice
+	// goes, the title of the step takes the focus.
 	const mark = $derived(agentMark(step.id));
+	let title = $state(null);
 	// The run that made the nodes of each output that are there (as `there` counts
 	// them), when an agent started it.
 	const agentRuns = $derived.by(() => {
@@ -214,7 +216,7 @@
 <section class="step" class:temporary={step.temporary} data-testid="step-editor" style:--step={stepColour(index)}>
 	<header class="row head">
 		<span class="number" aria-hidden="true">{index + 1}</span>
-		<h3 class="text-title">{step.name || step.id}</h3>
+		<h3 class="text-title" tabindex="-1" bind:this={title}>{step.name || step.id}</h3>
 		{#if step.temporary}<span class="chip temp" data-testid="intermediate" title={TEMPORARY.title}>{TEMPORARY.label}</span>{/if}
 		<span class="grow"></span>
 		{#if !task}
@@ -255,6 +257,7 @@
 			back={() => takeBackStep(step.id)}
 			refused={agentWrites.refused[step.id] ?? null}
 			seen={() => seenStep(step.id)}
+			away={() => title?.focus()}
 		/>
 	{/if}
 

@@ -167,7 +167,7 @@
 				{#if mark}
 					{@const words = (mark.added ? AGENT_CHANGED.addedIt : AGENT_CHANGED.changedIt)(mark.author)}
 					<span class="by" data-testid="outline-agent" data-author={mark.author} title={[words, when(mark.time)].filter(Boolean).join(' · ')}
-						><AgentMark name={[mark.author, when(mark.time)].filter(Boolean).join(' · ')} /></span
+						><AgentMark name={mark.author} />{#if mark.time}<span class="time">{' · '}{when(mark.time)}</span>{/if}</span
 					>
 				{/if}
 			</span>
@@ -301,6 +301,22 @@
 		display: flex;
 		padding-left: 17px;
 		font-size: var(--text-xs);
+	}
+	/* A long name is cut with an ellipsis, and whole in the title; the time stays. */
+	.by :global(.agent-mark) {
+		display: block;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+	.by :global(.agent-mark .diamond) {
+		display: inline-block;
+		margin: 0 5px 1px 1px;
+	}
+	.by .time {
+		flex: none;
+		white-space: pre;
+		color: var(--agent);
+		font-weight: var(--weight-bold);
 	}
 	.square {
 		flex: none;
