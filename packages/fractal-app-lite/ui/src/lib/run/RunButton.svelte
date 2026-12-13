@@ -5,7 +5,6 @@
 	// their time when the last run has one, is a button of its own on it: it shows the
 	// workflow in the centre, with the plan of the next run.
 	import { run, stop, scan } from '../stores/actions.js';
-	import { set } from '../stores/layout.svelte.js';
 	import { page } from '../stores/page.svelte.js';
 	import { history } from '../stores/runs.svelte.js';
 	import { select } from '../stores/selection.svelte.js';
@@ -70,7 +69,7 @@
 		onclick={() => scan()}>{page.working === 'scan' ? SCAN_ACTION.working : SCAN_ACTION.label}</button
 	>
 {:else if button.kind === 'refused' || button.kind === 'invalid'}
-	<button class="hint" data-testid="run-why" title={BAR.whyTitle} onclick={() => (set('drawerTab', 'plan'), set('drawerOpen', true))}
+	<button class="hint" data-testid="run-why" title={BAR.whyTitle} onclick={() => select({ show: 'workflow' }, { link: true })}
 		>{BAR.why}</button
 	>
 {/if}
