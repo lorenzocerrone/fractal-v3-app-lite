@@ -47,7 +47,7 @@ test('the workflow of a run, what changed since, and the way back', async ({ pag
 	await editor.locator('#p-threshold').blur();
 	await (await openStep(page, 'Well table')).getByRole('button', { name: 'Remove', exact: true }).click();
 	await show(page, 'plan');
-	await expect(planRow(page, 'segment').locator('td').nth(1)).toHaveText('2');
+	await expect(planRow(page, 'segment').locator('td[data-state="torun"]')).toHaveText('2');
 	const group = (name) => page.getByTestId('plan').locator(`[data-testid="plan-group"][data-group="${name}"]`);
 	await expect(group('deleted')).toHaveAttribute('data-count', '2');
 	await expect(group('overwrite')).toHaveAttribute('data-count', '6');

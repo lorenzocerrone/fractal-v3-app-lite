@@ -1,6 +1,6 @@
 <script>
-	// The next run, before it starts: what a run request would do for each step, with
-	// the time of its jobs, the nodes that it removes or creates again, and each reason
+	// The next run, before it starts: what a run request would do for each step, why,
+	// with the time of its jobs, the nodes that it removes or creates again, and each reason
 	// why it is refused. While a run goes on, a label says that the plan moves with it.
 	// It is in the centre with the workflow, and in the drawer of the runs.
 	import { lens, look } from '../stores/lens.svelte.js';
@@ -11,9 +11,10 @@
 	import { stepColourOf } from '../ui/index.js';
 	import { lastRun } from './lastRun.svelte.js';
 	import LinkButton from './LinkButton.svelte';
+	import { why } from './reasons.js';
 	import { GROUPS, planTotals, fates } from './runButton.js';
 	import { timeOf, duration } from './times.js';
-	import { STATES, RUNS, RUN_EXTRA, WORKFLOW_VIEW, countsOf, where } from '../words.js';
+	import { STATES, RUNS, RUN_EXTRA, WORKFLOW_VIEW, REASONS, countsOf, where } from '../words.js';
 
 	// `errors`: say the error of the workflow; the centre says it above the view.
 	let { errors = true } = $props();
@@ -35,6 +36,14 @@
 	// The time of the jobs of a step in the next run, from the last run: in seconds,
 	// or null.
 	const timeOfStep = (step) => timeOf({ [step.step]: (step.jobs || 0) + (step.waiting || 0) }, lastRun.times);
+
+	// Why each step has jobs, from the reasons of the server, by the id of the step. A
+	// step names another by its name, as the list of the steps does.
+	const reasons = $derived(new Map((flow.preview?.step_reasons || []).map((one) => [one.step, one])));
+	const nameOf = (id) => {
+		const found = flow.draft?.steps.find((one) => one.id === id);
+		return found?.name || id;
+	};
 
 	function showInTree() {
 		look('next');
@@ -60,7 +69,7 @@
 			<table>
 				<thead>
 					<tr
-						><th>{RUNS.step}</th>{#each PLAN_COUNTS as one (one.key)}<th class="num" data-state={one.state} title={one.title}
+						><th>{RUNS.step}</th><th title={REASONS.whyTitle}>{REASONS.why}</th>{#each PLAN_COUNTS as one (one.key)}<th class="num" data-state={one.state} title={one.title}
 								>{STATES[one.state].label}</th
 							>{/each}<th
 							data-state="current"
@@ -71,12 +80,24 @@
 				<tbody>
 					{#each preview.steps as step}
 						{@const seconds = timeOfStep(step)}
+						{@const told = why(reasons.get(step.step), nameOf)}
 						<tr class="pick" onclick={() => select({ step: step.step }, { link: true })} title="show the step in the editor">
 							<td class="step" style:--step={stepColourOf(flow.draft, step.step)}><span class="square" aria-hidden="true"></span><LinkButton
 									data-testid="plan-step"
 									title="show the step in the editor"
 									onclick={() => select({ step: step.step }, { link: true })}>{step.step}</LinkButton
 								></td>
+							<td class="why" data-testid="plan-why" data-more={told.more || null} title={told.title || null}>
+								{#each told.parts as part, index}{#if index}<span class="muted">{', '}</span>{/if}<span
+										data-testid="plan-why-part"
+										data-kind={part.kind}
+										data-name={part.name}
+										data-jobs={part.jobs}
+										>{part.text}{#if part.values}<span class="muted">{' · '}</span><span class="values">{part.values}</span>{/if}{#if part.partial}<span
+												class="muted">{` · ${REASONS.jobs(part.jobs)}`}</span
+											>{/if}</span
+									>{/each}{#if told.more}<span class="muted">{` ${REASONS.more(told.more)}`}</span>{/if}
+							</td>
 							{#each PLAN_COUNTS as one (one.key)}<td class="num" data-state={one.state}>{step[one.key] || ''}</td>{/each}
 							<td class="ok" data-state="current">{step.closed ? RUNS.upToDate : ''}</td>
 							<td class="num" data-testid="plan-time" data-seconds={seconds === null ? null : Math.round(seconds)}>{duration(seconds)}</td>
@@ -209,6 +230,14 @@
 		font-variant-numeric: tabular-nums;
 	}
 	td.step {
+		white-space: nowrap;
+	}
+	/* The reasons of a step, short: the whole is in the title. */
+	td.why {
+		max-width: 360px;
+		color: var(--ink-2);
+	}
+	.values {
 		white-space: nowrap;
 	}
 	.square {

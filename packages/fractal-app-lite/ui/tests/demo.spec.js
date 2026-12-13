@@ -42,8 +42,8 @@ test('the demo story', async ({ page }) => {
 	await card.locator('#p-threshold').fill('0.6');
 	await card.locator('#p-threshold').blur();
 	await show(page, 'plan');
-	await expect(planRow(page, 'segment').locator('td').nth(1)).not.toHaveText('');
-	await expect(planRow(page, 'convert').locator('td').nth(1)).toHaveText('');
+	await expect(planRow(page, 'segment').locator('td[data-state="torun"]')).not.toHaveText('');
+	await expect(planRow(page, 'convert').locator('td[data-state="torun"]')).toHaveText('');
 
 	// The second run, and then nothing to do.
 	await expect(runButton(page)).toBeEnabled();
