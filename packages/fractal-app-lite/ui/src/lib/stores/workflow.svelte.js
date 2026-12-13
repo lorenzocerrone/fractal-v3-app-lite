@@ -9,13 +9,16 @@
 import { api, readWorkflow, writeWorkflow } from '../api.js';
 import { same } from '../workflow/normal.js';
 import { page, path, fail } from './page.svelte.js';
+import { beforeSide, isBeforeSide, markWrite, takeBack, stepWords } from './agentChanges.js';
+import { when } from '../versions/versions.js';
+import { AGENT_CHANGED } from '../words.js';
 
 export const flow = $state({
 	draft: null, // the workflow as the user edits it
 	saved: '', // the JSON of the workflow that the server holds
 	revision: null, // the revision of `saved`; null: the server gave none
 	// Another wrote the workflow while an edit of the page waits: { workflow,
-	// revision, author }, until the person takes theirs or keeps the draft.
+	// revision, author, time }, until the person takes theirs or keeps the draft.
 	theirs: null,
 	saving: false,
 	preview: null,
@@ -23,6 +26,23 @@ export const flow = $state({
 	undo: 0, // how many changes the user can undo, and redo
 	redo: 0
 });
+
+// What an agent wrote while the page was open, until the person says "Seen" (step A2
+// of the plan of the centre pane). The page knows the workflow before a write from
+// what it held, in memory only. After a reload it knows only the last write that the
+// server keeps: its author and its time.
+export const agentWrites = $state({
+	steps: {}, // the mark of each step that an agent changed or added, see `markWrite`
+	befores: {}, // { workflow, after, author, time }: the workflow before a write and after it, by its side of the changes (`beforeSide`)
+	removed: [], // [{ id, name, author, time, side }]: a step that it removed from the centre
+	last: null, // { author, time, revision }: the last write, by an agent, after a reload
+	refused: {} // by the id of a step: { author } of the write that came before its take back
+});
+// The revisions of the writes that the page followed, so a news of one of them is not
+// taken for the last write of before a reload.
+let followed = new Set();
+// The last write that the person saw after a reload, by dataset: "Seen" stays.
+const SEEN = 'fractal-seen-write';
 
 // The undo of the page: the JSON of each earlier draft. A burst of edits within
 // COALESCE ms is one change. Nothing of it stays after a reload.
@@ -161,12 +181,15 @@ async function catchUp(news) {
 	const known = flow.theirs?.revision ?? flow.revision;
 	if (news && known !== null && !after(news.revision, known)) {
 		// Theirs was read before its news came, for the news of an earlier write.
-		if (flow.theirs?.revision === news.revision && !flow.theirs.author) flow.theirs.author = news.author ?? null;
+		if (flow.theirs?.revision === news.revision && !flow.theirs.author) {
+			flow.theirs.author = news.author ?? null;
+			flow.theirs.time = news.time ?? null;
+		}
 		// The news of a write that the page read before the news came: its author.
 		if (!untold || untold.revision !== news.revision) return null;
 		const told = { ...untold, author: news.author ?? null, time: news.time ?? null };
 		untold = null;
-		if (flow.theirs?.revision === told.revision) flow.theirs.author = told.author;
+		if (flow.theirs?.revision === told.revision) Object.assign(flow.theirs, { author: told.author, time: told.time });
 		return told;
 	}
 	const mine = drafts;
@@ -195,7 +218,7 @@ async function catchUp(news) {
 		take(found.workflow, found.revision);
 	} else {
 		clearTimeout(saveTimer);
-		flow.theirs = { workflow: found.workflow, revision: found.revision, author };
+		flow.theirs = { workflow: found.workflow, revision: found.revision, author, time: news?.time ?? null };
 	}
 	// With no news, the write has no author yet: its news comes, and names it.
 	untold = news ? null : change;
@@ -211,12 +234,15 @@ async function catchUp(news) {
 export const follow = (news) => queue(() => catchUp(news));
 
 /** Another wrote while an edit waited, and the person takes theirs: the draft of
- * the page is one undo away. */
+ * the page is one undo away. The steps that an agent changed get their mark, from
+ * the workflow that the page last saved. */
 export function takeTheirs() {
 	if (!flow.theirs) return;
-	const { workflow, revision } = flow.theirs;
+	const { workflow, revision, author, time } = flow.theirs;
+	const before = flow.saved ? JSON.parse(flow.saved) : null;
 	flow.theirs = null;
 	take($state.snapshot(workflow), revision);
+	if (before && author?.kind === 'agent') markChange({ before, after: $state.snapshot(workflow), revision, author, time: time ?? null });
 }
 
 /** Another wrote while an edit waited, and the person keeps the draft: it is saved
@@ -246,6 +272,12 @@ export function clear() {
 	flow.saving = false;
 	flow.preview = null;
 	flow.stale = false;
+	agentWrites.steps = {};
+	agentWrites.befores = {};
+	agentWrites.removed = [];
+	agentWrites.last = null;
+	agentWrites.refused = {};
+	followed = new Set();
 }
 
 export async function readPreview() {
@@ -338,6 +370,152 @@ export async function saveNow() {
 	clearTimeout(saveTimer);
 	await queue(save);
 	if (flow.theirs) throw new Error('The workflow changed while you were editing: take theirs or keep yours first.');
+}
+
+/**
+ * Mark what a write of an agent changed, after the page followed it: `change` is the
+ * answer of `follow`, `news` the last write that the server told. `shown`: the step
+ * or the scan in the step editor before the write, or null. The answer: 'removed'
+ * when the write removed it, 'changed' when the page took a write of an agent, else
+ * null. A write that waits in `flow.theirs` gets its mark when the person takes it
+ * (`takeTheirs`): until then `Theirs.svelte` says it.
+ */
+export function marked(change, news, shown = null) {
+	if (!change) {
+		// The news of a write that the page holds already: after a reload, who wrote last.
+		if (news && news.revision === flow.revision && !followed.has(news.revision)) {
+			const agent = news.author?.kind === 'agent' && seenOf(page.name) !== news.revision;
+			agentWrites.last = agent ? { author: news.author.name, time: news.time ?? null, revision: news.revision } : null;
+		}
+		return null;
+	}
+	followed.add(change.revision);
+	if (change.author?.kind !== 'agent' || flow.theirs?.revision === change.revision) return null;
+	const removed = markChange(change);
+	const gone = removed.find((one) => one.id === shown);
+	if (!gone) return 'changed';
+	const side = beforeSide(change.revision);
+	agentWrites.removed = [...agentWrites.removed.filter((one) => one.id !== gone.id), { ...gone, author: change.author.name, time: change.time, side }];
+	return 'removed';
+}
+
+/** The marks of a write of an agent that the page took. The answer: the steps and
+ * the scans that it removed, as `markWrite` says them. */
+function markChange(change) {
+	agentWrites.last = null;
+	const author = change.author.name;
+	const side = beforeSide(change.revision);
+	const { marks, removed } = markWrite(agentWrites.steps, { before: change.before, after: change.after, author, time: change.time, side });
+	const write = { workflow: change.before, after: change.after, author, time: change.time };
+	agentWrites.befores = { ...agentWrites.befores, [side]: write };
+	agentWrites.steps = marks;
+	return removed;
+}
+
+/** The mark of a step that an agent changed, while the step is not as it was before
+ * the write (an undo, or the person, can make it so): { author, time, side, last,
+ * added, words }; or null. `words`: what the agent wrote, from before its first write
+ * to after its last one, as `writeWords` says them: an edit of the person since is
+ * not theirs. */
+export function agentMark(id) {
+	const mark = agentWrites.steps[id];
+	const before = mark ? agentWrites.befores[mark.side]?.workflow : null;
+	if (!mark || !flow.draft || !stepWords(before, flow.draft, id)) return null;
+	const words = stepWords(before, agentWrites.befores[mark.last]?.after, id);
+	return words ? { ...mark, words } : null;
+}
+
+/** What a step that an agent removed from the centre says, while the workflow does
+ * not hold it again: `writeWords` of the write, or null. */
+export function removedWords(one) {
+	const write = agentWrites.befores[one.side];
+	if (!flow.draft || !write || !stepWords(write.workflow, flow.draft, one.id)) return null;
+	return stepWords(write.workflow, write.after, one.id);
+}
+
+/**
+ * A side of the changes that is the workflow before a write of an agent: { side,
+ * workflow }, `side` as `sideOf` of the versions gives one. After a reload the page
+ * no longer holds it: the side is not known, and its workflow is null. Null for any
+ * other side.
+ */
+export function heldSide(id) {
+	if (!isBeforeSide(id)) return null;
+	const held = agentWrites.befores[id];
+	const label = held ? AGENT_CHANGED.side(held.author, when(held.time)) : id;
+	return { side: { id, label, time: held?.time ?? null, known: Boolean(held), now: false, held: true }, workflow: held?.workflow ?? null };
+}
+
+/** The person saw what an agent changed in a step: its mark and its notice go. */
+export function seenStep(id) {
+	const { [id]: _, ...rest } = agentWrites.steps;
+	agentWrites.steps = rest;
+	refusedOf(id, null);
+}
+
+/** The take back of a step was refused (`author`: { author }), or no longer is (null). */
+function refusedOf(id, author) {
+	const { [id]: _, ...rest } = agentWrites.refused;
+	agentWrites.refused = author ? { ...rest, [id]: author } : rest;
+}
+
+/** The person saw that an agent removed a step from the centre. */
+export function seenRemoved(id) {
+	agentWrites.removed = agentWrites.removed.filter((one) => one.id !== id);
+}
+
+function seenOf(name) {
+	try {
+		return JSON.parse(globalThis.localStorage?.getItem(SEEN) || '{}')[name] ?? null;
+	} catch {
+		return null;
+	}
+}
+
+/** The person saw the last write of an agent, after a reload: a reload does not
+ * show it again. */
+export function seenLast() {
+	const last = agentWrites.last;
+	agentWrites.last = null;
+	if (!last || !page.name) return;
+	try {
+		const kept = JSON.parse(globalThis.localStorage?.getItem(SEEN) || '{}');
+		globalThis.localStorage?.setItem(SEEN, JSON.stringify({ ...kept, [page.name]: last.revision }));
+	} catch {
+		// No storage: the notice comes back after a reload.
+	}
+}
+
+/**
+ * "Take it back": the values of before the writes of the agent, for one step, as one
+ * change that undo takes back, saved from the revision that the page read
+ * (`If-Match`). The answer: { state, author }. `state`: 'taken'; 'refused' when
+ * another wrote the workflow since the page read it (the page takes theirs, and
+ * nothing of the take back stays), with the name of the agent when the page knows
+ * it, which `agentWrites.refused` keeps for the notice; or 'failed'.
+ */
+export async function takeBackStep(id) {
+	const mark = agentWrites.steps[id];
+	const before = mark ? agentWrites.befores[mark.side]?.workflow : null;
+	const workflow = before && !flow.theirs ? takeBack($state.snapshot(flow.draft), before, id) : null;
+	if (!workflow) return { state: 'failed', author: null };
+	refusedOf(id, null);
+	replace(workflow);
+	try {
+		await saveNow();
+	} catch (error) {
+		if (!flow.theirs) {
+			fail(error);
+			return { state: 'failed', author: null };
+		}
+		const author = flow.theirs.author?.kind === 'agent' ? (flow.theirs.author.name ?? null) : null;
+		undo();
+		takeTheirs();
+		refusedOf(id, { author });
+		return { state: 'refused', author };
+	}
+	seenStep(id);
+	return { state: 'taken', author: null };
 }
 
 export const dirty = () => flow.draft !== null && JSON.stringify(flow.draft) !== flow.saved;

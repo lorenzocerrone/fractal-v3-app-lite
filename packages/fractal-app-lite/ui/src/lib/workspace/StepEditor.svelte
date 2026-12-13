@@ -8,6 +8,10 @@
 	// last run of the step where the draft differs ("Run 13 used 1200"), or of the run
 	// that goes on ("Run 14 · uses 1000"), a time beside the count of jobs, and an
 	// example output, folded by default. The descriptions are tooltips.
+	//
+	// A step that an agent changed says so under its facts (step A2, boards S and T10):
+	// what changed, "See the changes", "Take it back" and "Seen". An output that a run
+	// of an agent made has the mark of the agent and the run.
 	import { setContext } from 'svelte';
 	import { lastRun } from '../run/lastRun.svelte.js';
 	import { timeOf, roughly } from '../run/times.js';
@@ -16,8 +20,12 @@
 	import { data } from '../stores/data.svelte.js';
 	import { look } from '../stores/lens.svelte.js';
 	import { nodeKey } from '../stores/query.js';
-	import { select } from '../stores/selection.svelte.js';
-	import { flow, stepState, stepCounts, edited } from '../stores/workflow.svelte.js';
+	import { flow, stepState, stepCounts, edited, agentWrites, agentMark, takeBackStep, seenStep } from '../stores/workflow.svelte.js';
+	import { runOfOutput } from '../stores/agentChanges.js';
+	import { select, openRun } from '../stores/selection.svelte.js';
+	import AgentMark from '../agent/AgentMark.svelte';
+	import LinkButton from '../run/LinkButton.svelte';
+	import AgentChanged from './AgentChanged.svelte';
 	import { refusesMove } from '../workflow/refs.js';
 	import RenameId from '../RenameId.svelte';
 	import Entries from '../Entries.svelte';
@@ -32,7 +40,7 @@
 	import About from '../params/About.svelte';
 	import { RUN_NOTES } from '../params/notes.js';
 	import { NodeIcon, stepColour } from '../ui/index.js';
-	import { STATES, countsOf, TEMPORARY, RELATIONS, BINDING_MODES, INTERMEDIATE_TOGGLE, BINDING, ACTIONS, STEP, STEP_RUNS } from '../words.js';
+	import { STATES, countsOf, TEMPORARY, RELATIONS, BINDING_MODES, INTERMEDIATE_TOGGLE, BINDING, ACTIONS, STEP, STEP_RUNS, AGENT_CHANGED } from '../words.js';
 	import { autoText, noDefaultText, noun, plural, examplePair, firstCandidate, refText } from './bindings.js';
 	import { lastRunOf, activeRun, parametersIn, notes } from './stepRuns.js';
 	import { runForStep } from './runCopy.js';
@@ -186,12 +194,29 @@
 
 	const values = $derived(Object.keys(step.parameters || {}).length);
 	const outputs = $derived(Object.entries(task?.outputs || {}));
+
+	// What an agent changed in the step, until the person says "Seen". When its notice
+	// goes, the title of the step takes the focus.
+	const mark = $derived(agentMark(step.id));
+	let title = $state(null);
+	// The run that made the nodes of each output that are there (as `there` counts
+	// them), when an agent started it.
+	const agentRuns = $derived.by(() => {
+		const remade = new Set((flow.preview?.new || []).filter((one) => one.step === step.id).map((one) => `${one.output}|${nodeKey(one)}`));
+		const runs = {};
+		for (const [name] of outputs) {
+			const nodes = data.nodes.filter((node) => (node.owner === step.id && node.output === name) || remade.has(`${name}|${nodeKey(node)}`));
+			const run = runOfOutput(nodes, history.runs);
+			if (run?.author?.kind === 'agent') runs[name] = run;
+		}
+		return runs;
+	});
 </script>
 
 <section class="step" class:temporary={step.temporary} data-testid="step-editor" style:--step={stepColour(index)}>
 	<header class="row head">
 		<span class="number" aria-hidden="true">{index + 1}</span>
-		<h3 class="text-title">{step.name || step.id}</h3>
+		<h3 class="text-title" tabindex="-1" bind:this={title}>{step.name || step.id}</h3>
 		{#if step.temporary}<span class="chip temp" data-testid="intermediate" title={TEMPORARY.title}>{TEMPORARY.label}</span>{/if}
 		<span class="grow"></span>
 		{#if !task}
@@ -220,6 +245,21 @@
 	</div>
 
 	<StepFacts {step} {task} {last} {active} outputs={outputs.filter(([name]) => there[name]).map(([name]) => [name, there[name]])} />
+
+	{#if mark}
+		<AgentChanged
+			name={mark.author}
+			time={mark.time}
+			text={mark.words.text}
+			title={mark.words.title}
+			kind="step"
+			side={mark.side}
+			back={() => takeBackStep(step.id)}
+			refused={agentWrites.refused[step.id] ?? null}
+			seen={() => seenStep(step.id)}
+			away={() => title?.focus()}
+		/>
+	{/if}
 
 	{#if task}
 		<Section name="inputs" title="Inputs" summary={counts ? `${counts.final ? '' : '≈ '}${counts.primary} ${counts.primary === 1 ? 'job' : 'jobs'}` : ''}>
@@ -447,17 +487,29 @@
 						<span class="num">· {there[name] || 0}</span>{#if coming[name]}<span class="more" title={STATES.new.title}> · +{coming[name]} next run</span
 						>{/if}{#if again[name]}<span class="again" title={STATES.rerun.title}> · {again[name]} {STATES.rerun.word}</span>{/if}</button
 					>
-					{#if output.promise === 'exact' && output.path}
-						<span
-							class="mono muted path"
-							title="The path of the node of each job, inside the {output.in || 'node'} of the job. A part in braces reads a parameter or the name of an input: {'{unit.name}'}, {'{label_name}'}."
-							>{output.path}</span
-						>
-					{:else if output.promise === 'exact'}
-						<span class="muted small path">{STEP.perJob}</span>
-					{:else}
-						<span class="muted small path">{STEP.maybe}</span>
-					{/if}
+					<span class="row path-cell">
+						{#if output.promise === 'exact' && output.path}
+							<span
+								class="mono muted path"
+								title="The path of the node of each job, inside the {output.in || 'node'} of the job. A part in braces reads a parameter or the name of an input: {'{unit.name}'}, {'{label_name}'}."
+								>{output.path}</span
+							>
+						{:else if output.promise === 'exact'}
+							<span class="muted small path">{STEP.perJob}</span>
+						{:else}
+							<span class="muted small path">{STEP.maybe}</span>
+						{/if}
+						{#if agentRuns[name]}
+							{@const run = agentRuns[name]}
+							<span class="grow"></span>
+							<span class="by" data-testid="output-agent" data-output={name} data-run={run.run}
+								><AgentMark name={run.author.name} /><span class="muted">·</span><LinkButton
+									title={AGENT_CHANGED.runTitle(run.author.name, run.number)}
+									onclick={() => openRun(run.run, { link: true })}>{AGENT_CHANGED.run(run.number)}</LinkButton
+								></span
+							>
+						{/if}
+					</span>
 				{/each}
 			</div>
 			{#if task.other_outputs}
@@ -636,6 +688,15 @@
 	.path {
 		min-width: 0;
 		overflow-wrap: anywhere;
+	}
+	.path-cell {
+		min-width: 0;
+	}
+	.by {
+		flex: none;
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
 	}
 	.toggle {
 		color: var(--ink-2);

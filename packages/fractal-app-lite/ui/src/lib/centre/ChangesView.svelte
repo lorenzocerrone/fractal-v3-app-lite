@@ -6,7 +6,8 @@
 
 <script>
 	// The changes between two workflows (boards P and T8), the two sides of `with`: a
-	// run, a saved version, or the workflow of now. The head chooses the two sides. The
+	// run, a saved version, the workflow before a write of an agent, or the workflow
+	// of now. The head chooses the two sides. The
 	// graph of the second side has a mark on each step ("same", "changed · 2",
 	// "added"), and the steps that it does not hold are listed beside it. Under it, what
 	// changed, part by part (`ChangeList`). When one side is the workflow of now, the
@@ -25,7 +26,7 @@
 	import { history } from '../stores/runs.svelte.js';
 	import { data } from '../stores/data.svelte.js';
 	import { selection, select } from '../stores/selection.svelte.js';
-	import { flow } from '../stores/workflow.svelte.js';
+	import { flow, heldSide } from '../stores/workflow.svelte.js';
 	import { stepColourOf } from '../ui/index.js';
 	import ChangeList from '../versions/ChangeList.svelte';
 	import { versions, followVersions, readWorkflowOf, restoreVersion } from '../versions/store.svelte.js';
@@ -40,13 +41,17 @@
 
 	const sides = $derived(sidesOfWith(selection.with) ?? [null, null]);
 	const [fromId, toId] = $derived(sides);
-	const from = $derived(fromId ? sideOf(fromId, history.runs, versions.list) : null);
-	const to = $derived(toId ? sideOf(toId, history.runs, versions.list) : null);
+	// A side can be the workflow before a write of an agent, which the page holds in
+	// memory (step A2, `heldSide`). Its label is a whole phrase ("the workflow before
+	// Claude · 17:38"): the restore says it as it is.
+	const sideOfAny = (id) => heldSide(id)?.side ?? sideOf(id, history.runs, versions.list);
+	const from = $derived(fromId ? sideOfAny(fromId) : null);
+	const to = $derived(toId ? sideOfAny(toId) : null);
 
 	const now = $derived(flow.draft ? $state.snapshot(flow.draft) : null);
-	const workflowOf = (id) => (id === NOW ? now : (versions.workflows[id] ?? null));
+	const workflowOf = (id) => (id === NOW ? now : heldSide(id) ? heldSide(id).workflow : (versions.workflows[id] ?? null));
 	$effect(() => {
-		for (const id of sides) if (id && id !== NOW) readWorkflowOf(id);
+		for (const id of sides) if (id && id !== NOW && !heldSide(id)) readWorkflowOf(id);
 	});
 	const before = $derived(fromId ? workflowOf(fromId) : null);
 	const after = $derived(toId ? workflowOf(toId) : null);
@@ -223,7 +228,7 @@
 							data-testid="restore"
 							disabled={!changes.length || restoring || !!flow.theirs}
 							title={flow.theirs ? CHANGES.restoreHeld : CHANGES.restoreTitle}
-							onclick={restore}>{CHANGES.restore(short(old))}</button
+							onclick={restore}>{old.held ? CHANGES.restoreOf(short(old)) : CHANGES.restore(short(old))}</button
 						>
 					</div>
 					{#if outcome?.state === 'refused'}

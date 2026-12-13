@@ -8,7 +8,9 @@
 // A message also says the last write of the workflow (``workflow``) and what an agent
 // did (``activity``). The page follows a write that is not its own, see
 // ``workflow.svelte.js``, and says what the agent did in the button of the agent of
-// ``lib/agent``.
+// ``lib/agent``. A write of an agent never moves the centre: the steps that it
+// changed get a mark (``agentWrites``), and a step that it removed from the centre
+// gives its place to the workflow, whose view says so.
 //
 // The page reads the comparisons that wait for the person when a message says that
 // one was opened, and on each refresh: one can be chosen in another window. The
@@ -18,7 +20,9 @@ import { api, events, readWorkflow } from '../api.js';
 import { page, path, fail } from './page.svelte.js';
 import { catalog } from './catalog.svelte.js';
 import { data } from './data.svelte.js';
-import { load, clear, flush, readPreview, follow } from './workflow.svelte.js';
+import { flow, load, clear, flush, readPreview, follow, marked } from './workflow.svelte.js';
+import { selection, select, inCentre } from './selection.svelte.js';
+import { shownStep } from './agentChanges.js';
 import { record, forget, readKept, lastWrite } from '../agent/activity.svelte.js';
 import { forgetVersions, versionsChanged, readComparisons } from '../versions/store.svelte.js';
 import { history, putRun, putJob, newestRuns, noRun, readRunAgain } from './runs.svelte.js';
@@ -128,13 +132,29 @@ function told(message) {
 	news = news
 		.then(async () => {
 			if (mine !== entry) return;
-			const change = message.workflow ? await follow(message.workflow) : null;
+			const written = message.workflow;
+			const shown = keepCentre(written);
+			const change = written ? await follow(written) : null;
 			if (mine !== entry) return;
+			if (marked(change, written, shown) === 'removed' && inCentre().kind === 'step') select({ show: 'workflow' }, { replace: true });
 			record(message.activity || [], change);
 		})
 		.catch((error) => {
 			if (mine === entry) fail(error);
 		});
+}
+
+/**
+ * The step or the scan in the step editor, before the page follows a write: null when
+ * the centre shows another view. With no step in the address the editor shows the
+ * first one: before a write of an agent the address names it, so that a step that
+ * the agent adds before it does not take its place.
+ */
+function keepCentre(news) {
+	if (!news || !flow.draft || inCentre().kind !== 'step') return null;
+	const shown = shownStep(flow.draft, selection.step);
+	if (shown && !selection.step && news.author?.kind === 'agent' && news.revision !== flow.revision) select({ step: shown }, { replace: true });
+	return shown;
 }
 
 /** Read again what the server holds for the dataset. */

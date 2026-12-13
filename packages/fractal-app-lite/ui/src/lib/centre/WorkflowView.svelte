@@ -9,6 +9,9 @@
 	// exists, the last run, what changed since), the graph of the steps, and the plan of
 	// the next run. The title of the outline and the count on the Run button open it. A
 	// card of the graph puts its step in the editor; an edge, the argument that it feeds.
+	// Under the facts, the notice of a write of an agent (step A2): a step that it
+	// removed while the step was in the centre, and after a reload, the last write of
+	// the workflow when an agent made it, which is all that the server keeps.
 	import { tick } from 'svelte';
 	import Dag from '../Dag.svelte';
 	import PlanTab from '../run/PlanTab.svelte';
@@ -19,15 +22,19 @@
 	import { layout, set } from '../stores/layout.svelte.js';
 	import { history } from '../stores/runs.svelte.js';
 	import { select, openRun } from '../stores/selection.svelte.js';
-	import { flow } from '../stores/workflow.svelte.js';
+	import { flow, agentWrites, removedWords, seenRemoved, seenLast } from '../stores/workflow.svelte.js';
+	import AgentChanged from '../workspace/AgentChanged.svelte';
 	import { StateChip } from '../ui/index.js';
 	import { diff } from '../workflow/diff.js';
-	import { showChanges, runVersion } from '../versions/versions.js';
+	import { showChanges, runVersion, when as clock } from '../versions/versions.js';
 	import { runProgress } from '../workflow/graph.js';
 	import { TONE } from '../run/words.js';
-	import { OUTLINE, FOOT, RUNS, STATES, VERSIONS, WORKFLOW_VIEW, runStateOf, runStateLabel } from '../words.js';
+	import { OUTLINE, FOOT, RUNS, STATES, VERSIONS, WORKFLOW_VIEW, AGENT_CHANGED, runStateOf, runStateLabel } from '../words.js';
 
 	$effect(() => followLastRun(history.runs, history.run));
+
+	// The title takes the focus when a notice of an agent goes.
+	let heading = $state(null);
 
 	const check = $derived(flow.preview?.check || []);
 	const totals = $derived(planTotals(flow.preview));
@@ -72,7 +79,7 @@
 
 <div class="view" data-testid="workflow-view">
 	<div class="head">
-		<h2 class="text-title-xl">{OUTLINE.title}</h2>
+		<h2 class="text-title-xl" tabindex="-1" bind:this={heading}>{OUTLINE.title}</h2>
 		<span class="muted">{FOOT.steps(flow.draft.steps.length)}</span>
 	</div>
 
@@ -131,6 +138,25 @@
 			</div>
 		{/if}
 	</section>
+
+	{#each agentWrites.removed as one (one.id)}
+		{@const words = removedWords(one)}
+		{#if words}
+			<AgentChanged
+				name={one.author}
+				time={one.time}
+				text={words.text}
+				title={words.title}
+				kind="removed"
+				side={one.side}
+				seen={() => seenRemoved(one.id)}
+				away={() => heading?.focus()}
+			/>
+		{/if}
+	{/each}
+	{#if agentWrites.last}
+		<AgentChanged name={agentWrites.last.author} text={AGENT_CHANGED.workflow(clock(agentWrites.last.time))} kind="workflow" seen={seenLast} away={() => heading?.focus()} />
+	{/if}
 
 	<section class="box canvas" data-testid="workflow-graph">
 		<Dag
