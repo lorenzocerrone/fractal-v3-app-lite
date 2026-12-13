@@ -60,6 +60,11 @@ ATTEND_EVERY = 0.5  # seconds between two questions to the runner about a job
 REFUSED = 2  # the exit code of a system task that refuses its input before a write
 
 
+class HandsOff(Refused):
+    """A write or a run of an agent, refused now because the person set "Hands off"
+    on the dataset. The text says so, for the agent to stop and tell the person."""
+
+
 def home_folder() -> Path:
     return Path(os.environ.get("FRACTAL_LITE_HOME") or Path.home() / ".fractal-v3-lite")
 
@@ -154,6 +159,7 @@ class Application:
         self.desktop = desktop or Desktop(runner, work, viewer_environment(), place)
         self._lock = threading.Lock()
         self._busy: dict[str, str] = {}  # the request that changes each dataset now
+        self._hands_off: set[str] = set()  # the datasets where no agent changes, see below
         self._stops: dict[uuid.UUID, threading.Event] = {}
         self._threads: dict[uuid.UUID, threading.Thread] = {}
         # What changed in each dataset, for the pages that follow it: the store
@@ -531,6 +537,9 @@ class Application:
         self._take(dataset, "a request")
         try:
             self.store.remove_dataset(dataset)
+            # A new dataset of the same name starts with hands on.
+            with self._lock:
+                self._hands_off.discard(dataset)
             # No page looks at a project that is gone.
             if self.data is not None:
                 self.data.stop(dataset)
@@ -730,8 +739,9 @@ class Application:
         ``expect``: the revisions that the sender wrote from; when the last revision
         is none of them, another request wrote the workflow since, and the write is
         refused as ``Stale`` with nothing stored. With None the write is on any
-        revision."""
+        revision. While "Hands off" is on, the write of an agent is refused."""
         self.store.dataset(dataset)
+        self._hands_off_for(dataset, author, "write the workflow or restore a version")
         revision, changed = self.store.write_workflow(
             dataset, workflow, datetime.now(UTC), author, expect
         )
@@ -767,6 +777,45 @@ class Application:
             "detail": detail,
         }
         self.events.add(dataset, ("activity", entry))
+
+    # "Hands off" -------------------------------------------------------------------
+
+    def hands_off(self, dataset: str) -> bool:
+        """Whether the person asked that no agent change the dataset: see
+        ``set_hands_off``."""
+        with self._lock:
+            return dataset in self._hands_off
+
+    def set_hands_off(self, dataset: str, on: bool, *, author: str | None = None) -> bool:
+        """Set "Hands off" on a dataset, or off again: while it is on, an agent reads and
+        previews, saves a version and opens a comparison, and the application refuses
+        its writes of the workflow, its restores (a restore is a write) and its runs,
+        see ``_hands_off_for``. A run that goes on is not stopped. Only a person sets
+        it: ``author``, the name of an agent, is refused. The pages that follow the
+        dataset hear the change. The flag is kept while the application runs: a
+        reload and a second window show it, a new start of the server has it off."""
+        self.store.dataset(dataset)
+        if author is not None:
+            raise Refused('"Hands off" is a person\'s: an agent cannot set it, on or off')
+        with self._lock:
+            changed = (dataset in self._hands_off) != on
+            if on:
+                self._hands_off.add(dataset)
+            else:
+                self._hands_off.discard(dataset)
+        if changed:
+            self.events.add(dataset, ("hands_off", on))
+        return on
+
+    def _hands_off_for(self, dataset: str, author: str | None, what: str) -> None:
+        """Refuse ``what`` of an agent while "Hands off" is on, with the reason for
+        it. The request of a person passes."""
+        if author is not None and self.hands_off(dataset):
+            raise HandsOff(
+                f'refused, nothing was changed: the person set "Hands off" on the project '
+                f"{dataset}. While it is on you may read and preview, not {what}. Stop, "
+                "and tell the person: they set it off in the page when you may go on"
+            )
 
     # The versions of the workflow --------------------------------------------------
 
@@ -1481,8 +1530,9 @@ class Application:
 
     def start_run(self, dataset: str, author: str | None = None) -> RunRecord:
         """``author``: the name of the agent that starts the run, or None for a
-        person."""
+        person. While "Hands off" is on, the run of an agent is refused."""
         self.store.dataset(dataset)
+        self._hands_off_for(dataset, author, "start a run")
         reasons = self.check(dataset)
         if reasons:
             raise Refused(reasons[0], reasons)
