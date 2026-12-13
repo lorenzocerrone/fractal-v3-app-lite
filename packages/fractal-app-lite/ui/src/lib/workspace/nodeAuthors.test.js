@@ -1,7 +1,7 @@
 // Run with `node --test` (pixi run -e app ui-unit).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { agentRuns, agentOf } from './nodeAuthors.js';
+import { agentRuns, agentOf, agentOfNode } from './nodeAuthors.js';
 
 const RUNS = [
 	{ run: 'r3', number: 3, author: { kind: 'agent', name: 'Claude' } },
@@ -29,4 +29,17 @@ test('the agent of a node: the one whose run made it, else null', () => {
 	assert.equal(agentOf({ path: 'a' }, agents), null);
 	assert.equal(agentOf({ path: 'a', ghost: true, job_mark: { run: 'r3', job: 'j' } }, agents), null);
 	assert.equal(agentOf(null, agents), null);
+});
+
+test('the agent of a node in its view: a run that the page does not hold is read in the runs of the node', () => {
+	const node = { path: 'a', job_mark: { run: 'r7', job: 'j7' } };
+	// The page holds the newest runs only; the server names the older run, with its author.
+	const answer = { step: 'segment', runs: [{ run: 'r7', number: 7, author: { kind: 'agent', name: 'Claude' }, jobs: [] }] };
+	assert.equal(agentOfNode(node, RUNS, null), null);
+	assert.equal(agentOfNode(node, RUNS, answer), 'Claude');
+	// A run of a person, in the answer: no mark.
+	const person = { runs: [{ run: 'r7', number: 7, author: { kind: 'person' }, jobs: [] }] };
+	assert.equal(agentOfNode(node, RUNS, person), null);
+	// The run that the page holds says it too.
+	assert.equal(agentOfNode({ path: 'a', job_mark: { run: 'r3', job: 'j' } }, RUNS, null), 'Claude');
 });

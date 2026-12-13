@@ -364,7 +364,7 @@
 					>
 					<!-- The step that made the node: the colour of its icon, and its name at the right. -->
 					<NodeDot type={one.type} hollow={one.state === 'no_data'} dashed={one.ghost} colour={colourOf(one)} />
-					<span class="name" title={one.id ?? one.name}>{one.id ?? one.name}</span>
+					<span class="name" title={one.id ?? one.name} data-testid="tree-name">{one.id ?? one.name}</span>
 					<span class="muted small kind">{one.fractal?.role || one.type}</span>
 					{#if one.state === 'no_data'}<span class="chip temp" title={DATASET.noDataTitle}>{DATASET.noData}</span>{/if}
 					<span class="grow"></span>
@@ -375,7 +375,11 @@
 					{/if}
 					{#if one.owner}<span class="muted small owner">{one.owner}</span>{/if}
 					{#if agent}<span class="author"
-							><AgentMark name={agent} title={NODE_AUTHOR.madeTitle(agent)} data-testid="tree-agent" /></span
+							><span class="unseen">{`${NODE_AUTHOR.madeByRunOf} `}</span><AgentMark
+								name={agent}
+								title={NODE_AUTHOR.madeTitle(agent)}
+								data-testid="tree-agent"
+							/></span
 						>{/if}
 					{#if row.mark}<span class="mark" style={markColours(row.mark)} title={row.mark.title}
 							>{row.mark.text}<span class="box" aria-hidden="true"></span></span
@@ -575,12 +579,35 @@
 		color: var(--ink);
 		font-weight: var(--weight-bold);
 	}
-	/* The mark of the agent whose run made the node: whole, as the name of the agent is
-	   the sign, not its colour. */
+	/* The mark of the agent whose run made the node. A long name of an agent gives way
+	   with the word of the type and before the name of the node, as the word does (a
+	   name that lost a part of a pixel would end in three dots): it is cut, at a third
+	   of the row at most, and whole in the title of the mark. */
 	.author {
-		flex: none;
-		display: inline-flex;
+		position: relative;
+		flex: 0 100000 auto;
+		min-width: 0;
+		max-width: 33%;
+		display: flex;
 		font-size: 12px;
+	}
+	.author :global(.agent-mark) {
+		display: block;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+	.author :global(.agent-mark .diamond) {
+		display: inline-block;
+		margin: 0 6px 1px 1px;
+	}
+	/* Words for a reader of the screen only. */
+	.unseen {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+		clip-path: inset(50%);
+		white-space: nowrap;
 	}
 	.owner {
 		flex: 0 1 auto;

@@ -53,7 +53,7 @@
 	} from '../words.js';
 	import { madeBy, inputsOf } from './made.js';
 	import { reasonOf, thenAndNow } from '../run/reasons.js';
-	import { agentRuns, agentOf } from './nodeAuthors.js';
+	import { agentOfNode } from './nodeAuthors.js';
 	import { runsQuery, runsSignature, jobsOf, stepsOf, readDelay, runRows, renameOf } from './nodeRuns.js';
 
 	// `node`: a node record, or a node that the next run creates (`ghost`). `marks`:
@@ -131,7 +131,7 @@
 	const renamed = $derived(renameOf(answer));
 	// The agent that started the run that made the node: the run of the page, else the
 	// run of the answer. A run of a person has no mark.
-	const agent = $derived(isScan ? null : agentOf(node, agentRuns([...history.runs, ...(answer?.runs || [])])));
+	const agent = $derived(isScan ? null : agentOfNode(node, history.runs, answer));
 	// The state of a row: the state of its job, else, before the answer, of its run.
 	const rowState = (row) => row.state ?? (row.run === run?.run ? runStateOf(run) : null);
 	const rowLabel = (row) => row.state ?? (row.run === run?.run ? runStateLabel(run) : '');
@@ -232,11 +232,6 @@
 	const preview = $derived(hasPreview(node) && page.name);
 	const parentType = $derived(inside?.type ?? null);
 </script>
-
-<!-- Who started the run that made the node, when an agent did. -->
-{#snippet startedBy()}{#if agent}{' · '}<span class="started-by"
-			>{`${NODE_AUTHOR.startedBy} `}<AgentMark name={agent} title={NODE_AUTHOR.madeTitle(agent)} data-testid="node-agent" /></span
-		>{/if}{/snippet}
 
 <section class="detail" data-testid="node-detail" data-key={nodeKey(node)}>
 	<header class="head">
@@ -407,9 +402,7 @@
 						{#if node.job_mark}
 							<div class="line">
 								{#if run}
-									<span class="muted"
-										>{NODE_VIEW.run} {run.number} · {when(run.ended ?? run.started)}{@render startedBy()}</span
-									>
+									<span class="muted">{NODE_VIEW.run} {run.number} · {when(run.ended ?? run.started)}</span>
 									<span class="grow"></span>
 									<LinkButton
 										data-testid="node-run"
@@ -420,9 +413,16 @@
 									<span class="muted mono" title="probe {node.job_mark.run}">{WORDS.probe} · {node.job_mark.run.slice(0, 8)}…</span>
 								{:else}
 									<span class="muted mono" title="run {node.job_mark.run}, job {node.job_mark.job}"
-										>{WORDS.run} {node.job_mark.run.slice(0, 8)}…{@render startedBy()}</span
+										>{WORDS.run} {node.job_mark.run.slice(0, 8)}…</span
 									>
 								{/if}
+							</div>
+						{/if}
+						<!-- Who started the run that made the node, when an agent did: a line of its own. -->
+						{#if agent}
+							<div class="muted started-by" data-testid="node-started-by">
+								{NODE_AUTHOR.startedBy}
+								<AgentMark name={agent} title={NODE_AUTHOR.madeTitle(agent)} data-testid="node-agent" />
 							</div>
 						{/if}
 						{#if rows.length || (showNow && thenNow.task)}
@@ -772,9 +772,24 @@
 	.links {
 		gap: 3px;
 	}
-	/* Who started the run: its words and the mark go to a new line together. */
+	/* Who started the run that made the node: a line of its own, under the run, close
+	   to it. A long name of an agent is cut, whole in the title of the mark. */
 	.started-by {
+		display: flex;
+		align-items: baseline;
+		gap: 5px;
+		min-width: 0;
+		margin-top: -4px;
 		white-space: nowrap;
+	}
+	.started-by :global(.agent-mark) {
+		display: block;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+	.started-by :global(.agent-mark .diamond) {
+		display: inline-block;
+		margin: 0 6px 1px 1px;
 	}
 	/* The tables of the boxes: the head in small capitals, as T5 and T6 write it. */
 	table th {

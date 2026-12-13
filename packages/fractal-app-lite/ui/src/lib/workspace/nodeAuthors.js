@@ -19,3 +19,10 @@ export function agentRuns(runs = []) {
  * run of a person, of a probe of a scan, of a run that the page does not hold, or a
  * node that the next run creates. */
 export const agentOf = (node, agents) => (node && !node.ghost && node.job_mark ? (agents.get(node.job_mark.run) ?? null) : null);
+
+/** The name of the agent whose run made `node`, in the node view: from `held`, the runs
+ * that the page holds, else from `answer`, the runs of the node that the server gives
+ * (`GET /datasets/{name}/nodes/runs`, each with its author), for a run older than the
+ * ones that the page holds. Null for a run of a person, or a run that neither names. */
+export const agentOfNode = (node, held = [], answer = null) =>
+	agentOf(node, agentRuns([...(held || []), ...(answer?.runs || [])]));

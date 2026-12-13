@@ -1076,5 +1076,6 @@ export const AGENT = {
  * S and T10): the mark of the agent beside it in the tree, and the run in its view. */
 export const NODE_AUTHOR = {
 	startedBy: 'started by',
+	madeByRunOf: 'made by a run of',
 	madeTitle: (name) => `${name}, an agent, started the run that made this node`
 };
