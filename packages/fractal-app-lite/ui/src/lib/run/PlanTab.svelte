@@ -10,6 +10,7 @@
 	import { flow } from '../stores/workflow.svelte.js';
 	import { stepColourOf } from '../ui/index.js';
 	import { lastRun } from './lastRun.svelte.js';
+	import LinkButton from './LinkButton.svelte';
 	import { GROUPS, planTotals, fates } from './runButton.js';
 	import { timeOf, duration } from './times.js';
 	import { STATES, RUNS, RUN_EXTRA, WORKFLOW_VIEW, countsOf, where } from '../words.js';
@@ -71,7 +72,11 @@
 					{#each preview.steps as step}
 						{@const seconds = timeOfStep(step)}
 						<tr class="pick" onclick={() => select({ step: step.step }, { link: true })} title="show the step in the editor">
-							<td class="step" style:--step={stepColourOf(flow.draft, step.step)}><span class="square" aria-hidden="true"></span>{step.step}</td>
+							<td class="step" style:--step={stepColourOf(flow.draft, step.step)}><span class="square" aria-hidden="true"></span><LinkButton
+									data-testid="plan-step"
+									title="show the step in the editor"
+									onclick={() => select({ step: step.step }, { link: true })}>{step.step}</LinkButton
+								></td>
 							{#each PLAN_COUNTS as one (one.key)}<td class="num" data-state={one.state}>{step[one.key] || ''}</td>{/each}
 							<td class="ok" data-state="current">{step.closed ? RUNS.upToDate : ''}</td>
 							<td class="num" data-testid="plan-time" data-seconds={seconds === null ? null : Math.round(seconds)}>{duration(seconds)}</td>
@@ -99,7 +104,7 @@
 						{#if shown[group]}
 							<div class="mono refs">
 								{#each groups[group].slice(0, 200) as ref}
-									<button class="link" onclick={() => select({ node: nodeKey(ref) }, { link: true })}>{where(ref)}</button>
+									<LinkButton onclick={() => select({ node: nodeKey(ref) }, { link: true })}>{where(ref)}</LinkButton>
 								{/each}
 								{#if groups[group].length > 200}<div>… and {groups[group].length - 200} more</div>{/if}
 							</div>
@@ -130,10 +135,10 @@
 			{#each notMade.slice(0, 8) as [kind, one]}
 				<div class="small" data-testid="plan-not-made">
 					<span class="chip {kind === 'blocked' ? 'warn' : 'refuse'}" data-state={kind} title={STATES[kind].title}>{STATES[kind].label}</span>
-					<button class="link" onclick={() => select({ step: one.step }, { link: true })}>{one.step}</button>
+					<LinkButton onclick={() => select({ step: one.step }, { link: true })}>{one.step}</LinkButton>
 					on
-					<button class="link mono" onclick={() => select({ node: nodeKey(one.primary) }, { link: true })}
-						>{where(one.primary)}</button
+					<LinkButton class="mono" onclick={() => select({ node: nodeKey(one.primary) }, { link: true })}
+						>{where(one.primary)}</LinkButton
 					>: {one.text}
 				</div>
 			{/each}
@@ -204,7 +209,6 @@
 		font-variant-numeric: tabular-nums;
 	}
 	td.step {
-		font-weight: var(--weight-bold);
 		white-space: nowrap;
 	}
 	.square {
@@ -220,23 +224,6 @@
 	}
 	.pick:hover td {
 		background: var(--band);
-	}
-	/* A link: dark, bold, a thin grey underline (the links of the look). */
-	.link {
-		border: none;
-		background: none;
-		padding: 0;
-		color: var(--ink);
-		font-weight: var(--weight-bold);
-		text-decoration: underline;
-		text-decoration-color: var(--underline);
-		text-decoration-thickness: 1px;
-		text-underline-offset: 3px;
-		cursor: pointer;
-		text-align: left;
-	}
-	.link:hover:not(:disabled) {
-		text-decoration-color: var(--ink);
 	}
 	/* The plan while a run goes on: the pale blue of what runs, with dark words. */
 	.during {
