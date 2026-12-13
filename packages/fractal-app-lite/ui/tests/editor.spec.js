@@ -232,7 +232,7 @@ test('rename, conditions, undo, filters and a file', async ({ page, request }, i
 });
 
 // P8: the parameters. A widget for each parameter from the JSON Schema of the task,
-// the description in view, a dot and "reset" on a value that is not the default, and
+// the description as a tooltip, a dot and "reset" on a value that is not the default, and
 // under the field that changed last the cost of the next run.
 test.describe('the parameters', () => {
 	const parametersOf = async (request, name, step = 'segment') =>
@@ -323,7 +323,8 @@ test.describe('the parameters', () => {
 		// anyOf [number, null]: a number field, empty for none, with its description.
 		await expect(field(card, 'threshold')).toHaveAttribute('data-widget', 'number');
 		await expect(card.locator('#p-threshold')).toHaveAttribute('placeholder', 'none');
-		await expect(field(card, 'threshold')).toContainText('none: Otsu');
+		await card.locator('[data-testid="about"][data-name="threshold"]').hover();
+		await expect(card.locator('[data-testid="about-text"][data-name="threshold"]')).toContainText('none: Otsu');
 		await card.locator('#p-threshold').fill('120');
 		await card.locator('#p-threshold').blur();
 		await expect.poll(async () => (await parametersOf(request, name)).threshold).toBe(120);
