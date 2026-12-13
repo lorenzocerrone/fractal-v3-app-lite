@@ -10,6 +10,7 @@ that are not there after the run, and no other node."""
 
 import importlib.util
 import uuid
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
@@ -19,6 +20,8 @@ from fractal_app_lite.application import Application
 from fractal_hash import provenance_hash
 from fractal_spec.models.changeset.common import ProbeProvenance
 from fractal_spec.models.ledger.common import JobLine
+from fractal_spec.models.run.common import RunRequest
+from fractal_spec.models.run.db import JobRecord, RunRecord
 from fractal_spec.models.sync.common import ScanList, SyncResult
 
 
@@ -448,3 +451,58 @@ def test_the_reason_of_a_label_that_a_new_name_replaces(client, app, disk):
     assert reason["step"] == "segment" and reason["kind"] == "changed"
     assert reason["nodes"] == [{"path": label, "id": None}]
     assert reason["parameters"] == [{"name": "label_name", "before": "nuclei", "now": "cells"}]
+
+
+def test_the_jobs_of_one_step_in_the_next_run(client, app, disk):
+    """``jobs_of`` of the preview (docs/centre-pane-plan.md, S2): what the next run
+    does with each primary node of one step, with or without ``new``."""
+    run(disk, document(world.workflow()))
+    draft = document(world.workflow(), segment={"primary": world.IMAGES | {"where": ONE_IMAGE}})
+    draft["steps"][1]["parameters"]["threshold"] = 0.3
+    app.sync(NAME)
+    body = {"workflow": draft, "jobs_of": "segment"}
+    answer = client.post(f"/api/datasets/{NAME}/preview", json=body).json()
+    assert answer["jobs_of"] == [{"primary": {"path": IMAGE, "id": None}, "outcome": "jobs"}]
+    assert "reasons" not in answer
+    body = {"workflow": draft, "new": True, "jobs_of": "measure"}
+    found = client.post(f"/api/datasets/{NAME}/preview", json=body).json()["jobs_of"]
+    assert len(found) == 8
+    assert found[0] == {"primary": {"path": IMAGE, "id": None}, "outcome": "waiting"}
+    # The other images have no label of segment now.
+    assert {one["outcome"] for one in found[1:]} == {"blocked"}
+    assert {one["text"] for one in found[1:]} == {"label gets no node"}
+    # A step that the workflow does not have has none.
+    body = {"workflow": draft, "jobs_of": "nowhere"}
+    assert client.post(f"/api/datasets/{NAME}/preview", json=body).json()["jobs_of"] == []
+
+
+def test_the_jobs_of_one_step_of_a_run(client, app):
+    """``step`` of ``GET /api/runs/{run}`` (docs/centre-pane-plan.md, S2): the jobs of
+    one step only, in their order, so that a large run does not come whole."""
+    record = RunRecord(
+        run=uuid.uuid4(),
+        dataset=NAME,
+        request=RunRequest(dataset=NAME),
+        workflow={"scans": [], "steps": []},
+        state="complete",
+        started=datetime.now(UTC),
+    )
+    app.store.start_run(record)
+    jobs = [
+        JobRecord(
+            run=record.run,
+            job=uuid.uuid4(),
+            hash=f"{number:064x}",
+            state="done",
+            step=step,
+            primary={"path": f"plate.zarr/A/1/{number}"},
+        )
+        for number, step in enumerate(["segment", "measure", "segment"])
+    ]
+    app.store.add_jobs(jobs)
+    every = client.get(f"/api/runs/{record.run}").json()["jobs"]
+    assert [one["step"] for one in every] == ["segment", "measure", "segment"]
+    answer = client.get(f"/api/runs/{record.run}", params={"step": "segment"}).json()
+    assert [one["job"] for one in answer["jobs"]] == [str(jobs[0].job), str(jobs[2].job)]
+    assert answer["run"] == str(record.run) and answer["number"] == 1
+    assert client.get(f"/api/runs/{record.run}?step=nowhere").json()["jobs"] == []

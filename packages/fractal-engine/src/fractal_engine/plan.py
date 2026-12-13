@@ -96,6 +96,17 @@ class JobReason:
 
 
 @dataclass
+class StepJob:
+    """What the next run does with one primary node of a step, as the counts of
+    the step say it: ``jobs`` (it runs), ``exist`` (its job is applied), ``waiting``
+    (for a job of another step), ``blocked`` or ``refused``, with the text of why."""
+
+    primary: NodeRef
+    outcome: str
+    text: str | None = None
+
+
+@dataclass
 class StepWork:
     """What the plan finds for one step."""
 
@@ -648,6 +659,27 @@ class Analysis:
             if owner is not None:
                 owners[ref_of(record)] = owner
         return owners
+
+    def jobs_of(self, step: str) -> list[StepJob]:
+        """What the next run does with each primary node of one step, in the order
+        of its candidates: see ``StepJob``. A step that the workflow does not have
+        has none."""
+        work = self.steps.get(step)
+        if work is None:
+            return []
+        texts = {
+            (one.primary.path, one.primary.id): one.text
+            for one in [*self.blocked, *self.refused]
+            if one.step == step
+        }
+        found = []
+        for candidate in work.candidates:
+            outcome = work.outcome[candidate.hash]
+            primary = NodeRef(path=candidate.path, id=candidate.id)
+            text = texts.get(ref_of(candidate)) if outcome in ("blocked", "refused") else None
+            # A blind candidate waits, as the counts of the step say.
+            found.append(StepJob(primary, "waiting" if outcome == "blind" else outcome, text))
+        return found
 
     # The reasons ------------------------------------------------------------------
 
