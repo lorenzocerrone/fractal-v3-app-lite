@@ -693,3 +693,13 @@ export const VIEW = {
 	again: 'Load again',
 	againTitle: 'Ask where the files are again, and load the viewer again'
 };
+
+/** The foot of the two side panes: a count, and what the mark of the next run means
+ * ("7 steps · runs next · 3", "110 nodes · made again · 47"). */
+export const FOOT = {
+	steps: (count) => `${count} ${count === 1 ? 'step' : 'steps'}`,
+	runsNext: 'runs next',
+	runsNextTitle: 'The steps that have jobs in the next run',
+	madeAgain: 'made again',
+	madeAgainTitle: 'The nodes that the next run deletes and creates again'
+};
