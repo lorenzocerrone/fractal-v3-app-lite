@@ -1,5 +1,6 @@
 // What an agent did in the project on the page, as the lines of `words.js`: the
-// last one is the activity line of the workspace. Nothing of it stays after a reload.
+// button of the agent lists them (`AgentButton.svelte`). Nothing of it stays after a
+// reload.
 import { lines } from './words.js';
 
 export const agent = $state({ lines: [] });

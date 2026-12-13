@@ -17,6 +17,7 @@
 	import { together } from './cameras.js';
 	import { sidesOf, stateOf } from './comparison.js';
 	import Viewer from './Viewer.svelte';
+	import AgentMark from '../agent/AgentMark.svelte';
 
 	// `onchosen(comparison)`: the person chose, and this is the comparison now.
 	// `onstale()`: the server refused the choice, so the page reads the comparison again.
@@ -103,7 +104,7 @@
 		<div class="row line">
 			<h2 class="question" data-testid="compare-question">{comparison.question}</h2>
 			{#if asker}
-				<span class="chip accent" data-testid="compare-author">{COMPARE.asks(asker)}</span>
+				<AgentMark name={COMPARE.asks(asker)} data-testid="compare-author" />
 			{/if}
 			{#if state.kind === 'kept'}
 				<span class="kept-word" title={COMPARISON.keptTitle(state.letter)} data-testid="compare-chosen">{COMPARISON.kept(state.letter)}</span>
@@ -175,7 +176,7 @@
 					/>
 					<footer class="side-foot">
 						{#if side.note}
-							{#if asker}<span class="chip accent">{asker}</span>{/if}
+							{#if asker}<AgentMark name={asker} />{/if}
 							<span class="note" data-testid="compare-note">{side.note}</span>
 						{:else}
 							<span class="grow"></span>

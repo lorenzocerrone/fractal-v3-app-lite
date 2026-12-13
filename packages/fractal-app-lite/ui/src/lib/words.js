@@ -1054,3 +1054,22 @@ export const NODE_RUNS = {
 	between: ' · ',
 	beforeTitle: 'The runs of the same task on the same node under another id, most likely the step before a rename'
 };
+
+/** An agent in the page (step A1 of the plan of the centre pane, boards S and T10):
+ * its mark, and the button of the top bar with what it does now and what it did. */
+export const AGENT = {
+	// Who made a thing: an agent has its mark; a person is "you".
+	you: 'you',
+	youTitle: 'You, or a person in another window, made it.',
+	// The button, and the list that it opens.
+	buttonTitle: (name) => `What ${name} does now, and what it did in this project`,
+	waits: 'waits for your choice',
+	goesOn: (number) => `run ${number} goes on`,
+	now: 'now',
+	actions: (count) => `${count} ${count === 1 ? 'action' : 'actions'}`,
+	listLabel: (name) => `What ${name} did`,
+	historyTitle: 'Show the history: the runs, the versions and the comparisons',
+	runTitle: 'Show the run in the centre',
+	changesTitle: 'Show the changes from this version to the workflow of now',
+	comparisonTitle: 'Show the comparison in the centre'
+};

@@ -1,5 +1,6 @@
 <script>
-	// The bar of every page: the places of the application, and the project on the page.
+	// The bar of every page: the places of the application, and the project on the page,
+	// with the button of an agent that did something in it.
 	import { page as route } from '$app/state';
 	import { catalog } from '$lib/stores/catalog.svelte.js';
 	import { page } from '$lib/stores/page.svelte.js';
@@ -7,6 +8,7 @@
 	import EditProject from '$lib/projects/EditProject.svelte';
 	import RunButton from '$lib/run/RunButton.svelte';
 	import Activity from './Activity.svelte';
+	import AgentButton from '../agent/AgentButton.svelte';
 	import { BAR } from '../words.js';
 
 	const at = (place) => route.url.pathname === place || route.url.pathname.startsWith(`${place}/`);
@@ -44,6 +46,7 @@
 		{/if}
 	{/if}
 	<span class="grow"></span>
+	<AgentButton />
 	<Activity />
 	{#if page.name && flow.draft}
 		{#if page.busy}<span class="chip accent" data-testid="busy">{page.busy}…</span>{/if}

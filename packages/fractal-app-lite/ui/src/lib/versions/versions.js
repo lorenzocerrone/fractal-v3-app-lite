@@ -2,20 +2,21 @@
 // words. A version is one that a person or an agent saved under a name, or the copy
 // of the workflow that a run holds; the server lists them the newest first. Pure
 // functions, with tests for `node --test`.
-import { VERSIONS, HISTORY, CHANGES, RUNS } from '../words.js';
+import { VERSIONS, HISTORY, CHANGES, RUNS, AGENT } from '../words.js';
 import { diff, changeWords } from '../workflow/diff.js';
 import { normal } from '../workflow/normal.js';
 import { withOf } from '../stores/query.js';
 
-/** Who made a version: { kind: 'person' | 'agent' | 'run', label, title }. An author
- * that the page does not know is a person's: a request without a name is one. */
+/** Who made a version, a run or a comparison: { kind: 'person' | 'agent' | 'run',
+ * label, title }. An agent has its mark (`agent/By.svelte`); a person is "you". An
+ * author that the page does not know is a person's: a request without a name is one. */
 export function authorMark(author) {
 	if (author?.kind === 'agent') {
 		const name = author.name || VERSIONS.agent;
 		return { kind: 'agent', label: name, title: VERSIONS.agentTitle(name) };
 	}
 	if (author?.kind === 'run') return { kind: 'run', label: VERSIONS.run, title: VERSIONS.runTitle };
-	return { kind: 'person', label: VERSIONS.person, title: VERSIONS.personTitle };
+	return { kind: 'person', label: AGENT.you, title: AGENT.youTitle };
 }
 
 /** The changes from a version to the workflow of now, as phrases with no subject

@@ -19,6 +19,8 @@ test('a version says who made it: a person, an agent by its name, or a run', () 
 		['person', 'agent', 'run']
 	);
 	assert.equal(authorMark({ kind: 'agent', name: 'Claude' }).label, 'Claude');
+	// A person has no mark: "you".
+	assert.equal(authorMark({ kind: 'person' }).label, 'you');
 	// An author that the page does not know is a person: a request without a name is one.
 	assert.equal(authorMark(null).kind, 'person');
 	assert.equal(authorMark({ kind: 'agent' }).kind, 'agent');

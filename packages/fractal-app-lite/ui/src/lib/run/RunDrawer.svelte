@@ -11,12 +11,17 @@
 	// by its name at the right. It never takes the centre. A run that starts is said in
 	// a polite status region; the focus stays where it is. A comparison that waits for
 	// the choice of the person is at the right too, with who asks and "Open"
-	// (`versions/CompareOffer.svelte`).
+	// (`versions/CompareOffer.svelte`). What an agent does in the project is said
+	// there too (`agent/said.js`).
+	import { untrack } from 'svelte';
 	import { page } from '../stores/page.svelte.js';
 	import { history } from '../stores/runs.svelte.js';
 	import { inCentre, openRun, select } from '../stores/selection.svelte.js';
 	import { flow } from '../stores/workflow.svelte.js';
 	import CompareOffer from '../versions/CompareOffer.svelte';
+	import AgentMark from '../agent/AgentMark.svelte';
+	import { agent as acts } from '../agent/activity.svelte.js';
+	import { newsOf } from '../agent/said.js';
 	import { planTotals } from './runButton.js';
 	import { stepProgress } from './progress.js';
 	import { RUNS, RUN_VIEW, RUN_STATUS, STATES, VERSIONS, runStateOf, runStateLabel } from '../words.js';
@@ -53,8 +58,7 @@
 	// The run that goes on, when the centre does not show it: the link at the right.
 	const offered = $derived(active && !runInCentre ? active : null);
 
-	// Who started a run, with the chip of an author of today: an agent by its name. A
-	// person has no mark.
+	// Who started a run: an agent, with its mark. A person has no mark.
 	const agentOf = (one) => (one?.author?.kind === 'agent' ? one.author.name || VERSIONS.agent : null);
 	const agent = $derived(agentOf(run));
 
@@ -73,6 +77,14 @@
 			seen.told.add(one.run);
 			if (Date.parse(one.started) >= seen.since) said = RUN_STATUS.started(one.number, agentOf(one));
 		}
+	});
+	// A new action of an agent (the button of the top bar lists it). A run and a
+	// comparison are said above, in their own words.
+	let heard = untrack(() => acts.lines.at(-1)?.id ?? 0);
+	$effect(() => {
+		const { text, last } = newsOf(acts.lines, heard);
+		heard = last;
+		if (text) said = text;
 	});
 </script>
 
@@ -94,7 +106,7 @@
 			onclick={() => openRun(run.run, { link: true })}
 		>
 			{#if agent}
-				<span class="chip accent" title={RUN_STATUS.startedBy(agent)} data-testid="status-author">{agent}</span>
+				<AgentMark name={agent} title={RUN_STATUS.startedBy(agent)} data-testid="status-author" />
 				<span aria-hidden="true">·</span>
 			{/if}
 			<span>{RUNS.run(run.number)}</span>
