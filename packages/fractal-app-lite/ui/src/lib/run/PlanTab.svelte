@@ -20,6 +20,7 @@
 	let { errors = true } = $props();
 
 	let shown = $state({}); // the groups of nodes that are open
+	let opened = $state({}); // the steps whose reasons are all in view, by their id
 	// The columns of the counts, in the order that they had: to run, exist, queued.
 	const PLAN_COUNTS = countsOf('jobs', 'exist', 'waiting', 'blocked', 'refused');
 
@@ -81,6 +82,7 @@
 					{#each preview.steps as step}
 						{@const seconds = timeOfStep(step)}
 						{@const told = why(reasons.get(step.step), nameOf)}
+						{@const open = Boolean(opened[step.step])}
 						<tr class="pick" onclick={() => select({ step: step.step }, { link: true })} title="show the step in the editor">
 							<td class="step" style:--step={stepColourOf(flow.draft, step.step)}><span class="square" aria-hidden="true"></span><LinkButton
 									data-testid="plan-step"
@@ -88,15 +90,32 @@
 									onclick={() => select({ step: step.step }, { link: true })}>{step.step}</LinkButton
 								></td>
 							<td class="why" data-testid="plan-why" data-more={told.more || null} title={told.title || null}>
-								{#each told.parts as part, index}{#if index}<span class="muted">{', '}</span>{/if}<span
-										data-testid="plan-why-part"
-										data-kind={part.kind}
-										data-name={part.name}
-										data-jobs={part.jobs}
-										>{part.text}{#if part.values}<span class="muted">{' · '}</span><span class="values">{part.values}</span>{/if}{#if part.partial}<span
-												class="muted">{` · ${REASONS.jobs(part.jobs)}`}</span
-											>{/if}</span
-									>{/each}{#if told.more}<span class="muted">{` ${REASONS.more(told.more)}`}</span>{/if}
+								<span class="unseen">{told.words}</span>
+								<span aria-hidden="true"
+									>{#each open ? told.parts : told.shown as part, index}{#if index}<span class="muted">{', '}</span>{/if}<span
+											data-testid="plan-why-part"
+											data-kind={part.kind}
+											data-name={part.name}
+											data-jobs={part.jobs}
+											>{part.text}{#if part.values}<span class="muted">{' · '}</span><span class="values"
+													>{open ? part.whole : part.values}</span
+												>{/if}{#if part.partial}<span class="muted">{` · ${REASONS.jobs(part.jobs)}`}</span>{/if}</span
+										>{/each}{#if open && reasons.get(step.step)?.more}<span class="muted"
+											>{`, ${REASONS.left(reasons.get(step.step).more)}`}</span
+										>{/if}</span
+								>
+								{#if told.more}
+									<button
+										class="quiet more"
+										data-testid="plan-why-more"
+										aria-expanded={open}
+										title={open ? REASONS.lessTitle : REASONS.moreTitle}
+										onclick={(event) => {
+											event.stopPropagation();
+											opened[step.step] = !open;
+										}}>{open ? REASONS.less : REASONS.more(told.more)}</button
+									>
+								{/if}
 							</td>
 							{#each PLAN_COUNTS as one (one.key)}<td class="num" data-state={one.state}>{step[one.key] || ''}</td>{/each}
 							<td class="ok" data-state="current">{step.closed ? RUNS.upToDate : ''}</td>
@@ -238,6 +257,20 @@
 		color: var(--ink-2);
 	}
 	.values {
+		white-space: nowrap;
+	}
+	.why .more {
+		margin-left: 4px;
+		padding: 0 4px;
+		font-size: var(--text-sm);
+	}
+	/* Words for a reader of the screen only: the cell whole, values not cut. */
+	.unseen {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+		clip-path: inset(50%);
 		white-space: nowrap;
 	}
 	.square {

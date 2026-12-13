@@ -100,10 +100,48 @@ test('the column shows two parts, and counts the others with the groups that the
 			more: 4
 		})
 	);
-	assert.equal(answer.parts.length, 2);
+	assert.equal(answer.shown.length, 2);
+	assert.equal(answer.parts.length, 3);
 	assert.equal(answer.more, 5);
 	assert.equal(answer.title.split('\n').length, 3);
-	assert.deepEqual(why(undefined), { parts: [], more: 0, title: '' });
+	assert.equal(answer.words, 'a changed · 1 → 2, b changed · 1 → 2, c changed · 1 → 2, 4 more that the server does not list');
+	assert.deepEqual(why(undefined), { parts: [], shown: [], more: 0, words: '', title: '' });
+});
+
+test('the words for a reader of the screen hold the values whole, the cell cuts them', () => {
+	const long = 'a'.repeat(40);
+	const answer = why(step({ changed: 1, parameters: [{ name: 'path', before: 'b', now: long, jobs: 1 }] }));
+	assert.ok(answer.shown[0].values.endsWith('…'));
+	assert.equal(answer.shown[0].whole, `b → ${long}`);
+	assert.equal(answer.words, `path changed · b → ${long}`);
+});
+
+test('two inputs made again by the same steps are one part, with their jobs summed up to the jobs of the step', () => {
+	const parts = whyParts(
+		step({
+			changed: 22,
+			inputs: [
+				{ name: 'label', after: ['segment'], jobs: 22 },
+				{ name: 'mask', after: ['segment'], jobs: 22 },
+				{ name: 'table', after: ['measure'], jobs: 5 }
+			]
+		}),
+		nameOf
+	);
+	assert.deepEqual(parts.map(partText), ['after Segment nuclei', 'after Measure · 5 jobs']);
+	assert.equal(parts[0].jobs, 22);
+	assert.equal(parts[0].partial, false);
+	assert.match(parts[0].title, /label, mask/);
+	assert.equal('names' in parts[0], false);
+});
+
+test('changed jobs past the jobs of the named reasons differ by the hash only, and say so with their count', () => {
+	const parts = whyParts(step({ changed: 5, parameters: [{ name: 'threshold', before: 0.5, now: 0.3, jobs: 3 }] }));
+	assert.deepEqual(parts.map(partText), ['threshold changed · 0.5 → 0.3 · 3 jobs', 'changed · 2 jobs']);
+	assert.equal(parts[1].kind, 'hash');
+	// With groups that the server left out, the page cannot tell.
+	const left = whyParts(step({ changed: 5, parameters: [{ name: 'threshold', before: 0.5, now: 0.3, jobs: 3 }], more: 1 }));
+	assert.deepEqual(left.map((one) => one.kind), ['parameter']);
 });
 
 test('the reason of a node is the one whose job of before made it', () => {

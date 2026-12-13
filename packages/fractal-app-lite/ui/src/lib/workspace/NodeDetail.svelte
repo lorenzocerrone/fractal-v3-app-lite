@@ -1,3 +1,9 @@
+<script module>
+	// The last reason that the server gave for one node, past the reasons of the
+	// preview: the view of a node that comes back to the centre does not ask again.
+	let remembered = null; // { key, reason }
+</script>
+
 <script>
 	// One node of the dataset in the centre (boards H, L, T5 and T6): its name and its
 	// state, the strip of its facts, its preview, what made it with its parameters then
@@ -134,28 +140,28 @@
 	// what differs, for the job of the next run that replaces the node: the record
 	// holds the parameters with the defaults of the task, and the workflow holds them
 	// as written. The reasons of the preview stop at a number of jobs: past it, the
-	// page asks for the reason of this node alone. A node that the next run keeps, of
-	// a step of the workflow, is made with the parameters of now.
-	let asked = $state(null); // { answer, key, reason }: the reason of one node, for one preview
+	// page asks for the reason of this node alone, one time for the node as it is and
+	// the workflow as it is (a live update reads the preview again, with the same
+	// answer). A node that the next run keeps, of a step of the workflow, is made with
+	// the parameters of now.
+	let asked = $state(remembered); // { key, reason }: the reason of one node, for one workflow
 	const known = $derived(flow.preview && !flow.stale && Array.isArray(flow.preview.reasons) ? flow.preview : null);
 	const listed = $derived(known ? reasonOf(known.reasons, node) : null);
 	const ask = $derived(
 		Boolean(known && !listed && known.reasons_more > 0 && fate?.state === 'rerun' && !node.ghost && node.provenance)
 	);
+	const askKey = $derived(ask ? `${nodeKey(node)}|${node.hash ?? ''}|${JSON.stringify(flow.draft)}` : null);
 	$effect(() => {
-		if (!ask) return;
-		const answer = known;
-		const key = nodeKey(node);
-		const ref = { path: node.path, id: node.id ?? null };
+		const key = askKey;
+		if (key === null || untrack(() => asked?.key) === key) return;
+		const ref = untrack(() => ({ path: node.path, id: node.id ?? null }));
 		const workflow = untrack(() => $state.snapshot(flow.draft));
 		api
 			.post(path('/preview'), { workflow, reasons_of: ref })
-			.then((got) => (asked = { answer, key, reason: got.reasons_of?.[0] ?? null }))
+			.then((got) => (asked = remembered = { key, reason: got.reasons_of?.[0] ?? null }))
 			.catch(() => (asked = null));
 	});
-	const reason = $derived(
-		listed ?? (asked && asked.answer === known && asked.key === nodeKey(node) ? asked.reason : null)
-	);
+	const reason = $derived(listed ?? (asked && askKey !== null && asked.key === askKey ? asked.reason : null));
 	const current = $derived(Boolean(known && maker && !isScan && (!fate || fate.state === 'cleared')));
 	const thenNow = $derived(thenAndNow(given, reason, current));
 	const showNow = $derived(Boolean(parameters) && thenNow.now);
@@ -362,7 +368,7 @@
 								<tbody>
 									{#if showNow && thenNow.task}
 										<tr class="changed" data-testid="node-task" data-changed="true">
-											<td>{WORDS.task}</td>
+											<td>{WORDS.task}<span class="unseen">{` ${REASONS.changedRow}`}</span></td>
 											<td class="num mono">{thenNow.task.before}</td>
 											<td class="num mono now">{thenNow.task.now}</td>
 										</tr>
@@ -374,7 +380,9 @@
 											data-name={one.name}
 											data-changed={showNow ? String(one.changed) : null}
 										>
-											<td class="mono">{one.name}</td>
+											<td class="mono"
+												>{one.name}{#if showNow && one.changed}<span class="unseen">{` ${REASONS.changedRow}`}</span>{/if}</td
+											>
 											{#each showNow ? [one.before, one.after] : [one.before] as value, side}
 												<td class="num" class:now={side === 1}>
 													{#if value === undefined}
@@ -696,6 +704,15 @@
 	}
 	tr.changed td.now {
 		font-weight: var(--weight-bold);
+	}
+	/* Words for a reader of the screen only. */
+	.unseen {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+		clip-path: inset(50%);
+		white-space: nowrap;
 	}
 	/* The pale of the row goes a little past its words, which stay in line with the
 	   other rows. */

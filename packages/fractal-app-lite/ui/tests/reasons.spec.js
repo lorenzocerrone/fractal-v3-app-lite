@@ -68,3 +68,52 @@ test('a node says the parameters that made it, and the ones of the workflow now'
 	await expect(parameter(page, 'label_name')).toHaveAttribute('data-changed', 'false');
 	await expect(detail(page).getByTestId('node-task')).toHaveCount(0);
 });
+
+test('past the reasons of the preview, a node asks for its own, one time; a step shows all its reasons on a click', async ({
+	page,
+	request
+}) => {
+	const name = 'reasons-past';
+	const api = await demo(request, name);
+	await finishRun(api, name);
+	await newThreshold(api, name, 0.3);
+
+	// The server as it answers past its limit: no reason in the preview, some left
+	// out; and three reasons for segment, of which the column shows two.
+	const asked = [];
+	await page.route('**/api/datasets/*/preview', async (route) => {
+		const response = await route.fetch();
+		const answer = await response.json();
+		const body = route.request().postDataJSON() || {};
+		if (body.reasons_of) {
+			asked.push(body.reasons_of);
+		} else if (answer.reasons) {
+			answer.reasons = [];
+			answer.reasons_more = 5;
+			const segment = answer.step_reasons.find((one) => one.step === 'segment');
+			for (const extra of ['a', 'b']) segment.parameters.push({ name: extra, before: 1, now: 2, jobs: segment.changed });
+		}
+		await route.fulfill({ response, json: answer });
+	});
+	await openProject(page, name);
+
+	await showNode(page, name, LABEL);
+	await expect(parameter(page, 'threshold')).toHaveAttribute('data-changed', 'true');
+	await expect(parameter(page, 'label_name')).toHaveAttribute('data-changed', 'false');
+	expect(asked).toEqual([{ path: LABEL, id: null }]);
+	// Another read of the preview, with the same workflow: no new request.
+	await page.getByTestId('outline-workflow').click();
+	await page.goBack();
+	await expect(parameter(page, 'threshold')).toHaveAttribute('data-changed', 'true');
+	expect(asked).toHaveLength(1);
+
+	// The button shows the reasons past two, in the cell, and does not leave the view.
+	const view = await openWorkflow(page);
+	const more = why(view, 'segment').getByTestId('plan-why-more');
+	await expect(more).toHaveAttribute('aria-expanded', 'false');
+	await expect(parts(why(view, 'segment'))).toHaveCount(2);
+	await more.click();
+	await expect(more).toHaveAttribute('aria-expanded', 'true');
+	await expect(parts(why(view, 'segment'))).toHaveCount(3);
+	await expect(page.getByTestId('centre')).toHaveAttribute('data-show', 'workflow');
+});

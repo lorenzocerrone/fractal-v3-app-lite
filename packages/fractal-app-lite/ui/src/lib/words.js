@@ -946,7 +946,6 @@ export const REASONS = {
 	after: (names) => `after ${names.join(', ')}`,
 	afterTitle: (input) => `The steps named make the input ${input} again in this run`,
 	other: (input) => `The input ${input} is another node`,
-	new: 'new',
 	newTitle: 'No node of the task on this input exists: the job never ran, or its nodes were deleted.',
 	again: 'its data is needed again',
 	againTitle: 'Its job ran, and removed the data of an intermediate node that a later job needs.',
@@ -954,6 +953,11 @@ export const REASONS = {
 	hashTitle: 'Its job differs from the job that made its nodes only in how the hash of a job is computed.',
 	jobs: (count) => `${count} ${count === 1 ? 'job' : 'jobs'}`,
 	more: (count) => `+ ${count} more`,
+	moreTitle: 'Show every reason of the step',
+	less: 'fewer',
+	lessTitle: 'Show the first reasons only',
+	left: (count) => `${count} more that the server does not list`,
+	changedRow: 'changed',
 	now: 'Now',
 	nowTitle: 'The parameters of the job of this node as the workflow has them now, with the defaults of the task'
 };

@@ -16,7 +16,8 @@ export function valueText(value, { whole = false } = {}) {
 	return whole || text.length <= LONG ? text : `${text.slice(0, LONG - 1)}…`;
 }
 
-/** The two values of a change, short: "0.5 → 0.3"; a side with no value is "–". */
+/** The two values of a change, short, or `whole`: "0.5 → 0.3"; a side with no value
+ * is "–". */
 const values = (one, whole = false) => REASONS.values(valueText(one.before, { whole }), valueText(one.now, { whole }));
 
 /**
@@ -35,7 +36,8 @@ export function whyParts(step, nameOf = (id) => id) {
 	if (!step) return [];
 	const total = (step.new || 0) + (step.changed || 0) + (step.again || 0);
 	const parts = [];
-	const add = (part) => parts.push({ name: null, values: null, ...part, partial: part.jobs < total });
+	const add = (part) =>
+		parts.push({ name: null, values: null, whole: part.values ?? null, ...part, partial: part.jobs < total });
 
 	const task = step.task || [];
 	if (task.length) {
@@ -45,6 +47,7 @@ export function whyParts(step, nameOf = (id) => id) {
 			kind: 'task',
 			text: REASONS.changed(REASONS.task),
 			values: one ? values(one) : null,
+			whole: one ? values(one, true) : null,
 			jobs,
 			title: [REASONS.changed(REASONS.task), ...task.map((each) => values(each, true))].join(' · ')
 		});
@@ -61,28 +64,43 @@ export function whyParts(step, nameOf = (id) => id) {
 			name,
 			text: REASONS.changed(name),
 			values: groups.length === 1 ? values(groups[0]) : null,
+			whole: groups.length === 1 ? values(groups[0], true) : null,
 			jobs: groups.reduce((sum, one) => sum + one.jobs, 0),
 			title: [REASONS.changed(name), ...groups.map((one) => values(one, true))].join(' · ')
 		});
 	}
-	// The inputs that are made again, by the steps that make them; an input that is
-	// another node that exists.
+	// The inputs that are made again, by the steps that make them: one part for the
+	// same steps, whatever the input; an input that is another node that exists.
+	const byAfter = new Map();
 	for (const one of step.inputs || []) {
-		const after = (one.after || []).map(nameOf);
-		add({
-			kind: 'input',
-			name: one.name,
-			text: after.length ? REASONS.after(after) : REASONS.changed(one.name),
-			jobs: one.jobs,
-			title: after.length ? REASONS.afterTitle(one.name) : REASONS.other(one.name)
-		});
+		const after = one.after || [];
+		if (!after.length) {
+			add({ kind: 'input', name: one.name, text: REASONS.changed(one.name), jobs: one.jobs, title: REASONS.other(one.name) });
+			continue;
+		}
+		const key = JSON.stringify(after);
+		const found = byAfter.get(key);
+		if (found) {
+			found.names.push(one.name);
+			found.jobs = Math.min(total, found.jobs + one.jobs);
+			found.partial = found.jobs < total;
+			found.title = REASONS.afterTitle(found.names.join(', '));
+		} else {
+			const part = { kind: 'input', name: one.name, text: REASONS.after(after.map(nameOf)), jobs: one.jobs };
+			add({ ...part, title: REASONS.afterTitle(one.name) });
+			byAfter.set(key, Object.assign(parts.at(-1), { names: [one.name] }));
+		}
 	}
+	for (const part of byAfter.values()) delete part.names;
 	if (step.new) add({ kind: 'new', text: STATES.new.word, jobs: step.new, title: REASONS.newTitle });
 	if (step.again) add({ kind: 'again', text: REASONS.again, jobs: step.again, title: REASONS.againTitle });
-	// Changed jobs with nothing to say: they differ by the scheme of the hash only.
-	if (step.changed && !task.length && !byName.size && !(step.inputs || []).length) {
-		add({ kind: 'hash', text: REASONS.hash, jobs: step.changed, title: REASONS.hashTitle });
-	}
+	// Changed jobs with nothing to say: they differ by the scheme of the hash only. The
+	// groups say how many jobs each has, not which: the jobs past their sum have no
+	// group for sure (all of them when there is no group), unless the server left
+	// groups out.
+	const named = [...task, ...(step.parameters || []), ...(step.inputs || [])].reduce((sum, one) => sum + one.jobs, 0);
+	const bare = step.more ? 0 : (step.changed || 0) - named;
+	if (bare > 0) add({ kind: 'hash', text: REASONS.hash, jobs: bare, title: REASONS.hashTitle });
 	return parts;
 }
 
@@ -91,15 +109,24 @@ export function whyParts(step, nameOf = (id) => id) {
 export const partText = (part) =>
 	[part.text, part.values, part.partial ? REASONS.jobs(part.jobs) : null].filter(Boolean).join(' · ');
 
+/** One part in words, whole: its values are not cut. */
+export const wholeText = (part) =>
+	[part.text, part.whole, part.partial ? REASONS.jobs(part.jobs) : null].filter(Boolean).join(' · ');
+
 /**
- * The "Why" of a step in the plan: the first `shown` parts, the count of the others
- * (with the groups that the server left out, `more`), and a title with all of it.
+ * The "Why" of a step in the plan: `parts`, all of them; `shown`, the first ones;
+ * `more`, the count of the others with the groups that the server left out; `words`,
+ * all of it in words, whole, for a reader of the screen; and `title`, the same with
+ * what each part means, for a tooltip.
  */
 export function why(step, nameOf, shown = 2) {
 	const parts = whyParts(step, nameOf);
+	const left = step?.more || 0;
 	return {
-		parts: parts.slice(0, shown),
-		more: Math.max(0, parts.length - shown) + (step?.more || 0),
+		parts,
+		shown: parts.slice(0, shown),
+		more: Math.max(0, parts.length - shown) + left,
+		words: [...parts.map(wholeText), left ? REASONS.left(left) : null].filter(Boolean).join(', '),
 		title: parts.map((part) => [part.title, part.partial ? REASONS.jobs(part.jobs) : null].filter(Boolean).join(' · ')).join('\n')
 	};
 }
