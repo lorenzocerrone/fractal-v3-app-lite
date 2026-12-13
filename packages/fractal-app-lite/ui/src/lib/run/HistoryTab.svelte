@@ -4,8 +4,9 @@
 	// Each row says how many changes there are between its workflow and the workflow of
 	// now, and that count opens the Changes view with the two. The page reads the
 	// workflow of a row only when the row is in view. A row of a run opens the run; a
-	// row of a version opens its changes. The keyboard reaches each row, and Enter or
-	// Space opens it.
+	// row of a version opens its changes. The name of a row is a button, so the
+	// keyboard and a reader of the screen reach it; a click anywhere on the row opens
+	// it too.
 	import { data } from '../stores/data.svelte.js';
 	import { page, fail } from '../stores/page.svelte.js';
 	import { history, moreRuns, failure } from '../stores/runs.svelte.js';
@@ -22,7 +23,9 @@
 	let filter = $state('all');
 	const FILTERS = Object.entries(HISTORY.filters).map(([value, label]) => ({ value, label }));
 
-	const rows = $derived(historyRows(history.runs, versions.list, history.more));
+	// Under "All", a version older than the runs on the page waits for them; the
+	// versions alone are all there.
+	const rows = $derived(historyRows(history.runs, versions.list, history.more && filter === 'all'));
 	const shown = $derived(rows.filter((row) => filter === 'all' || (filter === 'runs') === (row.kind === 'run')));
 	const now = $derived(flow.draft ? $state.snapshot(flow.draft) : null);
 	// The changes against now of each row whose workflow the page read: null until then.
@@ -35,11 +38,6 @@
 
 	const changes = (row) => select(showChanges(row.version), { link: true });
 	const open = (row) => (row.kind === 'run' ? openRun(row.of.run, { link: true }) : changes(row));
-	function keys(event, action) {
-		if (event.target !== event.currentTarget || (event.key !== 'Enter' && event.key !== ' ')) return;
-		event.preventDefault();
-		action();
-	}
 
 	// The workflow of a row is read when the row comes in view, and only then.
 	function inView(node, id) {
@@ -87,7 +85,6 @@
 						<tr
 							class="pick"
 							class:chosen={run && history.run?.run === run.run}
-							tabindex="0"
 							title={run ? HISTORY.openRun : HISTORY.openVersion}
 							data-testid="history-row"
 							data-kind={row.kind}
@@ -96,11 +93,19 @@
 							data-against={count}
 							use:inView={row.version}
 							onclick={() => open(row)}
-							onkeydown={(event) => keys(event, () => open(row))}
 						>
 							<td class="what" title={run ? null : row.of.name}
 								><span class="kind">{run ? HISTORY.run : HISTORY.version}</span>
-								<span class:name={run}>{run ? RUNS.run(run.number) : row.of.name}</span></td
+								<button
+									class="open"
+									class:name={run}
+									data-testid="history-open"
+									aria-label="{run ? RUNS.run(run.number) : row.of.name}: {run ? HISTORY.openRun : HISTORY.openVersion}"
+									onclick={(event) => {
+										event.stopPropagation();
+										open(row);
+									}}>{run ? RUNS.run(run.number) : row.of.name}</button
+								></td
 							>
 							<td><span class="chip {mark.kind === 'agent' ? 'accent' : ''}" title={mark.title} data-testid="history-by" data-kind={mark.kind}
 									>{mark.label}</span
@@ -156,15 +161,23 @@
 						{@const show = () => select({ step: probe.scan.id }, { link: true })}
 						<tr
 							class="pick"
-							tabindex="0"
-							title="show the scan in the editor"
+							title={HISTORY.showScan}
 							data-testid="probe-row"
 							data-state={probe.state}
 							onclick={show}
-							onkeydown={(event) => keys(event, show)}
 						>
-							<td class="step"><span class="square" aria-hidden="true"></span><b>{probe.scan.id}</b></td>
-							<td><span class="state {TONE[probe.state]}" title={probe.error || ''}>{probe.state}</span></td>
+							<td class="step"
+								><span class="square" aria-hidden="true"></span><button
+									class="open name"
+									data-testid="probe-open"
+									aria-label="{probe.scan.id}: {HISTORY.showScan}"
+									onclick={(event) => {
+										event.stopPropagation();
+										show();
+									}}>{probe.scan.id}</button
+								></td
+							>
+							<td><span class="state {TONE[probe.state]}" title={probe.error || ''}>{HISTORY.probeStates[probe.state] ?? probe.state}</span></td>
 							<td class="nowrap">{dayTime(probe.ended)}</td>
 							<td class="num" data-count="new">{probe.result?.new.length || ''}</td>
 							<td class="num" data-count="changed">{probe.result?.changed.length || ''}</td>
@@ -299,9 +312,18 @@
 	.pick:hover td {
 		background: var(--band);
 	}
-	.pick:focus-visible {
-		outline: 2px solid var(--accent);
-		outline-offset: -2px;
+	/* The name of a row is a button that reads as the text of the row. */
+	.open {
+		border: none;
+		background: none;
+		padding: 0;
+		font: inherit;
+		color: inherit;
+		text-align: left;
+		cursor: pointer;
+	}
+	.open.name {
+		font-weight: var(--weight-bold);
 	}
 	.pick.chosen td {
 		background: var(--centre);

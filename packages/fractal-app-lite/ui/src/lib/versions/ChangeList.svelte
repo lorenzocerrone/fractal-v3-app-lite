@@ -26,7 +26,7 @@
 	</thead>
 	<tbody>
 		{#each rows as row, index (index)}
-			<tr class:first={row.first} data-testid="change-row" data-change={row.change} data-kind={row.kind} data-id={row.id} data-what={row.what}>
+			<tr class:first={row.first} data-testid="change-row" data-change={row.change} data-kind={row.kind} data-id={row.id} data-what={row.key}>
 				<td class="mark"
 					>{#if row.first}<span class="chip {TONES[row.change]}" data-testid="change-mark">{CHANGES.marks[row.change]}</span>{/if}</td
 				>
@@ -35,7 +35,7 @@
 								title={RUN_WORKFLOW.notNow}>{row.name}</s
 							>{:else if inDraft(row)}<LinkButton title={RUN_WORKFLOW.showIt} onclick={() => select({ step: row.id }, { link: true })}
 								>{row.name}</LinkButton
-							>{:else}<b>{row.name}</b>{/if}{#if row.kind !== 'step'}<span class="muted small"> {row.kind}</span>{/if}{/if}</td
+							>{:else}<b>{row.name}</b>{/if}{#if row.kind !== 'step'}<span class="muted small"> {CHANGES.kinds[row.kind] ?? row.kind}</span>{/if}{/if}</td
 				>
 				<td class:mono={row.value}>{row.what}</td>
 				<td class="side before" class:mono={row.value}>{row.before}</td>

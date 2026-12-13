@@ -813,7 +813,9 @@ export const HISTORY = {
 	workflow: 'Workflow',
 	workflowTitle: 'Show the workflow: its graph and the plan of the next run',
 	today: 'today',
-	yesterday: 'yesterday'
+	yesterday: 'yesterday',
+	showScan: 'Show the scan in the editor',
+	probeStates: { submitted: 'submitted', running: 'running', done: 'done', failed: 'failed' }
 };
 
 /** The changes between two workflows in the centre (boards P and T8): the two sides,
@@ -838,7 +840,7 @@ export const CHANGES = {
 	what: 'What changed',
 	step: 'Step',
 	part: 'What',
-	stepWord: 'step',
+	kinds: { scan: 'scan', step: 'step', filter: 'filter', source: 'source' },
 	none: '–',
 	after: (name) => `after ${name}`,
 	first: 'first',

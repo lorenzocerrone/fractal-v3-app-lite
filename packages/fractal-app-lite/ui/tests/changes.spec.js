@@ -69,16 +69,17 @@ test('the history: the runs and the versions, against now, by the mouse and the 
 	await page.goBack();
 	await expect(centre(page)).toHaveAttribute('data-show', 'history');
 
-	// The keyboard reaches a row: Enter on a run opens the run, Space on a version its changes.
+	// The keyboard reaches the name of a row, a button: Enter on a run opens the run,
+	// Space on a version its changes.
 	await page.waitForTimeout(500);
-	await rows(page).nth(0).focus();
+	await rows(page).nth(0).getByTestId('history-open').focus();
 	await page.keyboard.press('Enter');
 	await expect(centre(page)).toHaveAttribute('data-show', 'run');
 	await expect(page.getByTestId('run-view')).toHaveAttribute('data-run', two);
 	await page.goBack();
 	await expect(centre(page)).toHaveAttribute('data-show', 'history');
 	await page.waitForTimeout(500);
-	await rows(page).nth(1).focus();
+	await rows(page).nth(1).getByTestId('history-open').focus();
 	await page.keyboard.press(' ');
 	await expect(centre(page)).toHaveAttribute('data-show', 'changes');
 	await expect(page.getByTestId('changes-view')).toHaveAttribute('data-from', /^v/);
@@ -100,7 +101,7 @@ test('the probes of the scans are a table of their own under the list', async ({
 	await expect(probe).toHaveAttribute('data-state', 'done');
 	await expect(probe.locator('[data-count="new"]')).toHaveText(/^\d+$/);
 	// The keyboard opens the scan in the editor.
-	await probe.focus();
+	await probe.getByTestId('probe-open').focus();
 	await page.keyboard.press('Enter');
 	await expect(centre(page)).toHaveAttribute('data-show', 'step');
 	await expect(page.getByTestId('scan-editor')).toBeVisible();
@@ -156,6 +157,8 @@ test('"Since run N" of the workflow opens the changes from that run to now', asy
 	await expect(centre(page)).toHaveAttribute('data-show', 'changes');
 	await expect(page.getByTestId('changes-view')).toHaveAttribute('data-from', `run-${two}`);
 	await expect(page.getByTestId('changes-view')).toHaveAttribute('data-count', '2');
+	// Nothing removed since run 2: the legend has no key for it.
+	await expect(page.getByTestId('dag-legend').locator('[data-key="removed"]')).toHaveCount(0);
 });
 
 test('a restore over a write that an agent just made says so, and changes nothing', async ({ page, request }) => {

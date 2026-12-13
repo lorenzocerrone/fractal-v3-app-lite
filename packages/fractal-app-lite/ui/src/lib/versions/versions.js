@@ -91,7 +91,8 @@ export function dayTime(text, today = new Date()) {
  * The rows of the history, the newest first: each run of `runs` (the summaries that
  * the page read) and each saved version of `list` (`GET /versions`, which holds the
  * copies of the runs too: they are the rows of the runs). `more`: the server holds
- * older runs than these, so a version older than the last of them waits for them.
+ * older runs than these, so a version older than the last of them waits for them
+ * (the caller says it only where runs and versions show together).
  * A row: { kind: 'run' | 'version', key, version (the id of its workflow), time, of }.
  */
 export function historyRows(runs = [], list = [], more = false) {
@@ -137,8 +138,9 @@ export function placeOf(workflow, id) {
 /**
  * The rows of the table of the changes, from `diff(before, after)`: one row for a step
  * that was added or removed (where it is, or was), and one for each part of a change.
- * A row: { change, kind, id, name, what, before, after, value, first }. `value`: the
- * part is a value of a parameter, in the type of code. `first`: the first row of its
+ * A row: { change, kind, id, name, key, what, before, after, value, first }. `key`:
+ * what changed, for a test (the kind for a whole step, else the part); `what`, in
+ * words. `value`: the part is a value of a parameter, in the type of code. `first`: the first row of its
  * change, which says the change and the name.
  */
 export function changeRows(changes, before, after) {
@@ -147,16 +149,17 @@ export function changeRows(changes, before, after) {
 		const base = { change: one.change, kind: one.kind, id: one.id, name: one.name, first: true, value: false };
 		if (one.change === 'added') {
 			const where = one.kind === 'step' ? placeOf(after, one.id) : '';
-			rows.push({ ...base, what: one.kind, before: CHANGES.none, after: where || CHANGES.marks.added });
+			rows.push({ ...base, key: one.kind, what: CHANGES.kinds[one.kind] ?? one.kind, before: CHANGES.none, after: where || CHANGES.marks.added });
 		} else if (one.change === 'removed') {
 			const where = one.kind === 'step' ? placeOf(before, one.id) : '';
-			rows.push({ ...base, what: one.kind, before: where || CHANGES.marks.removed, after: CHANGES.none });
+			rows.push({ ...base, key: one.kind, what: CHANGES.kinds[one.kind] ?? one.kind, before: where || CHANGES.marks.removed, after: CHANGES.none });
 		} else {
 			one.parts.forEach((part, at) => {
 				const parameter = part.what.startsWith('parameter ');
 				rows.push({
 					...base,
 					first: at === 0,
+					key: parameter ? part.what.slice('parameter '.length) : part.what,
 					what: parameter ? part.what.slice('parameter '.length) : part.what,
 					value: parameter,
 					before: part.before,

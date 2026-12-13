@@ -23,6 +23,7 @@
 	import { page, path, fail } from '../stores/page.svelte.js';
 	import { sidesOfWith, withOf } from '../stores/query.js';
 	import { history } from '../stores/runs.svelte.js';
+	import { data } from '../stores/data.svelte.js';
 	import { selection, select } from '../stores/selection.svelte.js';
 	import { flow } from '../stores/workflow.svelte.js';
 	import { stepColourOf } from '../ui/index.js';
@@ -70,17 +71,22 @@
 	const old = $derived(fromId === NOW && toId !== NOW ? to : toId === NOW && fromId !== NOW ? from : null);
 	const oldWorkflow = $derived(old ? workflowOf(old.id) : null);
 
-	// What the next run does after a restore: the preview of the old workflow.
+	// What the next run does after a restore: the preview of the old workflow. It is
+	// read again when the dataset changes (a sync, a run that ended: its nodes, the last
+	// run); not while a run goes on, which changes the nodes at each job. A read that
+	// failed is asked again at the next change.
 	let cost = $state(null); // { id, answer } of the side, or null while it reads
 	let reading = 0;
+	const running = $derived(history.runs.some((one) => one.state === 'active'));
 	$effect(() => {
 		const id = old?.id ?? null;
 		const workflow = oldWorkflow;
-		if (!id || !workflow || !page.name) return;
+		data.nodes;
+		lastRun.run;
+		if (!id || !workflow || !page.name || running) return;
 		untrack(() => {
-			if (cost?.id === id) return;
 			const mine = ++reading;
-			cost = null;
+			if (cost?.id !== id) cost = null;
 			api
 				.post(path('/preview'), { workflow: normal(workflow), new: true })
 				.then((answer) => mine === reading && (cost = { id, answer }))
@@ -119,9 +125,12 @@
 		if (outcome && outcome.id !== old?.id) outcome = null;
 	});
 
+	// Export: the side that a restore brings back, else the first side.
+	const exported = $derived(old ?? from);
+	const exportedWorkflow = $derived(exported ? workflowOf(exported.id) : null);
 	function exportFile() {
-		const side = old ?? from;
-		const workflow = side ? workflowOf(side.id) : null;
+		const side = exported;
+		const workflow = exportedWorkflow;
 		if (!workflow) return;
 		const link = document.createElement('a');
 		link.href = URL.createObjectURL(new Blob([JSON.stringify(normal(workflow), null, 2)], { type: 'application/json' }));
@@ -151,7 +160,7 @@
 				{#each choices as one (one.id)}<option value={one.id}>{one.label}</option>{/each}
 			</select>
 		{/if}
-		<button title={CHANGES.exportTitle} disabled={!before} onclick={exportFile}>{CHANGES.export}</button>
+		<button title={CHANGES.exportTitle} disabled={!exportedWorkflow} onclick={exportFile}>{CHANGES.export}</button>
 		<button title={CHANGES.historyTitle} data-testid="changes-history" onclick={() => select({ show: 'history' }, { link: true })}
 			>{CHANGES.history}</button
 		>

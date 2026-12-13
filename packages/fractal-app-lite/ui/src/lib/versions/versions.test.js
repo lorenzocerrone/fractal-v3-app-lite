@@ -86,6 +86,8 @@ test('the history is the runs and the saved versions, the newest first', () => {
 	assert.equal(rows[1].kind, 'run');
 	// With older runs on the server, a version older than the last run waits for them.
 	assert.deepEqual(historyRows(runs, list, true).map((row) => row.key), ['v2', 'b', 'v1', 'a']);
+	// Without the runs (the filter "Versions"), every version is there.
+	assert.deepEqual(historyRows([], list, true).map((row) => row.key), ['v2', 'v1', 'v0']);
 	assert.deepEqual(historyRows([], null), []);
 });
 
@@ -123,11 +125,11 @@ test('the rows of the changes: a step added or removed with its place, one row f
 	const changes = diff(before, after);
 	const rows = changeRows(changes, before, after);
 	const removed = rows.find((row) => row.change === 'removed');
-	assert.deepEqual([removed.name, removed.what, removed.before, removed.after], ['Denoise', 'step', 'after Convert', '–']);
+	assert.deepEqual([removed.name, removed.key, removed.what, removed.before, removed.after], ['Denoise', 'step', 'step', 'after Convert', '–']);
 	const added = rows.find((row) => row.change === 'added');
 	assert.deepEqual([added.before, added.after], ['–', 'after Segment nuclei']);
 	const parts = rows.filter((row) => row.id === 'segment');
-	assert.deepEqual(parts.map((row) => [row.what, row.before, row.after, row.value, row.first]), [
+	assert.deepEqual(parts.map((row) => [row.key, row.before, row.after, row.value, row.first]), [
 		['threshold', '1500', '1000', true, true],
 		['min_size', 'not given', '30', true, false]
 	]);

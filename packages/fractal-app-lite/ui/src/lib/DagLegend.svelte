@@ -13,9 +13,11 @@
 <div class="legend" role="group" aria-label={GRAPH_LOOK.legend} data-testid="dag-legend">
 	{#if changes}
 		<span class="key" data-key="marked"><span class="swatch marked" aria-hidden="true"></span>{CHANGES.legendMarked}</span>
-		<span class="key" data-key="removed" data-count={changes.removed}
-			><span class="swatch removed" aria-hidden="true"></span>{CHANGES.legendRemoved(changes.removed)}</span
-		>
+		{#if changes.removed}
+			<span class="key" data-key="removed" data-count={changes.removed}
+				><span class="swatch removed" aria-hidden="true"></span>{CHANGES.legendRemoved(changes.removed)}</span
+			>
+		{/if}
 		<span class="key" data-key="same"><span class="swatch" aria-hidden="true"></span>{CHANGES.marks.same}</span>
 	{:else}
 		{#if !ended}
