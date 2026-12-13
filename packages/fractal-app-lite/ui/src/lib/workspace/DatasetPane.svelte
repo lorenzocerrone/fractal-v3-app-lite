@@ -2,8 +2,9 @@
 	// The dataset of the project: its nodes as a tree or as the wells of a plate, a
 	// lens that marks the nodes of one question, and the record of one node. The tree
 	// holds each node that exists and, with a lens, the nodes that the next run
-	// creates. The icon of a node says its type: faint for a node whose data a clear
-	// removed, dashed for a node that does not exist yet.
+	// creates. The icon of a node says its type, in the colour of the step that made
+	// it: faint for a node whose data a clear removed, dashed for a node that does not
+	// exist yet. The foot counts the nodes, and the ones that the next run makes again.
 	import { untrack } from 'svelte';
 	import { sync } from '../stores/actions.js';
 	import { data } from '../stores/data.svelte.js';
@@ -19,12 +20,13 @@
 	import NodeDetail from './NodeDetail.svelte';
 	import NodeDot from './NodeDot.svelte';
 	import PlateView from '../plate/PlateView.svelte';
-	import { Segmented, NodeIcon } from '../ui/index.js';
-	import { DATASET } from '../words.js';
+	import { planTotals } from '../run/runButton.js';
+	import { Segmented, NodeIcon, stepColour, stateColours } from '../ui/index.js';
+	import { DATASET, FOOT, STATES } from '../words.js';
 
 	let { selected = null } = $props(); // the step or the scan in the editor
 
-	const ROW = 22; // the height of a row in pixels, as in the style below
+	const ROW = 24; // the height of a row in pixels, as in the style below
 	const chosen = $derived(selection.node); // the key of the node in the detail
 	// The row of the node in the centre, and the rows of the nodes related to it (the
 	// two sides of a comparison). Classes only: the look gives them a style.
@@ -60,6 +62,44 @@
 		const coming = (flow.preview?.new || []).find((one) => nodeKey(one) === chosen);
 		return coming ? ghostOf(coming) : null;
 	});
+
+	// The colour of the step that made a node: its owner, when the owner is a step.
+	// The server names the owner of a node that the workflow requires now; a node that
+	// the next run makes again has none, and its task tells the step, when one step
+	// of the workflow has that task (as the engine reads it). A scan, or no step: the
+	// grey of a scan, the colour of the icon.
+	const places = $derived(new Map((flow.draft?.steps || []).map((step, index) => [step.id, index])));
+	const byTask = $derived.by(() => {
+		const found = new Map();
+		(flow.draft?.steps || []).forEach((step, index) => {
+			const key = `${step.task?.package} ${step.task?.name}`;
+			found.set(key, [...(found.get(key) || []), index]);
+		});
+		return found;
+	});
+	function colourOf(node) {
+		if (places.has(node.owner)) return stepColour(places.get(node.owner));
+		const task = node.provenance?.task;
+		const steps = task ? byTask.get(`${task.package} ${task.name}`) : null;
+		return steps?.length === 1 ? stepColour(steps[0]) : undefined;
+	}
+
+	// The mark of the lens on a row: a small box in the colour of the state that it
+	// says (or of the lens: blue, and green for what a step made), and its words.
+	function markColours(mark) {
+		const scale = mark.state ? STATES[mark.state]?.scale : null;
+		const { strong, soft } = scale
+			? stateColours(scale)
+			: mark.tone === 'ok'
+				? stateColours('exists')
+				: mark.tone === 'temp'
+					? stateColours('queued')
+					: stateColours('new');
+		return `--strong: ${strong}; --soft: ${soft}`;
+	}
+
+	// The nodes that the next run deletes and creates again, for the foot.
+	const again = $derived(planTotals(flow.preview)?.overwrite ?? null);
 
 	const kinds = $derived.by(() => {
 		const count = {};
@@ -174,9 +214,6 @@
 	<section class="top-part">
 		<div class="row top">
 			<h2 class="title">{DATASET.title}</h2>
-			<span class="muted small" data-testid="dataset-count" data-count={data.nodes.length}
-				>{data.nodes.length} {DATASET.nodes}</span
-			>
 			<span class="grow"></span>
 			<Segmented
 				options={views}
@@ -188,6 +225,7 @@
 				onchange={(value) => set('datasetView', value)}
 			/>
 			<button
+				class="sync"
 				disabled={Boolean(page.busy) || Boolean(page.working)}
 				title={DATASET.syncTitle}
 				onclick={async () => (synced = await sync())}>{page.working === 'sync' ? DATASET.syncing : DATASET.sync}</button
@@ -294,9 +332,10 @@
 					data-testid="tree-row"
 					data-key={row.key}
 					data-mark={row.mark ? (row.mark.state ?? row.mark.text) : null}
-					style:padding-left="{row.depth * 14 + 4}px"
 					onclick={() => (select({ node: row.key }), box.focus())}
 				>
+					<!-- The guides of the depth: one line for each node above. -->
+					<span class="guides" aria-hidden="true">{#each { length: row.depth } as _}<span></span>{/each}</span>
 					<button
 						class="caret"
 						tabindex="-1"
@@ -304,18 +343,22 @@
 						onclick={(event) => (event.stopPropagation(), toggle(row.key))}
 						style:visibility={row.below && !only ? 'visible' : 'hidden'}>{row.closed ? '▸' : '▾'}</button
 					>
-					<NodeDot type={one.type} hollow={one.state === 'no_data'} dashed={one.ghost} />
+					<!-- The step that made the node: the colour of its icon, and its name in the tooltip. -->
+					<span class="made" title={one.owner || undefined}
+						><NodeDot type={one.type} hollow={one.state === 'no_data'} dashed={one.ghost} colour={colourOf(one)} /></span
+					>
 					<span class="name" title={one.id ?? one.name}>{one.id ?? one.name}</span>
 					<span class="muted small kind">{one.fractal?.role || one.type}</span>
 					{#if one.state === 'no_data'}<span class="chip temp" title={DATASET.noDataTitle}>{DATASET.noData}</span>{/if}
-					{#if row.mark}<span class="chip {row.mark.tone}" title={row.mark.title}>{row.mark.text}</span>{/if}
 					<span class="grow"></span>
 					{#if row.closed}
 						<span class="muted small count"
 							>{row.below} {DATASET.inside}{#if row.marked}<b class="inside"> · {row.marked} {DATASET.marked}</b>{/if}</span
 						>
 					{/if}
-					{#if one.owner}<span class="muted small owner">{one.owner}</span>{/if}
+					{#if row.mark}<span class="mark" style={markColours(row.mark)} title={row.mark.title}
+							>{row.mark.text}<span class="box" aria-hidden="true"></span></span
+						>{/if}
 				</div>
 			{/each}
 			<div style:height="{shown.after}px"></div>
@@ -324,6 +367,14 @@
 		{/if}
 	</div>
 	{/if}
+
+	<div class="foot">
+		<span class="grow" data-testid="dataset-count" data-count={data.nodes.length}>{data.nodes.length} {DATASET.nodes}</span>
+		{#if again !== null}
+			<span class="box" aria-hidden="true"></span>
+			<span title={FOOT.madeAgainTitle} data-count={again}>{FOOT.madeAgain} · {again}</span>
+		{/if}
+	</div>
 
 	<aside class="side" data-testid="node-detail">
 		{#if node}
@@ -355,7 +406,7 @@
 		gap: 5px;
 		padding: 8px 10px 6px;
 	}
-	/* The count of each type, with its dot: what the colours of the tree mean. */
+	/* The count of each type, with its icon: what the shapes of the tree mean. */
 	.kinds {
 		display: flex;
 		flex-wrap: wrap;
@@ -370,10 +421,17 @@
 		flex-wrap: wrap;
 		gap: 6px 10px;
 	}
+	.top {
+		min-height: 36px;
+	}
 	.title {
 		margin: 0;
-		font-size: var(--text-lg);
-		font-weight: var(--weight-bold);
+		font-size: var(--text-md);
+		font-weight: 700;
+	}
+	.sync {
+		font-size: var(--text-sm);
+		padding: 1px 8px;
 	}
 	.lens select {
 		max-width: 230px;
@@ -390,42 +448,72 @@
 		flex: 1;
 		min-height: 60px;
 		overflow: auto;
-		padding: 0 6px 8px;
+		padding: 0 8px 8px;
 	}
 	.tree:focus-visible {
 		outline: 2px solid var(--accent-soft);
 		outline-offset: -2px;
 	}
+	/* A row of the tree, as in a browser of files: no line between the rows. */
 	.node {
 		display: flex;
 		align-items: center;
 		gap: 6px;
-		height: 22px;
+		height: 24px;
+		padding: 0 6px 0 4px;
 		border-radius: 4px;
 		cursor: pointer;
 		white-space: nowrap;
 	}
 	.node:hover {
-		background: var(--page);
+		background: var(--band);
 	}
-	.node.marked {
-		background: var(--accent-soft);
+	/* The guides of the depth: a thin line for each node above. */
+	.guides {
+		flex: none;
+		align-self: stretch;
+		display: flex;
+		margin-right: -6px;
 	}
-	.node.marked.ok {
-		background: var(--ok-soft);
+	.guides span {
+		width: 11px;
+		margin-left: 5px;
+		border-left: 1px solid var(--guide);
 	}
-	.node.marked.warn {
-		background: var(--warn-soft);
-	}
-	.node.marked.refuse {
-		background: var(--refuse-soft);
-	}
-	.node.chosen {
-		outline: 1.5px solid var(--accent);
+	/* Selected: the dark border. In the centre: the dark border on the fill.
+	   Related to the centre: the fill alone. */
+	.node.chosen,
+	.node.in-centre {
+		outline: 1.5px solid var(--ink);
 		outline-offset: -1.5px;
+	}
+	.node.in-centre,
+	.node.centre-related {
+		background: var(--centre);
 	}
 	.node.ghost .name {
 		font-style: italic;
+	}
+	.made {
+		display: inline-flex;
+		flex: none;
+	}
+	/* The mark of the lens: its words, and a small box in the colour of its state. */
+	.mark {
+		flex: none;
+		display: inline-flex;
+		align-items: center;
+		gap: 5px;
+		font-size: var(--text-xs);
+		color: var(--muted);
+	}
+	.box {
+		flex: none;
+		width: 12px;
+		height: 9px;
+		border-radius: 2px;
+		background: var(--soft, var(--accent-soft));
+		border: 1.5px solid var(--strong, var(--accent));
 	}
 	.caret {
 		flex: none;
@@ -468,15 +556,20 @@
 		flex: none;
 	}
 	.inside {
-		color: var(--accent);
-		font-weight: 500;
+		color: var(--ink);
+		font-weight: var(--weight-bold);
 	}
-	.owner {
-		flex: 0 1 auto;
-		min-width: 0;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		padding-right: 6px;
+	/* The foot: the count of the nodes, and the mark of the nodes that the next run
+	   makes again. */
+	.foot {
+		flex: none;
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		height: 30px;
+		padding: 0 14px;
+		font-size: var(--text-sm);
+		color: var(--muted);
 	}
 	/* The record of the node: its head stays, and its facts scroll below it. */
 	.side {
