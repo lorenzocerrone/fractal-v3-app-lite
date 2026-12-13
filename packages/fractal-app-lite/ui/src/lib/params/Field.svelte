@@ -3,15 +3,35 @@
 	// a dot and "reset" when its value is not the default. A nested object is a group
 	// of fields that folds, with JSON as the way out. Two cells of the grid of the
 	// form: the name, and the field.
+	//
+	// The description is a tooltip beside the name; a form that only shows what a task
+	// takes (`readonly`) keeps it in view. In the step editor, beside a parameter whose
+	// value differs from the one of the last run of the step, the value of that run
+	// ("Run 13 used 1200"), or of the run that goes on ("Run 14 · uses 1000"): the
+	// editor gives it by the context `RUN_NOTES`, for the parameters of the step and
+	// not for the fields inside a group.
+	import { getContext } from 'svelte';
 	import { Segmented } from '../ui/index.js';
-	import { PARAMS } from '../words.js';
+	import { PARAMS, STEP_RUNS } from '../words.js';
 	import { shape, widgetOf, range, limits, limitKeys, broken, unitOf, changed } from './schema.js';
+	import { RUN_NOTES } from './notes.js';
+	import { valueText } from '../workspace/stepRuns.js';
+	import About from './About.svelte';
 	import Field from './Field.svelte';
 
 	// `values`: the object that holds the value, changed in place. `root`: the schema
 	// that holds `$defs`. `onchange(name)`: after each change. `cost`: the line of the
 	// next run, under the field that changed last.
-	let { name, property, root, values, required = false, readonly = false, id, onchange, cost = '', costTitle = '', costJobs = null } = $props();
+	// `nested`: a field inside a group.
+	let { name, property, root, values, required = false, readonly = false, id, onchange, cost = '', costTitle = '', costJobs = null, nested = false } = $props();
+
+	const runNotes = getContext(RUN_NOTES);
+	const note = $derived(nested || readonly ? null : (runNotes?.(name) ?? null));
+	const noteText = $derived.by(() => {
+		if (!note) return '';
+		const value = note.set ? valueText(note.value, PARAMS.none) : STEP_RUNS.theDefault;
+		return note.kind === 'uses' ? STEP_RUNS.uses(note.run, value) : STEP_RUNS.used(note.run, value);
+	});
 
 	const shaped = $derived(shape(property, root));
 	const widget = $derived(widgetOf(shaped));
@@ -117,12 +137,14 @@
 	}
 </script>
 
-<label for={id} title={shaped.description || ''} class:changed={isChanged}
-	>{#if isChanged}<span class="dot" data-testid="param-changed" data-name={name} title={PARAMS.changed}></span>{/if}{name}{#if required}<span
-			class="star">*</span
-		>{/if}</label
+<span class="name" class:differs={note}
+	><label for={id} class:changed={isChanged}
+		>{#if isChanged}<span class="dot" data-testid="param-changed" data-name={name} title={PARAMS.changed}></span>{/if}{name}{#if required}<span
+				class="star">*</span
+			>{/if}</label
+	>{#if shaped.description && !readonly}<About text={shaped.description} label={STEP_RUNS.about(name)} {name} />{/if}</span
 >
-<div class="field" data-testid="param" data-name={name} data-widget={widget}>
+<div class="field" class:differs={note} data-testid="param" data-name={name} data-widget={widget}>
 	<div class="row">
 		{#if widget === 'boolean'}
 			<input {id} disabled={readonly} type="checkbox" checked={shown ?? false} onchange={(event) => put(event.target.checked)} />
@@ -215,8 +237,17 @@
 		{#if isChanged}<button type="button" class="link small" data-testid="param-reset" data-name={name} title={PARAMS.resetTitle} onclick={reset}
 				>{PARAMS.reset}</button
 			>{/if}
+		{#if note}<span
+				class="used small"
+				data-testid="param-used"
+				data-name={name}
+				data-run={note.run}
+				data-kind={note.kind}
+				data-value={note.set ? JSON.stringify(note.value) : null}
+				title={STEP_RUNS.usedTitle}>{noteText}</span
+			>{/if}
 	</div>
-	{#if shaped.description}<div class="about">{shaped.description}</div>{/if}
+	{#if shaped.description && readonly}<div class="about">{shaped.description}</div>{/if}
 	{#if cost}<div class="cost" class:refused={costTitle} data-testid="next-run" data-name={name} data-jobs={costJobs} data-refused={costTitle ? 'true' : null} title={costTitle}>{cost}</div>{/if}
 </div>
 {#if widget === 'group' && open}
@@ -249,6 +280,7 @@
 						{readonly}
 						id="{id}-{key}"
 						onchange={changedInside}
+						nested
 					/>
 				{/each}
 			</div>
@@ -257,11 +289,33 @@
 {/if}
 
 <style>
+	.name {
+		align-self: start;
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		padding-top: 4px;
+	}
 	label {
 		color: var(--ink-2);
-		align-self: start;
-		padding-top: 4px;
 		position: relative;
+	}
+	/* A value that differs from the one of the run: the pale blue of a change, as a
+	   band across the two cells of the row. */
+	.differs {
+		background: var(--accent-soft);
+		box-shadow: 0 0 0 4px var(--accent-soft);
+		border-radius: 2px;
+	}
+	.name.differs {
+		align-self: stretch;
+		box-shadow:
+			0 0 0 4px var(--accent-soft),
+			8px 0 0 4px var(--accent-soft);
+	}
+	.used {
+		color: var(--ink-2);
+		white-space: nowrap;
 	}
 	label.changed {
 		color: var(--ink);
