@@ -23,6 +23,9 @@ step id, or `next`, or `all`.
   there, with no question to the user. The file `CLAUDE.md` gives this for large plans.
 - Never push to `main`, never merge anything into `main`, never force-push the branch
   of the plan, never edit the plan or its mocks.
+- One step at a time, in this clone only. Claim a step only when no step of yours is
+  open: the other steps that are ready are for the sessions of the other clones. No
+  second claim, no second worktree or clone, no two builds at one time.
 - Stop and ask the user in one case only: the step cannot be built without a change
   that the user would see and that the plan or its mocks do not show (another layout,
   another word for a thing, a feature left out, a decision of "Decided with the user"
@@ -47,10 +50,18 @@ step id, or `next`, or `all`.
    - **ready**: not claimed, and every step of its "Needs" is merged;
    - **waiting**: the rest.
 5. The step: the one that was named, if it is ready. With `next` or `all`: the first
-   ready step in the order of the queue of the plan. Say in three lines what is merged,
-   what is claimed (with the link of each pull request) and what is ready. If the named
-   step is not ready, or no step is, say which step waits for which, and stop: do not
-   take a claimed step, even when its pull request looks old.
+   ready step in the order of the queue of the plan, and only that one. Say in three
+   lines what is merged, what is claimed (with the link of each pull request) and what
+   is ready. If the named step is not ready, or no step is, say which step waits for
+   which: do not take a claimed step, even when its pull request looks old. Then, with
+   a step id or `next`, stop. With `all`, wait, unless every step is claimed: then
+   stop, after "The end of the plan" below if every step is merged.
+   - Wait without spending turns: one shell loop in the background (or Monitor) that
+     reads `git ls-remote origin refs/heads/<plan branch>` every 5 minutes and ends
+     when the head of the branch of the plan moves, that is, when a step is merged.
+     Then go back to 0.3.
+   - Stop when the head has not moved for 6 hours: a session is likely waiting for
+     the user. Say which step it is.
 6. The working tree must be clean. If it is not, stop and say what is there.
 
 ## 1. Claim, then build
@@ -156,10 +167,11 @@ One paragraph: the step, the link of the pull request, the rounds of the review,
 deviations, and the steps that are ready now.
 
 - With a step id or `next`: stop here.
-- With `all`: take the next ready step, from 0.3: other sessions merged and claimed
-  steps in the meantime. Do each build in a subagent, so that this session keeps room
-  for the steps that follow. Stop at the first step that needs
-  the user, or that is not merged after three rounds.
+- With `all`: now that this step is merged, take the next one, from 0.3: other
+  sessions merged and claimed steps in the meantime. Do each build in a subagent, one
+  after the other and never two at one time, so that this session keeps room for the
+  steps that follow. Stop at the first step that needs the user, or that is not merged
+  after three rounds.
 
 ## The end of the plan
 
