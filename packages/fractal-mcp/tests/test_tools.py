@@ -401,18 +401,39 @@ def test_a_comparison_that_the_app_refuses_says_why(app, trials):
         tools.wait_for_choice(app, trials, "c9", wait=0)
 
 
+class Clock:
+    """The clock of the tools in these tests: a sleep moves it and takes no time, so
+    the requests of a wait do not depend on how fast the machine is."""
+
+    def __init__(self):
+        self.now = 0.0
+
+    def monotonic(self) -> float:
+        return self.now
+
+    def sleep(self, seconds: float) -> None:
+        self.now += seconds
+
+
+@pytest.fixture
+def clock(monkeypatch):
+    clock = Clock()
+    monkeypatch.setattr(tools, "time", clock)
+    return clock
+
+
 class Polled:
     """An app that is never chosen, and counts the requests of the waits for a choice.
     ``early``: it answers at once, as the app does when the sender left; otherwise it
     waits as long as it is asked, as the app does."""
 
-    def __init__(self, early: bool):
-        self.early, self.waits = early, []
+    def __init__(self, clock: Clock, early: bool):
+        self.clock, self.early, self.waits = clock, early, []
 
     def get(self, path, **params):
         self.waits.append(params["wait"])
         if not self.early:
-            time.sleep(params["wait"])
+            self.clock.sleep(params["wait"])
         found = {"id": "c1", "question": "?", "image": IMAGE, "author": None}
         found |= {"a": {"node": NUCLEI}, "b": {"node": TRIAL}, "state": "open", "choice": None}
         return type("Answer", (), {"json": lambda self: found})()
@@ -420,30 +441,27 @@ class Polled:
 
 @pytest.mark.parametrize("early", [False, True])
 @pytest.mark.parametrize("wait", [0, 0.44, 1.04])
-def test_the_wait_for_a_choice_never_spins(wait, early):
+def test_the_wait_for_a_choice_never_spins(clock, wait, early):
     """An app that waits as asked gets one request, its wait rounded up. An app that
     answers at once gets the same request, then a wait of the tool, then one last
     read: a choice made in the meantime is not lost. A wait of 0 is one request."""
-    polled = Polled(early)
-    started = time.monotonic()
+    polled = Polled(clock, early)
     found = tools.wait_for_choice(polled, "demo", "c1", wait=wait)
-    elapsed = time.monotonic() - started
     assert found["state"] == "open" and found["next"].startswith("still open")
     asked = math.ceil(wait * 10) / 10
     if early and wait:
-        assert polled.waits == [asked, 0] and elapsed >= wait
+        assert polled.waits == [asked, 0] and clock.now == wait
     else:
-        assert polled.waits == [asked]
-    assert elapsed < wait + 1
+        assert polled.waits == [asked] and clock.now == asked
 
 
 @pytest.mark.parametrize("early", [False, True])
-def test_a_long_wait_for_a_choice_is_several_bounded_requests(monkeypatch, early):
-    monkeypatch.setattr(tools, "CHOICE_POLL", 0.3)
-    polled = Polled(early)
-    started = time.monotonic()
-    tools.wait_for_choice(polled, "demo", "c1", wait=1.0)
-    elapsed = time.monotonic() - started
-    assert polled.waits[:4] == [0.3, 0.3, 0.3, 0.1]
+def test_a_long_wait_for_a_choice_is_several_bounded_requests(monkeypatch, clock, early):
+    """Three whole requests, then one for what is left, rounded up. The numbers are
+    exact in binary, so the sums of the clock are exact too."""
+    monkeypatch.setattr(tools, "CHOICE_POLL", 0.5)
+    polled = Polled(clock, early)
+    tools.wait_for_choice(polled, "demo", "c1", wait=1.75)
+    assert polled.waits[:4] == [0.5, 0.5, 0.5, 0.3]
     assert polled.waits[4:] == ([0] if early else [])
-    assert 1.0 <= elapsed < 2
+    assert clock.now == (1.75 if early else 1.8)

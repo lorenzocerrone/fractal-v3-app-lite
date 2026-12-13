@@ -20,7 +20,8 @@ def _installed(env, name, needs, scripts):
     info = env / "lib" / "python3.13" / "site-packages" / f"{name}-1.0.dist-info"
     info.mkdir(parents=True)
     lines = ["Metadata-Version: 2.4", f"Name: {name}", "Version: 1.0"]
-    (info / "METADATA").write_text("\n".join(lines + [f"Requires-Dist: {one}" for one in needs]) + "\n")
+    lines += [f"Requires-Dist: {one}" for one in needs]
+    (info / "METADATA").write_text("\n".join(lines) + "\n")
     points = ["[console_scripts]", *(f"{one} = module:main" for one in scripts)]
     (info / "entry_points.txt").write_text("\n".join(points) + "\n")
 

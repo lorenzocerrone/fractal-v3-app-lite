@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>A step in the centre while a run goes on</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0;font:13px/1.45 system-ui,-apple-system,'Segoe UI',sans-serif;color:#1f2328;background:#f7f7f8}
+button{font:inherit;cursor:pointer}
+h1,h2,h3,p{margin:0}
+a{color:#3b6fb6}a:hover{color:#2a5490}
+.t{width:100%;border-collapse:separate;border-spacing:0;overflow:clip}
+.t th,.t td{padding:7px 10px;text-align:left;vertical-align:top;border-bottom:1px solid #e3e5e8}
+.t thead th{font-size:12px;font-weight:500;color:#424a53}
+.t tbody tr:last-child th,.t tbody tr:last-child td{border-bottom:none}
+</style>
+</helmet>
+<div style="min-height: 100vh; display: flex; flex-direction: column">
+<header style="display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 14px; background: #fff; border-bottom: 1px solid #e3e5e8; flex-wrap: wrap">
+<strong style="font-size: 15px">Fractal</strong>
+<a href="#projects" style="color: #424a53; text-decoration: none">Projects</a>
+<span style="color: #6b7280">/</span>
+<h1 style="font-size: 15px; font-weight: 600">Liver sections</h1>
+<span style="flex: 1"></span>
+<span style="padding: 1px 9px; border-radius: 10px; background: #e2f3f7; color: #0f7490; font-weight: 500">Run 14 is running</span>
+<button style="height: 30px; padding: 0 14px; border: 1px solid #b3372f; border-radius: 6px; background: #fff; color: #b3372f; font-weight: 600">Stop run</button>
+</header>
+
+<div style="flex: 1; display: flex; flex-wrap: wrap; min-height: 0">
+<aside style="flex: 1 1 220px; max-width: 220px; background: #fff; border-right: 1px solid #e3e5e8; padding: 12px; display: flex; flex-direction: column; gap: 6px">
+<button style="display: flex; align-items: center; gap: 8px; padding: 8px; border: 1px solid #e3e5e8; border-radius: 6px; background: #fff; text-align: left"><strong style="flex: 1; font-size: 15px; color: #1f2328">Workflow</strong><span style="color: #424a53">7 steps</span></button>
+<span style="font-size: 12px; font-weight: 500; color: #424a53; padding: 6px 0 0 2px">Scans</span>
+<button style="display: flex; align-items: center; gap: 7px; padding: 7px 8px; border: 1px solid #e3e5e8; border-radius: 6px; background: #fff; text-align: left"><span style="width: 9px; height: 9px; border-radius: 50%; background: #8b909a"></span><span style="flex: 1; font-weight: 500; color: #1f2328">Scan raw data</span><span style="padding: 0 7px; border-radius: 9px; background: #e6f3ea; color: #2a7347">Scanned</span></button>
+<span style="font-size: 12px; font-weight: 500; color: #424a53; padding: 6px 0 0 2px">Steps</span>
+<sc-for list="{{steps}}" as="s" hint-placeholder-count="7">
+<button style="display: flex; align-items: center; gap: 7px; padding: 7px 8px; border: 1px solid {{s.line}}; border-radius: 6px; background: {{s.bg}}; text-align: left"><span style="width: 9px; height: 9px; border-radius: 2px; background: {{s.color}}"></span><span style="flex: 1; font-weight: 500; color: #1f2328">{{s.name}}</span><span style="padding: 0 7px; border-radius: 9px; background: {{s.soft}}; color: {{s.strong}}; white-space: nowrap">{{s.chip}}</span></button>
+</sc-for>
+<button style="align-self: flex-start; height: 28px; padding: 0 10px; border: 1px dashed #cfd4da; border-radius: 6px; background: #fff; color: #424a53">+ Step…</button>
+</aside>
+
+<main style="flex: 999 1 560px; min-width: 0; padding: 14px 20px; display: flex; flex-direction: column; gap: 14px">
+<div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap">
+<span style="width: 12px; height: 12px; border-radius: 3px; background: #59a14f"></span>
+<h2 style="font-size: 18px">Segment nuclei</h2>
+<span style="padding: 1px 9px; border-radius: 10px; background: #e2f3f7; color: #0f7490; font-weight: 500">Run 14: 13 of 22 done</span>
+<span style="color: #424a53">threshold_segmentation · basic-analysis-tasks</span>
+<span style="flex: 1"></span>
+<button aria-label="Move up" style="width: 30px; height: 28px; border: 1px solid #cfd4da; border-radius: 6px; background: #fff; color: #424a53">↑</button>
+<button aria-label="Move down" style="width: 30px; height: 28px; border: 1px solid #cfd4da; border-radius: 6px; background: #fff; color: #424a53">↓</button>
+<button aria-label="More" style="width: 30px; height: 28px; border: 1px solid #cfd4da; border-radius: 6px; background: #fff; color: #424a53">⋯</button>
+</div>
+
+<div style="display: flex; gap: 20px; flex-wrap: wrap; padding: 9px 12px; border: 1px solid #e3e5e8; border-radius: 8px; background: #fff">
+<span><span style="color: #424a53">Now</span> · <a href="Run.dc.html">Run 14</a> · 13 of 22 jobs done · <span style="color: #b3372f">1 failed</span></span>
+<span><strong>Your edits apply to the next run.</strong> Run 14 keeps the values it started with.</span>
+<span style="flex: 1"></span>
+<span style="font-size: 12px; color: #424a53">New: what an edit means while a run goes on.</span>
+</div>
+
+<section style="background: #fff; border: 1px solid #e3e5e8; border-radius: 8px; padding: 14px; display: flex; flex-direction: column; gap: 10px">
+<div style="display: flex; align-items: baseline; gap: 10px"><span aria-hidden="true" style="color: #5c6573">▾</span><h3 style="font-size: 15px">Inputs</h3><span style="color: #424a53">22 jobs</span></div>
+<span style="font-size: 15px">Runs once per <strong style="padding: 1px 8px; border-radius: 6px; background: #eef0f3">image</strong> from <strong style="padding: 1px 8px; border-radius: 6px; background: #eef0f3">Illumination correction</strong></span>
+<span style="color: #424a53">For example <span style="font-family: ui-monospace, Menlo, monospace; font-size: 12px">liver_sections/mouse_1/section_01.zarr</span> · <a href="#show">show the 22 in the dataset</a></span>
+</section>
+
+<section style="background: #fff; border: 1px solid #e3e5e8; border-radius: 8px; padding: 14px; display: flex; flex-direction: column; gap: 10px">
+<div style="display: flex; align-items: baseline; gap: 10px"><span aria-hidden="true" style="color: #5c6573">▸</span><h3 style="font-size: 15px">Docs</h3><span style="color: #424a53">what the task package says</span></div>
+</section>
+
+<section style="background: #fff; border: 1px solid #e3e5e8; border-radius: 8px; padding: 14px; display: flex; flex-direction: column; gap: 10px; gap: 6px">
+<div style="display: flex; align-items: baseline; gap: 10px"><span aria-hidden="true" style="color: #5c6573">▾</span><h3 style="font-size: 15px">Parameters</h3><span style="color: #424a53">2 set · 2 at their default</span></div><div style="display: flex; gap: 14px; flex-wrap: wrap; padding: 10px 0; border-top: 1px solid #e3e5e8"><label for="p-label" style="flex: 0 0 150px; display: flex; align-items: center; gap: 6px; height: 30px; font-weight: 600; font-family: ui-monospace, Menlo, monospace; font-size: 12px">label_name</label><div style="flex: 1 1 320px; min-width: 0; display: flex; flex-direction: column; gap: 5px"><div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap"><input id="p-label" type="text" value="" placeholder="nuclei" style="width: 200px; height: 30px; border: 1px solid #cfd4da; border-radius: 6px; background: #fff; padding: 0 8px; font: inherit; color: #1f2328"><span style="font-size: 12px; color: #424a53">default: nuclei</span></div><span style="color: #424a53">The name of the label image that the task writes.</span></div></div><div style="display: flex; gap: 14px; flex-wrap: wrap; padding: 10px 0; border-top: 1px solid #e3e5e8"><label for="p-channel" style="flex: 0 0 150px; display: flex; align-items: center; gap: 6px; height: 30px; font-weight: 600; font-family: ui-monospace, Menlo, monospace; font-size: 12px"><span title="Not the default" style="width: 7px; height: 7px; border-radius: 50%; background: #3b6fb6"></span>channel</label><div style="flex: 1 1 320px; min-width: 0; display: flex; flex-direction: column; gap: 5px"><div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap"><select id="p-channel-by" aria-label="channel, chosen by" style="height: 30px; border: 1px solid #cfd4da; border-radius: 6px; background: #fff; padding: 0 8px; font: inherit; color: #1f2328"><option>by name</option><option>by wavelength</option><option>by index</option></select><input id="p-channel" type="text" value="DAPI" style="width: 120px; height: 30px; border: 1px solid #cfd4da; border-radius: 6px; background: #fff; padding: 0 8px; font: inherit; color: #1f2328"><a href="#reset" style="font-size: 12px">reset</a><a href="#json" style="font-size: 12px">JSON</a></div><span style="color: #424a53">The channel to segment, by one of the three: its name, its wavelength or its index.</span></div></div><div style="display: flex; gap: 14px; flex-wrap: wrap; padding: 10px 0; border-top: 1px solid #e3e5e8"><label for="p-threshold" style="flex: 0 0 150px; display: flex; align-items: center; gap: 6px; height: 30px; font-weight: 600; font-family: ui-monospace, Menlo, monospace; font-size: 12px"><span title="Not the default" style="width: 7px; height: 7px; border-radius: 50%; background: #3b6fb6"></span>threshold</label><div style="flex: 1 1 320px; min-width: 0; display: flex; flex-direction: column; gap: 5px"><div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap"><input id="p-threshold" type="number" value="900" style="width: 120px; height: 30px; border: 1px solid #cfd4da; border-radius: 6px; background: #fff; padding: 0 8px; font: inherit; color: #1f2328"><span style="font-size: 12px; color: #424a53">≥ 0 · default: none</span><a href="#reset" style="font-size: 12px">reset</a><span style="font-size: 12px; padding: 1px 8px; border-radius: 9px; background: #fbf0d6; color: #6b4700">Run 14 is using 1000 · <a href="#back" style="color: #6b4700">take it back</a></span></div><span style="color: #424a53">In the values of the image and not a fraction: from 0 to 65535 for an image of 16 bits.</span><span style="padding: 6px 10px; border-radius: 6px; background: #e8eff8; color: #17324f"><strong>Next run, after run 14:</strong> 22 Segment nuclei, then 22 Measure nuclei and 3 Summary table, as far as the page can say while run 14 goes on. Convert, Illumination correction, Segment cells and Measure cells are kept. About 6 min, from the times of run 13.</span></div></div><div style="display: flex; gap: 14px; flex-wrap: wrap; padding: 10px 0; border-top: 1px solid #e3e5e8"><label for="p-min" style="flex: 0 0 150px; display: flex; align-items: center; gap: 6px; height: 30px; font-weight: 600; font-family: ui-monospace, Menlo, monospace; font-size: 12px">min_size</label><div style="flex: 1 1 320px; min-width: 0; display: flex; flex-direction: column; gap: 5px"><div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap"><input id="p-min" type="number" value="" placeholder="0" style="width: 120px; height: 30px; border: 1px solid #cfd4da; border-radius: 6px; background: #fff; padding: 0 8px; font: inherit; color: #1f2328"><span style="color: #424a53">pixels</span><span style="font-size: 12px; color: #424a53">default: 0</span></div><span style="color: #424a53">The smallest object that is kept, in pixels (voxels in 3D).</span></div></div>
+</section>
+
+<section style="background: #fff; border: 1px solid #e3e5e8; border-radius: 8px; padding: 14px; display: flex; flex-direction: column; gap: 10px">
+<div style="display: flex; align-items: baseline; gap: 10px"><span aria-hidden="true" style="color: #5c6573">▾</span><h3 style="font-size: 15px">Outputs</h3><span style="color: #424a53">label</span></div>
+<div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap">
+<span style="display: flex; align-items: center; gap: 6px; padding: 3px 10px; border: 1px solid #cfd4da; border-radius: 14px"><span style="width: 8px; height: 8px; border-radius: 2px; background: #c0621d"></span><strong>label</strong> · 22 exist · <span style="color: #6b4700">22 made again</span></span>
+<span style="font-family: ui-monospace, Menlo, monospace; font-size: 12px; color: #424a53">labels/{label_name} inside the image</span>
+<span style="flex: 1"></span>
+<label style="display: flex; align-items: center; gap: 6px; color: #424a53"><input type="checkbox"> Intermediate (cleaned up)</label>
+</div>
+<div style="display: flex; gap: 14px; flex-wrap: wrap; align-items: flex-start; padding-top: 10px; border-top: 1px solid #e3e5e8">
+<span role="img" aria-label="A small picture of one image with the outline of the nuclei found" style="flex: none; width: 168px; aspect-ratio: 1 / 1; border-radius: 6px; background: {{picture}}"></span>
+<div style="flex: 1 1 260px; min-width: 0; display: flex; flex-direction: column; gap: 6px">
+<span><span aria-hidden="true" style="color: #5c6573">▾</span> <strong>Example output</strong> · <span style="font-family: ui-monospace, Menlo, monospace; font-size: 12px">mouse_1/section_01.zarr · labels/nuclei</span></span>
+<span style="color: #424a53">As run 14 made it a minute ago, with threshold 1000.</span>
+<div style="display: flex; gap: 8px; flex-wrap: wrap"><button style="height: 28px; padding: 0 10px; border: 1px solid #cfd4da; border-radius: 6px; background: #fff; color: #1f2328">Another image ▾</button><button style="height: 28px; padding: 0 10px; border: 1px solid #cfd4da; border-radius: 6px; background: #fff; color: #1f2328">Open in the viewer</button></div>
+<span style="font-size: 12px; color: #424a53">New: the small picture of a node, here where the value is tuned. Folded by default; open here to show it. It shows what exists: the page does not guess the result of a new value.</span>
+</div>
+</div>
+</section>
+</main>
+
+<aside style="flex: 1 1 250px; max-width: 260px; background: #fff; border-left: 1px solid #e3e5e8; padding: 12px; display: flex; flex-direction: column; gap: 8px">
+<div style="display: flex; align-items: center; gap: 8px"><h2 style="font-size: 13px; flex: 1">Dataset</h2><span style="padding: 1px 8px; border: 1px solid #cfd4da; border-radius: 6px; color: #424a53">Show: its outputs</span></div>
+<div style="display: flex; flex-direction: column; gap: 2px; font-size: 12px">
+<sc-for list="{{tree}}" as="n" hint-placeholder-count="14">
+<span style="display: flex; align-items: center; gap: 6px; padding: 2px 4px 2px {{n.pad}}px"><span style="width: 8px; height: 8px; border-radius: 2px; background: {{n.color}}"></span><span style="flex: 1; color: #1f2328">{{n.name}}</span><span style="color: {{n.markInk}}">{{n.mark}}</span></span>
+</sc-for>
+</div>
+<p style="font-size: 12px; color: #424a53">Unchanged: the tree marks what this step makes again.</p>
+</aside>
+</div>
+
+<footer style="display: flex; align-items: center; gap: 16px; min-height: 32px; padding: 0 14px; background: #fff; border-top: 1px solid #e3e5e8; flex-wrap: wrap; color: #424a53">
+<strong style="color: #1f2328">Runs</strong>
+<span><strong style="color: #1f2328">Claude started run 14</strong> · running · 21 of 47 jobs · <span style="color: #b3372f">1 failed</span></span>
+<a href="Run.dc.html" style="padding: 2px 10px; border: 1px solid #3b6fb6; border-radius: 6px; text-decoration: none; font-weight: 600">Show run 14</a>
+<span style="font-size: 12px">New: a run that you did not start does not take the centre. It says so here.</span>
+<span style="flex: 1"></span>
+<a href="History.dc.html">History</a>
+</footer>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":980}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const OK = { strong: '#2a7347', soft: '#e6f3ea' };
+    const AGAIN = { strong: '#8f5f00', soft: '#fbf0d6' };
+    const TYPE = { image: '#3b6fb6', label: '#c0621d', table: '#13806f', folder: '#8b909a' };
+    const META = [
+      ['Convert', '#4e79a7', OK, '✓'],
+      ['Illumination correction', '#e08a3c', OK, '✓'],
+      ['Segment nuclei', '#59a14f', AGAIN, '22 again'],
+      ['Segment cells', '#b6577a', OK, '✓'],
+      ['Measure nuclei', '#4a9a95', AGAIN, '22 again'],
+      ['Measure cells', '#9c755f', OK, '✓'],
+      ['Summary table', '#8a6fb3', AGAIN, '3 again'],
+    ];
+    const steps = META.map((m) => ({ name: m[0], color: m[1], strong: m[2].strong, soft: m[2].soft, chip: m[3], line: m[0] === 'Segment nuclei' ? '#3b6fb6' : '#e3e5e8', bg: m[0] === 'Segment nuclei' ? '#e8eff8' : '#fff' }));
+    const row = (pad, name, type, mark) => ({ pad: 4 + pad * 14, name, color: TYPE[type], mark: mark || '', markInk: '#8f5f00' });
+    const tree = [
+      row(0, 'liver_sections', 'folder'),
+      row(1, 'mouse_1', 'folder'),
+      row(2, 'summary', 'table'),
+      row(2, 'section_01.zarr', 'image'),
+      row(3, 'labels/nuclei', 'label', 'again'),
+      row(3, 'tables/nuclei', 'table'),
+      row(2, 'section_02.zarr', 'image'),
+      row(3, 'labels/nuclei', 'label', 'again'),
+      row(3, 'tables/nuclei', 'table'),
+      row(2, '6 more images', 'image'),
+      row(1, 'mouse_2', 'folder'),
+      row(2, 'summary', 'table'),
+      row(2, '7 images', 'image'),
+      row(1, 'mouse_3', 'folder'),
+      row(2, 'summary', 'table'),
+      row(2, '7 images', 'image'),
+    ];
+    const rnd = (s) => { const x = Math.sin(s * 127.1) * 43758.5453; return x - Math.floor(x); };
+    const parts = [];
+    for (let i = 0; i < 46; i += 1) {
+      const x = (5 + rnd(31 + i) * 90).toFixed(1), y = (5 + rnd(81 + i) * 90).toFixed(1);
+      const r = 3 + rnd(121 + i) * 3;
+      parts.push('radial-gradient(circle at ' + x + '% ' + y + '%, transparent 0 ' + (r + 0.8).toFixed(1) + 'px, #ffa14a ' + (r + 0.8).toFixed(1) + 'px ' + (r + 2).toFixed(1) + 'px, transparent ' + (r + 2.7).toFixed(1) + 'px)');
+      parts.push('radial-gradient(circle at ' + x + '% ' + y + '%, rgba(125,170,255,.95) 0 ' + (r - 1).toFixed(1) + 'px, rgba(125,170,255,0) ' + (r + 1).toFixed(1) + 'px)');
+    }
+    parts.push('#090c12');
+    return { steps, tree, picture: parts.join(', ') };
+  }
+}
+</script>
+</body>
+</html>

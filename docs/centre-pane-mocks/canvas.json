@@ -1,0 +1,367 @@
+{
+  "v": 3,
+  "createdOnFiles": {
+    "v": 1,
+    "at": "2026-12-12T10:00:00Z"
+  },
+  "title": "Workspace centre pane: ideas",
+  "launch": {
+    "view": "canvas",
+    "page": "workflow"
+  },
+  "pages": [
+    {
+      "id": "workflow",
+      "name": "Workflow-first"
+    },
+    {
+      "id": "data",
+      "name": "Data-first (set aside)"
+    },
+    {
+      "id": "look",
+      "name": "New look (experiment)"
+    }
+  ],
+  "boards": {
+    "Main.dc.html": {
+      "x": 0,
+      "y": 0,
+      "w": 1440,
+      "h": 900,
+      "title": "A \u00b7 Run stage",
+      "expand": "fill",
+      "page": "data"
+    },
+    "Data.dc.html": {
+      "x": 1520,
+      "y": 0,
+      "w": 1440,
+      "h": 900,
+      "title": "B \u00b7 Data stage",
+      "expand": "fill",
+      "is_interactive": true,
+      "page": "data"
+    },
+    "Bench.dc.html": {
+      "x": 0,
+      "y": 1020,
+      "w": 1440,
+      "h": 900,
+      "title": "C \u00b7 Tuning bench",
+      "expand": "fill",
+      "is_interactive": true,
+      "page": "data"
+    },
+    "Pipeline.dc.html": {
+      "x": 1520,
+      "y": 1020,
+      "w": 1440,
+      "h": 900,
+      "title": "D \u00b7 Pipeline of plates",
+      "expand": "fill",
+      "page": "data"
+    },
+    "DataPlain.dc.html": {
+      "x": 0,
+      "y": 2040,
+      "w": 1440,
+      "h": 900,
+      "title": "E \u00b7 Data stage, no plate",
+      "expand": "fill",
+      "is_interactive": true,
+      "page": "data"
+    },
+    "Workflow.dc.html": {
+      "x": 0,
+      "y": 0,
+      "w": 1440,
+      "h": 980,
+      "title": "F \u00b7 Workflow selected",
+      "expand": "fill",
+      "page": "workflow"
+    },
+    "Run.dc.html": {
+      "x": 1520,
+      "y": 0,
+      "w": 1440,
+      "h": 980,
+      "title": "G \u00b7 Run selected",
+      "expand": "fill",
+      "page": "workflow"
+    },
+    "Node.dc.html": {
+      "x": 3040,
+      "y": 0,
+      "w": 1440,
+      "h": 1040,
+      "title": "H \u00b7 Node selected",
+      "expand": "fill",
+      "page": "workflow"
+    },
+    "ScaleDeepWide.dc.html": {
+      "x": 0,
+      "y": 2500,
+      "w": 2852,
+      "h": 860,
+      "title": "I \u00b7 Scale test: deep and wide",
+      "page": "workflow",
+      "is_interactive": true
+    },
+    "ScaleWide.dc.html": {
+      "x": 0,
+      "y": 3480,
+      "w": 2852,
+      "h": 860,
+      "title": "J \u00b7 Scale test: wide",
+      "page": "workflow",
+      "is_interactive": true
+    },
+    "ScaleDeep.dc.html": {
+      "x": 0,
+      "y": 4460,
+      "w": 2852,
+      "h": 860,
+      "title": "K \u00b7 Scale test: deep",
+      "page": "workflow",
+      "is_interactive": true
+    },
+    "NodeTable.dc.html": {
+      "x": 4560,
+      "y": 0,
+      "w": 1440,
+      "h": 980,
+      "title": "L \u00b7 Table selected",
+      "expand": "fill",
+      "page": "workflow"
+    },
+    "Step.dc.html": {
+      "x": -1520,
+      "y": 0,
+      "w": 1440,
+      "h": 1180,
+      "title": "M \u00b7 Step selected",
+      "expand": "fill",
+      "page": "workflow"
+    },
+    "Zoom.dc.html": {
+      "x": 2932,
+      "y": 2500,
+      "w": 1440,
+      "h": 860,
+      "title": "N \u00b7 Scale test: move and zoom",
+      "page": "workflow",
+      "is_interactive": true
+    },
+    "History.dc.html": {
+      "x": 0,
+      "y": 1080,
+      "w": 1440,
+      "h": 980,
+      "title": "O \u00b7 History selected",
+      "expand": "fill",
+      "page": "workflow"
+    },
+    "Compare.dc.html": {
+      "x": 1520,
+      "y": 1080,
+      "w": 1440,
+      "h": 980,
+      "title": "P \u00b7 Changes between two workflows",
+      "expand": "fill",
+      "page": "workflow"
+    },
+    "StepRunning.dc.html": {
+      "x": -1520,
+      "y": 1280,
+      "w": 1440,
+      "h": 1180,
+      "title": "Q \u00b7 Step selected, a run going on",
+      "expand": "fill",
+      "page": "workflow"
+    },
+    "Comparison.dc.html": {
+      "x": 3040,
+      "y": 1080,
+      "w": 1440,
+      "h": 980,
+      "title": "R \u00b7 Comparison selected",
+      "expand": "fill",
+      "page": "workflow"
+    },
+    "Agent.dc.html": {
+      "x": 4560,
+      "y": 1080,
+      "w": 1440,
+      "h": 980,
+      "title": "S \u00b7 An agent at work",
+      "expand": "fill",
+      "page": "workflow"
+    },
+    "WorkflowPrecise.dc.html": {
+      "x": 0,
+      "y": 0,
+      "w": 1440,
+      "h": 980,
+      "title": "T1 \u00b7 Workflow selected",
+      "expand": "fill",
+      "page": "look"
+    },
+    "StepCards.dc.html": {
+      "x": 0,
+      "y": 2160,
+      "w": 1440,
+      "h": 460,
+      "title": "U \u00b7 Experiment: styles for the card of a step",
+      "expand": "fill",
+      "page": "look"
+    },
+    "LookStep.dc.html": {
+      "x": 1520,
+      "y": 0,
+      "w": 1440,
+      "h": 980,
+      "title": "T2 \u00b7 Step selected",
+      "expand": "fill",
+      "page": "look"
+    },
+    "LookStepRunning.dc.html": {
+      "x": 3040,
+      "y": 0,
+      "w": 1440,
+      "h": 980,
+      "title": "T3 \u00b7 Step selected, a run going on",
+      "expand": "fill",
+      "page": "look"
+    },
+    "LookRun.dc.html": {
+      "x": 4560,
+      "y": 0,
+      "w": 1440,
+      "h": 980,
+      "title": "T4 \u00b7 Run selected",
+      "expand": "fill",
+      "page": "look"
+    },
+    "LookNode.dc.html": {
+      "x": 6080,
+      "y": 0,
+      "w": 1440,
+      "h": 980,
+      "title": "T5 \u00b7 Node selected",
+      "expand": "fill",
+      "page": "look"
+    },
+    "LookTable.dc.html": {
+      "x": 0,
+      "y": 1080,
+      "w": 1440,
+      "h": 980,
+      "title": "T6 \u00b7 Table selected",
+      "expand": "fill",
+      "page": "look"
+    },
+    "LookHistory.dc.html": {
+      "x": 1520,
+      "y": 1080,
+      "w": 1440,
+      "h": 980,
+      "title": "T7 \u00b7 History selected",
+      "expand": "fill",
+      "page": "look"
+    },
+    "LookChanges.dc.html": {
+      "x": 3040,
+      "y": 1080,
+      "w": 1440,
+      "h": 980,
+      "title": "T8 \u00b7 Changes between two workflows",
+      "expand": "fill",
+      "page": "look"
+    },
+    "LookComparison.dc.html": {
+      "x": 4560,
+      "y": 1080,
+      "w": 1440,
+      "h": 980,
+      "title": "T9 \u00b7 Comparison selected",
+      "expand": "fill",
+      "page": "look"
+    },
+    "LookAgent.dc.html": {
+      "x": 6080,
+      "y": 1080,
+      "w": 1440,
+      "h": 980,
+      "title": "T10 \u00b7 An agent at work",
+      "expand": "fill",
+      "page": "look"
+    }
+  },
+  "order": [
+    "Main.dc.html",
+    "Data.dc.html",
+    "Bench.dc.html",
+    "Pipeline.dc.html",
+    "DataPlain.dc.html",
+    "Workflow.dc.html",
+    "Run.dc.html",
+    "Node.dc.html",
+    "ScaleDeepWide.dc.html",
+    "ScaleWide.dc.html",
+    "ScaleDeep.dc.html",
+    "NodeTable.dc.html",
+    "Step.dc.html",
+    "Zoom.dc.html",
+    "History.dc.html",
+    "Compare.dc.html",
+    "StepRunning.dc.html",
+    "Comparison.dc.html",
+    "Agent.dc.html",
+    "WorkflowPrecise.dc.html",
+    "StepCards.dc.html"
+  ],
+  "notes": {
+    "title": {
+      "x": 0,
+      "y": -300,
+      "text": "The centre pane as a stage: Edit, Run, Data",
+      "kind": "title1",
+      "maxW": 2960,
+      "page": "data"
+    },
+    "assumptions": {
+      "x": 3040,
+      "y": 0,
+      "w": 380,
+      "fill": "gray",
+      "text": "Read me\n\nA, B and C are one idea: the centre has three modes (Edit, Run, Data) and follows what you do. D is the other idea: no modes, the pipeline is always the centre and the editor is an inspector at the right.\n\nThe unit is the image, not the well. The base arrangement is a grid grouped by folder; the plate is an extra arrangement, offered only when the dataset has one. E is B on a dataset with no plate.\n\nAll numbers are made up, and the microscope pictures are drawn, not real.\n\nB, C and E react: click an image or the Colour by switch, move the threshold, change the sample.\n\nThe small pictures are static thumbnails. The viewer stays a window of its own.",
+      "page": "data"
+    },
+    "title2": {
+      "x": -1520,
+      "y": -300,
+      "text": "The centre shows what is selected: a step, the workflow, a run, a node",
+      "kind": "title1",
+      "maxW": 7520,
+      "page": "workflow"
+    },
+    "readme2": {
+      "x": 6080,
+      "y": 0,
+      "w": 420,
+      "fill": "gray",
+      "page": "workflow",
+      "text": "Read me\n\nSame three panes, same run line at the bottom, same words. One change: the centre shows what is selected, not always a step.\n\nA step selected (M): the editor of today, with its runs on top and the value of the last run beside a changed parameter.\nThe workflow selected (F): the graph at a readable size, and the plan of the next run.\nA run selected (G): its progress by step, its jobs, a log. A run that starts selects itself.\nA node selected (H): what made it, with which parameters, in which runs.\n\nThe workflow is a graph, not a chain: two branches from one step, a step with two inputs, and a join. A change in one branch leaves the other alone.\n\nImage data shows in one place only: a node in the centre has a small preview (H: a thumbnail, L: the first rows of a table), read through the data service. The dataset is a plain collection, no plate.\n\nThe history (O) is the History tab and the Versions panel of today as one list. A chip of it opens the changes between two workflows (P).\n\nThe graph of a large workflow sits in a window that moves and zooms (N), left to right by default.\n\nAfter the review by five roles: a time beside each count of jobs, an example output in the step (M), a step while a run goes on and a run that another started (Q), one value taken back (M, P), a second mark beside the colour in the graph (N).\n\nAll numbers are made up."
+    },
+    "title3": {
+      "x": 0,
+      "y": 2200,
+      "text": "How the graph scales: the app's layout on large workflows",
+      "kind": "title1",
+      "maxW": 4372,
+      "page": "workflow"
+    }
+  },
+  "designSystems": []
+}

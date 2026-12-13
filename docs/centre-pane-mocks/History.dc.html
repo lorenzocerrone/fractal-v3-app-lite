@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>The history in the centre</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0;font:13px/1.45 system-ui,-apple-system,'Segoe UI',sans-serif;color:#1f2328;background:#f7f7f8}
+button{font:inherit;cursor:pointer}
+h1,h2,h3,p{margin:0}
+a{color:#3b6fb6}a:hover{color:#2a5490}
+.t{width:100%;border-collapse:separate;border-spacing:0;overflow:clip}
+.t th,.t td{padding:7px 10px;text-align:left;vertical-align:top;border-bottom:1px solid #e3e5e8}
+.t thead th{font-size:12px;font-weight:500;color:#424a53}
+.t tbody tr:last-child th,.t tbody tr:last-child td{border-bottom:none}
+</style>
+</helmet>
+<div style="min-height: 100vh; display: flex; flex-direction: column">
+<header style="display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 14px; background: #fff; border-bottom: 1px solid #e3e5e8; flex-wrap: wrap">
+<strong style="font-size: 15px">Fractal</strong>
+<a href="#projects" style="color: #424a53; text-decoration: none">Projects</a>
+<span style="color: #6b7280">/</span>
+<h1 style="font-size: 15px; font-weight: 600">Liver sections</h1>
+<span style="flex: 1"></span>
+<button style="height: 30px; padding: 0 14px; border: none; border-radius: 6px; background: #3b6fb6; color: #fff; font-weight: 600">Run · 47 jobs · about 6 min</button>
+</header>
+
+<div style="flex: 1; display: flex; flex-wrap: wrap; min-height: 0">
+<aside style="flex: 1 1 220px; max-width: 220px; background: #fff; border-right: 1px solid #e3e5e8; padding: 12px; display: flex; flex-direction: column; gap: 6px">
+<button style="display: flex; align-items: center; gap: 8px; padding: 8px; border: 1px solid #e3e5e8; border-radius: 6px; background: #fff; text-align: left"><strong style="flex: 1; font-size: 15px; color: #1f2328">Workflow</strong><span style="color: #424a53">7 steps</span></button>
+<span style="font-size: 12px; font-weight: 500; color: #424a53; padding: 6px 0 0 2px">Scans</span>
+<button style="display: flex; align-items: center; gap: 7px; padding: 7px 8px; border: 1px solid #e3e5e8; border-radius: 6px; background: #fff; text-align: left"><span style="width: 9px; height: 9px; border-radius: 50%; background: #8b909a"></span><span style="flex: 1; font-weight: 500; color: #1f2328">Scan raw data</span><span style="padding: 0 7px; border-radius: 9px; background: #e6f3ea; color: #2a7347">Scanned</span></button>
+<span style="font-size: 12px; font-weight: 500; color: #424a53; padding: 6px 0 0 2px">Steps</span>
+<sc-for list="{{steps}}" as="s" hint-placeholder-count="7">
+<button style="display: flex; align-items: center; gap: 7px; padding: 7px 8px; border: 1px solid #e3e5e8; border-radius: 6px; background: #fff; text-align: left"><span style="width: 9px; height: 9px; border-radius: 2px; background: {{s.color}}"></span><span style="flex: 1; font-weight: 500; color: #1f2328">{{s.name}}</span><span style="padding: 0 7px; border-radius: 9px; background: {{s.soft}}; color: {{s.strong}}; white-space: nowrap">{{s.chip}}</span></button>
+</sc-for>
+<button style="align-self: flex-start; height: 28px; padding: 0 10px; border: 1px dashed #cfd4da; border-radius: 6px; background: #fff; color: #424a53">+ Step…</button>
+</aside>
+
+<main style="flex: 999 1 560px; min-width: 0; padding: 14px 20px; display: flex; flex-direction: column; gap: 14px">
+<div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap">
+<h2 style="font-size: 18px">History</h2>
+<span style="color: #424a53">13 runs · 3 saved versions</span>
+<span style="flex: 1"></span>
+<button style="height: 28px; padding: 0 10px; border: 1px solid #cfd4da; border-radius: 6px; background: #fff; color: #1f2328">Save version…</button>
+<a href="Workflow.dc.html">Back to the workflow</a>
+</div>
+
+<div style="display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-radius: 8px; background: #e8eff8; flex-wrap: wrap">
+<span style="flex: 1; min-width: 200px"><strong>Claude asks you to compare two results</strong>: which threshold finds the nuclei of section_05 better?</span>
+<button style="height: 28px; padding: 0 10px; border: 1px solid #cfd4da; border-radius: 6px; background: #fff; color: #1f2328; border-color: #3b6fb6; color: #2a5490; font-weight: 600">Open</button>
+<button style="height: 28px; padding: 0 10px; border: 1px solid #cfd4da; border-radius: 6px; background: #fff; color: #1f2328; border-color: transparent; background: none; color: #424a53">Later</button>
+</div>
+
+<section style="background: #fff; border: 1px solid #e3e5e8; border-radius: 8px; padding: 14px; display: flex; flex-direction: column; gap: 10px">
+<div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap">
+<h3 style="font-size: 15px">Runs and versions of the workflow</h3>
+<span style="flex: 1"></span>
+<span style="display: inline-flex; border: 1px solid #cfd4da; border-radius: 6px; overflow: hidden"><span style="padding: 3px 10px; background: #eef0f3; font-weight: 600">All</span><span style="padding: 3px 10px; border-left: 1px solid #cfd4da">Runs</span><span style="padding: 3px 10px; border-left: 1px solid #cfd4da">Versions</span></span>
+</div>
+<div style="overflow-x: auto">
+<table class="t">
+<thead><tr><th scope="col"></th><th scope="col">What</th><th scope="col">State</th><th scope="col">Started</th><th scope="col" style="text-align: right">Time</th><th scope="col" style="text-align: right">Done</th><th scope="col" style="text-align: right">Failed</th><th scope="col" style="text-align: right">Deleted</th><th scope="col">Its workflow against now</th></tr></thead>
+<tbody>
+<tr style="background: #f3f6fb"><td><span style="padding: 1px 9px; border-radius: 10px; background: #eef0f3; color: #424a53; font-weight: 500; white-space: nowrap">Run</span></td><th scope="row"><a href="Run.dc.html">Run 13</a></th><td><span style="padding: 1px 9px; border-radius: 10px; background: #e6f3ea; color: #2a7347; font-weight: 500; white-space: nowrap">done</span></td><td>yesterday 17:40</td><td style="text-align: right">9 min</td><td style="text-align: right">69</td><td style="text-align: right"></td><td style="text-align: right"></td><td><a href="Compare.dc.html" style="text-decoration: none"><span style="padding: 1px 9px; border-radius: 10px; background: #fbf0d6; color: #8f5f00; font-weight: 500; white-space: nowrap">1 change since ›</span></a></td></tr>
+<tr><td><span style="padding: 1px 9px; border-radius: 10px; background: #e8eff8; color: #2a5490; font-weight: 500; white-space: nowrap">Claude</span></td><th scope="row" style="font-weight: 500">Cells branch added</th><td></td><td>yesterday 17:31</td><td></td><td></td><td></td><td></td><td><a href="Compare.dc.html" style="text-decoration: none"><span style="padding: 1px 9px; border-radius: 10px; background: #fbf0d6; color: #8f5f00; font-weight: 500; white-space: nowrap">1 change since ›</span></a></td></tr>
+<tr><td><span style="padding: 1px 9px; border-radius: 10px; background: #eef0f3; color: #424a53; font-weight: 500; white-space: nowrap">Run</span></td><th scope="row"><a href="Run.dc.html">Run 12</a></th><td><span style="padding: 1px 9px; border-radius: 10px; background: #e6f3ea; color: #2a7347; font-weight: 500; white-space: nowrap">done</span></td><td>yesterday 16:10</td><td style="text-align: right">6 min</td><td style="text-align: right">47</td><td style="text-align: right"></td><td style="text-align: right">25</td><td><a href="Compare.dc.html" style="text-decoration: none"><span style="padding: 1px 9px; border-radius: 10px; background: #fbf0d6; color: #8f5f00; font-weight: 500; white-space: nowrap">4 changes since ›</span></a></td></tr>
+<tr><td><span style="padding: 1px 9px; border-radius: 10px; background: #eef0f3; color: #424a53; font-weight: 500; white-space: nowrap">Person</span></td><th scope="row" style="font-weight: 500">Before the cells branch</th><td></td><td>yesterday 15:58</td><td></td><td></td><td></td><td></td><td><a href="Compare.dc.html" style="text-decoration: none"><span style="padding: 1px 9px; border-radius: 10px; background: #fbf0d6; color: #8f5f00; font-weight: 500; white-space: nowrap">4 changes since ›</span></a></td></tr>
+<tr><td><span style="padding: 1px 9px; border-radius: 10px; background: #eef0f3; color: #424a53; font-weight: 500; white-space: nowrap">Run</span></td><th scope="row"><a href="Run.dc.html">Run 11</a></th><td><span style="padding: 1px 9px; border-radius: 10px; background: #fbe9e7; color: #b3372f; font-weight: 500; white-space: nowrap">failed</span></td><td>yesterday 15:20</td><td style="text-align: right">7 min</td><td style="text-align: right">87</td><td style="text-align: right">4</td><td style="text-align: right"></td><td><a href="Compare.dc.html" style="text-decoration: none"><span style="padding: 1px 9px; border-radius: 10px; background: #fbf0d6; color: #8f5f00; font-weight: 500; white-space: nowrap">6 changes since ›</span></a></td></tr>
+<tr><td><span style="padding: 1px 9px; border-radius: 10px; background: #eef0f3; color: #424a53; font-weight: 500; white-space: nowrap">Run</span></td><th scope="row"><a href="Run.dc.html">Run 10</a></th><td><span style="padding: 1px 9px; border-radius: 10px; background: #eef0f3; color: #424a53; font-weight: 500; white-space: nowrap">stopped</span></td><td>yesterday 14:47</td><td style="text-align: right">1 min</td><td style="text-align: right">12</td><td style="text-align: right"></td><td style="text-align: right"></td><td><a href="Compare.dc.html" style="text-decoration: none"><span style="padding: 1px 9px; border-radius: 10px; background: #fbf0d6; color: #8f5f00; font-weight: 500; white-space: nowrap">6 changes since ›</span></a></td></tr>
+<tr><td><span style="padding: 1px 9px; border-radius: 10px; background: #eef0f3; color: #424a53; font-weight: 500; white-space: nowrap">Person</span></td><th scope="row" style="font-weight: 500">First full pipeline</th><td></td><td>10 Dec 18:02</td><td></td><td></td><td></td><td></td><td><a href="Compare.dc.html" style="text-decoration: none"><span style="padding: 1px 9px; border-radius: 10px; background: #fbf0d6; color: #8f5f00; font-weight: 500; white-space: nowrap">7 changes since ›</span></a></td></tr>
+<tr><td><span style="padding: 1px 9px; border-radius: 10px; background: #eef0f3; color: #424a53; font-weight: 500; white-space: nowrap">Run</span></td><th scope="row"><a href="Run.dc.html">Run 9</a></th><td><span style="padding: 1px 9px; border-radius: 10px; background: #e6f3ea; color: #2a7347; font-weight: 500; white-space: nowrap">done</span></td><td>10 Dec 17:36</td><td style="text-align: right">11 min</td><td style="text-align: right">91</td><td style="text-align: right"></td><td style="text-align: right"></td><td><a href="Compare.dc.html" style="text-decoration: none"><span style="padding: 1px 9px; border-radius: 10px; background: #fbf0d6; color: #8f5f00; font-weight: 500; white-space: nowrap">7 changes since ›</span></a></td></tr>
+</tbody>
+</table>
+</div>
+<div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap">
+<button style="height: 28px; padding: 0 10px; border: 1px solid #cfd4da; border-radius: 6px; background: #fff; color: #1f2328; border-color: transparent; background: none; color: #3b6fb6; padding: 0">More runs</button>
+<span style="flex: 1"></span>
+<p style="font-size: 12px; color: #424a53">A row opens the run. The chip at the right opens the comparison with the workflow of now.</p>
+</div>
+</section>
+
+<div style="display: flex; gap: 14px; flex-wrap: wrap; align-items: flex-start">
+<section style="background: #fff; border: 1px solid #e3e5e8; border-radius: 8px; padding: 14px; display: flex; flex-direction: column; gap: 10px; flex: 1 1 380px; min-width: 0">
+<h3 style="font-size: 15px">Probes of the scans</h3>
+<div style="overflow-x: auto">
+<table class="t">
+<thead><tr><th scope="col">Scan</th><th scope="col">State</th><th scope="col">Ended</th><th scope="col" style="text-align: right">New</th><th scope="col" style="text-align: right">Changed</th><th scope="col" style="text-align: right">Same</th><th scope="col" style="text-align: right">Not seen</th></tr></thead>
+<tbody>
+<tr><th scope="row" style="font-weight: 500">Scan raw data</th><td><span style="padding: 1px 9px; border-radius: 10px; background: #e6f3ea; color: #2a7347; font-weight: 500; white-space: nowrap">done</span></td><td>yesterday 17:39</td><td style="text-align: right"></td><td style="text-align: right"></td><td style="text-align: right">22</td><td style="text-align: right"></td></tr>
+<tr><th scope="row" style="font-weight: 500">Scan raw data</th><td><span style="padding: 1px 9px; border-radius: 10px; background: #e6f3ea; color: #2a7347; font-weight: 500; white-space: nowrap">done</span></td><td>10 Dec 17:35</td><td style="text-align: right">22</td><td style="text-align: right"></td><td style="text-align: right"></td><td style="text-align: right"></td></tr>
+</tbody>
+</table>
+</div>
+</section>
+<section style="background: #fff; border: 1px solid #e3e5e8; border-radius: 8px; padding: 14px; display: flex; flex-direction: column; gap: 10px; flex: 1 1 380px; min-width: 0">
+<div style="display: flex; align-items: baseline; gap: 10px"><h3 style="font-size: 15px; flex: 1">Comparisons of results</h3><a href="#compare">All comparisons</a></div>
+<div style="display: flex; flex-direction: column; gap: 8px">
+<div style="display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap"><a href="#c2" style="font-weight: 600">Which threshold finds the nuclei better?</a><span style="flex: 1"></span><span style="padding: 1px 9px; border-radius: 10px; background: #e8eff8; color: #2a5490; font-weight: 500; white-space: nowrap">Waiting for your choice</span>
+<span style="flex-basis: 100%; font-size: 12px; color: #424a53">Claude asks · mouse_2/section_05.zarr · A nuclei · B nuclei_1000</span></div>
+<div style="display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; border-top: 1px solid #e3e5e8; padding-top: 8px"><a href="#c1" style="font-weight: 600">Which cell outline is the better one?</a><span style="flex: 1"></span><span style="padding: 1px 9px; border-radius: 10px; background: #e6f3ea; color: #2a7347; font-weight: 500; white-space: nowrap">You kept B</span>
+<span style="flex-basis: 100%; font-size: 12px; color: #424a53">mouse_1/section_02.zarr · A cells · B cells_wide</span></div>
+</div>
+</section>
+</div>
+<p style="font-size: 12px; color: #424a53">These are the History tab of the drawer and the Versions panel of today, as one list in the centre: each run already keeps a copy of its workflow, so a run is a version too. The comparison of two results keeps its own page; it is only listed here.</p>
+</main>
+
+<aside style="flex: 1 1 250px; max-width: 260px; background: #fff; border-left: 1px solid #e3e5e8; padding: 12px; display: flex; flex-direction: column; gap: 8px">
+<div style="display: flex; align-items: center; gap: 8px"><h2 style="font-size: 13px; flex: 1">Dataset</h2><span style="padding: 1px 8px; border: 1px solid #cfd4da; border-radius: 6px; color: #424a53">Show: next run</span></div>
+<div style="display: flex; flex-direction: column; gap: 2px; font-size: 12px">
+<sc-for list="{{tree}}" as="n" hint-placeholder-count="14">
+<span style="display: flex; align-items: center; gap: 6px; padding: 2px 4px 2px {{n.pad}}px"><span style="width: 8px; height: 8px; border-radius: 2px; background: {{n.color}}"></span><span style="flex: 1; color: #1f2328">{{n.name}}</span><span style="color: {{n.markInk}}">{{n.mark}}</span></span>
+</sc-for>
+</div>
+<p style="font-size: 12px; color: #424a53">Unchanged: the tree, and the marks of what the next run makes again.</p>
+</aside>
+</div>
+
+<footer style="display: flex; align-items: center; gap: 16px; min-height: 32px; padding: 0 14px; background: #fff; border-top: 1px solid #e3e5e8; flex-wrap: wrap; color: #424a53">
+<strong style="color: #1f2328">Runs</strong>
+<span>Run 13 · done · 69 jobs · yesterday 17:40</span>
+<span style="flex: 1"></span>
+<a href="Run.dc.html">Run 13</a><a href="History.dc.html" style="padding: 2px 8px; border-radius: 6px; background: #e8eff8; color: #1f2328; font-weight: 600; text-decoration: none">History</a>
+</footer>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":980}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const OK = { strong: '#2a7347', soft: '#e6f3ea' };
+    const AGAIN = { strong: '#8f5f00', soft: '#fbf0d6' };
+    const TYPE = { image: '#3b6fb6', label: '#c0621d', table: '#13806f', folder: '#8b909a' };
+    const META = [
+      ['Convert', '#4e79a7', OK, '✓'],
+      ['Illumination correction', '#e08a3c', OK, '✓'],
+      ['Segment nuclei', '#59a14f', AGAIN, '22 again'],
+      ['Segment cells', '#b6577a', OK, '✓'],
+      ['Measure nuclei', '#4a9a95', AGAIN, '22 again'],
+      ['Measure cells', '#9c755f', OK, '✓'],
+      ['Summary table', '#8a6fb3', AGAIN, '3 again'],
+    ];
+    const steps = META.map((m) => ({ name: m[0], color: m[1], strong: m[2].strong, soft: m[2].soft, chip: m[3] }));
+    const row = (pad, name, type, mark) => ({ pad: 4 + pad * 14, name, color: TYPE[type], mark: mark || '', markInk: '#8f5f00' });
+    const tree = [
+      row(0, 'liver_sections', 'folder'),
+      row(1, 'mouse_1', 'folder'),
+      row(2, 'summary', 'table', 'again'),
+      row(2, 'section_01.zarr', 'image'),
+      row(3, 'labels/nuclei', 'label', 'again'),
+      row(3, 'tables/nuclei', 'table', 'again'),
+      row(2, 'section_02.zarr', 'image'),
+      row(3, 'labels/nuclei', 'label', 'again'),
+      row(3, 'tables/nuclei', 'table', 'again'),
+      row(2, '6 more images', 'image'),
+      row(1, 'mouse_2', 'folder'),
+      row(2, 'summary', 'table', 'again'),
+      row(2, '7 images', 'image'),
+      row(1, 'mouse_3', 'folder'),
+      row(2, 'summary', 'table', 'again'),
+      row(2, '7 images', 'image'),
+    ];
+    return { steps, tree };
+  }
+}
+</script>
+</body>
+</html>

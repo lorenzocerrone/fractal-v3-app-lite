@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>The changes between two workflows</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0;font:13px/1.45 system-ui,-apple-system,'Segoe UI',sans-serif;color:#1f2328;background:#f7f7f8}
+button{font:inherit;cursor:pointer}
+h1,h2,h3,p{margin:0}
+a{color:#3b6fb6}a:hover{color:#2a5490}
+.t{width:100%;border-collapse:separate;border-spacing:0;overflow:clip}
+.t th,.t td{padding:7px 10px;text-align:left;vertical-align:top;border-bottom:1px solid #e3e5e8}
+.t thead th{font-size:12px;font-weight:500;color:#424a53}
+.t tbody tr:last-child th,.t tbody tr:last-child td{border-bottom:none}
+</style>
+</helmet>
+<div style="min-height: 100vh; display: flex; flex-direction: column">
+<header style="display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 14px; background: #fff; border-bottom: 1px solid #e3e5e8; flex-wrap: wrap">
+<strong style="font-size: 15px">Fractal</strong>
+<a href="#projects" style="color: #424a53; text-decoration: none">Projects</a>
+<span style="color: #6b7280">/</span>
+<h1 style="font-size: 15px; font-weight: 600">Liver sections</h1>
+<span style="flex: 1"></span>
+<button style="height: 30px; padding: 0 14px; border: none; border-radius: 6px; background: #3b6fb6; color: #fff; font-weight: 600">Run · 47 jobs · about 6 min</button>
+</header>
+
+<div style="flex: 1; display: flex; flex-wrap: wrap; min-height: 0">
+<aside style="flex: 1 1 220px; max-width: 220px; background: #fff; border-right: 1px solid #e3e5e8; padding: 12px; display: flex; flex-direction: column; gap: 6px">
+<button style="display: flex; align-items: center; gap: 8px; padding: 8px; border: 1px solid #e3e5e8; border-radius: 6px; background: #fff; text-align: left"><strong style="flex: 1; font-size: 15px; color: #1f2328">Workflow</strong><span style="color: #424a53">7 steps</span></button>
+<span style="font-size: 12px; font-weight: 500; color: #424a53; padding: 6px 0 0 2px">Scans</span>
+<button style="display: flex; align-items: center; gap: 7px; padding: 7px 8px; border: 1px solid #e3e5e8; border-radius: 6px; background: #fff; text-align: left"><span style="width: 9px; height: 9px; border-radius: 50%; background: #8b909a"></span><span style="flex: 1; font-weight: 500; color: #1f2328">Scan raw data</span><span style="padding: 0 7px; border-radius: 9px; background: #e6f3ea; color: #2a7347">Scanned</span></button>
+<span style="font-size: 12px; font-weight: 500; color: #424a53; padding: 6px 0 0 2px">Steps</span>
+<sc-for list="{{steps}}" as="s" hint-placeholder-count="7">
+<button style="display: flex; align-items: center; gap: 7px; padding: 7px 8px; border: 1px solid #e3e5e8; border-radius: 6px; background: #fff; text-align: left"><span style="width: 9px; height: 9px; border-radius: 2px; background: {{s.color}}"></span><span style="flex: 1; font-weight: 500; color: #1f2328">{{s.name}}</span><span style="padding: 0 7px; border-radius: 9px; background: {{s.soft}}; color: {{s.strong}}; white-space: nowrap">{{s.chip}}</span></button>
+</sc-for>
+<button style="align-self: flex-start; height: 28px; padding: 0 10px; border: 1px dashed #cfd4da; border-radius: 6px; background: #fff; color: #424a53">+ Step…</button>
+</aside>
+
+<main style="flex: 999 1 560px; min-width: 0; padding: 14px 20px; display: flex; flex-direction: column; gap: 14px">
+<div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap">
+<h2 style="font-size: 18px">Changes since run 11</h2>
+<span style="padding: 1px 9px; border-radius: 10px; background: #fbf0d6; color: #8f5f00; font-weight: 500; white-space: nowrap">6 changes</span>
+<span style="flex: 1"></span>
+<a href="History.dc.html">Back to the history</a>
+</div>
+
+<div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap">
+<span style="color: #424a53">From</span>
+<span style="display: inline-flex; align-items: center; gap: 8px; height: 28px; padding: 0 10px; border: 1px solid #cfd4da; border-radius: 6px; background: #fff"><span style="padding: 1px 9px; border-radius: 10px; background: #eef0f3; color: #424a53; font-weight: 500; white-space: nowrap">Run</span><strong>Run 11</strong><span style="color: #424a53">yesterday 15:20</span><span style="color: #424a53">▾</span></span>
+<span style="color: #424a53">to</span>
+<span style="display: inline-flex; align-items: center; gap: 8px; height: 28px; padding: 0 10px; border: 1px solid #cfd4da; border-radius: 6px; background: #fff"><strong>The workflow of now</strong><span style="color: #424a53">▾</span></span>
+<span style="flex: 1"></span>
+<button style="height: 28px; padding: 0 10px; border: 1px solid #cfd4da; border-radius: 6px; background: #fff; color: #1f2328; border-color: transparent; background: none; color: #424a53">export</button>
+<button style="height: 28px; padding: 0 10px; border: 1px solid #cfd4da; border-radius: 6px; background: #fff; color: #1f2328">Restore the workflow of run 11</button>
+</div>
+
+<section style="background: #fff; border: 1px solid #e3e5e8; border-radius: 8px; padding: 14px; display: flex; flex-direction: column; gap: 10px">
+<div style="overflow-x: auto"><div style="position: relative; width: 892px; height: 256px">
+<svg role="img" aria-label="From Scan raw data to Convert" width="43" height="8" viewBox="0 0 43 8" preserveAspectRatio="none" style="position: absolute; left: 112px; top: 124px; width: 43px; height: 8px; overflow: visible; fill: none; stroke: #8b909a; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round"><defs><marker id="dc-arrow-head-filled-1" orient="auto" markerWidth="5" markerHeight="5" refX="2" refY="2" overflow="visible"><path d="M0 0 L4 2 L0 4 Z" fill="#8b909a" stroke="none" style="stroke: none; fill: #8b909a; fill: context-stroke"/></marker></defs><path d="M 0 4 L 39 4" marker-end="url(#dc-arrow-head-filled-1)"></path></svg>
+<svg role="img" aria-label="From Convert to Illumination correction" width="43" height="8" viewBox="0 0 43 8" preserveAspectRatio="none" style="position: absolute; left: 268px; top: 124px; width: 43px; height: 8px; overflow: visible; fill: none; stroke: #3b6fb6; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round"><defs><marker id="dc-arrow-head-filled-2" orient="auto" markerWidth="5" markerHeight="5" refX="2" refY="2" overflow="visible"><path d="M0 0 L4 2 L0 4 Z" fill="#3b6fb6" stroke="none" style="stroke: none; fill: #3b6fb6; fill: context-stroke"/></marker></defs><path d="M 0 4 L 39 4" marker-end="url(#dc-arrow-head-filled-2)"></path></svg>
+<svg aria-hidden="true" width="22" height="8" viewBox="0 0 22 8" preserveAspectRatio="none" style="position: absolute; left: 424px; top: 112px; width: 22px; height: 8px; overflow: visible; fill: none; stroke: #3b6fb6; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round"><path d="M 0 4 L 22 4"></path></svg>
+<svg aria-hidden="true" width="8" height="60" viewBox="0 0 8 60" preserveAspectRatio="none" style="position: absolute; left: 442px; top: 56px; width: 8px; height: 60px; overflow: visible; fill: none; stroke: #3b6fb6; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round"><path d="M 4 0 L 4 60"></path></svg>
+<svg role="img" aria-label="From Illumination correction to Segment nuclei, its main input" width="21" height="8" viewBox="0 0 21 8" preserveAspectRatio="none" style="position: absolute; left: 446px; top: 52px; width: 21px; height: 8px; overflow: visible; fill: none; stroke: #3b6fb6; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round"><defs><marker id="dc-arrow-head-filled-3" orient="auto" markerWidth="5" markerHeight="5" refX="2" refY="2" overflow="visible"><path d="M0 0 L4 2 L0 4 Z" fill="#3b6fb6" stroke="none" style="stroke: none; fill: #3b6fb6; fill: context-stroke"/></marker></defs><path d="M 0 4 L 17 4" marker-end="url(#dc-arrow-head-filled-3)"></path></svg>
+<svg aria-hidden="true" width="22" height="8" viewBox="0 0 22 8" preserveAspectRatio="none" style="position: absolute; left: 424px; top: 136px; width: 22px; height: 8px; overflow: visible; fill: none; stroke: #3b6fb6; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round"><path d="M 0 4 L 22 4"></path></svg>
+<svg aria-hidden="true" width="8" height="60" viewBox="0 0 8 60" preserveAspectRatio="none" style="position: absolute; left: 442px; top: 140px; width: 8px; height: 60px; overflow: visible; fill: none; stroke: #3b6fb6; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round"><path d="M 4 0 L 4 60"></path></svg>
+<svg role="img" aria-label="From Illumination correction to Segment cells, its main input" width="21" height="8" viewBox="0 0 21 8" preserveAspectRatio="none" style="position: absolute; left: 446px; top: 196px; width: 21px; height: 8px; overflow: visible; fill: none; stroke: #3b6fb6; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round"><defs><marker id="dc-arrow-head-filled-4" orient="auto" markerWidth="5" markerHeight="5" refX="2" refY="2" overflow="visible"><path d="M0 0 L4 2 L0 4 Z" fill="#3b6fb6" stroke="none" style="stroke: none; fill: #3b6fb6; fill: context-stroke"/></marker></defs><path d="M 0 4 L 17 4" marker-end="url(#dc-arrow-head-filled-4)"></path></svg>
+<svg aria-hidden="true" width="178" height="8" viewBox="0 0 178 8" preserveAspectRatio="none" style="position: absolute; left: 424px; top: 124px; width: 178px; height: 8px; overflow: visible; fill: none; stroke: #3b6fb6; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 5 5"><path d="M 0 4 L 178 4"></path></svg>
+<svg aria-hidden="true" width="8" height="61" viewBox="0 0 8 61" preserveAspectRatio="none" style="position: absolute; left: 598px; top: 67px; width: 8px; height: 61px; overflow: visible; fill: none; stroke: #3b6fb6; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 5 5"><path d="M 4 0 L 4 61"></path></svg>
+<svg role="img" aria-label="From Illumination correction to Measure nuclei, its other input" width="21" height="8" viewBox="0 0 21 8" preserveAspectRatio="none" style="position: absolute; left: 602px; top: 63px; width: 21px; height: 8px; overflow: visible; fill: none; stroke: #3b6fb6; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 5 5"><defs><marker id="dc-arrow-head-filled-5" orient="auto" markerWidth="5" markerHeight="5" refX="2" refY="2" overflow="visible"><path d="M0 0 L4 2 L0 4 Z" fill="#3b6fb6" stroke="none" style="stroke: none; fill: #3b6fb6; fill: context-stroke"/></marker></defs><path d="M 0 4 L 17 4" marker-end="url(#dc-arrow-head-filled-5)"></path></svg>
+<svg aria-hidden="true" width="8" height="61" viewBox="0 0 8 61" preserveAspectRatio="none" style="position: absolute; left: 598px; top: 128px; width: 8px; height: 61px; overflow: visible; fill: none; stroke: #3b6fb6; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 5 5"><path d="M 4 0 L 4 61"></path></svg>
+<svg role="img" aria-label="From Illumination correction to Measure cells, its other input" width="21" height="8" viewBox="0 0 21 8" preserveAspectRatio="none" style="position: absolute; left: 602px; top: 185px; width: 21px; height: 8px; overflow: visible; fill: none; stroke: #3b6fb6; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 5 5"><defs><marker id="dc-arrow-head-filled-6" orient="auto" markerWidth="5" markerHeight="5" refX="2" refY="2" overflow="visible"><path d="M0 0 L4 2 L0 4 Z" fill="#3b6fb6" stroke="none" style="stroke: none; fill: #3b6fb6; fill: context-stroke"/></marker></defs><path d="M 0 4 L 17 4" marker-end="url(#dc-arrow-head-filled-6)"></path></svg>
+<svg role="img" aria-label="From Segment nuclei to Measure nuclei, its main input" width="43" height="8" viewBox="0 0 43 8" preserveAspectRatio="none" style="position: absolute; left: 580px; top: 41px; width: 43px; height: 8px; overflow: visible; fill: none; stroke: #c0621d; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round"><defs><marker id="dc-arrow-head-filled-7" orient="auto" markerWidth="5" markerHeight="5" refX="2" refY="2" overflow="visible"><path d="M0 0 L4 2 L0 4 Z" fill="#c0621d" stroke="none" style="stroke: none; fill: #c0621d; fill: context-stroke"/></marker></defs><path d="M 0 4 L 39 4" marker-end="url(#dc-arrow-head-filled-7)"></path></svg>
+<svg role="img" aria-label="From Segment cells to Measure cells, its main input" width="43" height="8" viewBox="0 0 43 8" preserveAspectRatio="none" style="position: absolute; left: 580px; top: 207px; width: 43px; height: 8px; overflow: visible; fill: none; stroke: #c0621d; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round"><defs><marker id="dc-arrow-head-filled-8" orient="auto" markerWidth="5" markerHeight="5" refX="2" refY="2" overflow="visible"><path d="M0 0 L4 2 L0 4 Z" fill="#c0621d" stroke="none" style="stroke: none; fill: #c0621d; fill: context-stroke"/></marker></defs><path d="M 0 4 L 39 4" marker-end="url(#dc-arrow-head-filled-8)"></path></svg>
+<svg aria-hidden="true" width="22" height="8" viewBox="0 0 22 8" preserveAspectRatio="none" style="position: absolute; left: 736px; top: 52px; width: 22px; height: 8px; overflow: visible; fill: none; stroke: #13806f; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round"><path d="M 0 4 L 22 4"></path></svg>
+<svg aria-hidden="true" width="8" height="60" viewBox="0 0 8 60" preserveAspectRatio="none" style="position: absolute; left: 754px; top: 56px; width: 8px; height: 60px; overflow: visible; fill: none; stroke: #13806f; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round"><path d="M 4 0 L 4 60"></path></svg>
+<svg role="img" aria-label="From Measure nuclei to Summary table" width="21" height="8" viewBox="0 0 21 8" preserveAspectRatio="none" style="position: absolute; left: 758px; top: 112px; width: 21px; height: 8px; overflow: visible; fill: none; stroke: #13806f; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round"><defs><marker id="dc-arrow-head-filled-9" orient="auto" markerWidth="5" markerHeight="5" refX="2" refY="2" overflow="visible"><path d="M0 0 L4 2 L0 4 Z" fill="#13806f" stroke="none" style="stroke: none; fill: #13806f; fill: context-stroke"/></marker></defs><path d="M 0 4 L 17 4" marker-end="url(#dc-arrow-head-filled-9)"></path></svg>
+<svg aria-hidden="true" width="22" height="8" viewBox="0 0 22 8" preserveAspectRatio="none" style="position: absolute; left: 736px; top: 196px; width: 22px; height: 8px; overflow: visible; fill: none; stroke: #13806f; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round"><path d="M 0 4 L 22 4"></path></svg>
+<svg aria-hidden="true" width="8" height="60" viewBox="0 0 8 60" preserveAspectRatio="none" style="position: absolute; left: 754px; top: 140px; width: 8px; height: 60px; overflow: visible; fill: none; stroke: #13806f; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round"><path d="M 4 0 L 4 60"></path></svg>
+<svg role="img" aria-label="From Measure cells to Summary table" width="21" height="8" viewBox="0 0 21 8" preserveAspectRatio="none" style="position: absolute; left: 758px; top: 136px; width: 21px; height: 8px; overflow: visible; fill: none; stroke: #13806f; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round"><defs><marker id="dc-arrow-head-filled-10" orient="auto" markerWidth="5" markerHeight="5" refX="2" refY="2" overflow="visible"><path d="M0 0 L4 2 L0 4 Z" fill="#13806f" stroke="none" style="stroke: none; fill: #13806f; fill: context-stroke"/></marker></defs><path d="M 0 4 L 17 4" marker-end="url(#dc-arrow-head-filled-10)"></path></svg>
+<div style="position: absolute; left: 0px; top: 96px; width: 112px; height: 64px; box-sizing: border-box; padding: 4px 8px; display: flex; align-items: center; background: #f7f7f8; border: 1.5px solid #cfd4da; border-radius: 8px; font-size: 12px; line-height: 16px"><span><b>Scan raw data</b><br><span style="color: #5c6573; font-weight: 500">the same</span></span></div>
+<div style="position: absolute; left: 156px; top: 96px; width: 112px; height: 64px; box-sizing: border-box; padding: 4px 8px; display: flex; align-items: center; background: #f7f7f8; border: 1.5px solid #cfd4da; border-radius: 8px; font-size: 12px; line-height: 16px"><span><b>Convert</b><br><span style="color: #5c6573; font-weight: 500">the same</span></span></div>
+<div style="position: absolute; left: 312px; top: 96px; width: 112px; height: 64px; box-sizing: border-box; padding: 4px 8px; display: flex; align-items: center; background: #fbf0d6; border: 1.5px solid #8f5f00; border-radius: 8px; font-size: 12px; line-height: 16px"><span><b>Illumination correction</b><br><span style="color: #6b4700; font-weight: 500">changed · 2 parts</span></span></div>
+<div style="position: absolute; left: 468px; top: 24px; width: 112px; height: 64px; box-sizing: border-box; padding: 4px 8px; display: flex; align-items: center; background: #fbf0d6; border: 1.5px solid #8f5f00; border-radius: 8px; font-size: 12px; line-height: 16px"><span><b>Segment nuclei</b><br><span style="color: #6b4700; font-weight: 500">changed · 2 parts</span></span></div>
+<div style="position: absolute; left: 468px; top: 168px; width: 112px; height: 64px; box-sizing: border-box; padding: 4px 8px; display: flex; align-items: center; background: #e8eff8; border: 2px solid #1f2328; border-radius: 8px; font-size: 12px; line-height: 16px"><span><b>Segment cells</b><br><span style="color: #1f2328; font-weight: 500">added</span></span></div>
+<div style="position: absolute; left: 624px; top: 24px; width: 112px; height: 64px; box-sizing: border-box; padding: 4px 8px; display: flex; align-items: center; background: #f7f7f8; border: 1.5px solid #cfd4da; border-radius: 8px; font-size: 12px; line-height: 16px"><span><b>Measure nuclei</b><br><span style="color: #5c6573; font-weight: 500">the same</span></span></div>
+<div style="position: absolute; left: 624px; top: 168px; width: 112px; height: 64px; box-sizing: border-box; padding: 4px 8px; display: flex; align-items: center; background: #e8eff8; border: 2px solid #1f2328; border-radius: 8px; font-size: 12px; line-height: 16px"><span><b>Measure cells</b><br><span style="color: #1f2328; font-weight: 500">added</span></span></div>
+<div style="position: absolute; left: 780px; top: 96px; width: 112px; height: 64px; box-sizing: border-box; padding: 4px 8px; display: flex; align-items: center; background: #fbf0d6; border: 1.5px solid #8f5f00; border-radius: 8px; font-size: 12px; line-height: 16px"><span><b>Summary table</b><br><span style="color: #6b4700; font-weight: 500">changed · 1 part</span></span></div>
+</div></div>
+<div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 6px 10px; border: 1.5px dashed #b3372f; border-radius: 8px; font-size: 12px"><span style="padding: 1px 9px; border-radius: 10px; background: #fbe9e7; color: #b3372f; font-weight: 500; white-space: nowrap">removed</span><b>Denoise</b><span style="color: #424a53">was between Convert and Illumination correction in run 11. It is not in the workflow now, so the graph does not hold it.</span></div>
+<div style="display: flex; gap: 16px; flex-wrap: wrap; font-size: 12px; color: #424a53"><span style="display: flex; align-items: center; gap: 6px"><span style="width: 14px; height: 10px; box-sizing: border-box; border-radius: 3px; background: #fbf0d6; border: 1.5px solid #8f5f00"></span>changed</span><span style="display: flex; align-items: center; gap: 6px"><span style="width: 14px; height: 10px; box-sizing: border-box; border-radius: 3px; background: #e8eff8; border: 1.5px solid #1f2328"></span>added since the run</span><span style="display: flex; align-items: center; gap: 6px"><span style="width: 14px; height: 10px; box-sizing: border-box; border-radius: 3px; background: #fff; border: 1.5px dashed #b3372f"></span>removed since the run</span><span style="display: flex; align-items: center; gap: 6px"><span style="width: 14px; height: 10px; box-sizing: border-box; border-radius: 3px; background: #f7f7f8; border: 1.5px solid #cfd4da"></span>the same</span></div>
+</section>
+
+<section style="background: #fff; border: 1px solid #e3e5e8; border-radius: 8px; padding: 14px; display: flex; flex-direction: column; gap: 10px">
+<h3 style="font-size: 15px">What changed, from run 11 to now</h3>
+<div style="display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px"><span style="padding: 1px 9px; border-radius: 10px; background: #fbe9e7; color: #b3372f; font-weight: 500; white-space: nowrap">removed</span><span style="color: #424a53">step</span><b>Denoise</b><span style="font-size: 12px; color: #424a53">in the run, not in the workflow now</span></div>
+<div style="display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px"><span style="padding: 1px 9px; border-radius: 10px; background: #fbf0d6; color: #8f5f00; font-weight: 500; white-space: nowrap">changed</span><span style="color: #424a53">step</span><a href="Step.dc.html" style="font-weight: 600">Illumination correction</a><div style="flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 6px; padding-left: 24px; font-size: 12px"><span style="color: #424a53">task</span><span style="font-family: ui-monospace, Menlo, monospace; color: #5c6573; text-decoration: line-through">basic-analysis-tasks illumination_correction 1.2.0</span><span style="color: #424a53">→</span><span style="font-family: ui-monospace, Menlo, monospace">basic-analysis-tasks illumination_correction 1.3.0</span></div><div style="flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 6px; padding-left: 24px; font-size: 12px"><span style="color: #424a53">input</span><span style="font-family: ui-monospace, Menlo, monospace; color: #5c6573; text-decoration: line-through">Denoise · image</span><span style="color: #424a53">→</span><span style="font-family: ui-monospace, Menlo, monospace">Convert · image</span></div></div>
+<div style="display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px"><span style="padding: 1px 9px; border-radius: 10px; background: #fbf0d6; color: #8f5f00; font-weight: 500; white-space: nowrap">changed</span><span style="color: #424a53">step</span><a href="Step.dc.html" style="font-weight: 600">Segment nuclei</a><div style="flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 6px; padding-left: 24px; font-size: 12px"><span style="color: #424a53">parameter threshold</span><span style="font-family: ui-monospace, Menlo, monospace; color: #5c6573; text-decoration: line-through">1500</span><span style="color: #424a53">→</span><span style="font-family: ui-monospace, Menlo, monospace">1000</span><a href="#back">take it back</a></div><div style="flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 6px; padding-left: 24px; font-size: 12px"><span style="color: #424a53">parameter min_size</span><span style="font-family: ui-monospace, Menlo, monospace; color: #5c6573; text-decoration: line-through">not given</span><span style="color: #424a53">→</span><span style="font-family: ui-monospace, Menlo, monospace">30</span><a href="#back">take it back</a></div></div>
+<div style="display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px"><span style="padding: 1px 9px; border-radius: 10px; background: #e8eff8; color: #2a5490; font-weight: 500; white-space: nowrap">added</span><span style="color: #424a53">step</span><a href="Step.dc.html" style="font-weight: 600">Segment cells</a><span style="font-size: 12px; color: #424a53">not in the run</span></div>
+<div style="display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px"><span style="padding: 1px 9px; border-radius: 10px; background: #e8eff8; color: #2a5490; font-weight: 500; white-space: nowrap">added</span><span style="color: #424a53">step</span><a href="Step.dc.html" style="font-weight: 600">Measure cells</a><span style="font-size: 12px; color: #424a53">not in the run</span></div>
+<div style="display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px"><span style="padding: 1px 9px; border-radius: 10px; background: #fbf0d6; color: #8f5f00; font-weight: 500; white-space: nowrap">changed</span><span style="color: #424a53">step</span><a href="Step.dc.html" style="font-weight: 600">Summary table</a><div style="flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 6px; padding-left: 24px; font-size: 12px"><span style="color: #424a53">input</span><span style="font-family: ui-monospace, Menlo, monospace; color: #5c6573; text-decoration: line-through">Measure nuclei · table</span><span style="color: #424a53">→</span><span style="font-family: ui-monospace, Menlo, monospace">Measure nuclei · table, Measure cells · table</span></div></div>
+</section>
+
+<section style="background: #fff; border: 1px solid #e3e5e8; border-radius: 8px; padding: 14px; display: flex; flex-direction: column; gap: 10px; flex-direction: row; align-items: center; flex-wrap: wrap">
+<span style="flex: 1; min-width: 260px"><strong>If you restore it:</strong> the next run is 91 jobs, about 11 min. Denoise comes back, and every step after it runs again on the 22 images. Undo brings the workflow of now back.</span>
+<a href="Workflow.dc.html">Show that plan</a>
+</section>
+<p style="font-size: 12px; color: #424a53">The list is the "changes since" of a run or of a version of today, with the same words. New: the graph that shows where the changes are, the choice of the two sides (today the second side is always the workflow of now), the cost of a restore, and "take it back" for one value alone. The page is named Changes: Compare stays the name of the choice between two results.</p>
+</main>
+
+<aside style="flex: 1 1 250px; max-width: 260px; background: #fff; border-left: 1px solid #e3e5e8; padding: 12px; display: flex; flex-direction: column; gap: 8px">
+<div style="display: flex; align-items: center; gap: 8px"><h2 style="font-size: 13px; flex: 1">Dataset</h2><span style="padding: 1px 8px; border: 1px solid #cfd4da; border-radius: 6px; color: #424a53">Show: next run</span></div>
+<div style="display: flex; flex-direction: column; gap: 2px; font-size: 12px">
+<sc-for list="{{tree}}" as="n" hint-placeholder-count="14">
+<span style="display: flex; align-items: center; gap: 6px; padding: 2px 4px 2px {{n.pad}}px"><span style="width: 8px; height: 8px; border-radius: 2px; background: {{n.color}}"></span><span style="flex: 1; color: #1f2328">{{n.name}}</span><span style="color: {{n.markInk}}">{{n.mark}}</span></span>
+</sc-for>
+</div>
+<p style="font-size: 12px; color: #424a53">Unchanged: the tree, and the marks of what the next run makes again.</p>
+</aside>
+</div>
+
+<footer style="display: flex; align-items: center; gap: 16px; min-height: 32px; padding: 0 14px; background: #fff; border-top: 1px solid #e3e5e8; flex-wrap: wrap; color: #424a53">
+<strong style="color: #1f2328">Runs</strong>
+<span>Run 13 · done · 69 jobs · yesterday 17:40</span>
+<span style="flex: 1"></span>
+<a href="Run.dc.html">Run 13</a><a href="History.dc.html" style="padding: 2px 8px; border-radius: 6px; background: #e8eff8; color: #1f2328; font-weight: 600; text-decoration: none">History</a>
+</footer>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":980}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const OK = { strong: '#2a7347', soft: '#e6f3ea' };
+    const AGAIN = { strong: '#8f5f00', soft: '#fbf0d6' };
+    const TYPE = { image: '#3b6fb6', label: '#c0621d', table: '#13806f', folder: '#8b909a' };
+    const META = [
+      ['Convert', '#4e79a7', OK, '✓'],
+      ['Illumination correction', '#e08a3c', OK, '✓'],
+      ['Segment nuclei', '#59a14f', AGAIN, '22 again'],
+      ['Segment cells', '#b6577a', OK, '✓'],
+      ['Measure nuclei', '#4a9a95', AGAIN, '22 again'],
+      ['Measure cells', '#9c755f', OK, '✓'],
+      ['Summary table', '#8a6fb3', AGAIN, '3 again'],
+    ];
+    const steps = META.map((m) => ({ name: m[0], color: m[1], strong: m[2].strong, soft: m[2].soft, chip: m[3] }));
+    const row = (pad, name, type, mark) => ({ pad: 4 + pad * 14, name, color: TYPE[type], mark: mark || '', markInk: '#8f5f00' });
+    const tree = [
+      row(0, 'liver_sections', 'folder'),
+      row(1, 'mouse_1', 'folder'),
+      row(2, 'summary', 'table', 'again'),
+      row(2, 'section_01.zarr', 'image'),
+      row(3, 'labels/nuclei', 'label', 'again'),
+      row(3, 'tables/nuclei', 'table', 'again'),
+      row(2, 'section_02.zarr', 'image'),
+      row(3, 'labels/nuclei', 'label', 'again'),
+      row(3, 'tables/nuclei', 'table', 'again'),
+      row(2, '6 more images', 'image'),
+      row(1, 'mouse_2', 'folder'),
+      row(2, 'summary', 'table', 'again'),
+      row(2, '7 images', 'image'),
+      row(1, 'mouse_3', 'folder'),
+      row(2, 'summary', 'table', 'again'),
+      row(2, '7 images', 'image'),
+    ];
+    return { steps, tree };
+  }
+}
+</script>
+</body>
+</html>

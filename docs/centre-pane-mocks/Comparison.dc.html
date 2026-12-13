@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>A comparison in the centre</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0;font:13px/1.45 system-ui,-apple-system,'Segoe UI',sans-serif;color:#1f2328;background:#f7f7f8}
+button{font:inherit;cursor:pointer}
+h1,h2,h3,p{margin:0}
+a{color:#3b6fb6}a:hover{color:#2a5490}
+.t{width:100%;border-collapse:separate;border-spacing:0;overflow:clip}
+.t th,.t td{padding:7px 10px;text-align:left;vertical-align:top;border-bottom:1px solid #e3e5e8}
+.t thead th{font-size:12px;font-weight:500;color:#424a53}
+.t tbody tr:last-child th,.t tbody tr:last-child td{border-bottom:none}
+</style>
+</helmet>
+<div style="min-height: 100vh; display: flex; flex-direction: column">
+<header style="position: relative; display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 14px; background: #fff; border-bottom: 1px solid #e3e5e8; flex-wrap: wrap">
+<strong style="font-size: 15px">Fractal</strong>
+<a href="#projects" style="color: #424a53; text-decoration: none">Projects</a>
+<span style="color: #6b7280">/</span>
+<h1 style="font-size: 15px; font-weight: 600">Liver sections</h1>
+<span style="flex: 1"></span>
+
+<button style="height: 30px; padding: 0 14px; border: none; border-radius: 6px; background: #3b6fb6; color: #fff; font-weight: 600">Run · 22 jobs · about 4 min</button>
+</header>
+
+<div style="flex: 1; display: flex; flex-wrap: wrap; min-height: 0">
+<aside style="flex: 1 1 220px; max-width: 220px; background: #fff; border-right: 1px solid #e3e5e8; padding: 12px; display: flex; flex-direction: column; gap: 6px">
+<button style="display: flex; align-items: center; gap: 8px; padding: 8px; border: 1px solid #e3e5e8; border-radius: 6px; background: #fff; text-align: left"><strong style="flex: 1; font-size: 15px; color: #1f2328">Workflow</strong><span style="color: #424a53">7 steps</span></button>
+<span style="font-size: 12px; font-weight: 500; color: #424a53; padding: 6px 0 0 2px">Scans</span>
+<button style="display: flex; align-items: center; gap: 7px; padding: 7px 8px; border: 1px solid #e3e5e8; border-radius: 6px; background: #fff; text-align: left"><span style="width: 9px; height: 9px; border-radius: 50%; background: #8b909a"></span><span style="flex: 1; font-weight: 500; color: #1f2328">Scan raw data</span><span style="padding: 0 7px; border-radius: 9px; background: #e6f3ea; color: #2a7347">Scanned</span></button>
+<span style="font-size: 12px; font-weight: 500; color: #424a53; padding: 6px 0 0 2px">Steps · the one whose results are compared is outlined</span>
+<sc-for list="{{steps}}" as="s" hint-placeholder-count="7">
+<button style="display: flex; flex-direction: column; gap: 3px; padding: 7px 8px; border: 1.5px solid {{s.line}}; border-radius: 6px; background: {{s.bg}}; text-align: left"><span style="display: flex; align-items: center; gap: 7px"><span style="width: 9px; height: 9px; border-radius: 2px; background: {{s.color}}"></span><span style="flex: 1; font-weight: 500; color: #1f2328">{{s.name}}</span><span style="padding: 0 7px; border-radius: 9px; background: {{s.soft}}; color: {{s.strong}}; white-space: nowrap">{{s.chip}}</span></span><span style="display: {{s.byShow}}; align-items: center; gap: 5px; font-size: 12px; color: #5a3fa6"><span aria-hidden="true" style="font-size: 9px">◆</span>{{s.by}}</span></button>
+</sc-for>
+<button style="align-self: flex-start; height: 28px; padding: 0 10px; border: 1px dashed #cfd4da; border-radius: 6px; background: #fff; color: #424a53">+ Step…</button>
+</aside>
+
+<main style="flex: 999 1 560px; min-width: 0; padding: 14px 20px; display: flex; flex-direction: column; gap: 14px">
+<div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap">
+<h2 style="font-size: 18px">Which threshold finds the nuclei better?</h2>
+<span style="display: inline-flex; align-items: center; gap: 5px; padding: 1px 8px; border-radius: 10px; background: #efeafc; color: #5a3fa6; font-weight: 500; white-space: nowrap"><span aria-hidden="true" style="font-size: 9px">◆</span>Claude asks</span>
+<span style="padding: 1px 9px; border-radius: 10px; background: #fbf0d6; color: #8f5f00; font-weight: 500">Waiting for your choice</span>
+<span style="flex: 1"></span>
+<a href="History.dc.html">All comparisons</a>
+</div>
+<div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap">
+<span style="display: flex; align-items: center; gap: 6px"><span style="width: 9px; height: 9px; border-radius: 2px; background: #3b6fb6"></span><span style="font-family: ui-monospace, Menlo, monospace; font-size: 12px; color: #424a53">liver_sections/mouse_2/section_05.zarr</span></span>
+<span style="flex: 1"></span>
+<span style="color: #424a53">Show</span>
+<span style="display: inline-flex; border: 1px solid #cfd4da; border-radius: 6px; overflow: hidden; background: #fff"><span style="padding: 3px 10px; background: #eef0f3; font-weight: 600">Labels</span><span style="padding: 3px 10px; border-left: 1px solid #cfd4da">Image only</span></span>
+<span style="font-size: 12px; color: #424a53">Drag to move, wheel to zoom: the two views move together.</span>
+</div>
+
+<div style="display: flex; gap: 14px; flex-wrap: wrap; align-items: stretch">
+<section style="flex: 1 1 320px; min-width: 0; background: #fff; border: 1px solid #e3e5e8; border-radius: 8px; padding: 14px; display: flex; flex-direction: column; gap: 10px">
+<div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap"><strong style="display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 6px; background: #1f2328; color: #fff">A</strong><span style="width: 9px; height: 9px; border-radius: 2px; background: #c0621d"></span><strong style="font-family: ui-monospace, Menlo, monospace; font-size: 12px">labels/nuclei</strong><span style="flex: 1"></span><span style="color: #424a53">threshold <strong style="color: #1f2328">1200</strong> · the workflow of now · <a href="Run.dc.html">run 13</a></span></div>
+<span role="img" aria-label="The image with the outlines of label A" style="width: 100%; height: 430px; border-radius: 6px; background: {{picA}}"></span>
+<span style="display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap"><span style="display: inline-flex; align-items: center; gap: 5px; padding: 1px 8px; border-radius: 10px; background: #efeafc; color: #5a3fa6; font-weight: 500; white-space: nowrap"><span aria-hidden="true" style="font-size: 9px">◆</span>Claude says</span><span>the value of your workflow. It misses the dim nuclei at the edge of the section.</span></span>
+<button style="height: 34px; border-radius: 6px; font-weight: 600; border: 1px solid #3b6fb6; background: #fff; color: #2a5490">Keep A</button>
+</section>
+<section style="flex: 1 1 320px; min-width: 0; background: #fff; border: 1px solid #e3e5e8; border-radius: 8px; padding: 14px; display: flex; flex-direction: column; gap: 10px">
+<div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap"><strong style="display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 6px; background: #1f2328; color: #fff">B</strong><span style="width: 9px; height: 9px; border-radius: 2px; background: #c0621d"></span><strong style="font-family: ui-monospace, Menlo, monospace; font-size: 12px">labels/nuclei_trial</strong><span style="flex: 1"></span><span style="color: #424a53">threshold <strong style="color: #1f2328">1000</strong> · a trial · <a href="#run14">run 14</a></span></div>
+<span role="img" aria-label="The image with the outlines of label B" style="width: 100%; height: 430px; border-radius: 6px; background: {{picB}}"></span>
+<span style="display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap"><span style="display: inline-flex; align-items: center; gap: 5px; padding: 1px 8px; border-radius: 10px; background: #efeafc; color: #5a3fa6; font-weight: 500; white-space: nowrap"><span aria-hidden="true" style="font-size: 9px">◆</span>Claude says</span><span>my trial. It finds the dim nuclei, and joins two pairs that touch.</span></span>
+<button style="height: 34px; border-radius: 6px; font-weight: 600; border: 1px solid #3b6fb6; background: #fff; color: #2a5490">Keep B</button>
+</section>
+</div>
+
+<section style="background: #fff; border: 1px solid #e3e5e8; border-radius: 8px; padding: 14px; display: flex; flex-direction: column; gap: 10px; gap: 8px">
+<div style="display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap"><h3 style="font-size: 15px">What differs between A and B</h3><span style="flex: 1"></span><a href="Compare.dc.html">The changes between the two workflows</a></div>
+<div style="display: flex; gap: 24px; flex-wrap: wrap"><span style="display: flex; align-items: center; gap: 6px"><span style="width: 9px; height: 9px; border-radius: 2px; background: #59a14f"></span><strong>Segment nuclei</strong></span><span><span style="font-family: ui-monospace, Menlo, monospace; font-size: 12px">threshold</span> · A <strong>1200</strong> · B <strong>1000</strong></span><span style="color: #424a53">Nothing else differs.</span></div>
+<span style="color: #424a53">The choice is final. Claude waits for it: it then puts the settings of the kept result in the workflow, and you see the change before the next run.</span>
+</section>
+<p style="font-size: 12px; color: #424a53">New: a comparison is one more thing that the centre shows. It is the page <span style="font-family: ui-monospace, Menlo, monospace; font-size: 12px">/compare</span> of today, in the workspace: the two viewers, the switch and the two buttons are unchanged. New on it: what differs between the two sides, and the link to their changes. The centre never opens it by itself: the status line and the history offer it.</p>
+</main>
+
+<aside style="flex: 1 1 250px; max-width: 260px; background: #fff; border-left: 1px solid #e3e5e8; padding: 12px; display: flex; flex-direction: column; gap: 8px">
+<div style="display: flex; align-items: center; gap: 8px"><h2 style="font-size: 13px; flex: 1">Dataset</h2><span style="padding: 1px 8px; border: 1px solid #cfd4da; border-radius: 6px; color: #424a53">Show: next run</span></div>
+<div style="display: flex; flex-direction: column; gap: 2px; font-size: 12px">
+<sc-for list="{{tree}}" as="n" hint-placeholder-count="14">
+<span style="display: flex; align-items: center; gap: 6px; padding: 2px 4px 2px {{n.pad}}px; border-radius: 4px; background: {{n.bg}}; font-weight: {{n.weight}}"><span style="width: 8px; height: 8px; border-radius: 2px; background: {{n.color}}"></span><span style="flex: 1; color: #1f2328">{{n.name}}</span><span style="color: {{n.markInk}}; font-weight: 600">{{n.mark}}</span></span>
+</sc-for>
+</div>
+<p style="font-size: 12px; color: #424a53">The image of the comparison and its two labels are marked A and B.</p>
+</aside>
+</div>
+
+<footer style="display: flex; align-items: center; gap: 16px; min-height: 32px; padding: 0 14px; background: #fff; border-top: 1px solid #e3e5e8; flex-wrap: wrap; color: #424a53">
+<strong style="color: #1f2328">Runs</strong>
+<span>Run 14 · done · 22 jobs · 17:40 · <span style="display: inline-flex; align-items: center; gap: 5px; padding: 1px 8px; border-radius: 10px; background: #efeafc; color: #5a3fa6; font-weight: 500; white-space: nowrap"><span aria-hidden="true" style="font-size: 9px">◆</span>started by Claude</span></span>
+<span style="flex: 1"></span>
+<span style="display: inline-flex; align-items: center; gap: 8px"><span style="display: inline-flex; align-items: center; gap: 5px; padding: 1px 8px; border-radius: 10px; background: #efeafc; color: #5a3fa6; font-weight: 500; white-space: nowrap"><span aria-hidden="true" style="font-size: 9px">◆</span>Claude</span> <strong style="color: #1f2328">waits for your choice</strong> · shown in the centre</span>
+<a href="#run14">Run 14</a><a href="History.dc.html">History</a>
+</footer>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":980}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const SELECTED = 'Segment nuclei', FILLED = false, BY = {};
+    const OK = { strong: '#2a7347', soft: '#e6f3ea' };
+    const AGAIN = { strong: '#8f5f00', soft: '#fbf0d6' };
+    const TYPE = { image: '#3b6fb6', label: '#c0621d', table: '#13806f', folder: '#8b909a' };
+    const META = [
+      ['Convert', '#4e79a7', OK, '✓'],
+      ['Illumination correction', '#e08a3c', OK, '✓'],
+      ['Segment nuclei', '#59a14f', AGAIN, '22 again'],
+      ['Segment cells', '#b6577a', OK, '✓'],
+      ['Measure nuclei', '#4a9a95', AGAIN, '22 again'],
+      ['Measure cells', '#9c755f', OK, '✓'],
+      ['Summary table', '#8a6fb3', AGAIN, '3 again'],
+    ];
+    const steps = META.map((m) => ({ name: m[0], color: m[1], strong: m[2].strong, soft: m[2].soft, chip: m[3], line: m[0] === SELECTED ? '#1f2328' : '#e3e5e8', bg: m[0] === SELECTED && FILLED ? '#e8eff8' : '#fff', by: BY[m[0]] || '', byShow: BY[m[0]] ? 'flex' : 'none' }));
+    const row = (pad, name, type, mark, ink) => ({ pad: 4 + pad * 14, name, color: TYPE[type], mark: mark || '', markInk: ink || '#8f5f00', bg: 'transparent', weight: 400 });
+    const rnd = (s) => { const x = Math.sin(s * 127.1) * 43758.5453; return x - Math.floor(x); };
+    // One picture of nuclei with the outlines of a label. `count` nuclei are outlined,
+    // of the same 60 places, so two pictures show the same image with two results.
+    const picture = (count, ink) => {
+      const parts = [];
+      for (let i = 0; i < 60; i += 1) {
+        const x = (5 + rnd(31 + i) * 90).toFixed(1), y = (5 + rnd(81 + i) * 90).toFixed(1);
+        const r = 5 + rnd(121 + i) * 6;
+        const dim = rnd(200 + i) < 0.28;
+        if (!dim || count > 50) parts.push('radial-gradient(circle at ' + x + '% ' + y + '%, transparent 0 ' + (r + 1).toFixed(1) + 'px, ' + ink + ' ' + (r + 1).toFixed(1) + 'px ' + (r + 2.6).toFixed(1) + 'px, transparent ' + (r + 3.4).toFixed(1) + 'px)');
+        parts.push('radial-gradient(circle at ' + x + '% ' + y + '%, rgba(125,170,255,' + (dim ? '.45' : '.95') + ') 0 ' + (r - 1).toFixed(1) + 'px, rgba(125,170,255,0) ' + (r + 1).toFixed(1) + 'px)');
+      }
+      parts.push('#090c12');
+      return parts.join(', ');
+    };
+    const tree = [
+      row(0, 'liver_sections', 'folder'),
+      row(1, 'mouse_1', 'folder'),
+      row(2, '8 images', 'image'),
+      row(1, 'mouse_2', 'folder'),
+      row(2, 'summary', 'table'),
+      row(2, 'section_03.zarr', 'image'),
+      row(2, 'section_04.zarr', 'image'),
+      Object.assign(row(2, 'section_05.zarr', 'image'), { bg: '#e8eff8', weight: 600 }),
+      Object.assign(row(3, 'labels/nuclei', 'label', 'A', '#1f2328'), { bg: '#e8eff8' }),
+      Object.assign(row(3, 'labels/nuclei_trial', 'label', 'B', '#1f2328'), { bg: '#e8eff8' }),
+      row(3, 'tables/nuclei', 'table'),
+      row(2, '4 more images', 'image'),
+      row(1, 'mouse_3', 'folder'),
+      row(2, '7 images', 'image'),
+    ];
+    return { steps, tree, picA: picture(42, '#ffa14a'), picB: picture(60, '#ffa14a') };
+  }
+}
+</script>
+</body>
+</html>
