@@ -30,6 +30,7 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
+from fractal_engine.plan import StepJob
 from fractal_predictor import readable_names
 from fractal_spec.models.run.common import ScanRequest
 from pydantic import ValidationError
@@ -67,6 +68,13 @@ CHOICE_EVERY = 0.2
 
 def _json(model, **options):
     return model.model_dump(mode="json", by_alias=True, **options)
+
+
+def _step_job(job: StepJob) -> dict:
+    """What the next run does with one primary node of a step: a node, its outcome,
+    and for ``blocked`` and ``refused`` the text of why."""
+    found = {"primary": {"path": job.primary.path, "id": job.primary.id}, "outcome": job.outcome}
+    return found | ({"text": job.text} if job.text is not None else {})
 
 
 def etag(revision: int | str) -> str:
@@ -359,7 +367,9 @@ def create_app(application: Application | None = None) -> FastAPI:
         """The preview and the selection counts of the workflow, or of a draft that the
         body holds. With ``new``, what the next run does to the nodes and the reason
         of each of its jobs, see ``Application.effect``; with ``reasons_of``, the
-        reason of the job that replaces one node. It changes nothing."""
+        reason of the job that replaces one node; with ``jobs_of``, what the next run
+        does with each primary node of one step, see ``StepJob`` of the engine. It
+        changes nothing."""
         record = core.store.dataset(dataset)
         author = author_of(request)
         draft = body.workflow if body else None
@@ -378,7 +388,11 @@ def create_app(application: Application | None = None) -> FastAPI:
             readable[step.id] = readable_names(task) if task else []
         effect = core.effect(analysis, record.ome_zarr_version) if body and body.new else {}
         if body and body.reasons_of is not None:
-            effect = effect | {"reasons_of": core._reasons_of_node(analysis, body.reasons_of)}
+            effect = effect | {"reasons_of": core.reasons_of_node(analysis, body.reasons_of)}
+        if body and body.jobs_of is not None:
+            effect = effect | {
+                "jobs_of": [_step_job(one) for one in analysis.jobs_of(body.jobs_of)]
+            }
         return effect | {
             "check": core.check(dataset, draft),
             "preview": _json(found),
@@ -497,11 +511,16 @@ def create_app(application: Application | None = None) -> FastAPI:
         return [_run(one, workflow=False) for one in found]
 
     @api.get("/api/runs/{run}")
-    def run(run: uuid.UUID):
+    def run(run: uuid.UUID, step: str | None = None):
+        """A run with its jobs; with ``step``, the jobs of that step only."""
         found = core.store.run(run)
         if found is None:
             raise HTTPException(404, f"no run {run}")
-        jobs = [_json(job, exclude={"to_apply"}) for job in core.store.job_records(run)]
+        jobs = [
+            _json(job, exclude={"to_apply"})
+            for job in core.store.job_records(run)
+            if step is None or job.step == step
+        ]
         return _run(found) | {"jobs": jobs}
 
     @api.post("/api/runs/{run}/stop")

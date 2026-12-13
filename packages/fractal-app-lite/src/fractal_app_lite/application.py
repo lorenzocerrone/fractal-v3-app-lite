@@ -1154,7 +1154,7 @@ class Application:
             "inputs": [{"name": name, "after": after} for name, after in reason.inputs.items()],
         }
 
-    def _reasons_of_node(self, analysis, node: NodeRef) -> list[dict]:
+    def reasons_of_node(self, analysis, node: NodeRef) -> list[dict]:
         """The reason whose job of before made the node, in a list, with no limit
         of the answer: a job of before answers for one job. An empty list for a node
         that is current, or that no job of the run replaces."""
