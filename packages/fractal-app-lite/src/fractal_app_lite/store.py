@@ -908,7 +908,7 @@ class Store:
         " and j.step = ? order by r.number desc, j.number"
     )
     # The steps of the other runs that ran the same task on the same primary node, in
-    # a workflow with no step of the id.
+    # a workflow with no step of the id, and that the run that made the node has not.
     OTHER_IDS = (
         "select r.run, r.number, j.step from jobs j join runs r on r.run = j.run"
         " where j.dataset = ?1 and j.kind = 'job' and j.primary_path = ?2"
@@ -919,6 +919,8 @@ class Store:
         " where json_extract(value, '$.id') = j.step"
         " and json_extract(value, '$.task.package') = ?5"
         " and json_extract(value, '$.task.name') = ?6)"
+        " and not exists (select 1 from runs m, json_each(m.document, '$.workflow.steps')"
+        " where m.run = ?7 and json_extract(value, '$.id') = j.step)"
         " group by r.run, j.step order by r.number desc"
     )
 
@@ -935,8 +937,8 @@ class Store:
         are not in ``runs``. ``other_ids`` names them as well as the store can tell:
         each run whose workflow had no step of this id and that ran the same task
         (package and name) on the same primary node under another id, the newest
-        first, as its run, its number and that id. Most likely the step before a
-        rename; two steps of one task on one node are told apart by their id only.
+        first, as its run, its number and that id, when the run that made the node
+        has no step of that id. Most likely the step before a rename.
 
         ``step`` and ``primary`` are None, with no run, for a node of a scan, and
         for a node whose job the store does not hold. KeyError when the dataset has
@@ -966,7 +968,7 @@ class Store:
                 " where runs.run = ? and json_extract(value, '$.id') = ?",
                 (run, step),
             ).fetchone()
-            other = self.db.execute(self.OTHER_IDS, (*node, *task)).fetchall() if task else []
+            other = self.db.execute(self.OTHER_IDS, (*node, *task, run)).fetchall() if task else []
         runs: dict[str, dict] = {}
         for run, number, state, started, ended, author, document in rows:
             found = runs.setdefault(

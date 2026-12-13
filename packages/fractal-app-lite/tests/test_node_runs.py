@@ -142,6 +142,19 @@ def test_a_step_that_was_renamed_breaks_the_match_and_the_answer_says_so(store):
     assert [one["number"] for one in found["other_ids"]] == [1]
 
 
+def test_a_new_step_of_the_task_of_another_step_is_no_rename(store):
+    """A step that the run that made the node still has is not an old id."""
+    first = start(store, step("cells"))
+    store.add_jobs([job(first, "cells")])
+    second = start(store, step("cells"), step("nuclei"))
+    made = job(second, "nuclei")
+    store.add_jobs([job(second, "cells"), made])
+    made_by(store, made)
+    found = store.node_runs(NAME, LABEL)
+    assert [run["number"] for run in found["runs"]] == [2]
+    assert found["other_ids"] == []
+
+
 def test_a_node_whose_job_the_store_does_not_hold_has_no_runs(store):
     record = start(store, step("segment"))
     store.add_jobs([job(record, "segment")])

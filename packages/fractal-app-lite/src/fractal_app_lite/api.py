@@ -276,7 +276,8 @@ def create_app(application: Application | None = None) -> FastAPI:
         """The runs that made a node, the newest first, each with its jobs of the step
         that made the node on the same primary node: see ``Store.node_runs``.
         ``in_workflow`` says whether the workflow now has a step of the id ``step``:
-        when not, the step was renamed or removed after the run. ``other_ids`` names
+        when not, the step was renamed or removed after the run. It is None when
+        ``step`` is: a node that no step made. ``other_ids`` names
         the runs that most likely ran the step under another id, which ``runs`` does
         not hold."""
         core.store.dataset(dataset)
@@ -290,11 +291,12 @@ def create_app(application: Application | None = None) -> FastAPI:
             }
             for one in found["runs"]
         ]
+        in_workflow = any(
+            isinstance(step, dict) and step.get("id") == found["step"] for step in steps
+        )
         return found | {
-            "node": {"path": path, "id": id},
-            "in_workflow": any(
-                isinstance(step, dict) and step.get("id") == found["step"] for step in steps
-            ),
+            "node": {"path": path, "id": id or None},
+            "in_workflow": in_workflow if found["step"] is not None else None,
             "runs": runs,
         }
 

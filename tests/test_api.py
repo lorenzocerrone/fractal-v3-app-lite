@@ -920,7 +920,9 @@ def test_the_runs_that_made_a_node(client):
     assert [one["number"] for one in found["runs"]] == [2, 1]
     assert found["runs"][0]["author"] == {"kind": "agent", "name": "Claude"}
     # A node that no job made, and a node that is not there.
-    assert client.get(address, params={"path": "."}).json()["runs"] == []
+    dataset = client.get(address, params={"path": ".", "id": ""}).json()
+    assert dataset["runs"] == [] and dataset["step"] is None and dataset["in_workflow"] is None
+    assert dataset["node"] == {"path": ".", "id": None}
     assert client.get(address, params={"path": "nowhere"}).status_code == 404
 
     # The step is renamed: the node was made under the old id, which the workflow
