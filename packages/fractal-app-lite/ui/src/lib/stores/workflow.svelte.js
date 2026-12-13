@@ -6,6 +6,7 @@
 // another window. When another wrote, the page takes the new workflow as one change
 // that undo takes back; with an edit of its own that is not saved, it keeps both in
 // `theirs` and saves nothing until the person chooses.
+import { untrack } from 'svelte';
 import { api, readWorkflow, writeWorkflow } from '../api.js';
 import { same } from '../workflow/normal.js';
 import { page, path, fail } from './page.svelte.js';
@@ -23,6 +24,9 @@ export const flow = $state({
 	saving: false,
 	preview: null,
 	stale: false, // the draft changed, and the preview is of the draft before
+	// A read again of the dataset left the preview out (during a run, see
+	// `refreshes.js`): the preview is of the dataset before, until `readWhenDue` reads it.
+	behind: false,
 	undo: 0, // how many changes the user can undo, and redo
 	redo: 0
 });
@@ -272,6 +276,7 @@ export function clear() {
 	flow.saving = false;
 	flow.preview = null;
 	flow.stale = false;
+	flow.behind = false;
 	agentWrites.steps = {};
 	agentWrites.befores = {};
 	agentWrites.removed = [];
@@ -283,11 +288,36 @@ export function clear() {
 export async function readPreview() {
 	if (!page.name || !flow.draft) return;
 	const number = ++previewNumber;
+	flow.behind = false;
 	// With `new`: each node that the next run creates, for the tree of the dataset.
 	const preview = await api.post(path('/preview'), { workflow: $state.snapshot(flow.draft), new: true });
 	if (number !== previewNumber) return;
 	flow.preview = preview;
 	flow.stale = false;
+}
+
+/** A read again of the dataset left the preview out: it is of the dataset before. */
+export function skipPreview() {
+	flow.behind = true;
+}
+
+let due = null;
+/**
+ * Read the preview when it is behind the dataset and `needed()` says that the page
+ * needs it: the centre comes to the plan, or the run ends. Until its answer, the
+ * views say that the preview is of before, as after an edit. One watch for the life
+ * of the page: `needed` is the same rule for every dataset.
+ */
+export function readWhenDue(needed) {
+	due ??= $effect.root(() => {
+		$effect(() => {
+			if (!flow.behind || !flow.draft || !needed()) return;
+			untrack(() => {
+				flow.stale = true;
+				readPreview().catch(fail);
+			});
+		});
+	});
 }
 
 // One save, from the revision that the page read. A save that the server refuses

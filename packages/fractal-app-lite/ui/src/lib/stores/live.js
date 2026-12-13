@@ -16,19 +16,28 @@
 // one was opened, and on each refresh: one can be chosen in another window. The
 // panel of the versions, when it is open, reads its list again on each refresh: a
 // version that was saved and a run that started are news of the dataset.
+//
+// During a run each job that it applies asks for a refresh: the page reads again at
+// most every few seconds then, and reads the preview only when the centre shows the
+// plan (step S4 of the plan of the centre pane, see ``refreshes.js``). The other
+// views get the preview when the run ends, or when the centre comes to the plan.
 import { api, events, readWorkflow } from '../api.js';
 import { page, path, fail } from './page.svelte.js';
 import { catalog } from './catalog.svelte.js';
 import { data } from './data.svelte.js';
-import { flow, load, clear, flush, readPreview, follow, marked } from './workflow.svelte.js';
+import { flow, load, clear, flush, readPreview, skipPreview, readWhenDue, follow, marked } from './workflow.svelte.js';
 import { selection, select, inCentre } from './selection.svelte.js';
 import { shownStep } from './agentChanges.js';
 import { record, forget, readKept, lastWrite } from '../agent/activity.svelte.js';
 import { forgetVersions, versionsChanged, readComparisons } from '../versions/store.svelte.js';
 import { history, putRun, putJob, newestRuns, noRun, readRunAgain } from './runs.svelte.js';
+import { refreshAt, readsPreview } from './refreshes.js';
 
 let stopEvents = null;
 let refreshTimer = null;
+let refreshDue = null; // the time of the read again that waits, or null
+let refreshing = 0; // the reads again on their way
+let refreshed = -Infinity; // the time at which the last one ended
 // The page enters one dataset at a time. An answer that comes after the page went
 // on to another dataset belongs to an earlier entry, and is dropped: without this,
 // the workflow of one dataset can land in the page of another, and be saved there.
@@ -58,6 +67,7 @@ export function leave() {
 	stopEvents?.();
 	stopEvents = null;
 	clearTimeout(refreshTimer);
+	refreshDue = null;
 	const saved = flush();
 	left = left.then(() => saved);
 	clear();
@@ -96,6 +106,7 @@ export async function enter(name) {
 	if (mine !== entry) return false;
 	page.name = name;
 	load(found.workflow, found.revision);
+	readWhenDue(needsPreview);
 	// The list of the projects shows the one that the user opened last first.
 	api.post(`/datasets/${encodeURIComponent(name)}/open`).catch(() => {});
 	// What the agents did in the project before: the button of the agent lists it with
@@ -119,10 +130,23 @@ export function receive(message) {
 	for (const job of message.jobs || []) putJob(job);
 	if (message.workflow || message.activity?.length) told(message);
 	if (message.comparisons?.length) readComparisons();
-	if (message.refresh || message.resync) {
-		clearTimeout(refreshTimer);
-		refreshTimer = setTimeout(refresh, 150);
-	}
+	if (message.refresh || message.resync) refreshSoon();
+}
+
+/** The preview of the dataset as it is now is on the page: see `refreshes.js`. */
+const needsPreview = () => readsPreview({ busy: page.busy, centre: inCentre().kind, held: Boolean(flow.preview) });
+
+/** A message asks to read again: soon, and during a run not more than every few seconds. */
+function refreshSoon() {
+	const now = Date.now();
+	const at = refreshAt({ now, busy: page.busy, pending: refreshDue, last: refreshing ? now : refreshed });
+	if (at === refreshDue) return;
+	clearTimeout(refreshTimer);
+	refreshDue = at;
+	refreshTimer = setTimeout(() => {
+		refreshDue = null;
+		refresh();
+	}, at - now);
 }
 
 /** The workflow was written, or an agent did something: the page follows the write
@@ -163,6 +187,7 @@ export async function refresh() {
 	const name = page.name;
 	const mine = entry;
 	const gone = () => mine !== entry || name !== page.name;
+	refreshing++;
 	try {
 		const newest = newestRuns();
 		const [datasets, nodes, runs, probes] = await Promise.all([
@@ -181,8 +206,12 @@ export async function refresh() {
 		if (gone()) return;
 		versionsChanged();
 		readComparisons();
-		await readPreview();
+		if (needsPreview()) await readPreview();
+		else skipPreview();
 	} catch (error) {
 		if (!gone()) fail(error);
+	} finally {
+		refreshing--;
+		refreshed = Date.now();
 	}
 }
