@@ -786,3 +786,77 @@ export const FAILURES = {
 	count: (count) => `${count} ${STATES.failed.word}`,
 	noMessage: 'No error message'
 };
+
+/** The history in the centre (boards O and T7): the runs and the saved versions of
+ * the workflow in one list, each against the workflow of now, and the scans of the
+ * raw data under it. */
+export const HISTORY = {
+	runs: (count) => `${count} ${count === 1 ? 'run' : 'runs'}`,
+	versions: (count) => `${count} ${count === 1 ? 'version' : 'versions'}`,
+	list: 'Runs and versions',
+	filter: 'Show the runs, the versions, or both',
+	filters: { all: 'All', runs: 'Runs', versions: 'Versions' },
+	what: 'What',
+	by: 'By',
+	against: 'Against now',
+	againstTitle: 'The changes between the workflow of this row and the workflow of now',
+	run: 'Run',
+	version: 'Version',
+	same: 'same',
+	changes: (count) => `${count} ${count === 1 ? 'change' : 'changes'}`,
+	openRun: 'Show the run in the centre',
+	openVersion: 'Show what changed since this version',
+	openChanges: 'Show the changes between this row and the workflow of now',
+	more: 'More runs',
+	empty: 'No run and no saved version yet. The Run button on the bar starts a run.',
+	scans: 'Scans',
+	workflow: 'Workflow',
+	workflowTitle: 'Show the workflow: its graph and the plan of the next run',
+	today: 'today',
+	yesterday: 'yesterday'
+};
+
+/** The changes between two workflows in the centre (boards P and T8): the two sides,
+ * the graph with its marks, the list of what changed, and the cost of a restore. */
+export const CHANGES = {
+	title: 'Changes',
+	count: (count) => (count ? `${count} ${count === 1 ? 'change' : 'changes'}` : 'the same'),
+	from: 'From',
+	to: 'To',
+	now: 'Now',
+	nowLong: 'the workflow of now',
+	export: 'Export',
+	exportTitle: 'The workflow of this side as a file',
+	history: 'History',
+	historyTitle: 'Every run and every saved version',
+	graph: 'Where the changes are, on the steps',
+	marks: { changed: 'changed', added: 'added', same: 'same', removed: 'removed' },
+	changedCount: (count) => `changed · ${count}`,
+	legendMarked: 'changed · added',
+	legendRemoved: (count) => `removed · ${count}`,
+	removedTitle: 'Steps of the first side that the second one does not hold: the graph does not draw them',
+	what: 'What changed',
+	step: 'Step',
+	part: 'What',
+	stepWord: 'step',
+	none: '–',
+	after: (name) => `after ${name}`,
+	first: 'first',
+	same: 'The two workflows say the same.',
+	unknown: 'This side is not a run or a version of the project.',
+	reading: 'Reading…',
+	restoreOf: (side) => `Restore ${side}`,
+	restore: (side) => `Restore the workflow of ${side}`,
+	restoreTitle: 'This workflow takes the place of the workflow of now, as one change that undo takes back.',
+	restoreHeld: 'Take theirs or keep yours first.',
+	back: (name) => `${name} back`,
+	again: (count) => `${count} made again`,
+	deletes: (count) => `deletes ${count}`,
+	nothing: 'nothing to run',
+	showPlan: 'Show the plan',
+	hidePlan: 'Hide the plan',
+	planTitle: 'What the next run does after the restore, for each step',
+	refused: (who) =>
+		`${who ?? 'Someone else'} wrote the workflow just before: nothing was restored. The page shows the workflow of now.`,
+	restored: 'Restored. Undo brings the workflow of before back.'
+};
