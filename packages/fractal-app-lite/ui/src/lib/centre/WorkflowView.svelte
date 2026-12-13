@@ -12,6 +12,7 @@
 	import { tick } from 'svelte';
 	import Dag from '../Dag.svelte';
 	import PlanTab from '../run/PlanTab.svelte';
+	import LinkButton from '../run/LinkButton.svelte';
 	import { lastRun, followLastRun } from '../run/lastRun.svelte.js';
 	import { planTotals, planLine, onlyScan } from '../run/runButton.js';
 	import { timeOf, planCounts, roughly } from '../run/times.js';
@@ -41,9 +42,10 @@
 	});
 	const ready = $derived(Boolean(totals?.work) && !check.length && !flow.preview?.error);
 
-	// The newest run, as the status of the runs says it; and what changed in the
-	// workflow since the last run that ended, whose copy of the workflow the page holds.
-	const newest = $derived(history.runs[0] ?? null);
+	// The last run that ended, as the list of the runs says it, and what changed in the
+	// workflow since: the run of `lastRun`, whose copy of the workflow the page holds.
+	// A run that goes on is not the last run: the plan says it.
+	const newest = $derived(history.runs.find((one) => one.state !== 'active') ?? null);
 	const when = (text) => (text ? new Date(text).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' }) : '');
 	const since = $derived(
 		lastRun.run?.workflow && flow.draft ? diff(lastRun.run.workflow, $state.snapshot(flow.draft)).length : null
@@ -96,13 +98,15 @@
 		</div>
 		<div class="fact" data-fact="last">
 			<span class="label">{WORKFLOW_VIEW.lastRun}</span>
-			<span class="value">
+			<span class="value lines">
 				{#if newest}
-					<button class="link" data-testid="fact-last" data-run={newest.run} onclick={() => openRun(newest.run, { link: true })}
-						>{RUNS.run(newest.number)}</button
+					<span class="nowrap"
+						><LinkButton data-testid="fact-last" data-run={newest.run} onclick={() => openRun(newest.run, { link: true })}
+							>{RUNS.run(newest.number)}</LinkButton
+						>
+						· <span class="state {newest.error ? 'refuse' : TONE[newest.state]}" data-state={runStateOf(newest)}>{runStateLabel(newest)}</span></span
 					>
-					· <span class="state {newest.error ? 'refuse' : TONE[newest.state]}" data-state={runStateOf(newest)}>{runStateLabel(newest)}</span>
-					· <span class="muted nowrap">{when(newest.ended ?? newest.started)}</span>
+					<span class="muted nowrap">{when(newest.ended ?? newest.started)}</span>
 				{:else}
 					<span class="muted">{RUNS.noRun}</span>
 				{/if}
@@ -113,12 +117,11 @@
 				<span class="label">{WORKFLOW_VIEW.since(lastRun.run.number)}</span>
 				<span class="value">
 					{#if since}
-						<button
-							class="link"
+						<LinkButton
 							title={WORKFLOW_VIEW.sinceTitle}
 							data-testid="fact-since"
 							data-count={since}
-							onclick={() => openRun(lastRun.run.run, { link: true })}>{WORKFLOW_VIEW.changes(since)}</button
+							onclick={() => openRun(lastRun.run.run, { link: true })}>{WORKFLOW_VIEW.changes(since)}</LinkButton
 						>
 					{:else}
 						<span class="muted" data-testid="fact-since" data-count="0">{VERSIONS.same}</span>
@@ -170,13 +173,16 @@
 		font-weight: var(--weight-title);
 		letter-spacing: -0.02em;
 	}
-	/* The strip of facts: a label in small capitals over a value, a line between two. */
+	/* The strip of facts: a label in small capitals over a value. The line between two
+	   is the strip under them, through a gap: it holds when the facts wrap. */
 	.facts {
 		display: flex;
 		flex-wrap: wrap;
+		gap: 1px;
+		overflow: hidden;
 		border: 1px solid var(--line);
 		border-radius: var(--radius);
-		background: var(--card);
+		background: var(--line);
 	}
 	.fact {
 		flex: 1 1 150px;
@@ -184,10 +190,13 @@
 		flex-direction: column;
 		gap: 3px;
 		padding: 10px 14px;
+		background: var(--card);
 		font-variant-numeric: tabular-nums;
 	}
-	.fact + .fact {
-		border-left: 1px solid var(--line);
+	/* The last run on one line, and its date under it. */
+	.lines {
+		display: flex;
+		flex-direction: column;
 	}
 	.label {
 		font-size: var(--text-xs);
@@ -225,21 +234,6 @@
 	}
 	.state.refuse {
 		color: var(--refuse);
-	}
-	/* A link: dark, bold, a thin grey underline (the links of the look). */
-	.link {
-		border: none;
-		background: none;
-		padding: 0;
-		color: var(--ink);
-		font-weight: var(--weight-bold);
-		text-decoration: underline;
-		text-decoration-color: var(--underline);
-		text-decoration-thickness: 1px;
-		text-underline-offset: 3px;
-	}
-	.link:hover:not(:disabled) {
-		text-decoration-color: var(--ink);
 	}
 	.box {
 		border: 1px solid var(--line);
