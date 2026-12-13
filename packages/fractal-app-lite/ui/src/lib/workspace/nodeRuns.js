@@ -9,22 +9,40 @@ export function runsQuery(node) {
 	return `?${query}`;
 }
 
-// The jobs of each step of a run that ended or that wait, from its counts.
-const progressOf = (run) => (run.counts || []).map((one) => `${one.done || 0}/${one.failed || 0}/${one.waiting || 0}`).join('.');
+// The jobs of the steps `steps` in a run that ended or that wait, from its counts.
+const progressOf = (run, steps) =>
+	(run.counts || [])
+		.filter((one) => steps.has(one.step))
+		.map((one) => `${one.step}:${one.done || 0}/${one.failed || 0}/${one.waiting || 0}`)
+		.join('.');
 
 /**
  * What makes the page read the runs of a node again: a run that starts or ends, the
- * counts of a run that goes on (a job that ends), and the state of a job of the node
- * in `jobs`, the job records of the run that the page holds. `known`: the ids of the
- * jobs of the node in the last answer.
+ * counts of the steps of the node (`steps`, the step of the last answer) in a run that
+ * goes on, and the state of a job of the node in `jobs`, the job records of the run
+ * that the page holds. `known`: the ids of the jobs of the node in the last answer.
+ * The jobs of the other steps do not count.
  */
-export function runsSignature(runs, jobs = [], known = new Set()) {
+export function runsSignature(runs, jobs = [], known = new Set(), steps = new Set()) {
 	const said = (runs || []).map(
-		(one) => `${one.run}:${one.state}:${one.error ? 1 : 0}${one.state === 'active' ? `:${progressOf(one)}` : ''}`
+		(one) => `${one.run}:${one.state}:${one.error ? 1 : 0}${one.state === 'active' ? `:${progressOf(one, steps)}` : ''}`
 	);
 	for (const job of jobs || []) if (known.has(job.job)) said.push(`${job.job}:${job.state}`);
 	return said.join(',');
 }
+
+/** The steps of the node in an answer: the step that made it. */
+export const stepsOf = (answer) => new Set(answer?.step ? [answer.step] : []);
+
+/** The time between two reads while a run goes on, in milliseconds. */
+export const ACTIVE_GAP = 2000;
+
+/**
+ * How long to wait before the next read: a moment, for the arrows of the tree; while a
+ * run goes on, until `ACTIVE_GAP` after the read before, `last` (a time in
+ * milliseconds, as `now`).
+ */
+export const readDelay = (active, last, now, moment = 120) => (active ? Math.max(moment, last + ACTIVE_GAP - now) : moment);
 
 /** The ids of the jobs of an answer of the runs of a node. */
 export const jobsOf = (answer) => new Set((answer?.runs || []).flatMap((one) => (one.jobs || []).map((job) => job.job)));
