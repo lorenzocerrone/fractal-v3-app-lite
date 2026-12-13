@@ -1,7 +1,7 @@
 // Run with `node --test` (pixi run -e app ui-unit).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ZOOM, PAD, frame, fitAll, boxOf, opening, zoomAt, zoomTo, wheel, intoView, names, along } from './zoom.js';
+import { ZOOM, PAD, frame, fitAll, boxOf, opening, zoomAt, zoomTo, wheel, intoView, names, along, MAP, mapOf } from './zoom.js';
 import { layout } from './layout.js';
 
 const view = { width: 600, height: 300, top: 36 };
@@ -139,4 +139,29 @@ test('the arrows go along the edges, and across a rank to its neighbour', () => 
 		assert.equal(along(drawn, 'scan', after, direction), null);
 		assert.equal(along(drawn, 'scan', 'Enter', direction), null);
 	}
+});
+
+test('the small map: the whole graph in its box, and the window on it', () => {
+	// A wide graph: the width of the map holds it.
+	const wide = mapOf({ width: 718, height: 148 }, { k: 1, tx: 0, ty: 0 }, view);
+	close(wide.width, MAP.width);
+	assert.ok(wide.height <= MAP.height);
+	close(wide.window.w, view.width * wide.scale);
+	// A tall one: its height.
+	const tall = mapOf({ width: 200, height: 1000 }, { k: 1, tx: 0, ty: 0 }, view);
+	close(tall.height, MAP.height);
+	// The graph fitted: the window holds the whole map.
+	const graph = { width: 718, height: 148 };
+	const place = fitAll(view, graph);
+	const fitted = mapOf(graph, place, view);
+	assert.ok(fitted.window.x <= 0 && fitted.window.y <= 0);
+	assert.ok(fitted.window.x + fitted.window.w >= fitted.width - 1e-9);
+	assert.ok(fitted.window.y + fitted.window.h >= fitted.height - 1e-9);
+	assert.equal(fitted.whole, true);
+	// Zoomed in at 2 and moved: the window is a part of the map, where the graph is.
+	const part = mapOf(graph, { k: 2, tx: -400, ty: -100 }, view);
+	close(part.window.x, 200 * part.scale);
+	close(part.window.y, 50 * part.scale);
+	close(part.window.w, 300 * part.scale);
+	assert.equal(part.whole, false);
 });

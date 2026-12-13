@@ -336,7 +336,9 @@ export const GRAPH_ZOOM = {
 	fitNext: 'Fit what runs',
 	fitNextTitle: 'The steps that the next run runs again, in the window',
 	full: '100%',
-	fullTitle: 'At 100%'
+	fullTitle: 'At 100%',
+	again: (count, total) => `${count} of ${total} ${total === 1 ? 'step runs' : 'steps run'} again`,
+	dropped: (percent) => `Names are dropped below ${percent}%`
 };
 
 /** The workflow as a whole, above the editor. */

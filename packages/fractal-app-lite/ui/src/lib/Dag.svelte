@@ -31,7 +31,7 @@
 	import { StateChip, stateColours, stepColour } from './ui/index.js';
 	import { graphShape, drawShape, endShape, cardState, cardLines, cardHeight } from './workflow/graph.js';
 	import { graphEdges, edgeKind, mainLink, linkProblem, worst, linkWords, lineage } from './workflow/edges.js';
-	import { ZOOM, fitAll, frame, boxOf, opening, zoomTo, wheel, intoView, names, along } from './workflow/zoom.js';
+	import { ZOOM, fitAll, frame, boxOf, opening, zoomTo, wheel, intoView, names, along, mapOf } from './workflow/zoom.js';
 	import DagLegend from './DagLegend.svelte';
 
 	// `workflow`: the workflow to draw. `progress`: a run, `{ active, steps }` of
@@ -332,6 +332,14 @@
 	// that run again, the selected step and the step under the pointer or with the
 	// focus have theirs, beside the card.
 	const shown = $derived(names(place.k));
+	// The hint at the foot of the window: the names that are dropped, else how many
+	// steps run again (not in a graph of the changes, which says no next run).
+	const hint = $derived(
+		!shown.all ? GRAPH_ZOOM.dropped(Math.round(ZOOM.read * 100)) : marks ? null : GRAPH_ZOOM.again(again.size, workflow.steps.length)
+	);
+	// The small map: the whole graph, the steps that run again in blue, and the window
+	// on it.
+	const map = $derived(mapOf(drawn, place, view));
 	const named = $derived(
 		shown.all ? [] : nodes.filter((node) => again.has(node.id) || [selected, hover?.node, focused].includes(node.id))
 	);
@@ -513,6 +521,32 @@
 		<button title={GRAPH_ZOOM.fitNextTitle} data-testid="dag-fit-next" disabled={!againBox} onclick={fitNext}>{GRAPH_ZOOM.fitNext}</button>
 		<button title={GRAPH_ZOOM.fullTitle} data-testid="dag-full" onclick={full}>{GRAPH_ZOOM.full}</button>
 	</div>
+	{#if hint}<div class="foot" data-testid="dag-hint" data-count={shown.all ? again.size : null}>{hint}</div>{/if}
+	<!-- The small map repeats what the window shows: no screen reader reads it. It
+	     shows while a part of the graph is out of the window. -->
+	{#if !map.whole}<div class="map" aria-hidden="true" data-testid="dag-map">
+		<svg width={map.width} height={map.height}>
+			{#each drawn.nodes as node (node.id)}
+				<rect
+					class:next={again.has(node.id)}
+					x={node.x * map.scale}
+					y={node.y * map.scale}
+					width={WIDTH * map.scale}
+					height={height * map.scale}
+					rx="1"
+				/>
+			{/each}
+			<rect
+				class="seen"
+				data-testid="dag-map-window"
+				x={map.window.x}
+				y={map.window.y}
+				width={map.window.w}
+				height={map.window.h}
+				rx="2"
+			/>
+		</svg>
+	</div>{/if}
 </div>
 
 {#if nodes.length}<DagLegend active={progress.active} ended={Boolean(progress.ended)} changes={marks ? { removed } : null} />{/if}
@@ -601,6 +635,45 @@
 		height: 16px;
 		margin: 0 2px;
 		background: var(--line);
+	}
+	/* The hint at the bottom left, and the small map at the bottom right: they let
+	   the pointer through to the graph. */
+	.foot,
+	.map {
+		position: absolute;
+		bottom: 0;
+		border: 1px solid var(--line);
+		border-radius: var(--radius);
+		background: color-mix(in srgb, var(--card) 94%, transparent);
+		pointer-events: none;
+	}
+	.foot {
+		left: 0;
+		padding: 2px 8px;
+		font-size: var(--text-sm);
+		color: var(--muted);
+	}
+	.map {
+		right: 0;
+		padding: 5px;
+		line-height: 0;
+	}
+	/* Not the drawing of the graph, which lies over its whole box. */
+	.map svg {
+		position: static;
+		display: block;
+		overflow: hidden;
+	}
+	.map rect {
+		fill: var(--edge);
+	}
+	.map rect.next {
+		fill: var(--accent);
+	}
+	.map rect.seen {
+		fill: color-mix(in srgb, var(--accent) 10%, transparent);
+		stroke: var(--accent);
+		stroke-width: 1.5;
 	}
 	/* A name that stays under the zoom where names read: 11 px, above its card. */
 	.tag {

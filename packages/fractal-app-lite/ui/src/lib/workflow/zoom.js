@@ -140,3 +140,33 @@ export function along(drawn, id, key, direction = 'right') {
 	const at = rank.indexOf(from);
 	return rank[move === 'after' ? at + 1 : at - 1]?.id ?? null;
 }
+
+/** The largest size of the small map, in px. */
+export const MAP = { width: 168, height: 112 };
+
+/**
+ * The small map (board N): the whole graph at `scale`, in a box of `width` ×
+ * `height`, and the window on it (`window`: x, y, w, h), from the place and the size
+ * of the window. The window can go past the map: the map cuts it. `whole`: the
+ * window holds the whole graph.
+ */
+export function mapOf(graph, place, view) {
+	const scale = Math.min(MAP.width / Math.max(1, graph.width), MAP.height / Math.max(1, graph.height));
+	const window = {
+		x: (-place.tx / place.k) * scale,
+		y: (-place.ty / place.k) * scale,
+		w: (view.width / place.k) * scale,
+		h: (view.height / place.k) * scale
+	};
+	const width = graph.width * scale;
+	const height = graph.height * scale;
+	const near = 0.5;
+	return {
+		scale,
+		width,
+		height,
+		window,
+		// The whole graph is in the window: the map has nothing to add.
+		whole: window.x <= near && window.y <= near && window.x + window.w >= width - near && window.y + window.h >= height - near
+	};
+}

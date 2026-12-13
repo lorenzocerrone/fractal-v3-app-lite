@@ -288,6 +288,14 @@ test('the graph moves and zooms in its window: the controls, the keys, the wheel
 	const smallest = await window.evaluate((element, k) =>
 		Math.min(...[...element.querySelectorAll('.name')].map((name) => parseFloat(getComputedStyle(name).fontSize) * k)), fitted);
 	expect(smallest).toBeGreaterThanOrEqual(11 - 0.01);
+	// The hint says how many steps run again. The small map shows only while a part
+	// of the graph is out of the window: not when it is fitted.
+	const hint = window.getByTestId('dag-hint');
+	const runsNext = await view.locator('[data-testid="dag-node"].next').count();
+	await expect(hint).toHaveAttribute('data-count', String(runsNext));
+	await expect(hint).toHaveText(`${runsNext} of 4 steps run again`);
+	const map = window.getByTestId('dag-map');
+	await expect(map).toHaveCount(0);
 	// With reduced motion, a move does not glide.
 	expect(await page.evaluate(() => matchMedia('(prefers-reduced-motion: reduce)').matches)).toBe(true);
 
@@ -301,8 +309,16 @@ test('the graph moves and zooms in its window: the controls, the keys, the wheel
 	await expect(controls.getByTestId('dag-zoom')).toHaveText(`${Math.round(fitted * 125)}%`);
 	await controls.getByTestId('dag-full').click();
 	expect(await zoom()).toBe(1);
+	// At 100% the map shows the whole graph, the steps that run again in blue, and the
+	// window on it, a part of it; a screen reader skips it.
+	await expect(map).toHaveAttribute('aria-hidden', 'true');
+	await expect(map.locator('rect.next')).toHaveCount(runsNext);
+	const [svg, seen] = [await map.locator('svg').boundingBox(), await map.getByTestId('dag-map-window').boundingBox()];
+	expect(seen.width).toBeLessThan(svg.width - 1);
+	expect(seen.x).toBeGreaterThan(svg.x);
 	await controls.getByTestId('dag-fit').click();
 	expect(await zoom()).toBeCloseTo(fitted, 5);
+	await expect(map).toHaveCount(0);
 
 	// Not the colour alone: a step that runs again has a thick edge and a mark in its
 	// corner. An edge says its kind in its name.
@@ -392,6 +408,7 @@ test('the graph moves and zooms in its window: the controls, the keys, the wheel
 	await controls.getByTestId('dag-fit').click();
 	while ((await zoom()) >= 0.7) await controls.getByTestId('dag-zoom-out').click();
 	await expect(window).toHaveAttribute('data-names', 'some');
+	await expect(hint).toHaveText('Names are dropped below 70%');
 	const runsAgain = await view.locator('[data-testid="dag-node"].next').evaluateAll((cards) => cards.map((one) => one.dataset.step));
 	const tags = window.getByTestId('dag-name');
 	expect(await tags.evaluateAll((all) => all.map((one) => one.dataset.step))).toEqual(runsAgain);
