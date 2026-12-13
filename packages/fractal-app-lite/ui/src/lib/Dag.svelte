@@ -213,7 +213,7 @@
 
 <!-- The window of the graph: it scrolls when the graph is larger, so the legend
      under it stays in view. -->
-<div class="window">
+<div class="window" data-testid="dag-window">
 	<div
 		class="graph"
 		style:width="{drawn.width}px"

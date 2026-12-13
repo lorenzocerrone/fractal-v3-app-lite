@@ -71,10 +71,10 @@
 		background: var(--card);
 	}
 	/* The graph on a grid of dots, in the middle; it scrolls in its window when it is
-	   larger. */
+	   larger. Its floor holds the graph of a usual workflow, with its legend. */
 	.canvas {
 		flex: 1 1 auto;
-		min-height: 200px;
+		min-height: 280px;
 		display: flex;
 		flex-direction: column;
 		align-items: center;

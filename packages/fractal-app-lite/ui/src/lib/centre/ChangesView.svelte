@@ -306,11 +306,11 @@
 		background: var(--card);
 	}
 	/* The graph on a grid of dots, in the middle; it scrolls in its window when it is
-	   larger. */
+	   larger. Its floor holds the graph of a usual workflow, with its legend. */
 	.canvas {
 		position: relative;
 		flex: 1 1 auto;
-		min-height: 200px;
+		min-height: 280px;
 		display: flex;
 		flex-direction: column;
 		align-items: center;
@@ -319,15 +319,13 @@
 		overflow: hidden;
 		background: radial-gradient(circle at 1px 1px, var(--line) 1px, transparent 1.5px) 0 0 / 20px 20px, var(--card);
 	}
-	/* The steps that the graph does not draw, beside it, at the top left. */
+	/* The steps that the graph does not draw, above it, at the left: never over a card. */
 	.removed {
-		position: absolute;
-		top: 10px;
-		left: 12px;
-		z-index: 1;
+		flex: none;
+		align-self: flex-start;
 		display: flex;
-		flex-direction: column;
-		gap: 4px;
+		flex-wrap: wrap;
+		gap: 4px 12px;
 		margin: 0;
 		padding: 6px 8px;
 		list-style: none;

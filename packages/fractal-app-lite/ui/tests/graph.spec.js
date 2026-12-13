@@ -236,4 +236,19 @@ test('the graph of the centre goes left to right, and the centre does not scroll
 	await page.locator('[data-testid="outline-row"][data-step="convert"]').click();
 	await expect(centre).toHaveAttribute('data-show', 'step');
 	expect(await centre.evaluate((editor) => editor.clientWidth)).toBeLessThan(step);
+
+	// On a laptop the window of the graph holds its whole height: the box under it
+	// gives way first, and under their floors the centre scrolls.
+	const whole = async (graph) => {
+		const [room, height] = await graph
+			.getByTestId('dag-window')
+			.evaluate((window) => [window.clientHeight, window.querySelector('[data-direction]').offsetHeight]);
+		expect(room).toBeGreaterThanOrEqual(height);
+	};
+	await page.setViewportSize({ width: 1280, height: 720 });
+	await openWorkflow(page);
+	await whole(page.getByTestId('workflow-graph'));
+	await page.setViewportSize({ width: 1100, height: 700 });
+	await show(page, 'run');
+	await whole(page.getByTestId('run-graph'));
 });
