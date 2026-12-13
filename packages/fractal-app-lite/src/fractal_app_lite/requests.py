@@ -45,10 +45,13 @@ class DeleteRequest(Body):
 
 class PreviewRequest(Body):
     """The workflow to preview, or the stored one. With ``new``, the answer also
-    names each node that the next run creates, and each node that it clears."""
+    names each node that the next run creates, and each node that it clears. With
+    ``reasons_of``, the answer also holds the reason of the job that replaces the
+    node, with no limit: ``reasons`` stops at a number of jobs."""
 
     workflow: dict[str, Any] | None = None
     new: bool = False
+    reasons_of: NodeRef | None = None
 
 
 def _a_text(value: str) -> str:

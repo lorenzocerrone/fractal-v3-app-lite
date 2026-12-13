@@ -81,6 +81,35 @@ def test_a_step_with_the_same_task_is_not_the_job_of_before():
     assert reason.parameters == [{"name": "threshold", "before": 0.5, "now": 0.3}]
 
 
+def test_a_new_step_with_the_task_of_a_step_that_changed_is_new():
+    # One edit: a new threshold for segment, and a trial with the same task. The job
+    # of before answers for segment, whose label is at its place; the trial writes
+    # elsewhere, never ran, and replaces nothing.
+    world = World(rows="A", columns=[1], fields=1)
+    world.run(workflow())
+    trial = {
+        "id": "trial",
+        "name": "Trial",
+        "task": task("segment"),
+        "parameters": {"label_name": "trial", "threshold": 0.3},
+        "primary": IMAGES,
+    }
+    found = by_step(world.analysis(workflow(threshold=0.3, extra=[trial])).reasons())
+    (segment,) = found["segment"]
+    assert segment.kind == "changed"
+    assert [node.path for node in segment.nodes] == ["plate.zarr/A/1/0/labels/nuclei"]
+    (new,) = found["trial"]
+    assert new.kind == "new" and new.nodes == () and new.parameters == []
+
+
+def test_a_value_is_compared_as_the_hash_reads_it():
+    # True == 1 in Python, and not in the hash of a job.
+    world = World(rows="A", columns=[1], fields=1)
+    world.run(workflow(threshold=1))
+    (reason,) = by_step(world.analysis(workflow(threshold=True)).reasons())["segment"]
+    assert reason.parameters == [{"name": "threshold", "before": 1, "now": True}]
+
+
 def test_the_data_of_a_temporary_step_made_again():
     # docs/clear.md: a new parameter of well_table needs the tables of measure, whose
     # data the clear removed. Measure has the job of before: its reason is "again".
@@ -92,6 +121,6 @@ def test_the_data_of_a_temporary_step_made_again():
     assert set(found) == {"measure", "well_table"}
     assert {one.kind for one in found["measure"]} == {"again"}
     assert found["measure"][0].nodes[0].path.endswith("/tables/nuclei")
-    assert found["well_table"][0].parameters == [
-        {"name": "table_name", "before": "well", "now": "summary"}
-    ]
+    # Its new name puts the table of the well at a new place: no job of before is
+    # there, so the job is new.
+    assert {one.kind for one in found["well_table"]} == {"new"}

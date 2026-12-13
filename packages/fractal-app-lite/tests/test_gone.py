@@ -413,3 +413,23 @@ def test_the_reason_of_each_job_beside_the_effect(client, app, disk):
     # With no ``new``, the preview has no effect and no reason.
     answer = client.post(f"/api/datasets/{NAME}/preview", json={"workflow": None}).json()
     assert "reasons" not in answer and "step_reasons" not in answer
+
+
+def test_the_reason_of_one_node_has_no_limit(client, app, disk, monkeypatch):
+    """``reasons_of``: the reason of the job that replaces one node, beyond the limit
+    of ``reasons``."""
+    run(disk, document(world.workflow()))
+    monkeypatch.setattr(Application, "MAX_NEW", 1)
+    draft = document(world.workflow(threshold=0.3))
+    table = "plate.zarr/B/2/tables/well"
+    body = {"workflow": draft, "new": True, "reasons_of": {"path": table, "id": None}}
+    app.sync(NAME)
+    answer = client.post(f"/api/datasets/{NAME}/preview", json=body).json()
+    assert len(answer["reasons"]) == 1 and answer["reasons_more"] == 8 + 8 + 4 - 1
+    (reason,) = answer["reasons_of"]
+    assert reason["step"] == "well_table" and reason["nodes"] == [{"path": table, "id": None}]
+    assert reason["inputs"] == [{"name": "tables", "after": ["measure"]}]
+    # With no ``new`` too; a node that no job replaces has none.
+    body = {"workflow": draft, "reasons_of": {"path": "plate.zarr"}}
+    answer = client.post(f"/api/datasets/{NAME}/preview", json=body).json()
+    assert answer["reasons_of"] == [] and "reasons" not in answer

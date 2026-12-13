@@ -1154,6 +1154,17 @@ class Application:
             "inputs": [{"name": name, "after": after} for name, after in reason.inputs.items()],
         }
 
+    def reasons_of(self, analysis, node: NodeRef) -> list[dict]:
+        """The reason whose job of before made the node, in a list, with no limit
+        of the answer: a job of before answers for one job. An empty list for a node
+        that is current, or that no job of the run replaces."""
+        ref = (node.path, node.id)
+        return [
+            self._reason(one)
+            for one in analysis.reasons()
+            if any((made.path, made.id) == ref for made in one.nodes)
+        ]
+
     MAX_GROUPS = 20  # the most groups of one kind for a step
 
     def _step_reasons(self, analysis, reasons: list[dict]) -> list[dict]:
@@ -1161,7 +1172,11 @@ class Application:
         many jobs are ``new``, ``changed`` or ``again``; each change of the version of
         the task, each change of a parameter with its two values, and each node
         argument with the steps after which it runs, with the count of its jobs. The
-        groups with the most jobs come first; ``more`` counts the ones left out."""
+        groups with the most jobs come first; ``more`` counts the ones left out.
+
+        A job that waits blind (a selection of the step waits for another step, and
+        the plan does not know the job yet) has no reason: a step whose jobs all
+        wait blind has no entry, while the preview counts them as waiting."""
         steps: dict[str, dict] = {}
         for reason in reasons:
             step = steps.setdefault(

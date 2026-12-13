@@ -71,13 +71,22 @@ class JobReason:
     """Why the next run has a job: ``new`` when no record comes from a job of the
     task on its primary node, ``changed`` when one does and its job is not the job
     of now, ``again`` when the job is applied and a later job needs the data of a
-    node of it. After a delete and a sync, a missing output is ``new`` too.
+    node of it. After a delete and a sync, a missing output is ``new`` too, and so
+    are a job that failed and the jobs after it: they have no record.
+
+    The job of a record answers for one job only: first for a job whose nodes of
+    now are at the places of its nodes. A job whose nodes have places, and that
+    finds no job of before at one of them, is ``new``: a step that has the task of
+    another step and writes elsewhere did not run, even when the other one changed.
 
     ``nodes``: the nodes of the job before, which the run replaces (for ``again``,
     the nodes of the job itself). ``task``: the version before and now, when it
     changed. ``parameters``: each filled parameter that differs, with ``before``
     and ``now``, a side with no value has no key. ``inputs``: each node argument
-    whose nodes differ, with the steps that make its nodes of now in the run."""
+    whose nodes differ (another node, another order of many nodes, or no node
+    against no argument), with the steps that make its nodes of now in the run. A
+    ``changed`` job with all three empty differs by what the hash holds beside
+    them only: the scheme of the hash."""
 
     step: str
     primary: NodeRef
@@ -152,6 +161,7 @@ class Analysis:
         # One plan asks for the same node many times: a well is above each of its
         # images. The records do not change in one reading, so each shape is made once.
         self._known: dict[int, KnownNode] = {}
+        self._reasons: list[JobReason] | None = None
         self._job_node: dict[int, JobNode] = {}
         with paused():
             self.index = Records(records)
@@ -647,7 +657,9 @@ class Analysis:
         """The reason of each job that the next run has, or that waits for another
         job: see ``JobReason``. The plan decides by the hash of a job; this compares
         the job with the record of a job of the same task and primary node that the
-        workflow no longer requires."""
+        workflow no longer requires. One reading computes them one time."""
+        if self._reasons is not None:
+            return self._reasons
         index = self.index
         stale: dict[tuple, list[str]] = {}  # by the task and the primary node
         for record in index.all:
@@ -659,22 +671,35 @@ class Analysis:
             key += (provenance.primary.id,)
             if job not in stale.setdefault(key, []):
                 stale[key].append(job)
-        reasons = []
+        todo, pairs = [], []
         for job in self.made.values():
             if self.steps[job.step].outcome.get(job.primary.node.hash) not in ("jobs", "waiting"):
                 continue
+            todo.append(job)
+            if job.hash in self.applied:
+                continue
+            key = (job.task.package, job.task.name, job.primary.node.path, job.primary.node.id)
+            pairs += [
+                (*self._against(job, before), job.hash, before) for before in stale.get(key, ())
+            ]
+        # A job of before answers for one job: the nearest pairs first, and in the
+        # order of the workflow when two are as near.
+        given: dict[str, JobReason] = {}
+        used: set[str] = set()
+        for score, reason, job, before in sorted(pairs, key=lambda pair: pair[0]):
+            if job in given or before in used or (score[0] == 0 and self.outputs[job]):
+                continue
+            given[job] = reason
+            used.add(before)
+        self._reasons = []
+        for job in todo:
             primary = NodeRef(path=job.primary.node.path, id=job.primary.node.id)
             if job.hash in self.applied:
                 nodes = tuple(node_ref(ref_of(one)) for one in index.of_job[job.hash])
-                reasons.append(JobReason(job.step, primary, "again", nodes))
-                continue
-            key = (job.task.package, job.task.name, primary.path, primary.id)
-            found = [self._against(job, before) for before in stale.get(key, ())]
-            if found:
-                reasons.append(min(found, key=lambda one: one[0])[1])
+                self._reasons.append(JobReason(job.step, primary, "again", nodes))
             else:
-                reasons.append(JobReason(job.step, primary, "new"))
-        return reasons
+                self._reasons.append(given.get(job.hash) or JobReason(job.step, primary, "new"))
+        return self._reasons
 
     def _against(self, job: Job, before: str) -> tuple[tuple[int, int], JobReason]:
         """The reason of a job against the job of a record that is not current, and
@@ -693,27 +718,27 @@ class Analysis:
             reason.task = (provenance.task.version, job.task.version)
         then, now = provenance.parameters, job.parameters
         for name in sorted(then.keys() | now.keys()):
-            if name not in then or name not in now or then[name] != now[name]:
+            # As the hash reads them: true is not 1.
+            if name not in then or name not in now or _text(then[name]) != _text(now[name]):
                 values = {"before": then[name]} if name in then else {}
                 values |= {"now": now[name]} if name in now else {}
                 reason.parameters.append({"name": name} | values)
 
-        # The hashes of the nodes of each node argument, before and now. A node of
-        # the provenance has its hash in ``node``, a node of a job in ``hash``.
-        inputs = {job.primary.name: [provenance.primary.node]}
-        for name, bound in provenance.secondary.items():
-            inputs[name] = [one.node for one in _bound(bound)]
-        given = {job.primary.name: [job.primary.node.hash]}
-        for name, bound in job.secondary.items():
-            given[name] = [one.hash for one in _bound(bound)]
+        # The hashes of the nodes of each node argument, before and now, in their
+        # order: one hash, a tuple of hashes, None, or no key for no argument. A node
+        # of the provenance has its hash in ``node``, a node of a job in ``hash``.
+        inputs = {job.primary.name: provenance.primary.node}
+        inputs |= {name: _hashes(bound, "node") for name, bound in provenance.secondary.items()}
+        given = {job.primary.name: job.primary.node.hash}
+        given |= {name: _hashes(bound, "hash") for name, bound in job.secondary.items()}
         for name in sorted(inputs.keys() | given.keys()):
-            if sorted(inputs.get(name, [])) == sorted(given.get(name, [])):
+            if name in inputs and name in given and inputs[name] == given[name]:
                 continue
             # The step whose job of the next run makes a node of now: the input is
             # made again. With none, the step takes another node that exists.
             made = {
                 self.required[self.index.job_of[one]]
-                for one in given.get(name, [])
+                for one in _bound(given.get(name))
                 if one in self.predicted
             }
             reason.inputs[name] = [step for step in self.steps if step in made]
@@ -729,6 +754,17 @@ class Analysis:
 def _bound(bound) -> tuple:
     """The nodes of a node argument: one node, a tuple of nodes or None."""
     return bound if isinstance(bound, tuple) else () if bound is None else (bound,)
+
+
+def _hashes(bound, name: str):
+    """The hash of each node of a node argument, as the argument holds them."""
+    if isinstance(bound, tuple):
+        return tuple(getattr(one, name) for one in bound)
+    return None if bound is None else getattr(bound, name)
+
+
+def _text(value) -> str:
+    return json.dumps(value, sort_keys=True)
 
 
 def make_plan(workflow, definitions, dataset, records, applied, lists, run) -> Plan:
