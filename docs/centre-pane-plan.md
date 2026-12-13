@@ -23,7 +23,8 @@ one time no longer share a file, the graph in the look has a step (2), green and
 are back for done and blocked, the history is the one of board O, and three things that
 some boards draw are not built ("take it back" beside a value, "trial", a count by
 kind of output). "Where a board is wrong" lists them. A second reviewer read that
-revision; its findings are in the plan too.
+revision; its findings are in the plan too. The T boards were then drawn again to
+match this text, with a picture of each in `docs/centre-pane-mocks/look/`.
 
 ## Start here
 
@@ -215,9 +216,8 @@ Boards T1 to T10. The values below are the ones of the boards; step L puts them 
 - **Green and amber are for a state** (the user, 2026-12-13: without them, exists,
   queued, blocked and deleted look alike wherever no word is beside the mark, as in
   the plate and in a box of the graph). They are the values of today. They are small:
-  a tick, a dot, a well of the plate, the edge of a chip. Never the fill of a card,
-  never a text of more than a word. The T boards were drawn without them: where a T
-  board has a dark tick or a dark "done", the page has it in green.
+  a tick, a dot, a well of the plate, a word of a state ("done", "blocked"). Never
+  the fill of a card, never a text of more than a word.
 - Changed and added are the pale blue with their word; removed is grey with the name
   struck through.
 - **No blue text.** A link is dark, bold, with a thin grey underline.
@@ -309,23 +309,23 @@ left and the graph in the centre, so both show), and the activity line (A1).
 **Where a board is wrong.** The user's answers of 2026-12-13. A session does not
 build these:
 
-- "Take it back" beside a value (M, Q, T2, T10). "Run 13 used 1200" stays, alone.
-- "Trial": the fact "Trial", "◆ trial" and "Delete" of T10, "trial of Claude · delete
-  the trial" of S. It is no word of the spec. A node says the run that made it and
-  who started the run, no more.
-- What a card says. T1 writes what a step made by kind ("22 labels", "22 tables").
+The T boards hold these answers since they were drawn again; the letter boards do not.
+
+- "Take it back" beside a value (M, Q). "Run 13 used 1200" stays, alone.
+- "Trial": "trial of Claude · delete the trial" of S. It is no word of the spec. A
+  node says the run that made it and who started the run, no more.
+- What a card says. Some letter boards write what a step made by kind ("22 labels").
   The page has no such count and none is added. A card says what a row of the outline
   says today, with the words of today: "22 to run", "22 exist", "3 blocked", "No
   input", the failed jobs of the last run, "Intermediate". During a run it also says
-  done of total ("13 / 22"), from what the graph has today (step 4a). "Kept" of T3
-  and T4 is not built.
-- "Needs a look · 8 | All · 47" on the jobs of a run (G, T4): the filter is "Failed
+  done of total ("13 / 22"), from what the graph has today (step 4a). No "kept".
+- "Needs a look · 8 | All · 47" on the jobs of a run (G): the filter is "Failed
   only", as today.
-- The notice of a comparison at the top of the history (O, T7): it is in the status
+- The notice of a comparison at the top of the history (O): it is in the status
   line (step 9).
 - A column or a fact that needs what the page does not have and no step of the
-  server track gives (the "What" of a past run and "Read by" on T5 and T6): not
-  built, and said under "Deviations".
+  server track gives (what a past run did to a node, on H and L): not built, and
+  said under "Deviations".
 
 Not in the look yet: the scale boards (I, J, K, N) keep the drawing of before; step 6b
 builds what N does with the cards of step 2.
@@ -664,8 +664,8 @@ A1 on these rows, in its column "By". No new filter.
 
 A node knows the run that made it, and a run has its author: no change of the server.
 The tree has the mark beside such a node, and the node view says "made in run 14,
-started by Claude". Boards S and T10 write "trial": it is no word of the spec, and the
-page does not use it. Nothing here deletes a node.
+started by Claude". Board S writes "trial": it is no word of the spec, and the page
+does not use it. Nothing here deletes a node.
 
 ### A6. "Hands off"
 
@@ -745,9 +745,6 @@ stores do on a message.
 2. The limit above which an image has no thumbnail, and whether a small PNG from the
    serve program is wanted later. It would add numpy and zarr to a program that imports
    only the standard library today.
-3. The look on the boards. T1 to T10 were drawn before green and amber came back, and
-   still draw what "Where a board is wrong" lists. The text of the plan holds until
-   the boards are drawn again.
 
 Settled on 2026-12-13: the probes of the scans are a table of the history, as on O.
 The outline is always the list. Nothing is named a trial. The contrast of the look was

@@ -42,13 +42,19 @@ boards above say what is in it and how it behaves. `docs/centre-pane-plan.md`, s
 | `LookComparison.dc.html` | T9 · A comparison of two results. |
 | `LookAgent.dc.html` | T10 · An agent at work, with the list of its button open. |
 
-T1 keeps its made-up data in the script at its end; T2 to T10 hold all in the body. The pictures of nuclei are drawn
+The T boards hold no script data: all is in the body. The pictures of nuclei are drawn
 with circles. The graphs of T4 and T8 are drawn small to leave room.
 
-Some boards draw what the user later set aside ("take it back" beside a value,
-"trial", a count by kind of output on a card), and the T boards were drawn before
-green and amber came back for a state. The plan lists these under "Where a board is
-wrong": its text wins over a board.
+The T boards were drawn again on 2026-12-13 to match the plan after its two reviews:
+green and amber for a state, the words of today on a card ("22 to run", "22 exist"),
+no "take it back" beside a value, no "trial", the history of board O, and the main
+controls of today's page (Tasks, undo and redo, "Add a scan", Tree / Plate, sync).
+The letter boards were not: the plan lists where they are wrong, under "Where a
+board is wrong", and its text wins over a board.
+
+`look/T1.jpg` to `look/T10.jpg` are pictures of the T boards, for a session that
+cannot open the canvas. The two bars at the top and the button "Ask Claude" at the
+bottom are of the canvas viewer, not of the page.
 
 All numbers are made up. F and G draw the graph by hand; N uses the layout of the app,
 turned by a quarter, so its edges are an approximation. The sentences that start with
