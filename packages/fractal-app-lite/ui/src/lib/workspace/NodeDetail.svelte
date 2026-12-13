@@ -3,11 +3,10 @@
 	// Each name of a step, of a run and of a node is a link to it in its pane.
 	import { deleteNodes, view } from '../stores/actions.js';
 	import { data } from '../stores/data.svelte.js';
-	import { set } from '../stores/layout.svelte.js';
 	import { page } from '../stores/page.svelte.js';
 	import { nodeKey } from '../stores/query.js';
 	import { history } from '../stores/runs.svelte.js';
-	import { select } from '../stores/selection.svelte.js';
+	import { select, openRun } from '../stores/selection.svelte.js';
 	import { flow } from '../stores/workflow.svelte.js';
 	import {
 		VIEWABLE,
@@ -68,8 +67,7 @@
 	});
 
 	function showRun() {
-		select({ run: run.run, job: node.job_mark.job }, { link: true });
-		set('drawerOpen', true);
+		openRun(run.run, { job: node.job_mark.job, link: true });
 	}
 
 	async function openViewer() {

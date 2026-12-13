@@ -8,10 +8,10 @@
 	import { tick, untrack } from 'svelte';
 	import { afterNavigate, beforeNavigate } from '$app/navigation';
 	import { page as route } from '$app/state';
-	import { layout, resize, set, view, folded, fold } from '../stores/layout.svelte.js';
+	import { layout, resize, view, folded, fold } from '../stores/layout.svelte.js';
 	import { fail } from '../stores/page.svelte.js';
 	import { history, showRun, noRun } from '../stores/runs.svelte.js';
-	import { selection, adopt } from '../stores/selection.svelte.js';
+	import { selection, adopt, openRun } from '../stores/selection.svelte.js';
 	import { flow, undo, redo } from '../stores/workflow.svelte.js';
 	import Handle from '../shell/Handle.svelte';
 	import ActivityLine from '../agent/ActivityLine.svelte';
@@ -29,11 +29,11 @@
 	// An address that names a run shows the runs: a link from the projects or from
 	// the activity, and a reload. The workspace is on the page after the project is
 	// read, so the first address is read here and not in `afterNavigate`.
-	if (selection.run) set('drawerOpen', true);
+	if (selection.run) openRun();
 	afterNavigate((navigation) => {
 		if (!navigation.to) return;
 		adopt(navigation.to.url);
-		if (navigation.to.url.searchParams.has('run')) set('drawerOpen', true);
+		if (navigation.to.url.searchParams.has('run')) openRun();
 	});
 
 	// While the person has not chosen between the workflow of another and the

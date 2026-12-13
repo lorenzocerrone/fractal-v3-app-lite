@@ -9,6 +9,7 @@ import { goto } from '$app/navigation';
 import { FILLED } from '../centre/views.js';
 import { asks } from '../versions/store.svelte.js';
 import { data } from './data.svelte.js';
+import { set } from './layout.svelte.js';
 import { readQuery, writeQuery, historyMode, nothing, centreOf, relatedOf } from './query.js';
 
 export const selection = $state(nothing());
@@ -72,3 +73,16 @@ export const inCentre = (step = selection.step) => centreOf(selection, FILLED, s
 export const related = (step = selection.step) =>
 	relatedOf(inCentre(step), { nodes: data.nodes, comparisons: asks.open });
 
+/**
+ * Show a run, with its jobs: the drawer opens on it. `run`: its id, or null for the
+ * run that the page follows (the active one, or the last). `job`: a job of the run,
+ * whose log shows. `link`: as for `select`. With no argument, the address already
+ * names the run, and the drawer only opens.
+ */
+export function openRun(run, { job = null, link = false } = {}) {
+	if (run !== undefined) {
+		if (!job) set('drawerTab', 'run');
+		select({ run, job }, { link });
+	}
+	set('drawerOpen', true);
+}
