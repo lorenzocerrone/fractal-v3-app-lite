@@ -2,6 +2,16 @@
 	// One step of the workflow, in one scroll: where each node argument takes its
 	// node, its parameters, what it creates, and what the task package says about
 	// it. The counts beside each part come from the engine, on the draft.
+	//
+	// The step says its runs (step 8 of the plan of the centre pane, boards M, Q, T2
+	// and T3): a strip of facts under the title, beside a parameter the value of the
+	// last run of the step where the draft differs ("Run 13 used 1200"), or of the run
+	// that goes on ("Run 14 · uses 1000"), a time beside the count of jobs, and an
+	// example output, folded by default. The descriptions are tooltips.
+	import { setContext } from 'svelte';
+	import { lastRun } from '../run/lastRun.svelte.js';
+	import { timeOf, roughly } from '../run/times.js';
+	import { history } from '../stores/runs.svelte.js';
 	import { taskOf } from '../stores/catalog.svelte.js';
 	import { data } from '../stores/data.svelte.js';
 	import { look } from '../stores/lens.svelte.js';
@@ -17,9 +27,15 @@
 	import TaskDoc from '../tasks/TaskDoc.svelte';
 	import { address } from '../tasks/packages.js';
 	import Section from './Section.svelte';
+	import StepFacts from './StepFacts.svelte';
+	import ExampleOutput from './ExampleOutput.svelte';
+	import About from '../params/About.svelte';
+	import { RUN_NOTES } from '../params/notes.js';
 	import { NodeIcon, stepColour } from '../ui/index.js';
-	import { STATES, countsOf, TEMPORARY, RELATIONS, BINDING_MODES, INTERMEDIATE_TOGGLE, BINDING, ACTIONS, STEP } from '../words.js';
+	import { STATES, countsOf, TEMPORARY, RELATIONS, BINDING_MODES, INTERMEDIATE_TOGGLE, BINDING, ACTIONS, STEP, STEP_RUNS } from '../words.js';
 	import { autoText, noDefaultText, noun, plural, examplePair, firstCandidate, refText } from './bindings.js';
+	import { lastRunOf, activeRun, parametersIn, notes } from './stepRuns.js';
+	import { runForStep } from './runCopy.js';
 
 	let { step, index } = $props();
 
@@ -111,12 +127,35 @@
 		return first ? { primary: first, secondary: [], ran: false } : null;
 	});
 	const per = $derived(task ? noun(task.primary) : 'input');
-	// The first sentence of what the task does, for its card.
-	const about = $derived.by(() => {
-		const text = (task?.description || '').split(/\n\s*\n/)[0].replace(/\s+/g, ' ').replace(/`+/g, '').trim();
-		const end = text.search(/\.(\s|$)/);
-		return end < 0 ? text : text.slice(0, end + 1);
+	// The first paragraph of what the task does, for the tooltip of its card.
+	const about = $derived((task?.description || '').split(/\n\s*\n/)[0].replace(/\s+/g, ' ').replace(/`+/g, '').trim());
+	// The time of the jobs of the step, from the times of its jobs in the last run.
+	const primarySeconds = $derived(counts?.primary ? timeOf({ [step.id]: counts.primary }, lastRun.times) : null);
+
+	// The last run of the step and the run that goes on, with the values of the step
+	// in their copies of the workflow: the page reads each copy once.
+	const last = $derived(lastRunOf(history.runs, step.id));
+	const active = $derived(activeRun(history.runs));
+	let copies = $state({}); // the parameters of the step by the id of a run; null for a run with no such step
+	$effect(() => {
+		for (const run of [last?.run, active?.run]) {
+			if (!run || run in copies) continue;
+			runForStep(run, step.id).then(
+				(record) => (copies = { ...copies, [run]: parametersIn(record.workflow, step.id) }),
+				() => {}
+			);
+		}
 	});
+	const names = $derived(Object.keys(task?.parameters?.properties || {}));
+	const runNotes = $derived(
+		notes(
+			step.parameters,
+			names,
+			last && copies[last.run] !== undefined ? { number: last.number, parameters: copies[last.run] } : null,
+			active ? { number: active.number, parameters: copies[active.run] ?? null } : null
+		)
+	);
+	setContext(RUN_NOTES, (name) => runNotes[name] ?? null);
 
 	// The nodes of each output that are there: the ones of the step, and the ones
 	// that the next run creates again. After a change of a parameter the engine no
@@ -167,6 +206,8 @@
 		<button class="quiet danger" onclick={remove}>{ACTIONS.remove}</button>
 	</div>
 
+	<StepFacts {step} {task} {last} {active} outputs={outputs.filter(([name]) => there[name]).map(([name]) => [name, there[name]])} />
+
 	{#if task}
 		<Section name="inputs" title="Inputs" summary={counts ? `${counts.final ? '' : '≈ '}${counts.primary} ${counts.primary === 1 ? 'job' : 'jobs'}` : ''}>
 			<!-- The primary argument first: it says how many jobs the step has. -->
@@ -190,6 +231,12 @@
 								title="Not final: a step that this one selects from has not run, so the count can change.">≈</span
 							>{/if}<b>{counts?.primary ?? '…'}</b> {counts?.primary === 1 ? 'job' : 'jobs'}</button
 					>
+					{#if primarySeconds !== null}<span
+							class="muted time"
+							data-testid="primary-time"
+							data-seconds={Math.round(primarySeconds)}
+							title={STEP_RUNS.timeTitle}>{roughly(primarySeconds)}</span
+						>{/if}
 				</div>
 				<Where holder={step.primary} advanced />
 			</div>
@@ -322,13 +369,13 @@
 						: 'The first input of the next run: no job that ran matches the workflow as it is now.'}
 				>
 					<span class="muted">{example.ran ? BINDING.example : BINDING.firstInput}</span>
-					<button class="node" onclick={() => select({ node: nodeKey(example.primary) }, { link: true })}
+					<button class="node" onclick={() => select({ node: nodeKey(example.primary), step: step.id }, { link: true })}
 						><NodeIcon type={task.primary.accepts.type} />{refText(example.primary)}</button
 					>
 					{#each example.secondary as one}
 						{#each one.refs as ref}
 							<span class="muted">+</span>
-							<button class="node" title={one.name} onclick={() => select({ node: nodeKey(ref) }, { link: true })}
+							<button class="node" title={one.name} onclick={() => select({ node: nodeKey(ref), step: step.id }, { link: true })}
 								><NodeIcon type={task.secondary?.[one.name]?.accepts?.type} />{refText(ref, example.primary.path)}</button
 							>
 						{/each}
@@ -342,7 +389,7 @@
 					<button
 						class="link mono"
 						title={STEP.showNode}
-						onclick={() => select({ node: nodeKey(reason.primary) }, { link: true })}
+						onclick={() => select({ node: nodeKey(reason.primary), step: step.id }, { link: true })}
 						>{reason.primary.path}{reason.primary.id ? ` · ${reason.primary.id}` : ''}</button
 					>{reason.count > 1 ? ', …' : ''}
 				</div>
@@ -352,9 +399,9 @@
 		<div class="task card" data-testid="task-card">
 			<div class="row">
 				<b class="task-name">{task.name}</b>
+				{#if about}<About text={about} label={STEP_RUNS.about(task.name)} name={task.name} />{/if}
 				<span class="muted small">{step.task.package} {step.task.version}</span>
 			</div>
-			{#if about}<div class="text-secondary small">{about}</div>{/if}
 			<Section name="docs" title="Docs" summary="what the task package says" folded>
 				<TaskDoc {task} reference={step.task} link />
 			</Section>
@@ -415,6 +462,10 @@
 					}}
 				/>{INTERMEDIATE_TOGGLE.label}</label
 			>
+		</Section>
+
+		<Section name="example" title={STEP_RUNS.example} folded>
+			<ExampleOutput {step} outputs={outputs.map(([name]) => name)} near={example?.primary?.path ?? null} names={Object.keys(runNotes)} />
 		</Section>
 	{:else}
 		<div class="notice">
@@ -500,6 +551,10 @@
 	}
 	.jobs b {
 		font-variant-numeric: tabular-nums;
+	}
+	.time {
+		font-variant-numeric: tabular-nums;
+		white-space: nowrap;
 	}
 	.auto {
 		color: var(--ink-2);
