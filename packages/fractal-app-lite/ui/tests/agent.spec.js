@@ -1,7 +1,8 @@
 // An agent in the page (step A1): the button of the agent in the top bar says what it
 // does now and lists what it did, each line with a link to what it made; and an
 // agent has one mark, a diamond and its name, wherever the page names it: the rows
-// of the history, the run of the status line, a comparison.
+// of the history, the run of the status line, a comparison. What it did stays after a
+// reload (step A3): the list is made again from what the server keeps.
 import { test, expect } from '@playwright/test';
 import { rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -23,6 +24,8 @@ async function agent(request, api, name) {
 	};
 	return {
 		save: async (version) => ok(await request.post(`${at}/versions`, { headers, data: { name: version } }), 'save'),
+		write: async (workflow) => ok(await request.put(`${at}/workflow`, { headers, data: workflow }), 'write'),
+		preview: async () => ok(await request.post(`${at}/preview`, { headers, data: {} }), 'preview'),
 		run: async () => ok(await request.post(`${at}/runs`, { headers, data: {} }), 'run'),
 		compare: async (body) => ok(await request.post(`${at}/comparisons`, { headers, data: body }), 'compare')
 	};
@@ -131,11 +134,11 @@ test('the button says what the agent does, and its list opens what it made', asy
 	await expect(comparison.getByTestId('comparison-by')).toHaveAttribute('data-kind', 'agent');
 	await expect(comparison.getByTestId('comparison-by')).toHaveText('Claude');
 
-	// A reload empties the list (step A3 fills it again), and the button stays
-	// while the comparison of the agent waits.
+	// After a reload the button still waits for the comparison of the agent, and its
+	// list holds what the server keeps: the comparison, the run, the version.
 	await page.reload();
 	await expect(button(page)).toHaveAttribute('data-state', 'waiting');
-	await expect(button(page)).toHaveAttribute('data-count', '0');
+	await expect(button(page)).toHaveAttribute('data-count', '3');
 });
 
 test('in a narrow window the button is the mark, and the Run button stays whole', async ({ page, request }) => {
@@ -160,4 +163,68 @@ test('in a narrow window the button is the mark, and the Run button stays whole'
 	const shown = await list(page).boundingBox();
 	expect(Math.abs(shown.x + shown.width - (mine.x + mine.width))).toBeLessThan(1);
 	expect(shown.x).toBeGreaterThanOrEqual(0);
+});
+
+test('what the agent did stays after a reload, but its previews', async ({ page, request }) => {
+	const name = 'agent-after-reload';
+	const api = await demo(request, name);
+	const claude = await agent(request, api, name);
+	const socket = page.waitForEvent('websocket', (one) => one.url().includes(`/datasets/${name}/events`));
+	await openProject(page, name);
+	await (await socket).waitForEvent('framereceived');
+
+	// The agent writes the workflow, previews it, saves a version and runs it, one
+	// after the other.
+	const workflow = await api.get(`/datasets/${name}/workflow`);
+	workflow.steps.find((one) => one.id === 'segment').parameters.threshold = 0.7;
+	await claude.write(workflow);
+	await expect(button(page)).toHaveAttribute('data-action', 'write');
+	await claude.preview();
+	await expect(button(page)).toHaveAttribute('data-action', 'preview');
+	const { id: version } = await claude.save('Before the run');
+	await expect(button(page)).toHaveAttribute('data-action', 'version');
+	const { run } = await claude.run();
+	await expect.poll(async () => (await api.get(`/runs/${run}`)).state).toBe('complete');
+	await expect(button(page)).toHaveAttribute('data-state', 'done');
+	await expect(button(page)).toHaveAttribute('data-count', '4');
+	await button(page).click();
+	const lines = list(page).getByTestId('agent-line');
+	await expect(lines).toHaveCount(4);
+	const actions = () => lines.evaluateAll((all) => all.map((one) => one.dataset.action));
+	expect(await actions()).toEqual(['run', 'version', 'preview', 'write']);
+
+	// After a reload the button is there, and its list holds what the server keeps,
+	// the newest first: the run, the version, the last write. The preview is gone.
+	await page.reload();
+	await expect(button(page)).toHaveAttribute('data-count', '3');
+	await expect(button(page)).toHaveAttribute('data-action', 'run');
+	await expect(button(page).locator('[data-kind="agent"]')).toHaveText('Claude');
+	await button(page).click();
+	await expect(lines).toHaveCount(3);
+	expect(await actions()).toEqual(['run', 'version', 'write']);
+	await expect(lines.nth(2).getByTestId('agent-open')).toHaveCount(0);
+
+	// Each line keeps its link: the run, and the changes of the version.
+	await lines.nth(0).getByTestId('agent-open').click();
+	await expect(centre(page)).toHaveAttribute('data-show', 'run');
+	await expect(page.getByTestId('run-view')).toHaveAttribute('data-run', run);
+	await button(page).click();
+	await lines.nth(1).getByTestId('agent-open').click();
+	await expect(centre(page)).toHaveAttribute('data-show', 'changes');
+	await expect(page).toHaveURL(new RegExp(`${version}`));
+
+	// What the page sees now joins the list, without doubles: a preview is the newest.
+	await claude.preview();
+	await expect(button(page)).toHaveAttribute('data-count', '4');
+	await expect(button(page)).toHaveAttribute('data-action', 'preview');
+});
+
+test('a project where no agent did anything has no button after a reload', async ({ page, request }) => {
+	const name = 'agent-none-after-reload';
+	const api = await demo(request, name);
+	await finishRun(api, name);
+	await api.post(`/datasets/${name}/versions`, { name: 'mine' });
+	await openProject(page, name);
+	await expect(page.getByTestId('run-status')).toBeVisible();
+	await expect(button(page)).toHaveCount(0);
 });

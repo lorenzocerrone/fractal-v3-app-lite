@@ -4,8 +4,10 @@
 	// does now, in a few words: it waits for the choice of the person, a run of its own
 	// goes on, else its last action and when. It opens the list of what the agent did,
 	// the newest first, each line with a link to what it made: the run, the changes of
-	// a version, the comparison. The list is the one of the page (`activity.svelte.js`):
-	// a reload empties it. A new action is said in the status line (`agent/said.js`).
+	// a version, the comparison. The list is what the page saw and what the server
+	// keeps (`activity.svelte.js`): after a reload, the runs, the versions, the
+	// comparisons and the last write of the workflow (step A3). A new action is said in
+	// the status line (`agent/said.js`).
 	import LinkButton from '../run/LinkButton.svelte';
 	import { page } from '../stores/page.svelte.js';
 	import { history } from '../stores/runs.svelte.js';
@@ -13,7 +15,7 @@
 	import { asks } from '../versions/store.svelte.js';
 	import { showChanges, when } from '../versions/versions.js';
 	import { AGENT, ASKS, CHANGES, RUNS } from '../words.js';
-	import { agent } from './activity.svelte.js';
+	import { log } from './activity.svelte.js';
 	import AgentMark from './AgentMark.svelte';
 	import { nowOf } from './words.js';
 
@@ -22,10 +24,10 @@
 	let button = $state(null);
 
 	const now = $derived(page.name ? nowOf(history.runs, asks.open) : null);
-	const last = $derived(agent.lines.at(-1) ?? null);
+	const lines = $derived(page.name ? log() : []);
+	const last = $derived(lines[0] ?? null);
 	const name = $derived(now?.author ?? last?.author ?? null);
 	const doing = $derived(now ? now.text : last ? [last.text, when(last.time)].filter(Boolean).join(' · ') : '');
-	const lines = $derived([...agent.lines].reverse());
 
 	$effect(() => {
 		if (!name) open = false;
@@ -47,12 +49,15 @@
 		else select({ show: 'history' }, { link: true });
 	}
 
+	// A press of the pointer outside closes the list, and not a click: a viewer of a
+	// comparison (vizarr) clicks its own buttons from its code as it loads, and such a
+	// click would close the list that the person just opened.
 	function outside(event) {
 		if (open && root && !root.contains(event.target)) open = false;
 	}
 	// The focus went to another control, outside the list and the button (Tab): the
 	// list closes. A focus that goes nowhere (a click on the words of a line) keeps it
-	// open; a click outside closes it (`outside`).
+	// open; a press outside closes it (`outside`).
 	function left(event) {
 		if (open && root && event.relatedTarget && !root.contains(event.relatedTarget)) open = false;
 	}
@@ -63,7 +68,7 @@
 	}
 </script>
 
-<svelte:window onclick={outside} onkeydown={escape} />
+<svelte:window onpointerdown={outside} onkeydown={escape} />
 
 {#if name && page.name}
 	<div class="agent" bind:this={root} onfocusout={left}>
@@ -75,7 +80,7 @@
 			data-testid="agent-button"
 			data-state={now?.kind ?? 'done'}
 			data-action={last?.action ?? null}
-			data-count={agent.lines.length}
+			data-count={lines.length}
 			onclick={() => (open = !open)}
 		>
 			<AgentMark {name} />
@@ -86,7 +91,7 @@
 			<div class="panel" role="region" aria-label={AGENT.listLabel(name)} data-testid="agent-list">
 				<div class="head">
 					<AgentMark {name} />
-					<span class="muted">{AGENT.actions(agent.lines.length)}</span>
+					<span class="muted">{AGENT.actions(lines.length)}</span>
 					<span class="grow"></span>
 					<LinkButton title={AGENT.historyTitle} data-testid="agent-history" onclick={() => go({ show: 'history' })}>{RUNS.history}</LinkButton>
 				</div>
@@ -166,7 +171,7 @@
 	/* Under 800 px the mark is what is left, so that the Run button stays whole. */
 	@media (max-width: 800px) {
 		.toggle {
-			padding: 0 7px;
+			padding: 0 5px;
 		}
 		.caret {
 			display: none;
