@@ -1,6 +1,10 @@
 <script>
-	// One node of the dataset: its record, where it comes from, and what takes it.
-	// Each name of a step, of a run and of a node is a link to it in its pane.
+	// One node of the dataset in the centre (boards H, L, T5 and T6): its name and its
+	// state, the strip of its facts, its preview, what made it, its runs, and the rest
+	// of its record. Each name of a step, of a run and of a node is a link to it.
+	// "Made with / in the workflow now" is W1 of the plan of the centre pane; all the
+	// runs of the node are W3: until then the runs say the last one, which the record
+	// holds.
 	import { deleteNodes, view } from '../stores/actions.js';
 	import { data } from '../stores/data.svelte.js';
 	import { page } from '../stores/page.svelte.js';
@@ -22,36 +26,46 @@
 		viewTarget,
 		viewAddress
 	} from '../viewer/window.js';
-	import { StateChip } from '../ui/index.js';
-	import { NODE_RECORD as WORDS, ACTIONS, RUN_EXTRA } from '../words.js';
-	import NodeDot from './NodeDot.svelte';
+	import LinkButton from '../run/LinkButton.svelte';
+	import Preview, { hasPreview } from '../preview/Preview.svelte';
+	import { StateChip, stepColour, stateColours } from '../ui/index.js';
+	import { TONE } from '../run/words.js';
+	import { NODE_RECORD as WORDS, NODE_VIEW, ACTIONS, FOOT, STATES, runStateOf, runStateLabel } from '../words.js';
+	import { madeBy, inputsOf } from './made.js';
 
-	// `node`: a node record, or a node that the next run creates (`ghost`).
-	// `mark`: what the lens says about it. `has`: whether a key is a node of the tree.
-	let { node, mark = null, has = () => false } = $props();
+	// `node`: a node record, or a node that the next run creates (`ghost`). `marks`:
+	// what the next run does to each node, by its key (`lensOf` of the lens "next").
+	// `has`: whether a key is a node of the dataset.
+	let { node, marks = new Map(), has = () => false } = $props();
 
 	let cascade = $state(null); // the nodes that a delete removes, before the delete
 	let opened = $state(false); // napari opened this node
-	let body = $state(null); // the part of the record that scrolls
 
 	const where = (ref) => `${ref.path}${ref.id ? ` · ${ref.id}` : ''}`;
-	const inWorkflow = (id) =>
-		Boolean(flow.draft?.steps.some((one) => one.id === id) || flow.draft?.scans.some((one) => one.id === id));
+	const when = (text) => (text ? new Date(text).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' }) : '');
+	const steps = $derived(flow.draft?.steps || []);
 	const isScan = $derived(Boolean(node.provenance?.scan) || Boolean(flow.draft?.scans.some((one) => one.id === node.owner)));
+	const inWorkflow = (id) => Boolean(steps.some((one) => one.id === id) || flow.draft?.scans.some((one) => one.id === id));
+
+	// The step that made the node: its colour and its name. A scan has the grey of a scan.
+	const place = $derived(isScan ? -1 : madeBy(node, steps));
+	const colour = $derived(place >= 0 ? stepColour(place) : 'var(--offer)');
+	const maker = $derived(place >= 0 ? steps[place] : null);
+	const makerName = $derived(maker ? maker.name || maker.id : (node.owner ?? null));
+	const makerId = $derived(maker?.id ?? (node.owner && inWorkflow(node.owner) ? node.owner : null));
+
+	// What the next run does to the node, and to each of its inputs.
+	const fate = $derived(marks.get(nodeKey(node)) ?? null);
+	const fateWord = (mark) => (mark.state === 'rerun' ? FOOT.madeAgain : mark.text);
+	// Its colours: the ones of its state in the scale of the page, as the tree has them.
+	function fateColours(mark) {
+		const { strong, soft } = stateColours(STATES[mark.state]?.scale);
+		return `--strong: ${strong}; --soft: ${soft}`;
+	}
 
 	// The run of the node, when the page has it in its list.
-	const run = $derived(node.job_mark ? history.runs.find((one) => one.run === node.job_mark.run) : null);
-
-	// The nodes that the job of the node took, as the provenance names them.
-	const from = $derived.by(() => {
-		const provenance = node.provenance;
-		if (!provenance?.primary) return [];
-		const found = [{ name: provenance.primary.name, ...provenance.primary }];
-		for (const [name, bound] of Object.entries(provenance.secondary || {})) {
-			for (const one of Array.isArray(bound) ? bound : bound ? [bound] : []) found.push({ name, ...one });
-		}
-		return found.filter((one) => one.path != null);
-	});
+	const run = $derived(node.job_mark && !isScan ? history.runs.find((one) => one.run === node.job_mark.run) : null);
+	const from = $derived(inputsOf(node));
 
 	// The steps that take the node, as the workflow is now.
 	const takers = $derived.by(() => {
@@ -66,10 +80,6 @@
 		return found;
 	});
 
-	function showRun() {
-		openRun(run.run, { job: node.job_mark.job, link: true });
-	}
-
 	async function openViewer() {
 		opened = false;
 		if (await view(node.path)) opened = true;
@@ -80,7 +90,6 @@
 	// image opens the image, with the regions of the table over it.
 	const inside = $derived(node.parent ? data.nodes.find((one) => one.path === node.parent.path && !one.id) : null);
 	const window_ = $derived(page.name ? viewAddress(page.name, viewTarget(node, inside)) : null);
-
 	const openWindow = (event) => inWindow(window_, WINDOW, FEATURES)(event);
 
 	// The explorer of feature tables: on the tables of this node and of what it holds,
@@ -95,330 +104,380 @@
 		const result = await deleteNodes([{ path: node.path, id: node.id }], true);
 		cascade = result?.nodes ?? null;
 	}
-	// The question of the delete is at the top of the record: in view when it comes.
-	$effect(() => {
-		if (cascade && body) body.scrollTop = 0;
-	});
 
 	async function confirmDelete() {
 		await deleteNodes([{ path: node.path, id: node.id }], false);
 		cascade = null;
-		select({ node: null });
+		select({ node: null, show: null });
 	}
+
+	// A node of the record goes to the centre, as a click in the tree.
+	const showNode = (ref) => select({ node: nodeKey(ref), show: 'node' }, { link: true });
 
 	// What the head offers for this node, and the parts of the record that have a row.
 	const explore = $derived(!node.ghost && (canExplore(node) || Boolean(table)) && Boolean(explorer_));
 	const viewable = $derived(!node.ghost && canView(node, inside));
 	const removable = $derived(!node.ghost && Boolean(node.parent));
 	const values = $derived(Object.entries(node.fractal?.values || {}));
-	const lineage = $derived(
-		Boolean(node.owner || node.job_mark || node.provenance || from.length || takers.length)
-	);
-	const attributes = $derived(Boolean(values.length || node.value || node.hash));
+	const attributes = $derived(Boolean(values.length || node.value || node.hash || node.provenance));
 	// The parameters of the job, one row for each name when they are an object.
 	const given = $derived(node.provenance?.parameters);
 	const parameters = $derived(
 		given && typeof given === 'object' && !Array.isArray(given) ? Object.entries(given) : null
 	);
 	const plain = (value) => value === null || typeof value !== 'object';
+	const madeHere = $derived(Boolean(makerName || node.job_mark || node.provenance));
+	const preview = $derived(hasPreview(node) && page.name);
+	const parentType = $derived(inside?.type ?? null);
 </script>
 
-<section class="detail">
+<section class="detail" data-testid="node-detail" data-key={nodeKey(node)}>
 	<header class="head">
-		<div class="title">
-			<NodeDot type={node.type} hollow={node.state === 'no_data'} dashed={node.ghost} />
-			<h3>{node.id ?? node.name}</h3>
-			<span class="chip">{node.type}</span>
-			{#if node.ghost}<StateChip state="new" title={WORDS.notYetTitle}>{WORDS.notYet}</StateChip>{/if}
-			{#if node.state === 'no_data'}<span class="chip temp" title={WORDS.noDataTitle}>{WORDS.noData}</span>{/if}
-			<span class="grow"></span>
-			<button class="quiet close" title={WORDS.close} aria-label={WORDS.close} onclick={() => select({ node: null })}>×</button>
-		</div>
-		<div class="path mono">{where(node)}</div>
-		{#if explore || viewable || (removable && !cascade)}
-			<div class="actions">
-				{#if explore}
-					<a
-						class="button"
-						href={explorer_}
-						target={EXPLORER_WINDOW}
-						data-testid="open-explorer"
-						data-table={table?.table ?? null}
-						title={table ? WORDS.exploreTableTitle : WORDS.exploreTablesTitle}
-						onclick={openExplorer}>{table ? WORDS.exploreTable : WORDS.exploreTables}<span class="out" aria-hidden="true"
-							>↗&#xFE0E;</span
-						></a
+		<h2 class="name">
+			<span class="square" style:background={colour} aria-hidden="true"></span>
+			<span class="mono">{node.id ?? node.name}</span>
+		</h2>
+		{#if node.ghost}
+			<StateChip state="new" title={WORDS.notYetTitle}>{WORDS.notYet}</StateChip>
+		{:else if node.state === 'no_data'}
+			<span class="chip temp" title={WORDS.noDataTitle}>{WORDS.noData}</span>
+		{:else}
+			<span class="exists" title={NODE_VIEW.existsTitle}>{NODE_VIEW.exists}</span>
+		{/if}
+		{#if fate && !node.ghost}
+			<span class="fate" style={fateColours(fate)} data-testid="node-mark" data-state={fate.state ?? null} title={fate.title}
+				>{fateWord(fate)}</span
+			>
+		{/if}
+		<span class="grow"></span>
+		<div class="actions">
+			{#if explore}
+				<a
+					class="button"
+					href={explorer_}
+					target={EXPLORER_WINDOW}
+					data-testid="open-explorer"
+					data-table={table?.table ?? null}
+					title={table ? WORDS.exploreTableTitle : WORDS.exploreTablesTitle}
+					onclick={openExplorer}>{table ? NODE_VIEW.exploreTable : NODE_VIEW.exploreTables}</a
+				>
+			{/if}
+			{#if viewable}
+				<a
+					class="button"
+					href={window_}
+					target={WINDOW}
+					data-testid="open-vizarr"
+					title={node.type === 'table' ? NODE_VIEW.viewerTableTitle : NODE_VIEW.viewerTitle}
+					onclick={openWindow}>{NODE_VIEW.viewer}</a
+				>
+				{#if VIEWABLE.includes(node.type)}
+					<button disabled={page.working === 'view'} title={NODE_VIEW.napariTitle} onclick={openViewer}
+						>{NODE_VIEW.napari}</button
 					>
 				{/if}
-				{#if viewable}
-					<div class="open" role="group" aria-label="open in a viewer">
-						<span class="muted small">{WORDS.openIn}</span>
-						<div class="pair">
-							<a
-								class="button"
-								href={window_}
-								target={WINDOW}
-								data-testid="open-vizarr"
-								aria-label="Open in vizarr"
-								title={node.type === 'table'
-									? 'the image of the table in a small window of the browser, with the regions of a ROI table over it'
-									: 'a viewer in a small window of the browser: one plane, with pan and zoom'}
-								onclick={openWindow}>vizarr<span class="out" aria-hidden="true">↗&#xFE0E;</span></a
-							>
-							{#if VIEWABLE.includes(node.type)}
-								<button
-									disabled={page.working === 'view'}
-									aria-label="Open in napari"
-									title="napari, as a program on this machine"
-									onclick={openViewer}>napari</button
-								>
-							{/if}
-						</div>
-					</div>
+			{/if}
+			{#if removable && !cascade}
+				<button class="quiet remove" disabled={Boolean(page.busy)} onclick={askDelete}>{WORDS.delete}</button>
+			{/if}
+		</div>
+	</header>
+
+	{#if opened}
+		<div class="muted small" data-testid="viewer-opened">{NODE_VIEW.napariOpened}</div>
+	{/if}
+	{#if removable && cascade}
+		<div class="confirm">
+			<div>
+				The delete removes {cascade.length} nodes: this node, each node inside it, each node that a job created
+				from it, and the other nodes of their jobs.
+			</div>
+			<div class="list mono">
+				{#each cascade.slice(0, 12) as ref}<div>{where(ref)}</div>{/each}
+				{#if cascade.length > 12}<div>… and {cascade.length - 12} more</div>{/if}
+			</div>
+			<div class="row">
+				<button class="danger solid" disabled={Boolean(page.busy) || Boolean(page.working)} onclick={confirmDelete}
+					>Delete {cascade.length} nodes</button
+				>
+				<button class="quiet" onclick={() => (cascade = null)}>{ACTIONS.cancel}</button>
+			</div>
+		</div>
+	{/if}
+	{#if node.ghost}
+		<div class="note" data-testid="node-coming">{NODE_VIEW.coming(node.ready)}</div>
+	{/if}
+
+	<section class="facts" aria-label={NODE_VIEW.facts}>
+		<div class="fact wide">
+			<span class="label">{NODE_VIEW.path}</span>
+			<span class="value mono path">{where(node)}</span>
+		</div>
+		<div class="fact">
+			<span class="label">{NODE_VIEW.kind}</span>
+			<span class="value">{NODE_VIEW.kindOf(node.type, parentType)}</span>
+		</div>
+		<div class="fact">
+			<span class="label">{NODE_VIEW.madeBy}</span>
+			<span class="value">
+				{#if makerName}
+					<span class="maker"><span class="square small-square" style:background={colour} aria-hidden="true"></span><strong
+							>{makerName}</strong
+						></span
+					>
+				{:else}
+					<span class="muted">{NODE_VIEW.nobody}</span>
 				{/if}
-				{#if removable && !cascade}
-					<button class="quiet remove" disabled={Boolean(page.busy)} onclick={askDelete}>{WORDS.delete}</button>
+			</span>
+		</div>
+	</section>
+
+	<div class="columns">
+		{#if preview || attributes || takers.length}
+			<div class="column main">
+				{#if preview}
+					{#key nodeKey(node)}
+						<Preview {node} parent={inside} dataset={page.name} />
+					{/key}
+				{/if}
+				{#if takers.length}
+					<section class="box">
+						<div class="box-head"><h3>{WORDS.takenBy}</h3></div>
+						<div class="box-body links" data-testid="node-takers">
+							{#each takers as one}
+								<div>
+									<LinkButton onclick={() => select({ step: one.step }, { link: true })}>{one.step}</LinkButton>
+									<span class="muted">as {one.argument}</span>
+								</div>
+							{/each}
+						</div>
+					</section>
+				{/if}
+				{#if attributes}
+					<section class="box">
+						<div class="box-head"><h3>{WORDS.attributes}</h3></div>
+						<dl class="box-body record">
+							{#if node.provenance}
+								<dt>{WORDS.task}</dt>
+								<dd>{node.provenance.task.package} · {node.provenance.task.name} {node.provenance.task.version}</dd>
+							{/if}
+							{#each values as [name, value]}
+								<dt>{name}</dt>
+								<dd class="mono">{JSON.stringify(value)}</dd>
+							{/each}
+							{#if node.value}
+								<dt>{WORDS.value}</dt>
+								<dd><pre>{JSON.stringify(node.value, null, 1)}</pre></dd>
+							{/if}
+							{#if node.hash}
+								<dt>{WORDS.hash}</dt>
+								<dd class="mono" title={node.hash}>{node.hash.slice(0, 16)}…</dd>
+							{/if}
+						</dl>
+					</section>
 				{/if}
 			</div>
 		{/if}
-		{#if opened}
-			<div class="muted small" data-testid="viewer-opened">napari opens on this machine: it can take a few seconds.</div>
-		{/if}
-	</header>
-	{#if node.ghost || mark || (removable && cascade) || lineage || attributes || node.provenance}
-		<div class="body" bind:this={body}>
-			{#if removable && cascade}
-				<div class="confirm">
-					<div>
-						The delete removes {cascade.length} nodes: this node, each node inside it, each node that
-						a job created from it, and the other nodes of their jobs.
-					</div>
-					<div class="list mono">
-						{#each cascade.slice(0, 12) as ref}<div>{where(ref)}</div>{/each}
-						{#if cascade.length > 12}<div>… and {cascade.length - 12} more</div>{/if}
-					</div>
-					<div class="row">
-						<button class="danger solid" disabled={Boolean(page.busy) || Boolean(page.working)} onclick={confirmDelete}
-							>Delete {cascade.length} nodes</button
-						>
-						<button class="quiet" onclick={() => (cascade = null)}>{ACTIONS.cancel}</button>
-					</div>
-				</div>
-			{/if}
-			{#if node.ghost}
-				<div class="note accent" data-testid="node-coming">
-					This node does not exist yet. The next run creates it{node.ready
-						? ''
-						: ', after the job that its job waits for'}.
-				</div>
-			{:else if mark}
-				<div class="note {mark.tone}" data-testid="node-mark" data-state={mark.state ?? null}>{mark.title}</div>
-			{/if}
-			{#if lineage}
-				<div class="part">
-					<h4>{WORDS.lineage}</h4>
-					<dl>
-						{#if node.owner}
-							<dt>{isScan ? WORDS.scan : WORDS.step}</dt>
-							<dd>
-								{#if inWorkflow(node.owner)}
-									<button class="link" data-testid="node-step" onclick={() => select({ step: node.owner }, { link: true })}
-										>{node.owner}</button
+
+		<div class="column side">
+			{#if madeHere}
+				<section class="box" data-testid="node-made">
+					<div class="box-head"><h3>{NODE_VIEW.madeBy}</h3></div>
+					<div class="box-body">
+						{#if makerName}
+							<div class="line">
+								<span class="maker"><span class="square small-square" style:background={colour} aria-hidden="true"
+									></span><strong>{makerName}</strong></span
+								>
+								<span class="grow"></span>
+								{#if makerId}
+									<LinkButton data-testid="node-step" data-step={makerId} onclick={() => select({ step: makerId }, { link: true })}
+										>{isScan ? NODE_VIEW.openScan : NODE_VIEW.openStep}</LinkButton
 									>
-								{:else}
-									{node.owner}
 								{/if}
-								{#if node.output}<span class="muted"> · output {node.output}</span>{/if}
-							</dd>
+							</div>
 						{/if}
 						{#if node.job_mark}
-							<dt>{isScan ? WORDS.probe : WORDS.run}</dt>
-							<dd>
+							<div class="line">
 								{#if run}
-									<button class="link" data-testid="node-run" title={RUN_EXTRA.nodeRunTitle} onclick={showRun}
-										>{RUN_EXTRA.nodeRun(run.number)}</button
+									<span class="muted">{NODE_VIEW.run} {run.number} · {when(run.ended ?? run.started)}</span>
+									<span class="grow"></span>
+									<LinkButton
+										data-testid="node-run"
+										title={NODE_VIEW.logTitle}
+										onclick={() => openRun(run.run, { job: node.job_mark.job, link: true })}>{NODE_VIEW.log}</LinkButton
 									>
 								{:else if isScan}
-									<span class="mono" title="probe {node.job_mark.run}">{node.job_mark.run.slice(0, 8)}…</span>
+									<span class="muted mono" title="probe {node.job_mark.run}">{WORDS.probe} · {node.job_mark.run.slice(0, 8)}…</span>
 								{:else}
-									<span class="mono" title="run {node.job_mark.run}, job {node.job_mark.job}"
-										>{node.job_mark.run.slice(0, 8)}…</span
+									<span class="muted mono" title="run {node.job_mark.run}, job {node.job_mark.job}"
+										>{WORDS.run} {node.job_mark.run.slice(0, 8)}…</span
 									>
 								{/if}
-							</dd>
+							</div>
 						{/if}
-						{#if node.provenance}
-							<dt>{WORDS.task}</dt>
-							<dd>{node.provenance.task.package} · {node.provenance.task.name} {node.provenance.task.version}</dd>
+						{#if parameters?.length}
+							<table class="facts-table" data-testid="node-parameters">
+								<thead>
+									<tr><th>{NODE_VIEW.parameter}</th><th class="num">{run ? `${NODE_VIEW.run} ${run.number}` : WORDS.parameters}</th></tr>
+								</thead>
+								<tbody>
+									{#each parameters as [name, value]}
+										<tr>
+											<td class="mono">{name}</td>
+											<td class="num">
+												{#if plain(value)}
+													<span class="mono">{JSON.stringify(value)}</span>
+												{:else}
+													<pre>{JSON.stringify(value, null, 1)}</pre>
+												{/if}
+											</td>
+										</tr>
+									{/each}
+								</tbody>
+							</table>
+						{:else if node.provenance && given !== undefined && !parameters}
+							<pre>{JSON.stringify(given, null, 1)}</pre>
 						{/if}
 						{#if from.length}
-							<dt>{WORDS.madeFrom}</dt>
-							<dd class="links" data-testid="node-from">
-								{#each from.slice(0, 8) as one}
-									<div>
-										<span class="muted">{one.name}</span>
-										{#if has(nodeKey(one))}
-											<button class="link mono" onclick={() => select({ node: nodeKey(one) }, { link: true })}
-												>{where(one)}</button
-											>
-										{:else}
-											<span class="mono">{where(one)}</span>
-										{/if}
-									</div>
-								{/each}
-								{#if from.length > 8}<div class="muted">… and {from.length - 8} more</div>{/if}
-							</dd>
+							<table class="facts-table" data-testid="node-from">
+								<thead>
+									<tr><th>{NODE_VIEW.input}</th><th class="num">{NODE_VIEW.nextRun}</th></tr>
+								</thead>
+								<tbody>
+									{#each from.slice(0, 8) as one}
+										{@const mark = marks.get(nodeKey(one))}
+										<tr class:again={mark?.state === 'rerun'}>
+											<td>
+												<div class="muted small">{one.name}</div>
+												{#if has(nodeKey(one))}
+													<LinkButton class="mono" onclick={() => showNode(one)}>{where(one)}</LinkButton>
+												{:else}
+													<span class="mono">{where(one)}</span>
+												{/if}
+											</td>
+											<td class="num nowrap">
+												{#if mark}
+													<span class="fate" style={fateColours(mark)} title={mark.title}>{fateWord(mark)}</span>
+												{:else if has(nodeKey(one))}
+													<StateChip state="exists" quiet>{NODE_VIEW.exists}</StateChip>
+												{/if}
+											</td>
+										</tr>
+									{/each}
+								</tbody>
+							</table>
+							{#if from.length > 8}<div class="muted">… and {from.length - 8} more</div>{/if}
 						{/if}
-						{#if takers.length}
-							<dt>{WORDS.takenBy}</dt>
-							<dd class="links" data-testid="node-takers">
-								{#each takers as one}
-									<div>
-										<button class="link" onclick={() => select({ step: one.step }, { link: true })}>{one.step}</button>
-										<span class="muted">as {one.argument}</span>
-									</div>
-								{/each}
-							</dd>
-						{/if}
-					</dl>
-				</div>
+					</div>
+				</section>
 			{/if}
-			{#if attributes}
-				<div class="part">
-					<h4>{WORDS.attributes}</h4>
-					<dl>
-						{#each values as [name, value]}
-							<dt>{name}</dt>
-							<dd class="mono">{JSON.stringify(value)}</dd>
-						{/each}
-						{#if node.value}
-							<dt>{WORDS.value}</dt>
-							<dd><pre>{JSON.stringify(node.value, null, 1)}</pre></dd>
-						{/if}
-						{#if node.hash}
-							<dt>{WORDS.hash}</dt>
-							<dd class="mono" title={node.hash}>{node.hash.slice(0, 16)}…</dd>
-						{/if}
-					</dl>
-				</div>
-			{/if}
-			{#if node.provenance}
-				<div class="part">
-					<h4>{WORDS.parameters}</h4>
-					{#if parameters?.length}
-						<dl>
-							{#each parameters as [name, value]}
-								<dt>{name}</dt>
-								<dd>
-									{#if plain(value)}
-										<span class="mono">{JSON.stringify(value)}</span>
-									{:else}
-										<pre>{JSON.stringify(value, null, 1)}</pre>
-									{/if}
-								</dd>
-							{/each}
-						</dl>
-					{:else}
-						<pre>{JSON.stringify(given, null, 1)}</pre>
-					{/if}
-				</div>
+
+			{#if fate || run}
+				<section class="box" data-testid="node-runs">
+					<div class="box-head"><h3>{NODE_VIEW.runs}</h3></div>
+					<table class="runs">
+						<thead>
+							<tr><th>{NODE_VIEW.run}</th><th>{NODE_VIEW.when}</th><th class="num">{NODE_VIEW.state}</th></tr>
+						</thead>
+						<tbody>
+							{#if fate}
+								<tr class="next" data-testid="node-next-run" data-state={fate.state ?? null}>
+									<td><strong>{NODE_VIEW.nextRun}</strong></td>
+									<td class="muted">{NODE_VIEW.notStarted}</td>
+									<td class="num"><span class="fate" style={fateColours(fate)} title={fate.title}>{fateWord(fate)}</span></td>
+								</tr>
+							{/if}
+							{#if run}
+								<tr data-testid="node-last-run" data-run={run.run}>
+									<td><LinkButton onclick={() => openRun(run.run, { link: true })}>{NODE_VIEW.run} {run.number}</LinkButton></td>
+									<td>{when(run.ended ?? run.started)}</td>
+									<td class="num"
+										><span class="state {run.error ? 'refuse' : TONE[run.state]}" data-state={runStateOf(run)}
+											>{runStateLabel(run)}</span
+										></td
+									>
+								</tr>
+							{/if}
+						</tbody>
+					</table>
+				</section>
 			{/if}
 		</div>
-	{/if}
+	</div>
 </section>
 
 <style>
-	/* The head stays in place: the name of the node and what the user can do with it.
-	   The facts of the record scroll below it. */
+	/* The record, as the other views of the centre: a head, a strip of facts, and
+	   boxes in two columns that go one under the other in a narrow centre. */
 	.detail {
-		flex: 0 1 auto;
-		min-height: 0;
 		display: flex;
 		flex-direction: column;
+		gap: 14px;
+		min-width: 0;
 	}
 	.head {
-		flex: none;
-		display: flex;
-		flex-direction: column;
-		gap: 6px;
-		padding: 10px 12px;
-	}
-	.title {
 		display: flex;
 		align-items: center;
-		gap: 6px;
-		min-width: 0;
+		flex-wrap: wrap;
+		gap: 8px 12px;
+		min-height: 30px;
 	}
-	h3 {
+	.name {
+		display: inline-flex;
+		align-items: center;
+		gap: 10px;
+		min-width: 0;
+		font-size: 21px;
+		font-weight: var(--weight-title);
+		letter-spacing: -0.01em;
+		line-height: 1.1;
+		overflow-wrap: anywhere;
+	}
+	.name .mono {
 		font-family: var(--mono);
-		min-width: 0;
-		overflow-wrap: anywhere;
+		font-size: inherit;
 	}
-	.title .chip {
+	.square {
 		flex: none;
+		width: 14px;
+		height: 14px;
+		border-radius: 2px;
 	}
-	.close {
-		flex: none;
-		margin: -2px -5px -2px 0;
-		font-size: 15px;
-		line-height: 1.2;
+	.small-square {
+		width: 9px;
+		height: 9px;
 	}
-	.path {
-		margin-top: -4px;
-		color: var(--muted);
-		overflow-wrap: anywhere;
+	.exists {
+		color: var(--ok);
+		font-weight: var(--weight-bold);
+		white-space: nowrap;
+	}
+	/* What the next run does: its word, dark, on the pale of its state with its line
+	   (`stateColours`): "made again" is the pale blue of what runs next. */
+	.fate {
+		padding: 1px 7px;
+		border-radius: 4px;
+		border: 1px solid var(--strong, var(--edge));
+		background: var(--soft, var(--band));
+		font-weight: var(--weight-bold);
+		white-space: nowrap;
 	}
 	.actions {
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
 		gap: 6px 8px;
-		margin-top: 2px;
-		font-size: 12px;
 	}
-	.actions button,
-	.actions a {
-		padding: 2px 8px;
-	}
-	.open {
-		display: flex;
+	.actions a,
+	.actions button {
+		height: 28px;
+		display: inline-flex;
 		align-items: center;
-		gap: 6px;
+		padding: 0 11px;
 	}
-	/* The viewers, as one control of two parts. */
-	.pair {
-		display: flex;
-	}
-	.pair > * {
-		border-radius: 0;
-	}
-	.pair > * + * {
-		margin-left: -1px;
-	}
-	.pair > :first-child {
-		border-top-left-radius: 6px;
-		border-bottom-left-radius: 6px;
-	}
-	.pair > :last-child {
-		border-top-right-radius: 6px;
-		border-bottom-right-radius: 6px;
-	}
-	/* The border and the ring of one part are whole, over the part beside it. */
-	.pair > :hover,
-	.pair > :focus-visible {
-		position: relative;
-		z-index: 1;
-	}
-	/* A link that opens a window of the browser. */
-	.out {
-		margin-left: 4px;
-		color: var(--muted);
-		font-size: 11px;
-	}
-	/* Its words end where the cross of the head ends. */
 	.actions .remove {
-		margin: 0 -6px 0 auto;
-		padding: 2px 6px;
+		padding: 0 6px;
 		color: var(--refuse);
 	}
 	.remove:hover:not(:disabled) {
@@ -426,44 +485,11 @@
 		border-color: var(--refuse);
 		background: var(--refuse-soft);
 	}
-	.body {
-		flex: 0 1 auto;
-		min-height: 48px;
-		overflow: auto;
-		display: flex;
-		flex-direction: column;
-		gap: 10px;
-		padding: 10px 12px 12px;
-		border-top: 1px solid var(--line);
-	}
-	.body > * {
-		flex: none;
-	}
 	.note {
-		border-left: 3px solid var(--line);
+		border-left: 3px solid var(--accent);
 		border-radius: 0 6px 6px 0;
-		background: var(--page);
-		padding: 5px 10px;
-		font-size: 12px;
-	}
-	.note.accent {
-		border-color: var(--accent);
 		background: var(--accent-soft);
-	}
-	.note.ok {
-		border-color: var(--ok);
-		background: var(--ok-soft);
-	}
-	.note.warn {
-		border-color: var(--warn);
-		background: var(--warn-soft);
-	}
-	.note.refuse {
-		border-color: var(--refuse);
-		background: var(--refuse-soft);
-	}
-	.note.temp {
-		border-color: var(--temp);
+		padding: 5px 10px;
 	}
 	.confirm {
 		display: flex;
@@ -494,24 +520,154 @@
 		border-color: var(--refuse);
 		filter: brightness(0.92);
 	}
-	.part {
+	/* The strip of facts: a label in small capitals over a value, as in the workflow
+	   view. The line between two is the strip under them, through a gap. */
+	.facts {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 1px;
+		overflow: hidden;
+		border: 1px solid var(--line);
+		border-radius: var(--radius);
+		background: var(--line);
+	}
+	.fact {
+		flex: 1 1 150px;
 		display: flex;
 		flex-direction: column;
-		gap: 5px;
+		gap: 3px;
+		padding: 10px 14px;
+		background: var(--card);
+		min-width: 0;
 	}
-	h4 {
-		margin: 0;
-		font-size: var(--text-sm);
+	.fact.wide {
+		flex: 2.6 1 330px;
+	}
+	.label {
+		font-size: var(--text-xs);
 		font-weight: var(--weight-bold);
-		color: var(--ink-2);
+		letter-spacing: 0.06em;
+		text-transform: uppercase;
+		color: var(--muted);
 	}
-	.part + .part {
-		border-top: 1px solid var(--line);
-		padding-top: 9px;
+	.path {
+		font-size: var(--text-sm);
+		overflow-wrap: anywhere;
 	}
-	/* The values of the parts start on one line. A long name of an attribute or of a
-	   parameter, which is of the data, takes the room that it needs. */
-	dl {
+	.maker {
+		display: inline-flex;
+		align-items: center;
+		gap: 7px;
+	}
+	.maker strong {
+		font-weight: var(--weight-bold);
+	}
+	/* The preview at the left, what made the node and its runs at the right. */
+	.columns {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: flex-start;
+		gap: 14px;
+	}
+	.column {
+		display: flex;
+		flex-direction: column;
+		gap: 14px;
+		min-width: 0;
+	}
+	.column.main {
+		flex: 3 1 400px;
+	}
+	.column.side {
+		flex: 2 1 300px;
+	}
+	.box {
+		border: 1px solid var(--line);
+		border-radius: var(--radius);
+		background: var(--card);
+		min-width: 0;
+	}
+	.box-head {
+		display: flex;
+		align-items: center;
+		height: 36px;
+		padding: 0 14px;
+		border-bottom: 1px solid var(--line);
+	}
+	.box-head h3 {
+		font-size: var(--text-md);
+		font-weight: var(--weight-title);
+	}
+	.box-body {
+		display: flex;
+		flex-direction: column;
+		gap: 8px;
+		padding: 12px 14px;
+		min-width: 0;
+	}
+	.line {
+		display: flex;
+		align-items: baseline;
+		gap: 10px;
+		min-width: 0;
+	}
+	.links {
+		gap: 3px;
+	}
+	/* The tables of the boxes: the head in small capitals, as T5 and T6 write it. */
+	table th {
+		font-size: var(--text-xs);
+		font-weight: var(--weight-bold);
+		letter-spacing: 0.06em;
+		text-transform: uppercase;
+		color: var(--muted);
+	}
+	.facts-table th,
+	.facts-table td {
+		padding: 6px 0;
+	}
+	.facts-table th + th,
+	.facts-table td + td {
+		padding-left: 10px;
+	}
+	.facts-table td {
+		overflow-wrap: anywhere;
+	}
+	/* An input that the next run makes again: the pale blue of what runs next. */
+	tr.again td {
+		background: var(--accent-soft);
+	}
+	.runs th,
+	.runs td {
+		padding: 7px 14px;
+	}
+	.runs td:first-child,
+	.runs td:last-child {
+		white-space: nowrap;
+	}
+	.runs th + th,
+	.runs td + td {
+		padding-left: 0;
+	}
+	.runs tr.next td {
+		background: var(--accent-soft);
+	}
+	.state {
+		font-weight: var(--weight-bold);
+	}
+	.state.ok {
+		color: var(--ok);
+	}
+	.state.warn {
+		color: var(--warn);
+	}
+	.state.refuse {
+		color: var(--refuse);
+	}
+	.nowrap {
+		white-space: nowrap;
+	}
+	dl.record {
 		display: grid;
 		grid-template-columns: fit-content(45%) minmax(0, 1fr);
 		align-items: baseline;
@@ -528,22 +684,5 @@
 		margin: 0;
 		min-width: 0;
 		overflow-wrap: anywhere;
-	}
-	.links {
-		display: flex;
-		flex-direction: column;
-		gap: 1px;
-	}
-	.link {
-		border: none;
-		border-radius: 0;
-		background: none;
-		padding: 0;
-		color: var(--accent);
-		text-align: left;
-		cursor: pointer;
-	}
-	.link:hover {
-		text-decoration: underline;
 	}
 </style>

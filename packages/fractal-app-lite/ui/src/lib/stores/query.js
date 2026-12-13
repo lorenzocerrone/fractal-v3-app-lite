@@ -1,6 +1,7 @@
 // The selection of the workspace as the query of its address: what the centre shows,
 // and the step, the node, the run, the job and the comparison on the page. Pure
 // functions, with tests for `node --test`.
+import { madeBy } from '../workspace/made.js';
 
 // `show` says what the centre shows. The other keys are the memory of each kind: a
 // node in the centre keeps the step, so "back to the step" finds it. `with` holds
@@ -71,11 +72,17 @@ export function centreOf(selection, filled, step = selection.step) {
  * What is related to the centre: the steps and the nodes (by their keys) that the
  * side panes mark. The step that made the node in the centre; for a comparison, its
  * two sides and the steps that made them. `nodes`: the node records of the dataset;
- * `comparisons`: the comparisons that the page holds.
+ * `comparisons`: the comparisons that the page holds; `steps`: the steps of the
+ * workflow, which tell the step of a node that has no owner (`madeBy`).
  */
-export function relatedOf(centre, { nodes = [], comparisons = [] } = {}) {
+export function relatedOf(centre, { nodes = [], comparisons = [], steps = [] } = {}) {
 	const related = { steps: [], nodes: [] };
-	const owner = (key) => nodes.find((one) => nodeKey(one) === key)?.owner;
+	const owner = (key) => {
+		const node = nodes.find((one) => nodeKey(one) === key);
+		if (node?.owner) return node.owner;
+		const at = node ? madeBy(node, steps) : -1;
+		return at < 0 ? undefined : steps[at].id;
+	};
 	const add = (list, value) => value && !list.includes(value) && list.push(value);
 	if (centre.kind === 'node' && centre.id) add(related.steps, owner(centre.id));
 	if (centre.kind === 'comparison' && centre.id) {
