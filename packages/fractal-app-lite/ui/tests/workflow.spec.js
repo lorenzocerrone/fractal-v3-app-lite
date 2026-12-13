@@ -12,7 +12,7 @@ const slow = (on) => (on ? writeFileSync(join(home, 'slow'), '') : rmSync(join(h
 test.afterEach(() => slow(false));
 
 const centre = (page) => page.getByTestId('centre');
-const planRowIn = (view, step) => view.getByTestId('plan').locator(`tbody tr:has(td.step:text-is("${step}"))`);
+const planRowIn = (view, step) => view.getByTestId('plan').locator(`tbody tr:has([data-testid="plan-step"]:text-is("${step}"))`);
 
 test('the title of the outline and the count on the Run button show the workflow, its graph and its plan', async ({
 	page,
@@ -56,8 +56,15 @@ test('the title of the outline and the count on the Run button show the workflow
 	await page.keyboard.press('Enter');
 	await expect(centre(page)).toHaveAttribute('data-show', 'workflow');
 
-	// A row of the plan puts its step in the editor.
-	await planRowIn(view, 'segment').click();
+	// A row of the plan puts its step in the editor; with the keyboard, its name.
+	await planRowIn(view, 'measure').click();
+	await expect(centre(page)).toHaveAttribute('data-show', 'step');
+	await expect(page).toHaveURL(/\?step=measure$/);
+	await openWorkflow(page);
+	await planRowIn(view, 'convert').getByTestId('plan-step').focus();
+	await page.keyboard.press('Tab');
+	await expect(planRowIn(view, 'segment').getByTestId('plan-step')).toBeFocused();
+	await page.keyboard.press('Enter');
 	await expect(centre(page)).toHaveAttribute('data-show', 'step');
 	await expect(page).toHaveURL(/\?step=segment$/);
 
@@ -90,6 +97,14 @@ test('after a run, a count of jobs has its time, from the times of the jobs of t
 	await expect(view.getByTestId('fact-last')).toBeVisible();
 	await expect(view.getByTestId('fact-since')).toHaveAttribute('data-count', '1');
 	await expect(view.getByTestId('fact-exist')).toHaveAttribute('data-count', /^[1-9]\d*$/);
+	// While a run goes on, the last run is still the one that ended, as for "since".
+	slow(true);
+	const { run } = await api.post(`/datasets/${name}/runs`);
+	await expect(view.getByTestId('plan-during-run')).toBeVisible();
+	await expect(view.getByTestId('fact-last')).not.toHaveAttribute('data-run', run);
+	await expect(view.getByTestId('fact-since')).toHaveAttribute('data-count', '1');
+	slow(false);
+	await expect(view.getByTestId('plan-during-run')).toHaveCount(0, { timeout: 120_000 });
 });
 
 test('a plan shown while a run goes on says so', async ({ page, request }) => {
