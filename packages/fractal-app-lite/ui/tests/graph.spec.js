@@ -3,7 +3,7 @@
 import { test, expect } from '@playwright/test';
 import { readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { demo, openProject } from './helpers.js';
+import { demo, openProject, openWorkflow } from './helpers.js';
 
 // `slow`: each example task waits two seconds (`playwright.config.js`).
 const slow = (on) => {
@@ -36,7 +36,7 @@ test('the edges of the graph: their type, their argument, their problems, and a 
 	});
 	expect(colours.have).toBe(colours.want);
 	const toRunCount = await toRun.getAttribute('data-count');
-	await page.getByTestId('outline-view').locator('[data-value="graph"]').click();
+	await openWorkflow(page);
 
 	// The demo reads the image of convert twice, and the label of segment and the
 	// table of measure through secondary arguments.
@@ -72,12 +72,13 @@ test('the edges of the graph: their type, their argument, their problems, and a 
 		await expect(legend.locator(`[data-key="${key}"]`)).toBeVisible();
 	}
 
-	// A card takes the focus, and Enter selects it: the dark border of the selected.
+	// A card takes the focus, and Enter puts its step in the editor; the title of the
+	// outline brings the workflow back.
 	await box('segment').focus();
 	await page.keyboard.press('Enter');
 	await expect(page).toHaveURL(/\?step=segment$/);
-	await expect(box('segment')).toHaveClass(/open/);
-	await expect(box('segment')).toHaveAttribute('aria-current', 'true');
+	await expect(page.getByTestId('centre')).toHaveAttribute('data-show', 'step');
+	await openWorkflow(page);
 
 	// A hover gives the words of the edge, and dims what is not in its lineage.
 	await label.locator('.head').hover();
@@ -112,6 +113,7 @@ test('the edges of the graph: their type, their argument, their problems, and a 
 		.locator('select')
 		.filter({ has: page.locator('option[value="ancestor_of"]') })
 		.selectOption('ancestor_of');
+	await openWorkflow(page);
 	await expect(label.locator('.badge.warn')).toBeVisible();
 	await label.focus();
 	await expect(tip.getByTestId('dag-tip-problem')).toHaveAttribute('data-level', 'warn');
@@ -127,7 +129,7 @@ test('the graph during a run and after it: done of total, then what exists', asy
 	const name = 'graph-run';
 	const api = await demo(request, name);
 	await openProject(page, name);
-	await page.getByTestId('outline-view').locator('[data-value="graph"]').click();
+	await openWorkflow(page);
 	const box = (step) => page.locator(`[data-testid="dag-node"][data-step="${step}"]`);
 	await expect(page.getByTestId('dag-legend').locator('[data-key="next"]')).toBeVisible();
 	// The place of a card: the same before, during and after the run, whose cards
@@ -167,7 +169,7 @@ test('after a run with failures, a card says its failed jobs with the rest, cut 
 	const { run } = await api.post(`/datasets/${name}/runs`);
 	await expect.poll(async () => (await api.get(`/runs/${run}`)).state, { timeout: 120_000 }).not.toBe('active');
 	await openProject(page, name);
-	await page.getByTestId('outline-view').locator('[data-value="graph"]').click();
+	await openWorkflow(page);
 	const convert = page.locator('[data-testid="dag-node"][data-step="convert"]');
 	const failed = convert.getByTestId('dag-failed');
 	await expect(failed).toHaveAttribute('data-count', '1');
