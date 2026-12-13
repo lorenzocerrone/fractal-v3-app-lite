@@ -87,10 +87,14 @@
 		border: none;
 		background: none;
 		padding: 0;
-		color: var(--accent);
+		color: var(--ink);
+		font-weight: var(--weight-bold);
+		text-decoration: underline;
+		text-decoration-color: color-mix(in srgb, var(--muted) 60%, var(--card));
+		text-underline-offset: 3px;
 		cursor: pointer;
 	}
 	.link:hover {
-		text-decoration: underline;
+		text-decoration-color: var(--ink);
 	}
 </style>
