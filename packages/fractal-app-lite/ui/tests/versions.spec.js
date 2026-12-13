@@ -1,9 +1,9 @@
-// The named versions of the workflow, in the page: a person saves one, an agent saves
-// one, a run keeps one; each says who made it and what changed since it, and a
-// restore is a write of the workflow that undo takes back. And when an agent asks the
-// person to compare two results, the page offers to open the comparison.
+// The named versions of the workflow, in the history: a person saves one, an agent
+// saves one, a run keeps one; each says who made it and how many changes there are
+// since, and a restore is a write of the workflow that undo takes back. And when an
+// agent asks the person to compare two results, the page offers to open the comparison.
 import { test, expect } from '@playwright/test';
-import { demo, finishRun, openProject, dropFocus } from './helpers.js';
+import { demo, finishRun, openProject, dropFocus, show } from './helpers.js';
 
 /** The requests of an agent: each one says its name, and a write says the revision
  * that it read. */
@@ -39,16 +39,16 @@ const stored = async (request, name) => (await request.get(`/api/datasets/${name
 const threshold = (workflow) => workflow.steps.find((one) => one.id === 'segment').parameters.threshold;
 const setThreshold = (value) => (workflow) => (workflow.steps.find((one) => one.id === 'segment').parameters.threshold = value);
 
-const panel = (page) => page.getByTestId('versions');
-const version = (page, text) => panel(page).getByTestId('version').filter({ hasText: text });
+const list = (page) => page.getByTestId('history-view');
+const version = (page, text) => list(page).locator('[data-testid="history-row"][data-kind="version"]').filter({ hasText: text });
 
-async function openVersions(page) {
-	await page.getByTestId('versions-rail').click();
-	await expect(panel(page)).toBeVisible();
+async function openHistory(page) {
+	await show(page, 'history');
+	await expect(list(page)).toBeVisible();
 }
 
 async function saveVersion(page, name) {
-	await panel(page).getByTestId('save-version').click();
+	await list(page).getByTestId('save-version').click();
 	await page.getByTestId('version-name').fill(name);
 	await page.getByTestId('version-save').click();
 	await expect(page.getByTestId('version-form')).toHaveCount(0);
@@ -60,66 +60,65 @@ test('a person and an agent save versions, each says what changed since, and a r
 	const claude = await agent(request, name);
 	await openProject(page, name);
 
-	await openVersions(page);
-	await expect(panel(page).getByTestId('versions-empty')).toBeVisible();
+	await openHistory(page);
+	await expect(list(page).getByTestId('history-empty')).toBeVisible();
 
 	// The person keeps the workflow before the experiment.
 	const before = threshold(await stored(request, name));
 	await saveVersion(page, 'Before the trials');
-	await expect(version(page, 'Before the trials')).toHaveAttribute('data-kind', 'person');
-	await expect(version(page, 'Before the trials')).toHaveAttribute('data-same', 'true');
+	await expect(version(page, 'Before the trials').getByTestId('history-by')).toHaveAttribute('data-kind', 'person');
+	await expect(version(page, 'Before the trials')).toHaveAttribute('data-against', '0');
 
-	// The agent changes the threshold and keeps its version: the open panel has it,
+	// The agent changes the threshold and keeps its version: the open history has it,
 	// with the name of the agent, and the version of the person has one change since.
 	await claude.write(setThreshold(0.42));
 	await claude.save('Threshold 0.42');
 	const theirs = version(page, 'Threshold 0.42');
-	await expect(theirs).toHaveAttribute('data-kind', 'agent');
-	await expect(theirs.getByTestId('version-mark')).toHaveText('Claude');
-	await expect(theirs).toHaveAttribute('data-same', 'true');
+	await expect(theirs.getByTestId('history-by')).toHaveAttribute('data-kind', 'agent');
+	await expect(theirs.getByTestId('history-by')).toHaveText('Claude');
+	await expect(theirs).toHaveAttribute('data-against', '0');
 	const mine = version(page, 'Before the trials');
-	await expect(mine).toHaveAttribute('data-same', 'false');
-	await expect(mine.getByTestId('version-changes')).toHaveAttribute('data-count', '1');
-	await mine.getByTestId('version-changes').click();
-	await expect(mine.getByTestId('version-since')).toContainText('threshold');
-	await expect(mine.getByTestId('version-since')).toContainText('0.42');
+	await expect(mine).toHaveAttribute('data-against', '1');
 	// The newest first.
-	await expect(panel(page).getByTestId('version').first()).toHaveAttribute('data-kind', 'agent');
+	await expect(list(page).getByTestId('history-row').first()).toContainText('Threshold 0.42');
+
+	// A row of a version opens its changes against now, which say the threshold.
+	await mine.click();
+	const view = page.getByTestId('changes-view');
+	await expect(page.getByTestId('centre')).toHaveAttribute('data-show', 'changes');
+	const row = view.locator('[data-testid="change-row"][data-what="threshold"]');
+	await expect(row.locator('.after')).toHaveText('0.42');
 
 	// Restore: the server holds the version of the person, and the agent's is now the one that differs.
-	await mine.getByTestId('version-restore').click();
+	await view.getByTestId('restore').click();
 	await expect.poll(async () => threshold(await stored(request, name))).toBe(before);
-	await expect(mine).toHaveAttribute('data-same', 'true');
-	await expect(theirs).toHaveAttribute('data-same', 'false');
+	await expect(view).toHaveAttribute('data-count', '0');
+	await expect(page.getByTestId('restore-done')).toBeVisible();
 
 	// Undo takes the restore back, and the page saves it.
 	await dropFocus(page);
 	await page.keyboard.press('Control+z');
 	await expect.poll(async () => threshold(await stored(request, name))).toBe(0.42);
-	await expect(theirs).toHaveAttribute('data-same', 'true');
+	await expect(view).toHaveAttribute('data-count', '1');
 
-	// The panel closes, and opens again with the same list.
-	await page.getByTestId('versions-close').click();
-	await expect(panel(page)).toHaveCount(0);
-	await openVersions(page);
-	await expect(panel(page).getByTestId('version')).toHaveCount(2);
-
-	// Escape closes the panel that the rail opened, and the keyboard is on the rail again.
-	await page.keyboard.press('Escape');
-	await expect(panel(page)).toHaveCount(0);
-	await expect(page.getByTestId('versions-rail')).toBeFocused();
+	// The history lists both, and the version of the agent is the same as now again.
+	await page.goBack();
+	await expect(page.getByTestId('centre')).toHaveAttribute('data-show', 'history');
+	await expect(list(page).getByTestId('history-row')).toHaveCount(2);
+	await expect(theirs).toHaveAttribute('data-against', '0');
 });
 
-test('the copy of a run is a version, marked as the run', async ({ page, request }) => {
+test('the copy of a run is the row of the run', async ({ page, request }) => {
 	const name = 'versions-run';
 	const api = await demo(request, name);
 	await finishRun(api, name);
 	await openProject(page, name);
-	await openVersions(page);
-	const copy = panel(page).locator('[data-testid="version"][data-kind="run"]');
-	await expect(copy).toHaveCount(1);
-	await expect(copy).toHaveAttribute('data-id', /^run-/);
-	await expect(copy).toHaveAttribute('data-same', 'true');
+	await openHistory(page);
+	const rows = list(page).getByTestId('history-row');
+	await expect(rows).toHaveCount(1);
+	await expect(rows).toHaveAttribute('data-kind', 'run');
+	await expect(rows).toHaveAttribute('data-id', /^run-/);
+	await expect(rows).toHaveAttribute('data-against', '0');
 });
 
 test('the page offers the comparison that an agent opened, until the person chooses', async ({ page, request }) => {
