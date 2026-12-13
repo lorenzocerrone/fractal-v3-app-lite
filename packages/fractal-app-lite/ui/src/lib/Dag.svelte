@@ -40,7 +40,8 @@
 	const HEIGHT = 64;
 	const SIZE = { width: WIDTH, height: HEIGHT, row: HEIGHT + 34 };
 	const TYPES = ['image', 'label', 'table'];
-	// The shapes at the end of an edge: half their size, and the badge above them.
+	// Half the size of the shape at the end of an edge: it sits on the card, and the
+	// badge of a problem above it.
 	const END = 4.5;
 
 	// The shape, and its layout: the layout runs again only when the shape changes
