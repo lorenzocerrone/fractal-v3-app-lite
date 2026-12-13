@@ -1,10 +1,13 @@
 // A layered drawing of a graph that has no cycle (Sugiyama): the ranks go down the
-// page, an edge that spans more ranks passes through a lane of its own, the order
-// inside a rank cuts the crossings, and each node sits near the mean of the nodes
-// that it links to. Pure functions, with tests for `node --test`. The graphs of a
-// workflow have tens of nodes: the simple, quadratic steps are fast enough.
+// page, or to the right, an edge that spans more ranks passes through a lane of its
+// own, the order inside a rank cuts the crossings, and each node sits near the mean
+// of the nodes that it links to. Pure functions, with tests for `node --test`. The
+// graphs of a workflow have tens of nodes: the simple, quadratic steps are fast
+// enough.
 
-const DEFAULTS = { width: 118, height: 30, lane: 14, gap: 12, row: 56, margin: 8 };
+// `row`: from a rank to the next, down the page. `channel`: the room between two
+// ranks, to the right. `direction`: 'down' or 'right'.
+const DEFAULTS = { width: 118, height: 30, lane: 14, gap: 12, row: 56, channel: 48, margin: 8, direction: 'down' };
 
 /** The edges with no cycle: each edge that closes one is left out. A depth-first
  * walk, from the nodes in the order of the input, leaves out each edge that goes
@@ -137,13 +140,23 @@ function spread(wanted, space, weight = wanted.map(() => 1)) {
  * A drawing of the graph of `nodes` ({ id, ... }) and `edges` ({ from, to }), with
  * the sizes of `options` (see DEFAULTS). Gives each node with x and y (its top
  * left), each edge with `path` (an SVG path, from the bottom of `from` to the top
- * of `to`) and `end` (its last point, [x, y]), and the width and the height of
- * the drawing. An edge that names an unknown node, or that closes a cycle, is
- * left out.
+ * of `to`; to the right, from the right side of `from` to the left side of `to`)
+ * and `end` (its last point, [x, y]), and the width and the height of the drawing.
+ * An edge that names an unknown node, or that closes a cycle, is left out.
+ *
+ * To the right is not the drawing down turned by a quarter: the ranks are a box
+ * and a channel apart, and a node takes its height across them, not its width.
  */
 export function layout(nodes, edges, options = {}) {
 	const size = { ...DEFAULTS, ...options };
 	if (!nodes.length) return { nodes: [], edges: [], width: 2 * size.margin, height: 2 * size.margin };
+	// Below, "across" is along a rank and "along" from a rank to the next: x and y
+	// down the page, y and x to the right. `side`: the size of a node across;
+	// `depth`: its size along; `step`: from a rank to the next.
+	const right = size.direction === 'right';
+	const side = right ? size.height : size.width;
+	const depth = right ? size.width : size.height;
+	const step = right ? size.width + size.channel : size.row;
 	const ids = nodes.map((node) => node.id);
 	const known = new Set(ids);
 	const seen = new Set();
@@ -157,8 +170,8 @@ export function layout(nodes, edges, options = {}) {
 	const rank = ranks(ids, edges);
 
 	// The lanes: an edge that spans more ranks than one gets a dummy in each rank
-	// between its ends.
-	const width = new Map(ids.map((id) => [id, size.width]));
+	// between its ends. `width`: the size of each across.
+	const width = new Map(ids.map((id) => [id, side]));
 	const down = new Map(ids.map((id) => [id, []]));
 	const up = new Map(ids.map((id) => [id, []]));
 	const chains = edges.map((edge) => {
@@ -224,8 +237,8 @@ export function layout(nodes, edges, options = {}) {
 		for (const layer of ordered) settle(layer);
 		for (const layer of [...ordered].reverse()) settle(layer);
 	}
-	// A long edge runs straight down: its lanes at one place. Where its neighbours
-	// leave room, under the node above it or over the node below it (a bend less),
+	// A long edge runs straight: its lanes at one place. Where its neighbours leave
+	// room, in line with the node before it or with the node after it (a bend less),
 	// else at the mean of its lanes; where they do not, they move aside, in their
 	// order, and the lanes that run straight already move the least.
 	const index = new Map();
@@ -274,10 +287,12 @@ export function layout(nodes, edges, options = {}) {
 		.sort((one, two) => two.length - one.length);
 	for (let round = 0; round < 3; round++) for (const chain of long) straighten(chain);
 
-	const left = Math.min(...[...centre].map(([id, x]) => x - width.get(id) / 2));
-	const right = Math.max(...[...centre].map(([id, x]) => x + width.get(id) / 2));
-	const xOf = (id) => centre.get(id) - left + size.margin;
-	const yOf = (id) => rank.get(id) * size.row + size.margin;
+	const low = Math.min(...[...centre].map(([id, x]) => x - width.get(id) / 2));
+	const high = Math.max(...[...centre].map(([id, x]) => x + width.get(id) / 2));
+	// The centre of a node across, and the start of its rank along; a point by the two.
+	const acrossOf = (id) => centre.get(id) - low + size.margin;
+	const alongOf = (id) => rank.get(id) * step + size.margin;
+	const point = (across, along) => (right ? `${along},${across}` : `${across},${along}`);
 
 	// The ends of the edges of a node spread along its side, in the order of the
 	// nodes at their other ends.
@@ -285,9 +300,9 @@ export function layout(nodes, edges, options = {}) {
 		const found = new Map();
 		for (const id of ids) {
 			const list = links.get(id).toSorted((a, b) => centre.get(a) - centre.get(b));
-			const step = list.length > 1 ? Math.min(14, (size.width * 0.6) / (list.length - 1)) : 0;
+			const apart = list.length > 1 ? Math.min(14, (side * 0.6) / (list.length - 1)) : 0;
 			for (const [i, other] of list.entries()) {
-				found.set(pick(id, other), xOf(id) + (i - (list.length - 1) / 2) * step);
+				found.set(pick(id, other), acrossOf(id) + (i - (list.length - 1) / 2) * apart);
 			}
 		}
 		return found;
@@ -295,31 +310,38 @@ export function layout(nodes, edges, options = {}) {
 	const outPort = ports(down, (id, next) => `${id}\n${next}`);
 	const inPort = ports(up, (id, prior) => `${prior}\n${id}`);
 
-	const curve = (x1, y1, x2, y2) => {
-		const middle = (y1 + y2) / 2;
-		return `C${x1},${middle} ${x2},${middle} ${x2},${y2}`;
+	// From (a1, b1) to (a2, b2), across and along: it leaves and it arrives along.
+	const curve = (a1, b1, a2, b2) => {
+		const middle = (b1 + b2) / 2;
+		return `C${point(a1, middle)} ${point(a2, middle)} ${point(a2, b2)}`;
 	};
 	const paths = chains.map(({ edge, chain }) => {
 		const first = chain[0];
 		const last = chain.at(-1);
-		let x = outPort.get(`${first}\n${chain[1]}`);
-		let y = yOf(first) + size.height;
-		let path = `M${x},${y}`;
+		let a = outPort.get(`${first}\n${chain[1]}`);
+		let b = alongOf(first) + depth;
+		let path = `M${point(a, b)}`;
 		for (const dummy of chain.slice(1, -1)) {
-			const dx = xOf(dummy);
-			path += ` ${curve(x, y, dx, yOf(dummy))} L${dx},${yOf(dummy) + size.height}`;
-			x = dx;
-			y = yOf(dummy) + size.height;
+			const da = acrossOf(dummy);
+			path += ` ${curve(a, b, da, alongOf(dummy))} L${point(da, alongOf(dummy) + depth)}`;
+			a = da;
+			b = alongOf(dummy) + depth;
 		}
-		const end = [inPort.get(`${chain.at(-2)}\n${last}`), yOf(last)];
-		path += ` ${curve(x, y, ...end)}`;
-		return { ...edge, path, end };
+		const to = [inPort.get(`${chain.at(-2)}\n${last}`), alongOf(last)];
+		path += ` ${curve(a, b, ...to)}`;
+		return { ...edge, path, end: right ? [to[1], to[0]] : to };
 	});
 
+	const across = high - low + 2 * size.margin;
+	const along = layers.length * step - (step - depth) + 2 * size.margin;
 	return {
-		nodes: nodes.map((node) => ({ ...node, x: xOf(node.id) - size.width / 2, y: yOf(node.id) })),
+		nodes: nodes.map((node) => {
+			const a = acrossOf(node.id) - side / 2;
+			const b = alongOf(node.id);
+			return { ...node, x: right ? b : a, y: right ? a : b };
+		}),
 		edges: paths,
-		width: right - left + 2 * size.margin,
-		height: (layers.length ? layers.length * size.row - (size.row - size.height) : 0) + 2 * size.margin
+		width: right ? along : across,
+		height: right ? across : along
 	};
 }

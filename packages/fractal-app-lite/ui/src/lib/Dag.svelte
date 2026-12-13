@@ -28,7 +28,7 @@
 	// two workflows (board T8): a mark can be `{ mark, count }` ("changed · 2"), a step
 	// with no mark says "same", a scan with no mark says what it says, and no card says
 	// the next run. `removed`: the steps that it does not draw, for its legend.
-	// `direction`: the way of the ranks; only 'down' is drawn for now. `selected`: the
+	// `direction`: the way of the ranks, 'down' or 'right'. `selected`: the
 	// id of the scan or of the step in the editor. `onopen(step, argument)`: open the
 	// node argument of a step in the editor.
 	let {
@@ -45,6 +45,9 @@
 	const WIDTH = 118;
 	// The space between two ranks, under the tallest card.
 	const GAP = 34;
+	// The channel between two ranks, from the right side of a card to the left side of
+	// the next: the room of a curve, of the shape at its end and of a badge (T1).
+	const CHANNEL = 28;
 	const TYPES = ['image', 'label', 'table'];
 	// Half the size of the shape at the end of an edge: it sits on the card, and the
 	// badge of a problem above it.
@@ -103,7 +106,9 @@
 	// of a value or each live update.
 	const found = $derived(graphEdges(workflow));
 	const shape = $derived(graphShape(workflow, found));
-	const drawn = $derived(drawShape(shape, { width: WIDTH, height, row: height + GAP }));
+	const drawn = $derived(drawShape(shape, { width: WIDTH, height, row: height + GAP, channel: CHANNEL, direction }));
+	// The shape at the end of an edge is drawn pointing down, and turned to point right.
+	const turn = $derived(direction === 'right' ? -90 : 0);
 	const nodes = $derived(drawn.nodes.map((node) => ({ ...node, ...cards.get(node.id) })));
 
 	const edges = $derived.by(() => {
@@ -206,123 +211,131 @@
 	};
 </script>
 
-<div
-	class="graph"
-	style:width="{drawn.width}px"
-	style:height="{drawn.height}px"
-	role="group"
-	aria-label={GRAPH_LOOK.label}
-	data-direction={direction}
->
-	<svg width={drawn.width} height={drawn.height}>
-		{#each edges as edge (edge.key)}
-			{@const [x, y] = edge.end}
-			<g
-				class="edge t-{edge.type} {edge.kind}"
-				class:dim={dimEdge(edge)}
-				class:lit={hover?.edge === edge.key}
-				data-testid="dag-edge"
-				data-edge="{edge.from}>{edge.to}"
-				data-type={edge.type}
-				role="button"
-				tabindex="0"
-				aria-label="{edge.title}: {edge.lines.map((line) => `${line.read} to ${line.feeds}`).join('; ')}{edge.problem
-					? `; ${edge.problem.text}`
-					: ''}"
-				onpointerenter={(event) => enterEdge(edge, event)}
-				onpointermove={(event) => tipAt(edge, event.clientX, event.clientY)}
-				onpointerleave={(event) => leaveEdge(edge, event)}
-				onfocus={(event) => enterEdge(edge, event)}
-				onblur={leave}
-				onclick={() => open(edge)}
-				onkeydown={(event) => pressed(event) && open(edge)}
-			>
-				<path d={edge.path} class="line" />
-				<!-- The end, on the card: the shape of the type, or the arrowhead. -->
-				<g class="head" data-testid="dag-end" data-shape={edge.shape}>
-					{#if edge.shape === 'dot'}
-						<circle cx={x} cy={y - END} r={END} />
-					{:else if edge.shape === 'ring'}
-						<circle cx={x} cy={y - END} r={END - 0.5} class="ring" />
-					{:else if edge.shape === 'square'}
-						<rect x={x - END} y={y - 2 * END} width={2 * END} height={2 * END} rx="1" />
-					{:else}
-						<path d="M{x - 3.5},{y - 6} L{x + 3.5},{y - 6} L{x},{y} Z" />
+<!-- The window of the graph: it scrolls when the graph is larger, so the legend
+     under it stays in view. -->
+<div class="window">
+	<div
+		class="graph"
+		style:width="{drawn.width}px"
+		style:height="{drawn.height}px"
+		role="group"
+		aria-label={GRAPH_LOOK.label}
+		data-direction={direction}
+	>
+		<svg width={drawn.width} height={drawn.height}>
+			{#each edges as edge (edge.key)}
+				{@const [x, y] = edge.end}
+				<g
+					class="edge t-{edge.type} {edge.kind}"
+					class:dim={dimEdge(edge)}
+					class:lit={hover?.edge === edge.key}
+					data-testid="dag-edge"
+					data-edge="{edge.from}>{edge.to}"
+					data-type={edge.type}
+					role="button"
+					tabindex="0"
+					aria-label="{edge.title}: {edge.lines.map((line) => `${line.read} to ${line.feeds}`).join('; ')}{edge.problem
+						? `; ${edge.problem.text}`
+						: ''}"
+					onpointerenter={(event) => enterEdge(edge, event)}
+					onpointermove={(event) => tipAt(edge, event.clientX, event.clientY)}
+					onpointerleave={(event) => leaveEdge(edge, event)}
+					onfocus={(event) => enterEdge(edge, event)}
+					onblur={leave}
+					onclick={() => open(edge)}
+					onkeydown={(event) => pressed(event) && open(edge)}
+				>
+					<path d={edge.path} class="line" />
+					<!-- The end, on the card: the shape of the type, or the arrowhead. -->
+					<g class="head" data-testid="dag-end" data-shape={edge.shape} transform="translate({x},{y}) rotate({turn})">
+						{#if edge.shape === 'dot'}
+							<circle cy={-END} r={END} />
+						{:else if edge.shape === 'ring'}
+							<circle cy={-END} r={END - 0.5} class="ring" />
+						{:else if edge.shape === 'square'}
+							<rect x={-END} y={-2 * END} width={2 * END} height={2 * END} rx="1" />
+						{:else}
+							<path d="M-3.5,-6 L3.5,-6 L0,0 Z" />
+						{/if}
+					</g>
+					<path d={edge.path} class="hit" />
+					{#if edge.problem}
+						<!-- The badge, on the line before the end. -->
+						<g
+							class="badge {edge.problem.level}"
+							transform={direction === 'right' ? `translate(${x - 2 * END - 10},${y})` : `translate(${x},${y - 2 * END - 10})`}
+						>
+							<circle r="7" />
+							<text y="3.5" text-anchor="middle">{edge.problem.short}</text>
+						</g>
 					{/if}
 				</g>
-				<path d={edge.path} class="hit" />
-				{#if edge.problem}
-					<g class="badge {edge.problem.level}" transform="translate({x},{y - 2 * END - 10})">
-						<circle r="7" />
-						<text y="3.5" text-anchor="middle">{edge.problem.short}</text>
-					</g>
-				{/if}
-			</g>
+			{/each}
+		</svg>
+		{#each nodes as node (node.id)}
+			<button
+				class="card"
+				class:scan={node.scan}
+				class:next={node.next}
+				class:marked={node.mark && node.mark !== 'same'}
+				class:open={selected === node.id}
+				class:temporary={node.temporary}
+				class:dim={dimNode(node.id)}
+				style:left="{node.x}px"
+				style:top="{node.y}px"
+				style:height="{height}px"
+				style:--step={node.colour}
+				data-testid="dag-node"
+				data-step={node.id}
+				data-state={scaleOf(node.state)}
+				data-done={node.counted ? node.now.done + node.now.failed : null}
+				data-total={node.counted ? node.now.total : null}
+				data-failed={node.now?.failed || null}
+				data-mark={node.mark}
+				aria-current={selected === node.id ? 'true' : undefined}
+				title={titleOf(node)}
+				onclick={() => onselect(node.id)}
+				onpointerenter={() => (hover = { node: node.id })}
+				onpointerleave={() => (hover = null)}
+			>
+				<span class="band">
+					<span class="square"></span>
+					<span class="name">{node.label}</span>
+				</span>
+				<span class="state">
+					{#if !node.task}
+						<span class="refuse">{OUTLINE.noTask}</span>
+					{:else if node.mark}
+						<span data-testid="dag-mark" data-count={node.markCount}
+							>{node.markCount ? CHANGES.changedCount(node.markCount) : (CHANGES.marks[node.mark] ?? node.mark)}</span
+						>
+					{:else if node.scan}
+						{#if notProbed(node.id)}<span class="warn" data-state="unscanned">{SCAN.unscanned.label}</span>
+						{:else}<span class="ok" data-state="scanned">{SCAN.scanned.label}</span>{/if}
+					{:else if node.counted}
+						<span data-testid="dag-progress">{GRAPH_LOOK.done(node.now.done + node.now.failed, node.now.total)}</span>
+					{:else if node.ended}
+						{#if node.now?.exist}<StateChip state="exists" quiet count={node.now.exist} data-state="exists" data-count={node.now.exist}
+								>{STATES.exists.word}</StateChip
+							>{:else}<span>{GRAPH_LOOK.waiting}</span>{/if}
+					{:else if node.preview}
+						{#each STEP_COUNTS as one (one.key)}
+							{#if node.preview[one.key]}<StateChip state={STATES[one.state].scale} quiet count={node.preview[one.key]} data-state={one.state} data-count={node.preview[one.key]} style={chipColours(STATES[one.state].scale)}
+									>{one.word}</StateChip
+								>{/if}
+						{/each}
+						{#if !STEP_COUNTS.some((one) => node.preview[one.key])}<span data-state="none">{STATES.none.label}</span>{/if}
+					{:else}
+						<span>{GRAPH_LOOK.waiting}</span>
+					{/if}
+					{#if node.now?.failed}<StateChip state="failed" quiet count={node.now.failed} data-testid="dag-failed" data-count={node.now.failed}
+							>{STATES.failed.word}</StateChip
+						>{/if}
+					{#if node.temporary}<span class="temp" data-testid="dag-intermediate">{TEMPORARY.label}</span>{/if}
+				</span>
+			</button>
 		{/each}
-	</svg>
-	{#each nodes as node (node.id)}
-		<button
-			class="card"
-			class:scan={node.scan}
-			class:next={node.next}
-			class:marked={node.mark && node.mark !== 'same'}
-			class:open={selected === node.id}
-			class:temporary={node.temporary}
-			class:dim={dimNode(node.id)}
-			style:left="{node.x}px"
-			style:top="{node.y}px"
-			style:height="{height}px"
-			style:--step={node.colour}
-			data-testid="dag-node"
-			data-step={node.id}
-			data-state={scaleOf(node.state)}
-			data-done={node.counted ? node.now.done + node.now.failed : null}
-			data-total={node.counted ? node.now.total : null}
-			data-failed={node.now?.failed || null}
-			data-mark={node.mark}
-			aria-current={selected === node.id ? 'true' : undefined}
-			title={titleOf(node)}
-			onclick={() => onselect(node.id)}
-			onpointerenter={() => (hover = { node: node.id })}
-			onpointerleave={() => (hover = null)}
-		>
-			<span class="band">
-				<span class="square"></span>
-				<span class="name">{node.label}</span>
-			</span>
-			<span class="state">
-				{#if !node.task}
-					<span class="refuse">{OUTLINE.noTask}</span>
-				{:else if node.mark}
-					<span data-testid="dag-mark" data-count={node.markCount}
-						>{node.markCount ? CHANGES.changedCount(node.markCount) : (CHANGES.marks[node.mark] ?? node.mark)}</span
-					>
-				{:else if node.scan}
-					{#if notProbed(node.id)}<span class="warn" data-state="unscanned">{SCAN.unscanned.label}</span>
-					{:else}<span class="ok" data-state="scanned">{SCAN.scanned.label}</span>{/if}
-				{:else if node.counted}
-					<span data-testid="dag-progress">{GRAPH_LOOK.done(node.now.done + node.now.failed, node.now.total)}</span>
-				{:else if node.ended}
-					{#if node.now?.exist}<StateChip state="exists" quiet count={node.now.exist} data-state="exists" data-count={node.now.exist}
-							>{STATES.exists.word}</StateChip
-						>{:else}<span>{GRAPH_LOOK.waiting}</span>{/if}
-				{:else if node.preview}
-					{#each STEP_COUNTS as one (one.key)}
-						{#if node.preview[one.key]}<StateChip state={STATES[one.state].scale} quiet count={node.preview[one.key]} data-state={one.state} data-count={node.preview[one.key]} style={chipColours(STATES[one.state].scale)}
-								>{one.word}</StateChip
-							>{/if}
-					{/each}
-					{#if !STEP_COUNTS.some((one) => node.preview[one.key])}<span data-state="none">{STATES.none.label}</span>{/if}
-				{:else}
-					<span>{GRAPH_LOOK.waiting}</span>
-				{/if}
-				{#if node.now?.failed}<StateChip state="failed" quiet count={node.now.failed} data-testid="dag-failed" data-count={node.now.failed}
-						>{STATES.failed.word}</StateChip
-					>{/if}
-				{#if node.temporary}<span class="temp" data-testid="dag-intermediate">{TEMPORARY.label}</span>{/if}
-			</span>
-		</button>
-	{/each}
+	</div>
 </div>
 
 {#if nodes.length}<DagLegend active={progress.active} ended={Boolean(progress.ended)} changes={marks ? { removed } : null} />{/if}
@@ -353,8 +366,18 @@
 {/if}
 
 <style>
+	/* It takes the room that its box gives, and the graph sits in its middle. */
+	.window {
+		flex: 1 1 auto;
+		align-self: stretch;
+		min-height: 0;
+		display: flex;
+		overflow: auto;
+	}
 	.graph {
+		flex: none;
 		position: relative;
+		margin: auto;
 	}
 	svg {
 		position: absolute;
