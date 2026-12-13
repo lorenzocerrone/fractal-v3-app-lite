@@ -1,9 +1,10 @@
 // A run in the centre: the Run button opens it, with the strip of its counts, the
 // graph with its progress, its jobs and the log of a job; the cards of the outline
 // say done of total while it goes on; the status line at the bottom says the run and
-// opens it, and the history; Back of the browser goes back.
+// opens it, and the history; Back of the browser goes back. A run of an agent says so
+// in the status line and does not take the centre; the failed jobs are in groups.
 import { test, expect } from '@playwright/test';
-import { rmSync, writeFileSync } from 'node:fs';
+import { readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { demo, finishRun, openProject, openStep, outlineRow, runButton, runState } from './helpers.js';
 
@@ -129,4 +130,78 @@ test('a run that another starts does not take the centre from the run of the per
 	await page.reload();
 	await expect(centre(page)).toHaveAttribute('data-show', 'run');
 	await expect(heading).toBeVisible();
+});
+
+test('a run of an agent says so in the status line, and the keyboard reaches it', async ({ page, request }) => {
+	const name = 'run-agent';
+	const api = await demo(request, name);
+	await openProject(page, name);
+	await expect(centre(page)).toHaveAttribute('data-show', 'step');
+	const status = page.getByTestId('run-status');
+	await expect(status.getByTestId('status-other')).toHaveCount(0);
+
+	// The agent starts a run: the line says who started it and offers the run by its
+	// name; the centre and the focus stay; the status region says it.
+	slow(true);
+	const agent = { ...api.headers, 'x-fractal-author': 'Claude' };
+	const answer = await request.post(`/api/datasets/${name}/runs`, { headers: agent, data: {} });
+	expect(answer.ok()).toBe(true);
+	const { run } = await answer.json();
+	const line = status.getByTestId('status-run');
+	await expect(line).toHaveAttribute('data-state', 'active');
+	await expect(line.getByTestId('status-author')).toHaveText('Claude');
+	const other = status.getByTestId('status-other');
+	await expect(other).toHaveAttribute('data-run', run);
+	await expect(other).toHaveText('Run 1');
+	await expect(status.getByRole('status')).toHaveText('Claude started run 1');
+	await expect(centre(page)).toHaveAttribute('data-show', 'step');
+	expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true);
+
+	// The keyboard opens it: the run takes the centre, and the link goes. The focus
+	// goes to the run of the line, which shows the same run.
+	await other.focus();
+	await page.keyboard.press('Enter');
+	await expect(centre(page)).toHaveAttribute('data-show', 'run');
+	await expect(page.getByTestId('run-view')).toHaveAttribute('data-run', run);
+	await expect(line).toHaveAttribute('aria-current', 'true');
+	await expect(other).toHaveCount(0);
+	await expect(line).toBeFocused();
+	slow(false);
+});
+
+test('a run that the person starts is said in the status region', async ({ page, request }) => {
+	const name = 'run-said';
+	await demo(request, name);
+	await openProject(page, name);
+	await runButton(page).click();
+	await expect(page.getByTestId('run-status').getByRole('status')).toHaveText('Run 1 started');
+	await expect(page.getByTestId('status-author')).toHaveCount(0);
+});
+
+test('with "Failed only", the failed jobs are in groups by their message', async ({ page, request }) => {
+	const name = 'run-groups';
+	const api = await demo(request, name, { fields: 2 });
+	// The raw files of the two fields go: their jobs of convert fail.
+	const raw = (await api.get(`/datasets/${name}/workflow`)).scans[0].parameters.raw_path;
+	for (const file of readdirSync(raw).filter((one) => one.endsWith('.npy'))) rmSync(join(raw, file));
+	const { run } = await api.post(`/datasets/${name}/runs`);
+	await expect.poll(async () => (await api.get(`/runs/${run}`)).state, { timeout: 120_000 }).not.toBe('active');
+	await openProject(page, name);
+	await page.getByTestId('status-run').click();
+	const jobs = page.getByTestId('jobs');
+	const failed = Number(await jobs.locator('.jobs-head [data-state="failed"]').getAttribute('data-count'));
+	expect(failed).toBeGreaterThan(0);
+	await expect(jobs.getByTestId('failed-group')).toHaveCount(0);
+
+	await jobs.getByRole('checkbox', { name: 'Failed only' }).check();
+	const groups = jobs.getByTestId('failed-group');
+	await expect(groups.first()).toBeVisible();
+	// Each group: a row with its message and its count, above its failed jobs; all
+	// the failed jobs are in a group.
+	const counts = await groups.evaluateAll((all) =>
+		all.map((group) => [Number(group.dataset.count), group.querySelectorAll('[data-state="failed"]').length, group.querySelector('.group') !== null])
+	);
+	for (const [count, rows, head] of counts) expect([rows, head]).toEqual([count, true]);
+	expect(counts.reduce((sum, [count]) => sum + count, 0)).toBe(failed);
+	await expect(jobs.locator('[data-state]:not([data-state="failed"])')).toHaveCount(0);
 });

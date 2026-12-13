@@ -5,12 +5,18 @@
 	// while the centre shows it. At the right, the last run that ended while another
 	// goes on, and the history. `data-kind` says what the next run does, as the Run
 	// button: a test reads it.
+	//
+	// A run that goes on and that the centre does not show, as a run that another
+	// started (an agent, another window): the line says who started it, and offers it
+	// by its name at the right. It never takes the centre. A run that starts is said in
+	// a polite status region; the focus stays where it is.
+	import { page } from '../stores/page.svelte.js';
 	import { history } from '../stores/runs.svelte.js';
 	import { inCentre, openRun, select } from '../stores/selection.svelte.js';
 	import { flow } from '../stores/workflow.svelte.js';
 	import { planTotals } from './runButton.js';
 	import { stepProgress } from './progress.js';
-	import { RUNS, RUN_VIEW, STATES, runStateOf, runStateLabel } from '../words.js';
+	import { RUNS, RUN_VIEW, RUN_STATUS, STATES, VERSIONS, runStateOf, runStateLabel } from '../words.js';
 
 	const plan = $derived(
 		!flow.preview
@@ -41,12 +47,37 @@
 	const centre = $derived(inCentre());
 	const runInCentre = $derived(centre.kind === 'run' && Boolean(run) && history.run?.run === run.run);
 	const historyInCentre = $derived(centre.kind === 'history');
+	// The run that goes on, when the centre does not show it: the link at the right.
+	const offered = $derived(active && !runInCentre ? active : null);
+
+	// Who started a run, with the chip of an author of today: an agent by its name. A
+	// person has no mark.
+	const agentOf = (one) => (one?.author?.kind === 'agent' ? one.author.name || VERSIONS.agent : null);
+	const agent = $derived(agentOf(run));
+
+	// The polite status region says a run that starts. The runs that the page found
+	// when it entered the project are no news: only a run that started after.
+	let said = $state('');
+	// The run of the line: the link at the right goes when its run enters the centre,
+	// and the focus goes to this button, which shows the same run.
+	let line = $state(null);
+	let seen = { name: null, since: 0, told: new Set() };
+	$effect(() => {
+		const name = page.name;
+		if (seen.name !== name) seen = { name, since: Date.now(), told: new Set() };
+		for (const one of history.runs) {
+			if (one.state !== 'active' || seen.told.has(one.run)) continue;
+			seen.told.add(one.run);
+			if (Date.parse(one.started) >= seen.since) said = RUN_STATUS.started(one.number, agentOf(one));
+		}
+	});
 </script>
 
 <section class="status" aria-label={RUN_VIEW.status} data-testid="run-status" data-kind={plan}>
 	<b class="title">{RUNS.title}</b>
 	{#if run}
 		<button
+			bind:this={line}
 			class="run"
 			class:in-centre={runInCentre}
 			aria-current={runInCentre ? 'true' : undefined}
@@ -59,6 +90,10 @@
 			data-failed={counts.failed}
 			onclick={() => openRun(run.run, { link: true })}
 		>
+			{#if agent}
+				<span class="chip accent" title={RUN_STATUS.startedBy(agent)} data-testid="status-author">{agent}</span>
+				<span aria-hidden="true">·</span>
+			{/if}
 			<span>{RUNS.run(run.number)}</span>
 			<span aria-hidden="true">·</span>
 			<b class="state {runStateOf(run)}" title={run.error || null}>{runStateLabel(run)}</b>
@@ -75,7 +110,18 @@
 		<span class="muted">{RUNS.noRun}</span>
 	{/if}
 	<span class="grow"></span>
-	{#if last}
+	{#if offered}
+		<button
+			class="link"
+			title={RUN_STATUS.otherTitle(offered.number)}
+			data-testid="status-other"
+			data-run={offered.run}
+			onclick={() => {
+				openRun(offered.run, { link: true });
+				line?.focus();
+			}}>{RUNS.run(offered.number)}</button
+		>
+	{:else if last}
 		<button class="link" title={RUN_VIEW.lastRunTitle} data-testid="status-last" onclick={() => openRun(last.run, { link: true })}
 			>{RUNS.run(last.number)}</button
 		>
@@ -89,6 +135,7 @@
 		data-count={history.runs.length}
 		onclick={() => select({ show: 'history' }, { link: true })}>{RUNS.history}</button
 	>
+	<span class="said" role="status" aria-live="polite" data-testid="status-said">{said}</span>
 </section>
 
 <style>
@@ -114,6 +161,15 @@
 	}
 	.status > .run > :global(*) {
 		flex: none;
+	}
+	/* The status region: read by a screen reader, not shown. */
+	.status > .said {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+		clip-path: inset(50%);
+		white-space: nowrap;
 	}
 	.grow {
 		flex: 1 1 0;
