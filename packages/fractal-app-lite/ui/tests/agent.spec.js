@@ -90,9 +90,12 @@ test('the button says what the agent does, and its list opens what it made', asy
 	slow(false);
 	await expect(button(page)).toHaveAttribute('data-state', 'done');
 
-	// Tab out of the list closes it.
+	// A click on the words of a line leaves the list open; Tab out of it closes it.
 	await button(page).click();
 	await expect(list(page)).toBeVisible();
+	await list(page).getByTestId('agent-line').first().locator('.text').click();
+	await expect(list(page)).toBeVisible();
+	await button(page).focus();
 	for (let at = 0; at < 8; at++) await page.keyboard.press('Tab');
 	await expect(list(page)).toHaveCount(0);
 
@@ -133,4 +136,28 @@ test('the button says what the agent does, and its list opens what it made', asy
 	await page.reload();
 	await expect(button(page)).toHaveAttribute('data-state', 'waiting');
 	await expect(button(page)).toHaveAttribute('data-count', '0');
+});
+
+test('in a narrow window the button is the mark, and the Run button stays whole', async ({ page, request }) => {
+	await page.setViewportSize({ width: 700, height: 600 });
+	const name = 'agent-narrow-window';
+	const api = await demo(request, name);
+	const claude = await agent(request, api, name);
+	const socket = page.waitForEvent('websocket', (one) => one.url().includes(`/datasets/${name}/events`));
+	await openProject(page, name);
+	await (await socket).waitForEvent('framereceived');
+	await claude.save('Before the lower threshold of the segmentation of the nuclei');
+	await expect(button(page).locator('[data-kind="agent"]')).toHaveText('Claude');
+	await expect(page.getByTestId('agent-doing')).toBeHidden();
+	// Nothing of the bar is out of the window, and the button is before "Activity".
+	expect(await page.locator('header.bar').evaluate((bar) => bar.scrollWidth)).toBeLessThanOrEqual(700);
+	const run = await page.getByTestId('run-count').boundingBox();
+	expect(run.x + run.width).toBeLessThanOrEqual(700);
+	const [mine, activity] = [await button(page).boundingBox(), await page.getByTestId('activity').boundingBox()];
+	expect(mine.x + mine.width).toBeLessThanOrEqual(activity.x);
+	// The list opens under the button, inside the window.
+	await button(page).click();
+	const shown = await list(page).boundingBox();
+	expect(Math.abs(shown.x + shown.width - (mine.x + mine.width))).toBeLessThan(1);
+	expect(shown.x).toBeGreaterThanOrEqual(0);
 });

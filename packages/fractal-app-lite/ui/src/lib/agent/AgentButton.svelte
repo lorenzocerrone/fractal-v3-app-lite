@@ -50,9 +50,11 @@
 	function outside(event) {
 		if (open && root && !root.contains(event.target)) open = false;
 	}
-	// The focus left the list and the button (Tab): the list closes.
+	// The focus went to another control, outside the list and the button (Tab): the
+	// list closes. A focus that goes nowhere (a click on the words of a line) keeps it
+	// open; a click outside closes it (`outside`).
 	function left(event) {
-		if (open && root && !root.contains(event.relatedTarget)) open = false;
+		if (open && root && event.relatedTarget && !root.contains(event.relatedTarget)) open = false;
 	}
 	function escape(event) {
 		if (!open || event.key !== 'Escape') return;
@@ -116,19 +118,23 @@
 {/if}
 
 <style>
-	/* The button gives way in a narrow window: its words are cut, not the bar. */
+	/* The button gives way in a narrow window: its words are cut, and under 1000 px
+	   they go, so that the mark and the caret are what is left. The Run button stays
+	   whole. */
 	.agent {
 		position: relative;
 		display: flex;
 		flex: 0 4 auto;
-		min-width: 150px;
+		min-width: 0;
+		max-width: 340px;
 	}
 	/* The button of an agent: its violet, pale, with the mark. */
 	.toggle {
 		display: inline-flex;
 		align-items: center;
 		gap: 8px;
-		max-width: min(340px, 100%);
+		max-width: 100%;
+		overflow: hidden;
 		min-width: 0;
 		height: 32px;
 		padding: 0 11px;
@@ -146,8 +152,25 @@
 		text-overflow: ellipsis;
 		white-space: nowrap;
 	}
+	@media (max-width: 1000px) {
+		.agent {
+			min-width: auto;
+		}
+		.doing {
+			display: none;
+		}
+	}
 	.caret {
 		flex: none;
+	}
+	/* Under 800 px the mark is what is left, so that the Run button stays whole. */
+	@media (max-width: 800px) {
+		.toggle {
+			padding: 0 7px;
+		}
+		.caret {
+			display: none;
+		}
 	}
 	.panel {
 		position: absolute;
@@ -155,6 +178,7 @@
 		top: calc(100% + 6px);
 		z-index: 20;
 		width: 430px;
+		max-width: calc(100vw - 24px);
 		max-height: 70vh;
 		overflow: auto;
 		padding: 4px 14px;

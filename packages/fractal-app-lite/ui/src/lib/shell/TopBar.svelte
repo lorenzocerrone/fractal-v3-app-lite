@@ -69,10 +69,13 @@
 		border-bottom: 1px solid var(--line);
 	}
 	/* In a narrow window the name of the project and the button of an agent give
-	   way; the places of the application stay whole. */
-	.brand,
-	nav {
-		flex: none;
+	   way; the places of the application stay whole while there is room for them,
+	   and under 800 px they wrap, so that the Run button stays whole. */
+	@media (min-width: 800px) {
+		.brand,
+		nav {
+			flex: none;
+		}
 	}
 	.history {
 		display: flex;
