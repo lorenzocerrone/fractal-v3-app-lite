@@ -23,8 +23,18 @@ test('a frame puts its box in the middle of the window, under the controls, up t
 	const [right] = at(large, 1136, 0);
 	close(left, PAD);
 	close(right, view.width - PAD);
-	// Never under the smallest zoom.
-	assert.equal(frame(view, [0, 0, 100000, 10]).k, ZOOM.min);
+	// A fit shows any graph whole, under the range of the zoom if it must: a graph
+	// ten times the window.
+	const huge = { width: 10 * view.width, height: 10 * view.height };
+	const all = fitAll(view, huge);
+	assert.ok(all.k < ZOOM.min);
+	const [a0, b0] = at(all, 0, 0);
+	const [a1, b1] = at(all, huge.width, huge.height);
+	assert.ok(a0 >= PAD - 1e-9 && a1 <= view.width - PAD + 1e-9);
+	assert.ok(b0 >= view.top + PAD - 1e-9 && b1 <= view.height - PAD + 1e-9);
+	// From there, a zoom out of the person stays, and a zoom in goes up.
+	assert.equal(zoomAt(all, 0.8, 0, 0).k, all.k);
+	assert.ok(zoomAt(all, 1.25, 0, 0).k > all.k);
 });
 
 test('the window opens fitted while the names read, else at 100% on what runs again', () => {

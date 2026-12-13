@@ -236,35 +236,43 @@
 
 	// The place of the graph in the window: `{ k, tx, ty }`. Until the person moves it,
 	// it is the place where the window opens, and follows the size of the window and
-	// of the graph; after, it stays, for this workflow ("the changes" have their own).
-	const key = $derived(`${page.name}\n${marks ? 'changes' : 'workflow'}`);
+	// of the graph; after, it stays, for this workflow and the view that draws it: the
+	// box around the window says which (`workflow-graph`, `run-graph`,
+	// `changes-graph`), so that no view passes it.
+	const box = $derived(windowElement?.parentElement?.closest('[data-testid]')?.dataset.testid ?? null);
+	const key = $derived(`${page.name}\n${box ?? (marks ? 'changes' : 'workflow')}`);
+	// `mode`: 'open' while it opens and nobody moved it; 'fit' after "Fit all", which
+	// keeps the whole graph in the window as the window changes; 'kept' after any other
+	// move.
 	let place = $state({ k: 1, tx: 0, ty: 0 });
-	let moved = $state(false);
+	let mode = $state('open');
 	// A move of a control or of the keyboard glides; a drag and a wheel do not.
 	let glide = $state(false);
 	$effect.pre(() => {
 		const kept = places.get(key);
 		untrack(() => {
-			moved = Boolean(kept);
-			if (kept) place = kept;
+			mode = kept?.mode ?? 'open';
+			if (kept) place = kept.place;
 		});
 	});
 	$effect(() => {
-		if (moved || !roomWidth || !roomHeight) return;
-		const opened = opening(view, drawn, againBox);
+		if (mode === 'kept' || !roomWidth || !roomHeight) return;
+		const opened = mode === 'fit' ? fitAll(view, drawn) : opening(view, drawn, againBox);
 		untrack(() => {
+			if (opened.k === place.k && opened.tx === place.tx && opened.ty === place.ty) return;
 			glide = false;
 			place = opened;
+			if (mode === 'fit') places.set(key, { place, mode });
 		});
 	});
-	function moveTo(next, smooth = false) {
+	function moveTo(next, smooth = false, how = 'kept') {
 		glide = smooth;
 		place = next;
-		moved = true;
-		places.set(key, next);
+		mode = how;
+		places.set(key, { place: next, mode: how });
 	}
 	const zoomBy = (factor) => moveTo(zoomTo(place, place.k * factor, view), true);
-	const fit = () => moveTo(fitAll(view, drawn), true);
+	const fit = () => moveTo(fitAll(view, drawn), true, 'fit');
 	const fitNext = () => againBox && moveTo(frame(view, againBox), true);
 	const full = () => moveTo(zoomTo(place, 1, view), true);
 
@@ -293,12 +301,14 @@
 		return () => element.removeEventListener('wheel', turned);
 	});
 
-	// The step with the focus: the graph moves to it. A focus scrolls the window by
-	// itself: that scroll goes, and the place takes it.
+	// The step with the focus of the keyboard: the graph moves to it. A focus of the
+	// pointer does not move it, or the card would leave from under the click. A focus
+	// scrolls the window by itself: that scroll goes, and the place takes it.
 	let focused = $state(null);
 	function focusIn(event) {
 		const step = event.target.closest?.('.card')?.dataset.step ?? null;
 		focused = step;
+		if (!event.target.matches?.(':focus-visible')) return;
 		const node = step ? drawn.nodes.find((one) => one.id === step) : null;
 		const line = event.target.closest?.('.edge')?.dataset.edge;
 		const edge = line ? edges.find((one) => `${one.from}>${one.to}` === line) : null;
@@ -333,10 +343,16 @@
 	// focus have theirs, beside the card.
 	const shown = $derived(names(place.k));
 	// The hint at the foot of the window: the names that are dropped, else how many
-	// steps run again (not in a graph of the changes, which says no next run).
+	// steps run again; this only where the graph says the next run (not the changes,
+	// not a run, not while a run goes on).
+	const plan = $derived(!marks && !progress.active && !progress.ended);
 	const hint = $derived(
-		!shown.all ? GRAPH_ZOOM.dropped(Math.round(ZOOM.read * 100)) : marks ? null : GRAPH_ZOOM.again(again.size, workflow.steps.length)
+		!shown.all ? GRAPH_ZOOM.dropped(Math.round(ZOOM.read * 100)) : plan ? GRAPH_ZOOM.again(again.size, workflow.steps.length) : null
 	);
+	// A kept name ends before the next rank, so two never overlap.
+	const tagWidth = $derived(Math.max(0, (direction === 'right' ? WIDTH + CHANNEL : WIDTH) * place.k - 4));
+	// A name breaks after an underscore rather than inside a word.
+	const parts = (label) => label.split(/(?<=_)/);
 	// The small map: the whole graph, the steps that run again in blue, and the window
 	// on it.
 	const map = $derived(mapOf(drawn, place, view));
@@ -350,7 +366,7 @@
      of the cards and the background in it: each card is a button. -->
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 <div
-	class="window"
+	class="window dag-window"
 	class:dragging={drag}
 	bind:this={windowElement}
 	bind:clientWidth={roomWidth}
@@ -369,6 +385,20 @@
 	onkeydown={keys}
 	onscroll={unscroll}
 >
+	<!-- The controls first: the first stop of the keyboard in the window. -->
+	<div class="controls" role="toolbar" aria-label={GRAPH_ZOOM.controls} data-testid="dag-controls">
+		<button aria-label={GRAPH_ZOOM.zoomOut} title={GRAPH_ZOOM.zoomOut} data-testid="dag-zoom-out" disabled={place.k <= ZOOM.min} onclick={() => zoomBy(1 / ZOOM.step)}
+			>−</button
+		>
+		<span class="percent" data-testid="dag-zoom">{GRAPH_ZOOM.zoom(Math.round(place.k * 100))}</span>
+		<button aria-label={GRAPH_ZOOM.zoomIn} title={GRAPH_ZOOM.zoomIn} data-testid="dag-zoom-in" disabled={place.k >= ZOOM.max} onclick={() => zoomBy(ZOOM.step)}
+			>+</button
+		>
+		<span class="rule"></span>
+		<button title={GRAPH_ZOOM.fitTitle} data-testid="dag-fit" onclick={fit}>{GRAPH_ZOOM.fit}</button>
+		<button title={GRAPH_ZOOM.fitNextTitle} data-testid="dag-fit-next" disabled={!againBox} onclick={fitNext}>{GRAPH_ZOOM.fitNext}</button>
+		<button title={GRAPH_ZOOM.fullTitle} data-testid="dag-full" onclick={full}>{GRAPH_ZOOM.full}</button>
+	</div>
 	<div
 		class="graph"
 		class:glide
@@ -459,7 +489,7 @@
 			>
 				<span class="band">
 					<span class="square"></span>
-					<span class="name">{node.label}</span>
+					<span class="name">{#each parts(node.label) as part, index}{#if index}<wbr />{/if}{part}{/each}</span>
 				</span>
 				<span class="state">
 					{#if !node.task}
@@ -502,25 +532,12 @@
 			class="tag"
 			style:left="{place.tx + node.x * place.k}px"
 			style:top="{place.ty + node.y * place.k}px"
-			style:max-width="{Math.max(WIDTH * place.k, 140)}px"
+			style:max-width="{tagWidth}px"
 			aria-hidden="true"
 			data-testid="dag-name"
 			data-step={node.id}>{node.label}</span
 		>
 	{/each}
-	<div class="controls" role="toolbar" aria-label={GRAPH_ZOOM.controls} data-testid="dag-controls">
-		<button aria-label={GRAPH_ZOOM.zoomOut} title={GRAPH_ZOOM.zoomOut} data-testid="dag-zoom-out" disabled={place.k <= ZOOM.min} onclick={() => zoomBy(1 / ZOOM.step)}
-			>−</button
-		>
-		<span class="percent" data-testid="dag-zoom">{GRAPH_ZOOM.zoom(Math.round(place.k * 100))}</span>
-		<button aria-label={GRAPH_ZOOM.zoomIn} title={GRAPH_ZOOM.zoomIn} data-testid="dag-zoom-in" disabled={place.k >= ZOOM.max} onclick={() => zoomBy(ZOOM.step)}
-			>+</button
-		>
-		<span class="rule"></span>
-		<button title={GRAPH_ZOOM.fitTitle} data-testid="dag-fit" onclick={fit}>{GRAPH_ZOOM.fit}</button>
-		<button title={GRAPH_ZOOM.fitNextTitle} data-testid="dag-fit-next" disabled={!againBox} onclick={fitNext}>{GRAPH_ZOOM.fitNext}</button>
-		<button title={GRAPH_ZOOM.fullTitle} data-testid="dag-full" onclick={full}>{GRAPH_ZOOM.full}</button>
-	</div>
 	{#if hint}<div class="foot" data-testid="dag-hint" data-count={shown.all ? again.size : null}>{hint}</div>{/if}
 	<!-- The small map repeats what the window shows: no screen reader reads it. It
 	     shows while a part of the graph is out of the window. -->
@@ -606,6 +623,7 @@
 	/* The controls of the zoom, at the top left, over the graph. */
 	.controls {
 		position: absolute;
+		z-index: 1;
 		left: 0;
 		top: 0;
 		display: flex;

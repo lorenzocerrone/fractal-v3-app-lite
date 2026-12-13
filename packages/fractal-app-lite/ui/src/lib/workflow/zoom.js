@@ -12,11 +12,15 @@ export const NAME = { floor: 11, size: 12 };
 /** The room around a frame, in px of the window. */
 export const PAD = 16;
 
-const clamp = (k) => Math.max(ZOOM.min, Math.min(ZOOM.max, k));
+// The range holds the zoom of the person, not a fit: a fit shows any graph whole.
+// A zoom never goes the wrong way: out of the range, it goes back towards it only.
+const clamp = (k, from) =>
+	k < from ? Math.max(Math.min(ZOOM.min, from), k) : Math.min(Math.max(ZOOM.max, from), k);
 
 /**
  * The place that shows `box` ([x0, y0, x1, y1] in the graph) in the middle of the
- * window, as large as it fits and no larger than `most`. `view`: `{ width, height,
+ * window, as large as it fits and no larger than `most`, under the range of the zoom
+ * if it must. `view`: `{ width, height,
  * top }`, `top` the room that the controls take at the top of the window.
  */
 export function frame(view, box, most = 1) {
@@ -24,7 +28,7 @@ export function frame(view, box, most = 1) {
 	const w = Math.max(1, x1 - x0);
 	const h = Math.max(1, y1 - y0);
 	const room = { width: view.width - 2 * PAD, height: view.height - (view.top || 0) - 2 * PAD };
-	const k = clamp(Math.min(most, room.width / w, room.height / h));
+	const k = Math.max(0.001, Math.min(most, room.width / w, room.height / h));
 	return {
 		k,
 		tx: (view.width - w * k) / 2 - x0 * k,
@@ -62,7 +66,7 @@ export function opening(view, graph, again) {
 /** The place zoomed by `factor` at the point (cx, cy) of the window: that point
  * stays under the pointer. */
 export function zoomAt(place, factor, cx, cy) {
-	const k = clamp(place.k * factor);
+	const k = clamp(place.k * factor, place.k);
 	return { k, tx: cx - ((cx - place.tx) * k) / place.k, ty: cy - ((cy - place.ty) * k) / place.k };
 }
 
