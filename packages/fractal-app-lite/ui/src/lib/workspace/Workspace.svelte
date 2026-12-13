@@ -1,7 +1,8 @@
 <script>
 	// The workspace of a project, in one page: the outline of the workflow, the
-	// editor of one step, the dataset, and the runs in a drawer at the bottom. What
-	// the user selects in one pane, the others show. Above the panes: what an agent
+	// centre (the step in the editor, or what the selection shows), the dataset, and
+	// the status line of the runs at the bottom. What the user selects in one pane,
+	// the others show. Above the panes: what an agent
 	// did in the project, the choice when it wrote while the user was editing, and
 	// the offer of a comparison that waits for the person. At the right, the named
 	// versions of the workflow, over the dataset when they are open.
@@ -26,9 +27,10 @@
 	import EditorPane from './EditorPane.svelte';
 
 	// Back, forward and a link change the address: the selection follows.
-	// An address that names a run shows the runs: a link from the projects or from
-	// the activity, and a reload. The workspace is on the page after the project is
-	// read, so the first address is read here and not in `afterNavigate`.
+	// An address that names a run and nothing else for the centre shows the run: a
+	// link from the projects or from the activity (`openRun`). The workspace is on the
+	// page after the project is read, so the first address is read here and not in
+	// `afterNavigate`.
 	if (selection.run) openRun();
 	afterNavigate((navigation) => {
 		if (!navigation.to) return;
@@ -88,7 +90,6 @@
 
 	// The sizes that the user chose, inside what the window has room for.
 	let width = $state(0);
-	let height = $state(0);
 	const CENTRE = 360; // the least width of the editor
 	const RAIL = 26; // the width of a folded pane
 	const NARROW = 900; // below it, one pane is open beside the editor
@@ -113,67 +114,52 @@
 		noOutline ? RAIL : Math.min(layout.outline, Math.max(180, room - CENTRE - (noDataset ? RAIL : 260)))
 	);
 	const dataset = $derived(Math.min(layout.dataset, Math.max(260, room - outline - CENTRE)));
-	const drawer = $derived(Math.min(layout.drawer, Math.max(120, height - 160)));
-	const full = $derived(layout.drawerOpen && layout.drawerMax);
 </script>
 
 <svelte:window onkeydown={keys} />
 
-<div class="workspace" bind:clientWidth={width} bind:clientHeight={height} data-testid="workspace">
+<div class="workspace" bind:clientWidth={width} data-testid="workspace">
 	<ActivityLine />
 	<Theirs {held} />
 	<CompareOffer />
-	{#if !full}
-		<div class="panes">
-			{#if noOutline}
-				<button class="rail left" title={RAILS.workflowTitle} data-testid="outline-rail" onclick={() => fold('outline', false)}>
-					<span>{RAILS.workflow}</span>
-				</button>
-			{:else}
-				<aside class="pane" style:width="{outline}px">
-					<Outline {selected} />
-				</aside>
-				<Handle label="the width of the outline" onmove={(by) => resize('outline', by, 180, room - CENTRE - 260)} />
-			{/if}
-			<section class="pane centre">
-				<EditorPane {selected} />
-			</section>
-			{#if noDataset}
-				<button class="rail" title={RAILS.datasetTitle} data-testid="dataset-rail" onclick={() => fold('dataset', false)}>
-					<span>{RAILS.dataset}</span>
-				</button>
-			{:else}
-				<Handle
-					label="the width of the dataset pane"
-					onmove={(by) => resize('dataset', -by, 260, room - outline - CENTRE)}
-				/>
-				<aside class="pane" style:width="{dataset}px">
-					<DatasetPane {selected} />
-				</aside>
-			{/if}
-			{#if versions.open}
-				<div class="over" style:width="{Math.min(VERSIONS_WIDTH, width - CENTRE)}px">
-					<Versions />
-				</div>
-			{:else}
-				<button class="rail" title={VERSIONS.railTitle} data-testid="versions-rail" bind:this={versionsRail} onclick={openVersions}>
-					<span>{VERSIONS.rail}</span>
-				</button>
-			{/if}
-		</div>
-		{#if layout.drawerOpen}
-			<Handle
-				vertical={false}
-				label="the height of the runs"
-				onmove={(by) => resize('drawer', -by, 120, height - 160)}
-			/>
+	<div class="panes">
+		{#if noOutline}
+			<button class="rail left" title={RAILS.workflowTitle} data-testid="outline-rail" onclick={() => fold('outline', false)}>
+				<span>{RAILS.workflow}</span>
+			</button>
 		{:else}
-			<div class="edge"></div>
+			<aside class="pane" style:width="{outline}px">
+				<Outline {selected} />
+			</aside>
+			<Handle label="the width of the outline" onmove={(by) => resize('outline', by, 180, room - CENTRE - 260)} />
 		{/if}
-	{/if}
-	<div class="bottom" class:full style:height={layout.drawerOpen && !full ? `${drawer}px` : null}>
-		<RunDrawer />
+		<section class="pane centre">
+			<EditorPane {selected} />
+		</section>
+		{#if noDataset}
+			<button class="rail" title={RAILS.datasetTitle} data-testid="dataset-rail" onclick={() => fold('dataset', false)}>
+				<span>{RAILS.dataset}</span>
+			</button>
+		{:else}
+			<Handle
+				label="the width of the dataset pane"
+				onmove={(by) => resize('dataset', -by, 260, room - outline - CENTRE)}
+			/>
+			<aside class="pane" style:width="{dataset}px">
+				<DatasetPane {selected} />
+			</aside>
+		{/if}
+		{#if versions.open}
+			<div class="over" style:width="{Math.min(VERSIONS_WIDTH, width - CENTRE)}px">
+				<Versions />
+			</div>
+		{:else}
+			<button class="rail" title={VERSIONS.railTitle} data-testid="versions-rail" bind:this={versionsRail} onclick={openVersions}>
+				<span>{VERSIONS.rail}</span>
+			</button>
+		{/if}
 	</div>
+	<RunDrawer />
 </div>
 
 <style>
@@ -229,17 +215,5 @@
 		font-size: 11px;
 		text-transform: uppercase;
 		letter-spacing: 0.04em;
-	}
-	.edge {
-		flex: none;
-		height: 1px;
-		background: var(--line);
-	}
-	.bottom {
-		flex: none;
-		min-height: 0;
-	}
-	.bottom.full {
-		flex: 1;
 	}
 </style>
