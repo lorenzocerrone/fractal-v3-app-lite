@@ -21,11 +21,14 @@ export function followLastRun(runs, shown = null) {
 	const id = (runs || []).find((one) => one.state !== 'active')?.run ?? null;
 	if (id === asked) return;
 	asked = id;
-	if (!id) return put(null);
+	// Nothing of the run before stays while the page waits: another project, another run.
+	put(null);
+	if (!id) return;
 	if (shown?.run === id && shown.jobs && shown.workflow && shown.state !== 'active') return put(shown);
 	api.get(`/runs/${id}`).then(
 		(run) => asked === id && put(run),
-		() => asked === id && put(null)
+		// A failed read is asked again at the next change of the runs.
+		() => asked === id && (asked = null)
 	);
 }
 
