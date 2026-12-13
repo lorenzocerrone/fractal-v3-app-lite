@@ -271,6 +271,33 @@ def create_app(application: Application | None = None) -> FastAPI:
             for record in core.store.node_records(dataset)
         ]
 
+    @api.get("/api/datasets/{dataset}/nodes/runs")
+    def node_runs(dataset: str, path: str, id: str | None = None):
+        """The runs that made a node, the newest first, each with its jobs of the step
+        that made the node on the same primary node: see ``Store.node_runs``.
+        ``in_workflow`` says whether the workflow now has a step of the id ``step``:
+        when not, the step was renamed or removed after the run. ``other_ids`` names
+        the runs that most likely ran the step under another id, which ``runs`` does
+        not hold."""
+        core.store.dataset(dataset)
+        found = core.store.node_runs(dataset, path, id)
+        steps = core.store.workflow(dataset).get("steps", [])
+        runs = [
+            one
+            | {
+                "author": authors.author(one["author"]),
+                "jobs": [_json(job, exclude={"to_apply"}) for job in one["jobs"]],
+            }
+            for one in found["runs"]
+        ]
+        return found | {
+            "node": {"path": path, "id": id},
+            "in_workflow": any(
+                isinstance(step, dict) and step.get("id") == found["step"] for step in steps
+            ),
+            "runs": runs,
+        }
+
     @api.post("/api/datasets/{dataset}/view")
     def view(dataset: str, body: ViewRequest):
         """Open a node in napari, on the machine of the application."""
@@ -516,11 +543,7 @@ def create_app(application: Application | None = None) -> FastAPI:
         found = core.store.run(run)
         if found is None:
             raise HTTPException(404, f"no run {run}")
-        jobs = [
-            _json(job, exclude={"to_apply"})
-            for job in core.store.job_records(run)
-            if step is None or job.step == step
-        ]
+        jobs = [_json(job, exclude={"to_apply"}) for job in core.store.job_records(run, step)]
         return _run(found) | {"jobs": jobs}
 
     @api.post("/api/runs/{run}/stop")

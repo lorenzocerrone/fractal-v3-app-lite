@@ -891,6 +891,67 @@ def test_the_runs_come_in_pages(client):
     assert client.get(f"/api/datasets/{name}/runs?limit=0").status_code == 422
 
 
+def test_the_runs_that_made_a_node(client):
+    """``GET /api/datasets/{d}/nodes/runs`` (docs/centre-pane-plan.md, S3): the runs
+    of the step and of the primary node of the job that made a node, the newest
+    first. A step that was renamed breaks the match, and the answer says so."""
+    name = client.post("/api/demo", json={"rows": "A", "columns": 1, "fields": 1}).json()["name"]
+    client.post(f"/api/datasets/{name}/scan", json={"scans": ["convert_init"]})
+    label = {"path": "plate.zarr/A/1/0/labels/nuclei"}
+    address = f"/api/datasets/{name}/nodes/runs"
+    first = wait(client, client.post(f"/api/datasets/{name}/runs").json()["run"])
+    found = client.get(address, params=label).json()
+    assert found["node"] == label | {"id": None} and found["step"] == "segment"
+    assert found["primary"] == {"path": "plate.zarr/A/1/0", "id": None}
+    assert found["in_workflow"] and found["other_ids"] == []
+    [run] = found["runs"]
+    assert run["run"] == first["run"] and run["number"] == 1 and run["state"] == "complete"
+    assert run["author"] == {"kind": "person"} and run["started"] and run["ended"]
+    [job] = run["jobs"]
+    assert job["step"] == "segment" and job["state"] == "done" and "to_apply" not in job
+
+    # An agent runs the step again with another threshold.
+    flow = client.get(f"/api/datasets/{name}/workflow").json()
+    flow["steps"][1]["parameters"]["threshold"] = 0.3
+    client.put(f"/api/datasets/{name}/workflow", json=flow)
+    agent = {"X-Fractal-Author": "Claude"}
+    wait(client, client.post(f"/api/datasets/{name}/runs", headers=agent).json()["run"])
+    found = client.get(address, params=label).json()
+    assert [one["number"] for one in found["runs"]] == [2, 1]
+    assert found["runs"][0]["author"] == {"kind": "agent", "name": "Claude"}
+    # A node that no job made, and a node that is not there.
+    assert client.get(address, params={"path": "."}).json()["runs"] == []
+    assert client.get(address, params={"path": "nowhere"}).status_code == 404
+
+    # The step is renamed: the node was made under the old id, which the workflow
+    # no longer has.
+    flow["steps"][1]["id"] = "nuclei"
+
+    def rename(value):
+        if isinstance(value, dict) and value.get("step") == "segment":
+            value["step"] = "nuclei"
+        for one in value.values() if isinstance(value, dict) else value:
+            if isinstance(one, dict | list):
+                rename(one)
+
+    rename([step["primary"] | step.get("secondary", {}) for step in flow["steps"]])
+    assert client.put(f"/api/datasets/{name}/workflow", json=flow).json() == {"check": []}
+    found = client.get(address, params=label).json()
+    assert found["step"] == "segment" and not found["in_workflow"]
+    # Made again under the new id: the runs of the old id are not in ``runs``, and
+    # ``other_ids`` names them.
+    flow["steps"][1]["parameters"]["threshold"] = 0.4
+    client.put(f"/api/datasets/{name}/workflow", json=flow)
+    wait(client, client.post(f"/api/datasets/{name}/runs").json()["run"])
+    found = client.get(address, params=label).json()
+    assert found["step"] == "nuclei" and found["in_workflow"]
+    assert [one["number"] for one in found["runs"]] == [3]
+    assert [(one["number"], one["step"]) for one in found["other_ids"]] == [
+        (2, "segment"),
+        (1, "segment"),
+    ]
+
+
 def test_an_unknown_request_of_the_api_is_not_the_page(tmp_path, monkeypatch):
     ui = tmp_path / "ui"
     (ui / "_app").mkdir(parents=True)
