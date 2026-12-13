@@ -95,8 +95,8 @@
 							onclick={() => open(row)}
 						>
 							<td class="what" title={run ? null : row.of.name}
-								><span class="kind">{run ? HISTORY.run : HISTORY.version}</span>
-								<button
+								><span class="cell"
+									><span class="kind">{run ? HISTORY.run : HISTORY.version}</span><button
 									class="open"
 									class:name={run}
 									data-testid="history-open"
@@ -105,6 +105,7 @@
 										event.stopPropagation();
 										open(row);
 									}}>{run ? RUNS.run(run.number) : row.of.name}</button
+									></span
 								></td
 							>
 							<td><span class="chip {mark.kind === 'agent' ? 'accent' : ''}" title={mark.title} data-testid="history-by" data-kind={mark.kind}
@@ -256,10 +257,24 @@
 		border-top: 1px solid var(--line);
 		font-variant-numeric: tabular-nums;
 	}
-	/* What takes the room that the other columns leave; a long name is cut. */
+	/* What takes the room that the other columns leave, and some room always: a long
+	   name cuts its own text, and a narrow centre scrolls the table sideways. */
 	.what {
 		width: 100%;
+		min-width: 150px;
 		max-width: 0;
+	}
+	.cell {
+		display: flex;
+		align-items: baseline;
+		min-width: 0;
+	}
+	.cell .kind {
+		flex: none;
+		margin-right: 6px;
+	}
+	.cell .open {
+		min-width: 0;
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
@@ -321,6 +336,10 @@
 		color: inherit;
 		text-align: left;
 		cursor: pointer;
+	}
+	/* The ring of the focus inside the button: the cell cuts what is outside it. */
+	.open:focus-visible {
+		outline-offset: -2px;
 	}
 	.open.name {
 		font-weight: var(--weight-bold);

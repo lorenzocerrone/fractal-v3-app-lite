@@ -49,6 +49,12 @@ test('the history: the runs and the versions, against now, by the mouse and the 
 	await expect(rows(page).nth(2)).toHaveAttribute('data-against', '3');
 	await expect(rows(page).nth(0).getByTestId('history-by')).toHaveAttribute('data-kind', 'person');
 	await expect(rows(page).nth(0).locator('[data-state]')).toHaveAttribute('data-state', 'complete');
+	// The name of a version is in view, cut in its cell when it is long, never dropped.
+	const button = rows(page).nth(1).getByTestId('history-open');
+	const cell = rows(page).nth(1).locator('td').first();
+	const [inner, outer] = [await button.boundingBox(), await cell.boundingBox()];
+	expect(inner.width).toBeGreaterThan(20);
+	expect(inner.x + inner.width).toBeLessThanOrEqual(outer.x + outer.width + 0.5);
 
 	// The filter: the runs only, the versions only.
 	const filter = page.getByTestId('history-filter');
