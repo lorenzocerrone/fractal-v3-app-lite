@@ -42,8 +42,13 @@ boards above say what is in it and how it behaves. `docs/centre-pane-plan.md`, s
 | `LookComparison.dc.html` | T9 · A comparison of two results. |
 | `LookAgent.dc.html` | T10 · An agent at work, with the list of its button open. |
 
-The T boards hold no script data: all is in the body. The pictures of nuclei are drawn
+T1 keeps its made-up data in the script at its end; T2 to T10 hold all in the body. The pictures of nuclei are drawn
 with circles. The graphs of T4 and T8 are drawn small to leave room.
+
+Some boards draw what the user later set aside ("take it back" beside a value,
+"trial", a count by kind of output on a card), and the T boards were drawn before
+green and amber came back for a state. The plan lists these under "Where a board is
+wrong": its text wins over a board.
 
 All numbers are made up. F and G draw the graph by hand; N uses the layout of the app,
 turned by a quarter, so its edges are an approximation. The sentences that start with
