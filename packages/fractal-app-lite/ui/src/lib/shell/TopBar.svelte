@@ -24,8 +24,8 @@
 		<span class="version">v3 lite</span></a
 	>
 	<nav class="row">
-		<a class="tab" class:on={at('/projects')} href="/projects">Projects</a>
-		<a class="tab" class:on={at('/tasks')} href="/tasks">Tasks</a>
+		<a class="tab" class:on={at('/projects')} aria-current={at('/projects') ? 'page' : undefined} href="/projects">Projects</a>
+		<a class="tab" class:on={at('/tasks')} aria-current={at('/tasks') ? 'page' : undefined} href="/tasks">Tasks</a>
 	</nav>
 	{#if page.name}
 		<span class="crumb" aria-hidden="true">›</span>
@@ -89,7 +89,7 @@
 	}
 	.word {
 		font-size: 17px;
-		font-weight: 700;
+		font-weight: var(--weight-title);
 		letter-spacing: -0.01em;
 	}
 	.version {
@@ -110,13 +110,14 @@
 	}
 	.tab.on {
 		color: var(--ink);
+		font-weight: var(--weight-bold);
 	}
 	.crumb {
 		color: var(--edge);
 	}
 	.name {
 		font-size: var(--text-lg);
-		font-weight: 700;
+		font-weight: var(--weight-title);
 	}
 	.project {
 		display: flex;

@@ -224,7 +224,7 @@
 	}
 	.head h2 {
 		font-size: var(--text-md);
-		font-weight: 700;
+		font-weight: var(--weight-title);
 	}
 	.part {
 		padding: 8px 2px 0;

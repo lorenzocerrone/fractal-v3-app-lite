@@ -426,7 +426,7 @@
 	.title {
 		margin: 0;
 		font-size: var(--text-md);
-		font-weight: 700;
+		font-weight: var(--weight-title);
 	}
 	.sync {
 		font-size: var(--text-sm);
