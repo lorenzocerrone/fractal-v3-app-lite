@@ -142,8 +142,8 @@ test('the page offers the comparison that an agent opened, until the person choo
 	const first = await claude.compare({ question: 'Which threshold?', image, a: { node: a }, b: { node: b } });
 	const offer = page.getByTestId('compare-offer');
 	await expect(offer).toBeVisible();
-	await expect(offer.getByTestId('compare-question')).toContainText('Which threshold?');
-	await expect(offer.getByTestId('compare-open')).toHaveAttribute('href', `/compare/${name}?id=${first.id}`);
+	await expect(offer).toHaveAttribute('title', 'Which threshold?');
+	await expect(offer).toHaveAttribute('data-ids', first.id);
 
 	// Later: the offer goes, and a new comparison is offered again.
 	await offer.getByTestId('compare-later').click();
@@ -160,5 +160,7 @@ test('the page offers the comparison that an agent opened, until the person choo
 	const third = await claude.compare({ question: 'Once more?', image, a: { node: a }, b: { node: b } });
 	await page.reload();
 	await expect(offer).toHaveAttribute('data-ids', `${first.id} ${third.id}`);
-	await expect(offer.getByTestId('compare-open')).toHaveAttribute('href', `/compare/${name}`);
+	// Two open the history, which lists them.
+	await offer.getByTestId('compare-open').click();
+	await expect(page.getByTestId('centre')).toHaveAttribute('data-show', 'history');
 });

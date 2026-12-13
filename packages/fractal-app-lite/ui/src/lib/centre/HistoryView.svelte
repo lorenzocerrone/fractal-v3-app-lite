@@ -6,10 +6,12 @@
 
 <script>
 	// The history in the centre (boards O and T7): the runs and the saved versions of
-	// the workflow as one list, and the probes of the scans (`HistoryTab`). The head
-	// says how many of each, keeps the workflow of now under a name ("Save
-	// version…"), and goes to the workflow. The status line opens it.
+	// the workflow as one list, the probes of the scans (`HistoryTab`), and the
+	// comparisons of results (`Comparisons`), beside the scans when the centre is wide
+	// enough. The head says how many of each, keeps the workflow of now under a name
+	// ("Save version…"), and goes to the workflow. The status line opens it.
 	import { tick, untrack } from 'svelte';
+	import Comparisons from '../compare/Comparisons.svelte';
 	import HistoryTab from '../run/HistoryTab.svelte';
 	import { history } from '../stores/runs.svelte.js';
 	import { select } from '../stores/selection.svelte.js';
@@ -84,7 +86,10 @@
 			>
 		</form>
 	{/if}
-	<HistoryTab />
+	<div class="tables">
+		<HistoryTab />
+		<Comparisons />
+	</div>
 </div>
 
 <style>
@@ -105,6 +110,17 @@
 	}
 	.head button {
 		align-self: center;
+	}
+	/* The grid of the tables of `HistoryTab` takes the comparisons as its third box:
+	   the list over the whole width, and under it the scans and the comparisons. */
+	.tables {
+		display: grid;
+		grid-template-columns: repeat(auto-fill, minmax(min(100%, 520px), 1fr));
+		gap: 14px;
+		align-items: start;
+	}
+	.tables > :global(.history) {
+		display: contents;
 	}
 	.name {
 		display: flex;

@@ -1,10 +1,10 @@
 <script>
 	// The workspace of a project, in one page: the outline of the workflow, the
 	// centre (the step in the editor, or what the selection shows), the dataset, and
-	// the status line of the runs at the bottom. What the user selects in one pane,
-	// the others show. Above the panes: what an agent
-	// did in the project, the choice when it wrote while the user was editing, and
-	// the offer of a comparison that waits for the person.
+	// the status line of the runs at the bottom, with the comparisons that wait for the
+	// person. What the user selects in one pane, the others show. Above the panes: what
+	// an agent did in the project, and the choice when it wrote while the user was
+	// editing.
 	import { untrack } from 'svelte';
 	import { afterNavigate, beforeNavigate } from '$app/navigation';
 	import { page as route } from '$app/state';
@@ -16,7 +16,6 @@
 	import Handle from '../shell/Handle.svelte';
 	import ActivityLine from '../agent/ActivityLine.svelte';
 	import Theirs from '../agent/Theirs.svelte';
-	import CompareOffer from '../versions/CompareOffer.svelte';
 	import { RAILS } from '../words.js';
 	import DatasetPane from './DatasetPane.svelte';
 	import RunDrawer from '../run/RunDrawer.svelte';
@@ -113,7 +112,6 @@
 <div class="workspace" bind:clientWidth={width} data-testid="workspace">
 	<ActivityLine />
 	<Theirs {held} />
-	<CompareOffer />
 	<div class="panes">
 		{#if noOutline}
 			<button class="rail left" title={RAILS.workflowTitle} data-testid="outline-rail" onclick={() => fold('outline', false)}>

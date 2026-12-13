@@ -1,9 +1,11 @@
-// The comparison: two labels of one image side by side, in two viewers of vizarr
-// whose cameras move together, and the choice of a person. An agent asks and waits
-// for the choice; a person can ask too, from the page. vizarr draws with WebGL: a
+// The comparison in the centre of the workspace: two labels of one image side by
+// side, in two viewers of vizarr whose cameras move together, what differs between
+// them, and the choice of a person. An agent asks and waits for the choice; the
+// status line offers it, and the centre never opens it by itself. A person can ask
+// too, from the table of the comparisons in the history. vizarr draws with WebGL: a
 // test looks at a picture of each viewer, and reads the camera that each one told.
 import { test, expect } from '@playwright/test';
-import { demo, finishRun } from './helpers.js';
+import { demo, finishRun, openProject, show } from './helpers.js';
 
 test.use({ viewport: { width: 1400, height: 900 } });
 
@@ -100,15 +102,49 @@ async function drawn(page, side) {
 test('two labels of one image side by side, the cameras together, and the choice', async ({ page, request }) => {
 	const name = 'compare';
 	const api = await trials(request, name);
+	await openProject(page, name);
+	const centre = page.getByTestId('centre');
+	const before = await centre.getAttribute('data-show');
+	// The person closes the well of the image: its labels are not in the tree.
+	const tree = page.getByTestId('tree');
+	const labelRow = (label) => tree.locator(`[data-testid="tree-row"][data-key^="${IMAGE}/labels/${label}|"]`);
+	await tree.locator('[data-testid="tree-row"][data-key^="plate.zarr/A/1|"]').getByRole('button', { name: 'close' }).click();
+	await expect(labelRow('trial_a')).toHaveCount(0);
 	const id = await ask(request, api, name);
 
-	await page.goto(`/compare/${name}?id=${id}`);
+	// The status line offers it, with who asks, and says it in its status region; the
+	// centre stays where it was.
+	const offer = page.getByTestId('compare-offer');
+	await expect(offer).toHaveAttribute('data-ids', id);
+	await expect(offer.getByTestId('compare-asker')).toBeVisible();
+	await expect(page.getByTestId('status-said')).toContainText('Which threshold finds the nuclei better?');
+	await expect(centre).toHaveAttribute('data-show', before);
+	await offer.getByTestId('compare-open').click();
+	await expect(centre).toHaveAttribute('data-show', 'comparison');
+	await expect(page).toHaveURL(new RegExp(`show=comparison&comparison=${id}`));
 	const comparison = page.getByTestId('comparison');
 	await expect(comparison).toHaveAttribute('data-kind', 'open');
 	await expect(page.getByTestId('compare-question')).toHaveText('Which threshold finds the nuclei better?');
 	await expect(page.getByTestId('compare-author')).toContainText('Claude');
 	await expect(page.getByTestId('compare-image')).toHaveText(IMAGE);
-	await expect(page.getByTestId('compare-back')).toHaveAttribute('href', `/projects/${name}`);
+	await expect(page.getByTestId('compare-waiting')).toBeVisible();
+	// The two labels are marked A and B in the tree of the dataset: the well opens
+	// again for them, and A is in view.
+	await expect(labelRow('trial_a')).toBeInViewport();
+	await expect(labelRow('trial_a').getByTestId('tree-side')).toHaveAttribute('data-side', 'a');
+	await expect(labelRow('trial_b').getByTestId('tree-side')).toHaveAttribute('data-side', 'b');
+	await expect(tree.getByTestId('tree-side')).toHaveCount(2);
+	// What differs: one run made both, with two steps; their parameters differ.
+	const differs = page.getByTestId('compare-differs');
+	await expect(differs).toHaveAttribute('data-state', 'ready');
+	const threshold = differs.locator('[data-testid="compare-differ"][data-parameter="threshold"]');
+	await expect(threshold.locator('[data-side="a"]')).toHaveText('0.3');
+	await expect(threshold.locator('[data-side="b"]')).toHaveText('0.7');
+	await expect(differs).toHaveAttribute('data-more', '0');
+	await expect(differs.getByTestId('compare-changes')).toHaveCount(0);
+	// The head of a side says the run that made it, and opens it.
+	const run = (await api.get(`/datasets/${name}/runs`))[0].run;
+	await expect(sideOf(page, 'a').getByTestId('compare-run')).toHaveAttribute('data-run', run);
 	// Each side says its label and the note of the one that asked.
 	await expect(sideOf(page, 'a').getByTestId('compare-label')).toHaveText('trial_a');
 	await expect(sideOf(page, 'a').getByTestId('compare-note')).toHaveText('threshold 0.3');
@@ -216,9 +252,12 @@ test('two labels of one image side by side, the cameras together, and the choice
 	await page.unroute(slow);
 
 	// The choice: the person keeps A, and the server has it for the one that asked.
-	await expect(page.getByTestId('compare-open')).toBeVisible();
+	// The centre stays on the comparison, and says what was kept; nothing waits.
+	await expect(page.getByTestId('compare-waiting')).toBeVisible();
 	await page.getByTestId('keep-a').click();
 	await expect(comparison).toHaveAttribute('data-kind', 'chosen');
+	await expect(centre).toHaveAttribute('data-show', 'comparison');
+	await expect(offer).toHaveCount(0);
 	await expect(comparison).toHaveAttribute('data-choice', 'a');
 	await expect(sideOf(page, 'a')).toHaveAttribute('data-kept', 'true');
 	await expect(sideOf(page, 'b')).toHaveAttribute('data-kept', 'false');
@@ -234,9 +273,17 @@ test('two labels of one image side by side, the cameras together, and the choice
 	await expect(comparison).toHaveAttribute('data-choice', 'a');
 	await expect.poll(async () => (await drawn(page, 'b')).coloured).toBeGreaterThan(100);
 
+	// The head of a side opens the run that made it.
+	await sideOf(page, 'a').getByTestId('compare-run').click();
+	await expect(centre).toHaveAttribute('data-show', 'run');
+	await page.goBack();
+	await expect(comparison).toHaveAttribute('data-choice', 'a');
+
 	// A choice in another window: the page hears of it, and shows it.
 	const next = await ask(request, api, name, { question: 'And of these two?' });
-	await page.goto(`/compare/${name}?id=${next}`);
+	await expect(offer).toHaveAttribute('data-ids', next);
+	await offer.getByTestId('compare-open').click();
+	await expect(comparison).toHaveAttribute('data-id', next);
 	await expect(comparison).toHaveAttribute('data-kind', 'open');
 	await expect(page.getByTestId('keep-b')).toBeVisible();
 	await api.post(`/datasets/${name}/comparisons/${next}/choice`, { choice: 'b' });
@@ -248,11 +295,12 @@ test('two labels of one image side by side, the cameras together, and the choice
 	// is refused, since a comparison is chosen one time. The page says so, and
 	// shows the choice that stands.
 	const last = await ask(request, api, name, { question: 'And of these?' });
-	await page.goto(`/compare/${name}?id=${last}`);
+	await offer.getByTestId('compare-open').click();
+	await expect(comparison).toHaveAttribute('data-id', last);
 	await expect(page.getByTestId('keep-a')).toBeVisible();
 	let release;
 	const held = new Promise((done) => (release = done));
-	await page.route(`**/api/datasets/${name}/comparisons/${last}`, async (route) => {
+	await page.route(`**/api/datasets/${name}/comparisons`, async (route) => {
 		await held;
 		await route.continue();
 	});
@@ -266,13 +314,23 @@ test('two labels of one image side by side, the cameras together, and the choice
 	await request.delete(`/api/datasets/${name}/files`, { headers: api.headers });
 });
 
-test('a person opens a comparison from the page, with no agent', async ({ page, request }) => {
+test('a person opens a comparison from the history, with no agent; the addresses of before still work', async ({ page, request }) => {
 	const name = 'compare-person';
 	const api = await trials(request, name);
 
-	// The list: nothing waits, and the form offers the image that holds labels.
-	await page.goto(`/compare/${name}`);
-	await expect(page.getByTestId('comparisons-none')).toBeVisible();
+	// The table of the comparisons in the history: nothing yet, and the form of a new
+	// one offers the image that holds labels.
+	await openProject(page, name);
+	await show(page, 'history');
+	const table = page.getByTestId('history-comparisons');
+	await expect(table.getByTestId('comparisons-none')).toBeVisible();
+	// The form opens, and Cancel gives the focus back to its button.
+	const fresh = table.getByTestId('new-comparison-button');
+	await fresh.click();
+	await page.getByTestId('new-comparison-cancel').click();
+	await expect(page.getByTestId('new-comparison')).toHaveCount(0);
+	await expect(fresh).toBeFocused();
+	await fresh.click();
 	const form = page.getByTestId('new-comparison');
 	const start = form.getByTestId('new-comparison-start');
 	await expect(start).toBeDisabled();
@@ -288,8 +346,10 @@ test('a person opens a comparison from the page, with no agent', async ({ page, 
 	await form.getByTestId('new-comparison-question').fill('Which trial keeps the small nuclei?');
 	await start.click();
 
-	// The comparison opens: a person asked, so the page names no agent.
-	await expect(page).toHaveURL(new RegExp(`/compare/${name}\\?id=c1$`));
+	// The comparison opens in the centre: a person asked, so the page names no agent.
+	const centre = page.getByTestId('centre');
+	await expect(centre).toHaveAttribute('data-show', 'comparison');
+	await expect(page).toHaveURL(/show=comparison&comparison=c1$/);
 	const comparison = page.getByTestId('comparison');
 	await expect(comparison).toHaveAttribute('data-kind', 'open');
 	await expect(page.getByTestId('compare-question')).toHaveText('Which trial keeps the small nuclei?');
@@ -298,34 +358,45 @@ test('a person opens a comparison from the page, with no agent', async ({ page, 
 	await expect(sideOf(page, 'b').getByTestId('compare-label')).toHaveText('trial_b');
 	await expect.poll(async () => (await drawn(page, 'a')).coloured).toBeGreaterThan(100);
 	expect((await api.get(`/datasets/${name}/comparisons/c1`)).author).toEqual({ kind: 'person' });
+	// It waits for a choice: the status line says it too.
+	const offer = page.getByTestId('compare-offer');
+	await expect(offer).toHaveAttribute('data-ids', 'c1');
+	await expect(offer.getByTestId('compare-asker')).toHaveCount(0);
 
-	// Back in the list, it waits for a choice; one that an agent opens comes there too.
-	let nodeReads = 0;
-	page.on('request', (one) => {
-		if (new URL(one.url()).pathname === `/api/datasets/${name}/nodes`) nodeReads++;
-	});
+	// Back in the history, it waits for a choice; one that an agent opens comes there
+	// too, and the status line says that two wait, and opens the history.
 	await page.getByTestId('compare-all').click();
-	const row = (id) => page.locator(`[data-testid="comparison-row"][data-id="${id}"]`);
+	await expect(centre).toHaveAttribute('data-show', 'history');
+	const row = (id) => table.locator(`[data-testid="comparison-row"][data-id="${id}"]`);
 	await expect(row('c1')).toHaveAttribute('data-kind', 'open');
-	await expect(form).toBeVisible();
-	const read = nodeReads;
-	expect(read).toBeGreaterThan(0);
 	const asked = await ask(request, api, name, { question: 'Claude has a question too' });
 	await expect(row(asked)).toHaveAttribute('data-kind', 'open');
-	await expect(page.getByTestId('comparisons-open').getByTestId('comparison-row')).toHaveCount(2);
-	// The page read the comparisons again for it, and not the nodes of the project.
-	expect(nodeReads).toBe(read);
-	// A choice moves it to the ones that are chosen.
+	await expect(table.getByTestId('comparison-row')).toHaveCount(2);
+	await expect(offer).toHaveAttribute('data-ids', `c1 ${asked}`);
+	await offer.getByTestId('compare-open').click();
+	await expect(centre).toHaveAttribute('data-show', 'history');
+	// "Later" puts both aside.
+	await offer.getByTestId('compare-later').click();
+	await expect(offer).toHaveCount(0);
+	// A choice in another window: the row says it.
 	await api.post(`/datasets/${name}/comparisons/${asked}/choice`, { choice: 'b' });
-	await expect(page.getByTestId('comparisons-chosen').getByTestId('comparison-row')).toHaveCount(1);
 	await expect(row(asked)).toHaveAttribute('data-kind', 'chosen');
-	// A change of the dataset outside a run: the page reads the nodes one time for it.
-	await expect.poll(() => nodeReads).toBe(read + 1);
+	await expect(row(asked)).toHaveAttribute('data-choice', 'b');
+	// The waiting ones first.
+	await expect(table.getByTestId('comparison-row').first()).toHaveAttribute('data-id', 'c1');
 	// The row opens the comparison.
-	await row('c1').getByRole('link', { name: 'Open' }).click();
-	await expect(page).toHaveURL(/\?id=c1$/);
-	await expect(comparison).toHaveAttribute('data-id', 'c1');
+	await row(asked).getByTestId('comparison-open').click();
+	await expect(centre).toHaveAttribute('data-show', 'comparison');
+	await expect(comparison).toHaveAttribute('data-id', asked);
+	await expect(comparison).toHaveAttribute('data-choice', 'b');
 
+	// An address of the page of before: the workspace, on the comparison or on the history.
+	await page.goto(`/compare/${name}?id=c1`);
+	await expect(page).toHaveURL(new RegExp(`/projects/${name}\\?show=comparison&comparison=c1$`));
+	await expect(comparison).toHaveAttribute('data-id', 'c1');
+	await page.goto(`/compare/${name}`);
+	await expect(page).toHaveURL(new RegExp(`/projects/${name}\\?show=history$`));
+	await expect(table.getByTestId('comparison-row')).toHaveCount(2);
 	// What the server does not have: the page says so.
 	await page.goto(`/compare/${name}?id=c99`);
 	await expect(page.getByTestId('no-comparison')).toBeVisible();
@@ -339,7 +410,9 @@ test('a project with no two labels of one image has nothing to compare, until a 
 	const name = 'compare-one-label';
 	const api = await demo(request, name);
 	await finishRun(api, name);
-	await page.goto(`/compare/${name}`);
+	await openProject(page, name);
+	await show(page, 'history');
+	await page.getByTestId('new-comparison-button').click();
 	await expect(page.getByTestId('nothing-to-compare')).toBeVisible();
 	await expect(page.getByTestId('new-comparison')).toHaveCount(0);
 	await expect(page.getByTestId('comparisons-none')).toBeVisible();

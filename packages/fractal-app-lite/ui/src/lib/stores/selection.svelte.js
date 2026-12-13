@@ -8,6 +8,7 @@
 import { goto } from '$app/navigation';
 import { FILLED } from '../centre/views.js';
 import { asks } from '../versions/store.svelte.js';
+import { comparisonsHeld } from '../compare/store.svelte.js';
 import { data } from './data.svelte.js';
 import { flow } from './workflow.svelte.js';
 import { readQuery, writeQuery, historyMode, nothing, centreOf, relatedOf } from './query.js';
@@ -80,7 +81,7 @@ export const inCentre = (step = selection.step) => centreOf(selection, FILLED, s
 
 /** What is related to the centre: `{ steps, nodes }`, the rows that the side panes mark. */
 export const related = (step = selection.step) =>
-	relatedOf(inCentre(step), { nodes: data.nodes, comparisons: asks.open, steps: flow.draft?.steps ?? [] });
+	relatedOf(inCentre(step), { nodes: data.nodes, comparisons: comparisonsHeld() ?? asks.open, steps: flow.draft?.steps ?? [] });
 
 /**
  * Show a run in the centre, with its jobs. `run`: its id, or null for the run that the

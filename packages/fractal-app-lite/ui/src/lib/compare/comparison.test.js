@@ -1,7 +1,7 @@
 // Run with `node --test` (pixi run -e app ui-unit).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { comparable, compareAddress, keptLetter, labelName, request, sidesOf } from './comparison.js';
+import { comparable, compareAddress, differs, keptLetter, labelName, madeOf, request, sidesOf, stateOf, valuesOf } from './comparison.js';
 
 const IMAGE = 'plate.zarr/A/1/0';
 const node = (type, path, parent = null, state = 'data') => ({ type, path, id: null, parent: parent && { path: parent, id: null }, state });
@@ -16,10 +16,10 @@ const asked = {
 	choice: null
 };
 
-test('the address of the page: the list of a dataset, or one comparison', () => {
-	assert.equal(compareAddress('screen'), '/compare/screen');
-	assert.equal(compareAddress('screen', 'c3'), '/compare/screen?id=c3');
-	assert.equal(compareAddress('my plate', 'c3'), '/compare/my%20plate?id=c3');
+test('the address of the comparisons: the workspace, on one comparison or on the history', () => {
+	assert.equal(compareAddress('screen'), '/projects/screen?show=history');
+	assert.equal(compareAddress('screen', 'c3'), '/projects/screen?show=comparison&comparison=c3');
+	assert.equal(compareAddress('my plate', 'c3'), '/projects/my%20plate?show=comparison&comparison=c3');
 });
 
 test('the name of a label for the viewer: in the folder labels of its image', () => {
@@ -98,4 +98,109 @@ test('the request of a new comparison, when the form says one', () => {
 	assert.equal(request({ ...form, question: '   ' }), null);
 	assert.equal(request({ ...form, image: null }), null);
 	assert.equal(request({ ...form, b: null }), null);
+});
+
+test('the state of a comparison: waiting, or the side that the person kept', () => {
+	assert.deepEqual(stateOf(asked), { kind: 'waiting', letter: null });
+	assert.deepEqual(stateOf({ ...asked, state: 'chosen', choice: 'b' }), { kind: 'kept', letter: 'B' });
+});
+
+const SEGMENT = { package: 'example-tasks', name: 'segment', version: '1.0.0' };
+const step = (id, parameters, more = {}) => ({ id, name: id[0].toUpperCase() + id.slice(1), task: SEGMENT, parameters, ...more });
+const workflow = (...steps) => ({ scans: [], steps });
+
+test('the run and the step that made a side, from the record of its node', () => {
+	const steps = [step('convert', {}, { task: { package: 'p', name: 'convert', version: '1' } }), step('segment', {})];
+	assert.deepEqual(madeOf({ owner: 'segment', job_mark: { run: 'r1', job: 'j1' } }, steps), { run: 'r1', step: 'segment' });
+	// A node with no owner: the step of its task, when one step has it.
+	assert.deepEqual(madeOf({ job_mark: { run: 'r1' }, provenance: { task: SEGMENT } }, steps), { run: 'r1', step: 'segment' });
+	// A label that a person brought, a node that a scan found, no node.
+	assert.deepEqual(madeOf({ owner: null }, steps), { run: null, step: null });
+	assert.deepEqual(madeOf({ job_mark: { run: 'p1' }, provenance: { scan: 'raw' } }, steps), { run: null, step: null });
+	assert.deepEqual(madeOf(undefined, steps), { run: null, step: null });
+});
+
+test('what differs between A and B: the parameters of the workflows of the two runs', () => {
+	const before = workflow(step('convert', { level: 0 }), step('segment', { threshold: 1200, label_name: 'nuclei' }));
+	const after = workflow(step('convert', { level: 0 }), step('segment', { threshold: 1000, label_name: 'nuclei' }));
+	const sides = [
+		{ letter: 'A', run: 'r13', step: 'segment', workflow: before },
+		{ letter: 'B', run: 'r14', step: 'segment', workflow: after }
+	];
+	const found = differs(sides);
+	assert.equal(found.state, 'ready');
+	assert.deepEqual(found.rows, [{ steps: [{ id: 'segment', name: 'Segment', index: 1 }], parameter: 'threshold', a: '1200', b: '1000' }]);
+	assert.equal(found.more, 0);
+	assert.equal(found.sameRun, false);
+	assert.deepEqual(valuesOf(found.rows, 'a', 'segment'), [{ parameter: 'threshold', value: '1200' }]);
+	assert.deepEqual(valuesOf(found.rows, 'b', 'segment'), [{ parameter: 'threshold', value: '1000' }]);
+
+	// What is not a parameter counts as more: a step that B added, an input.
+	const more = workflow(step('convert', { level: 1 }), step('segment', { threshold: 1000, label_name: 'nuclei' }, { temporary: true }), step('measure', {}));
+	const other = differs([sides[0], { ...sides[1], workflow: more }]);
+	assert.deepEqual(
+		other.rows.map((row) => [row.steps[0].id, row.parameter, row.a, row.b]),
+		[
+			['convert', 'level', '0', '1'],
+			['segment', 'threshold', '1200', '1000']
+		]
+	);
+	assert.equal(other.more, 2);
+});
+
+test('what differs when two steps of one run made A and B: the parameters of the two steps', () => {
+	const both = workflow(step('segment', { threshold: 1 }), step('trial_a', { label_name: 'trial_a', threshold: 0.3 }), step('trial_b', { label_name: 'trial_b', threshold: 0.7 }));
+	const found = differs([
+		{ letter: 'A', run: 'r1', step: 'trial_a', workflow: both },
+		{ letter: 'B', run: 'r1', step: 'trial_b', workflow: both }
+	]);
+	assert.equal(found.state, 'ready');
+	assert.equal(found.sameRun, true);
+	assert.equal(found.more, 0);
+	assert.deepEqual(
+		found.rows.map((row) => [row.steps.map((one) => one.id), row.parameter, row.a, row.b]),
+		[
+			[['trial_a', 'trial_b'], 'label_name', 'trial_a', 'trial_b'],
+			[['trial_a', 'trial_b'], 'threshold', '0.3', '0.7']
+		]
+	);
+	assert.deepEqual(found.rows[0].steps.map((one) => one.index), [1, 2]);
+});
+
+test('what differs: a side that no run made says so, and a workflow that is not read waits', () => {
+	const flow = workflow(step('segment', { threshold: 1 }));
+	assert.deepEqual(differs([{ letter: 'A', run: null }, { letter: 'B', run: 'r1', workflow: flow }]), {
+		state: 'no-run',
+		missing: ['A'],
+		rows: [],
+		more: 0,
+		sameRun: false
+	});
+	assert.deepEqual(differs([{ letter: 'A', run: null }, { letter: 'B', run: null }]).missing, ['A', 'B']);
+	assert.equal(differs([{ letter: 'A', run: 'r1', workflow: flow }, { letter: 'B', run: 'r2', workflow: null }]).state, 'reading');
+	// A workflow that the page could not read: the box says so.
+	const unread = differs([{ letter: 'A', run: 'r1', workflow: false }, { letter: 'B', run: 'r2', workflow: null }]);
+	assert.deepEqual([unread.state, unread.missing, unread.rows], ['unread', ['A'], []]);
+	// The same workflow: no row.
+	const same = differs([{ letter: 'A', run: 'r1', step: 'segment', workflow: flow }, { letter: 'B', run: 'r2', step: 'segment', workflow: flow }]);
+	assert.deepEqual([same.state, same.rows, same.more], ['ready', [], 0]);
+});
+
+test('the values of the head of a side: one for each parameter, the row of its own step first', () => {
+	const rows = [
+		{ steps: [{ id: 'trial_a' }, { id: 'trial_b' }], parameter: 'threshold', a: '0.3', b: '0.7' },
+		{ steps: [{ id: 'convert' }], parameter: 'level', a: '0', b: '1' },
+		{ steps: [{ id: 'segment' }], parameter: 'threshold', a: '1', b: '2' }
+	];
+	// Two steps differ on the same parameter: one value of it, of the step of the side.
+	assert.deepEqual(valuesOf(rows, 'a', 'segment'), [
+		{ parameter: 'threshold', value: '1' },
+		{ parameter: 'level', value: '0' }
+	]);
+	assert.deepEqual(valuesOf(rows, 'b', 'trial_b'), [
+		{ parameter: 'threshold', value: '0.7' },
+		{ parameter: 'level', value: '1' }
+	]);
+	assert.deepEqual(valuesOf(rows, 'a', null, 1), [{ parameter: 'threshold', value: '0.3' }]);
+	assert.deepEqual(valuesOf([], 'a', 'segment'), []);
 });
