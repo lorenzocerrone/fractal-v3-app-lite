@@ -12,7 +12,7 @@
 	import { page } from '../stores/page.svelte.js';
 	import { nodeKey } from '../stores/query.js';
 	import { history } from '../stores/runs.svelte.js';
-	import { selection, select } from '../stores/selection.svelte.js';
+	import { selection, select, inCentre, related } from '../stores/selection.svelte.js';
 	import { flow } from '../stores/workflow.svelte.js';
 	import { lensOf, ghostOf } from './lens.js';
 	import { treeOf, rowsOf, above, windowOf } from './rows.js';
@@ -26,6 +26,10 @@
 
 	const ROW = 22; // the height of a row in pixels, as in the style below
 	const chosen = $derived(selection.node); // the key of the node in the detail
+	// The row of the node in the centre, and the rows of the nodes related to it (the
+	// two sides of a comparison). Classes only: the look gives them a style.
+	const centre = $derived(inCentre(selected));
+	const near = $derived(related(selected).nodes);
 	let collapsed = $state(new Set());
 	let synced = $state(null);
 	let box = $state(null); // the element that scrolls the tree
@@ -277,6 +281,8 @@
 				<div
 					class="node {row.mark?.tone ?? ''}"
 					class:chosen={chosen === row.key}
+					class:in-centre={centre.kind === 'node' && centre.id === row.key}
+					class:centre-related={near.includes(row.key)}
 					class:marked={Boolean(row.mark)}
 					class:ghost={one.ghost}
 					id="node-{row.key}"

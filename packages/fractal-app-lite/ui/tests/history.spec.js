@@ -2,7 +2,7 @@
 // jobs, the log of a job, and every run. A run keeps the workflow that it used: the
 // page says what changed since, and brings it back.
 import { test, expect } from '@playwright/test';
-import { demo, finishRun, openProject, openStep, drawerTab, planRow, runDetail, runState, jobs, expectLens } from './helpers.js';
+import { demo, finishRun, openProject, openStep, show, planRow, runDetail, runState, jobs, expectLens } from './helpers.js';
 
 const NAME = 'history';
 const stored = async (request) => (await request.get(`/api/datasets/${NAME}/workflow`)).json();
@@ -21,7 +21,7 @@ test('the workflow of a run, what changed since, and the way back', async ({ pag
 	await expect(bar.getByTestId('tab-history')).toHaveText('History · 1');
 
 	// The run: its workflow is the workflow now.
-	await drawerTab(page, 'run');
+	await show(page, 'run');
 	await expect(runState(page)).toHaveAttribute('data-state', 'complete');
 	await expect(page.getByTestId('run-workflow-same')).toBeVisible();
 	await expect(jobs(page).locator('tbody tr')).toHaveCount(8);
@@ -46,7 +46,7 @@ test('the workflow of a run, what changed since, and the way back', async ({ pag
 	await editor.locator('#p-threshold').fill('0.3');
 	await editor.locator('#p-threshold').blur();
 	await (await openStep(page, 'Well table')).getByRole('button', { name: 'Remove', exact: true }).click();
-	await drawerTab(page, 'plan');
+	await show(page, 'plan');
 	await expect(planRow(page, 'segment').locator('td').nth(1)).toHaveText('2');
 	const group = (name) => page.getByTestId('plan').locator(`[data-testid="plan-group"][data-group="${name}"]`);
 	await expect(group('deleted')).toHaveAttribute('data-count', '2');
@@ -61,7 +61,7 @@ test('the workflow of a run, what changed since, and the way back', async ({ pag
 	await expect(page.getByTestId('tree').locator('.node[data-mark="deleted"]')).toHaveCount(2);
 
 	// The run of before: its workflow has two changes since, in words.
-	await drawerTab(page, 'run');
+	await show(page, 'run');
 	const changes = page.getByTestId('run-workflow-changes');
 	await expect(changes).toContainText('2 changes since');
 	await changes.click();
@@ -116,7 +116,7 @@ test('the workflow of a run, what changed since, and the way back', async ({ pag
 	await page.unroute(`**/api/runs/${second}`);
 	await expect(runDetail(page).getByRole('heading', { name: 'Run 1' })).toBeVisible();
 	await expect(page.getByTestId('run-workflow-changes')).toBeVisible();
-	await drawerTab(page, 'history');
+	await show(page, 'history');
 	const rows = page.getByTestId('runs').locator('tbody tr');
 	await expect(rows).toHaveCount(2);
 	await expect(rows.nth(1)).toHaveClass(/chosen/);
