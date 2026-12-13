@@ -9,7 +9,6 @@ import { goto } from '$app/navigation';
 import { FILLED } from '../centre/views.js';
 import { asks } from '../versions/store.svelte.js';
 import { data } from './data.svelte.js';
-import { set } from './layout.svelte.js';
 import { readQuery, writeQuery, historyMode, nothing, centreOf, relatedOf } from './query.js';
 
 export const selection = $state(nothing());
@@ -77,15 +76,17 @@ export const related = (step = selection.step) =>
 	relatedOf(inCentre(step), { nodes: data.nodes, comparisons: asks.open });
 
 /**
- * Show a run, with its jobs: the drawer opens on it. `run`: its id, or null for the
- * run that the page follows (the active one, or the last). `job`: a job of the run,
- * whose log shows. `link`: as for `select`. With no argument, the address already
- * names the run, and the drawer only opens.
+ * Show a run in the centre, with its jobs. `run`: its id, or null for the run that the
+ * page follows (the active one, or the last). `job`: a job of the run, whose log
+ * shows. `link`: as for `select`. The focus stays where it is: the click on Run took
+ * it from a text field already.
+ *
+ * With no argument, the address names a run: a link from the projects or from the
+ * activity, which say nothing of the centre. The run is in the centre when the
+ * address names nothing else for it (no `show`, no step, no node); an address that
+ * names a step keeps the run as the memory of its kind.
  */
 export function openRun(run, { job = null, link = false } = {}) {
-	if (run !== undefined) {
-		if (!job) set('drawerTab', 'run');
-		select({ run, job }, { link });
-	}
-	set('drawerOpen', true);
+	if (run !== undefined) return select({ show: 'run', run, job }, { link });
+	if (selection.run && !selection.show && !selection.step && !selection.node) select({ show: 'run' }, { replace: true });
 }

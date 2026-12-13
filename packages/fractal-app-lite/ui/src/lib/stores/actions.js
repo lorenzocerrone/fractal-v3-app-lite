@@ -82,8 +82,9 @@ export const run = () =>
 	act('run', async () => {
 		await saveNow();
 		const started = await api.post(path('/runs'));
-		// The page follows the new run, and shows its jobs.
-		openRun(null);
+		// The page shows the new run in the centre, by its id: a run that another starts
+		// later does not take its place.
+		openRun(started.run);
 		await showRun(started.run);
 		await refresh();
 	});

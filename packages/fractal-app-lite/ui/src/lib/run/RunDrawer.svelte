@@ -1,201 +1,181 @@
 <script>
-	// The runs of the project, at the bottom of the workspace. Its bar is always on
-	// the page: what the next run does, and the state of the run on the page. Each
-	// word of the bar is a tab: the plan of the next run, one run with its jobs, the
-	// log of one job, and every run.
-	import { untrack } from 'svelte';
-	import { layout, set } from '../stores/layout.svelte.js';
-	import { history, failure } from '../stores/runs.svelte.js';
-	import { selection } from '../stores/selection.svelte.js';
+	// The status line of the runs, at the bottom of the workspace, always on the page:
+	// the run that goes on, or the last one, with its state, its jobs that ended of
+	// all of them and its failed jobs. It opens the run in the centre, and is selected
+	// while the centre shows it. At the right, the last run that ended while another
+	// goes on, and the history. `data-kind` says what the next run does, as the Run
+	// button: a test reads it.
+	import { history } from '../stores/runs.svelte.js';
+	import { inCentre, openRun, select } from '../stores/selection.svelte.js';
 	import { flow } from '../stores/workflow.svelte.js';
-	import { planTotals, planLine, onlyScan } from './runButton.js';
-	import { TONE } from './words.js';
-	import { RUNS, runStateOf, runStateLabel } from '../words.js';
-	import PlanTab from './PlanTab.svelte';
-	import JobsTab from './JobsTab.svelte';
-	import LogTab from './LogTab.svelte';
-	import HistoryTab from './HistoryTab.svelte';
+	import { planTotals } from './runButton.js';
+	import { stepProgress } from './progress.js';
+	import { RUNS, RUN_VIEW, STATES, runStateOf, runStateLabel } from '../words.js';
 
-	const TABS = ['plan', 'run', 'log', 'history'];
-	const tab = $derived(TABS.includes(layout.drawerTab) ? layout.drawerTab : 'plan');
-	const on = (name) => layout.drawerOpen && tab === name;
-
-	const check = $derived(flow.preview?.check || []);
-	const next = $derived.by(() => {
-		if (!flow.preview) return '…';
-		if (flow.preview.error) return RUNS.invalid;
-		if (onlyScan(check)) return RUNS.scanFirst;
-		if (check.length) return RUNS.cannotRun(check.length);
-		return planLine(planTotals(flow.preview));
-	});
-	// What the next run is, for a test (`data-kind`, as the run button): its words are
-	// the line above.
 	const plan = $derived(
 		!flow.preview
 			? 'loading'
 			: flow.preview.error
 				? 'invalid'
-				: check.length
+				: (flow.preview?.check || []).length
 					? 'refused'
 					: planTotals(flow.preview)?.nothing
 						? 'nothing'
 						: 'ready'
 	);
-	const run = $derived(history.run);
 
-	// The selection leads: a job shows its log, and another run shows its jobs. A
-	// link from a node, from the projects and from the address does the same.
-	let seen = { run: undefined, job: undefined };
-	$effect(() => {
-		const now = { run: selection.run, job: selection.job };
-		untrack(() => {
-			if (now.job && now.job !== seen.job) set('drawerTab', 'log');
-			else if (now.run !== seen.run && (now.run || seen.job)) set('drawerTab', 'run');
-			else if (!now.job && seen.job && tab === 'log') set('drawerTab', 'run');
-			seen = now;
-		});
+	// The run of the line: the one that goes on, or the last one. Its job records,
+	// when the page holds them, say the jobs that run.
+	const active = $derived(history.runs.find((one) => one.state === 'active') ?? null);
+	const run = $derived(active ?? history.runs[0] ?? null);
+	const counts = $derived.by(() => {
+		if (!run) return null;
+		const jobs = history.run?.run === run.run ? (history.run.jobs ?? null) : null;
+		const steps = Object.values(stepProgress(run, jobs));
+		const sum = (key) => steps.reduce((total, step) => total + step[key], 0);
+		return { ended: sum('done') + sum('failed'), total: sum('total'), failed: sum('failed') };
 	});
+	// The last run that ended, while another goes on.
+	const last = $derived(active ? (history.runs.find((one) => one.state !== 'active') ?? null) : null);
 
-	function show(name) {
-		set('drawerTab', name);
-		set('drawerOpen', true);
-	}
+	const centre = $derived(inCentre());
+	const runInCentre = $derived(centre.kind === 'run' && Boolean(run) && history.run?.run === run.run);
+	const historyInCentre = $derived(centre.kind === 'history');
 </script>
 
-<section class="drawer" data-testid="drawer" data-open={layout.drawerOpen} data-tab={tab}>
-	<div class="strip" data-testid="run-status">
+<section class="status" aria-label={RUN_VIEW.status} data-testid="run-status" data-kind={plan}>
+	<b class="title">{RUNS.title}</b>
+	{#if run}
 		<button
-			class="fold"
-			data-testid="drawer-toggle"
-			aria-expanded={layout.drawerOpen}
-			title={layout.drawerOpen ? RUNS.fold : RUNS.show}
-			onclick={() => set('drawerOpen', !layout.drawerOpen)}
+			class="run"
+			class:in-centre={runInCentre}
+			aria-current={runInCentre ? 'true' : undefined}
+			title={RUN_VIEW.showRun}
+			data-testid="status-run"
+			data-run={run.run}
+			data-state={runStateOf(run)}
+			data-done={counts.ended}
+			data-total={counts.total}
+			data-failed={counts.failed}
+			onclick={() => openRun(run.run, { link: true })}
 		>
-			<span class="caret">{layout.drawerOpen ? '▾' : '▴'}</span>
-			<b>{RUNS.title}</b>
+			<span>{RUNS.run(run.number)}</span>
+			<span aria-hidden="true">·</span>
+			<b class="state {runStateOf(run)}" title={run.error || null}>{runStateLabel(run)}</b>
+			{#if counts.total}
+				<span aria-hidden="true">·</span>
+				<span title={RUN_VIEW.ofTitle}>{RUN_VIEW.of(counts.ended, counts.total)}</span>
+			{/if}
+			{#if counts.failed}
+				<span aria-hidden="true">·</span>
+				<span class="failed">{counts.failed} {STATES.failed.word}</span>
+			{/if}
 		</button>
-		<div class="tabs" role="tablist" aria-label="the runs of the project">
-			<button role="tab" class="tab" class:on={on('plan')} aria-selected={on('plan')} data-testid="tab-plan" data-kind={plan} onclick={() => show('plan')}>
-				<span>{RUNS.nextRun}</span>
-				<span class="next" title={check.join('\n') || null} class:warn={check.length > 0 || Boolean(flow.preview?.error)} class:stale={flow.stale}>{next}</span>
-			</button>
-			<button role="tab" class="tab" class:on={on('run')} aria-selected={on('run')} data-testid="tab-run" onclick={() => show('run')}>
-				{#if run}
-					<span>{RUNS.run(run.number)}</span>
-					<span class="chip {run.error ? 'refuse' : TONE[run.state]}" title={run.error ? `${failure(run)}: ${run.error}` : ''} data-state={runStateOf(run)}
-						>{runStateLabel(run)}</span
-					>
-				{:else}
-					<span class="muted">{RUNS.noRun}</span>
-				{/if}
-			</button>
-			<button role="tab" class="tab" class:on={on('log')} aria-selected={on('log')} data-testid="tab-log" onclick={() => show('log')}
-				>{RUNS.log}</button
-			>
-			<button
-				role="tab"
-				class="tab"
-				class:on={on('history')}
-				aria-selected={on('history')}
-				data-testid="tab-history"
-				onclick={() => show('history')}>{RUNS.history} · {history.runs.length}{history.more ? '+' : ''}</button
-			>
-		</div>
-		<span class="grow"></span>
-		{#if layout.drawerOpen}
-			<button
-				class="quiet"
-				title={layout.drawerMax ? RUNS.unfill : RUNS.fill}
-				aria-label={layout.drawerMax ? RUNS.unfill : RUNS.fill}
-				onclick={() => set('drawerMax', !layout.drawerMax)}>{layout.drawerMax ? '⤓' : '⤒'}</button
-			>
-		{/if}
-	</div>
-	{#if layout.drawerOpen}
-		<div class="content" role="tabpanel">
-			{#if tab === 'plan'}<PlanTab />
-			{:else if tab === 'run'}<JobsTab />
-			{:else if tab === 'log'}<LogTab />
-			{:else}<HistoryTab />{/if}
-		</div>
+	{:else}
+		<span class="muted">{RUNS.noRun}</span>
 	{/if}
+	<span class="grow"></span>
+	{#if last}
+		<button class="link" title={RUN_VIEW.lastRunTitle} data-testid="status-last" onclick={() => openRun(last.run, { link: true })}
+			>{RUNS.run(last.number)}</button
+		>
+	{/if}
+	<button
+		class="link"
+		class:in-centre={historyInCentre}
+		aria-current={historyInCentre ? 'true' : undefined}
+		title={RUN_VIEW.historyTitle}
+		data-testid="status-history"
+		data-count={history.runs.length}
+		onclick={() => select({ show: 'history' }, { link: true })}>{RUNS.history}</button
+	>
 </section>
 
 <style>
-	.drawer {
+	.status {
 		display: flex;
-		flex-direction: column;
-		height: 100%;
-		min-height: 0;
-		background: var(--page);
-	}
-	.strip {
-		display: flex;
-		align-items: stretch;
-		gap: 4px;
-		padding: 0 12px 0 4px;
-		height: 34px;
-		flex: none;
+		align-items: center;
+		gap: 14px;
+		height: 32px;
+		padding: 0 16px;
 		background: var(--card);
-		border-bottom: 1px solid var(--line);
-	}
-	.strip > .quiet {
-		align-self: center;
-	}
-	.fold {
-		display: flex;
-		align-items: center;
-		gap: 8px;
-		border: none;
-		background: none;
-		padding: 4px 8px;
-	}
-	.caret {
-		color: var(--muted);
-		width: 10px;
-	}
-	.tabs {
-		display: flex;
-		min-width: 0;
-	}
-	.tab {
-		display: flex;
-		align-items: center;
-		gap: 6px;
-		min-width: 0;
-		border: none;
-		border-radius: 0;
-		border-bottom: 2px solid transparent;
-		background: none;
-		padding: 0 10px;
-		color: var(--muted);
+		border-top: 1px solid var(--line);
+		font-size: var(--text-sm);
 		white-space: nowrap;
+		overflow: hidden;
 	}
-	.tab:hover {
-		color: var(--ink);
+	/* In a narrow window the run gives way, and the links at the right stay. */
+	.status > :global(*) {
+		flex: none;
 	}
-	.tab.on {
+	.status > .run {
+		flex: 0 1 auto;
+		overflow: hidden;
+	}
+	.status > .run > :global(*) {
+		flex: none;
+	}
+	.grow {
+		flex: 1 1 0;
+		min-width: 0;
+	}
+	.title {
+		font-weight: var(--weight-title);
+	}
+	/* The run of the line: words on the line, with the dark border while the centre
+	   shows it. */
+	.run {
+		display: flex;
+		align-items: center;
+		gap: 5px;
+		min-width: 0;
+		height: 24px;
+		padding: 0 8px;
+		border: 1.5px solid transparent;
+		border-radius: var(--radius-sm);
+		background: none;
+		color: var(--muted);
+		font-size: inherit;
+	}
+	.run:hover:not(.in-centre) {
+		border-color: var(--edge);
+	}
+	.run.in-centre {
+		border-color: var(--ink);
+	}
+	.state {
 		color: var(--ink);
-		border-bottom-color: var(--accent);
 		font-weight: var(--weight-bold);
 	}
-	.next {
-		font-weight: var(--weight-normal);
+	.state.complete {
+		color: var(--state-exists);
+	}
+	.state.incomplete {
+		color: var(--state-blocked);
+	}
+	.state.stopped,
+	.state.failed,
+	.failed {
+		color: var(--state-failed);
+	}
+	.failed {
+		font-weight: var(--weight-bold);
+	}
+	/* The links of the line: dark, bold, a thin grey underline. */
+	.link {
+		border: none;
+		background: none;
+		padding: 0;
 		color: var(--ink);
-		max-width: 46vw;
-		overflow: hidden;
-		text-overflow: ellipsis;
+		font-size: inherit;
+		font-weight: var(--weight-bold);
+		text-decoration: underline;
+		text-decoration-color: var(--underline);
+		text-decoration-thickness: 1px;
+		text-underline-offset: 3px;
 	}
-	.next.warn {
-		color: var(--warn);
-	}
-	.next.stale {
-		opacity: 0.55;
-	}
-	.content {
-		flex: 1;
-		min-height: 0;
-		overflow: auto;
-		padding: 10px 12px 16px;
+	.link:hover,
+	.link.in-centre {
+		text-decoration-color: var(--ink);
 	}
 </style>

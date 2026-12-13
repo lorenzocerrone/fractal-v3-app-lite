@@ -3,7 +3,7 @@
 	import { data } from '../stores/data.svelte.js';
 	import { page, fail } from '../stores/page.svelte.js';
 	import { history, moreRuns, failure } from '../stores/runs.svelte.js';
-	import { select } from '../stores/selection.svelte.js';
+	import { select, openRun } from '../stores/selection.svelte.js';
 	import { TONE, clock, seconds } from './words.js';
 	import { RUNS, STATES, runStateOf, runStateLabel } from '../words.js';
 
@@ -30,7 +30,7 @@
 							class="pick"
 							class:chosen={history.run?.run === one.run}
 							title="show the jobs of the run"
-							onclick={() => select({ run: one.run, job: null })}
+							onclick={() => openRun(one.run, { link: true })}
 						>
 							<td>{one.number}</td>
 							<td

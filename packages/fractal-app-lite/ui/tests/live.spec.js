@@ -16,7 +16,6 @@ test.afterEach(() => {
 test('a run that the page follows, a stop and a failure of the framework', async ({ page, request }) => {
 	await demo(request, 'live', { columns: 2, fields: 2 });
 	await openProject(page, 'live');
-	await show(page, 'run');
 
 	// A slow run: jobs run, and the counts of convert move before the run ends.
 	turn('slow', true);
@@ -29,16 +28,17 @@ test('a run that the page follows, a stop and a failure of the framework', async
 	await expect(running).toHaveAttribute('data-total', /^[1-9]\d*$/);
 	await expect(running).toHaveAttribute('data-done', /^\d+$/);
 	await expect(running.getByTestId('dag-progress')).toBeVisible();
+	await show(page, 'run');
 	await expect(runRow(page, 'convert').locator('td.live')).not.toHaveText('');
 	await expect(runRow(page, 'convert').locator('td').nth(2)).not.toHaveText('', { timeout: 30_000 });
 	await expect(runState(page)).toHaveAttribute('data-state', 'active');
 
 	// The log of a job that runs: the panel follows it.
 	const runningJob = jobs(page)
-		.locator('tbody tr', { has: page.locator('.chip', { hasText: 'running' }) })
+		.locator('tbody tr', { has: page.locator('[data-state="running"]') })
 		.first();
 	await runningJob.getByRole('button', { name: 'log' }).click();
-	await expect(page.getByTestId('drawer')).toHaveAttribute('data-tab', 'log');
+	await expect(page.getByTestId('centre')).toHaveAttribute('data-show', 'run');
 	await expect(page.getByTestId('log')).toContainText('the UI test makes this task slow');
 	await show(page, 'run');
 
@@ -71,5 +71,5 @@ test('a run that the page follows, a stop and a failure of the framework', async
 	await expect(runState(page)).toHaveAttribute('data-state', 'complete');
 	await expect(banner).toHaveCount(0);
 	await show(page, 'plan');
-	await expect(page.getByTestId('tab-plan')).toHaveAttribute('data-kind', 'nothing');
+	await expect(page.getByTestId('run-status')).toHaveAttribute('data-kind', 'nothing');
 });

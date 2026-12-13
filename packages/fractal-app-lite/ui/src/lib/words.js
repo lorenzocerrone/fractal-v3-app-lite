@@ -737,3 +737,38 @@ export const WORKFLOW_VIEW = {
 	during: (number) => `Run ${number} is active: the plan is of the run after it.`,
 	duringTitle: 'The server computes this plan on records that the run still changes.'
 };
+
+/** A run in the centre (boards G and T4): its strip of counts, its graph, its jobs and
+ * the log of one job; and the status line of the runs at the bottom of the workspace,
+ * which takes the place of the drawer. */
+export const RUN_VIEW = {
+	facts: 'The run in a few facts',
+	since: (count, number) => `${count} ${count === 1 ? 'change' : 'changes'} since run ${number}`,
+	sinceTitle: 'What changed in the workflow between the run before and this one',
+	graph: 'The progress of the run on the steps',
+	steps: 'Steps',
+	workflow: 'Workflow',
+	openStep: 'Open the step',
+	showInput: 'Show the input node',
+	status: 'The runs of the project',
+	of: (done, total) => `${done} of ${total}`,
+	ofTitle: 'The jobs of the run that ended, of all its jobs',
+	showRun: 'Show the run in the centre',
+	historyTitle: 'Every run of the project, and the scans of the raw data',
+	lastRunTitle: 'The last run that ended',
+	running: 'running',
+	runningTitle: 'The steps that have jobs in the run that goes on',
+	noJobs: 'The run started no job.',
+	moreJobs: (count) => `… and ${count} more jobs.`,
+	showStepTitle: 'show the step in the editor',
+	showNodeTitle: 'show the node in the dataset',
+	noLog: 'No job is selected. A job of a run, or the run of a node, shows its log here.',
+	unreadable: (reason) => `The log of this job cannot be read: ${reason}`,
+	cut: (bytes) => `… the first ${bytes} bytes are not shown.`,
+	silent: 'The task printed nothing.',
+	deleted: (count) => `${count} nodes deleted`,
+	frameworkFailed: 'A system task or the runner failed: no job of the run is to blame, and a new run goes on from here.',
+	applicationFailed: 'The application failed or stopped during the run.',
+	stopped: 'Stopped by the user. The next run applies the jobs that ended, and goes on.',
+	incomplete: 'A second run of the same workflow can change the dataset: it creates the failed jobs again.'
+};

@@ -22,7 +22,8 @@
 	import DagLegend from './DagLegend.svelte';
 
 	// `workflow`: the workflow to draw. `progress`: a run, `{ active, steps }` of
-	// `runProgress`. `marks`: a mark by the id of a step, 'changed' or 'added'; null
+	// `runProgress`; with `ended`, a run that ended, whose cards say what it did (done
+	// of total, or the nodes that existed: `exist` in its step) and not the next run. `marks`: a mark by the id of a step, 'changed' or 'added'; null
 	// for a graph with no marks.
 	// `direction`: the way of the ranks; only 'down' is drawn for now. `selected`: the
 	// id of the scan or of the step in the editor. `onopen(step, argument)`: open the
@@ -65,20 +66,23 @@
 				// During a run, a step of the run has the blue of what runs; else a step
 				// with jobs in the next run.
 				const running = Boolean(progress.active && now?.total);
+				const ended = Boolean(progress.ended) && !scan;
 				const card = {
 					label: labelOf(id),
 					colour: scan ? null : stepColour(steps.get(id).index),
 					temporary: Boolean(steps.get(id)?.step.temporary),
 					task: nodeTask(id),
-					preview,
-					state: scan ? null : cardState(progress.active, now, preview),
+					preview: ended ? null : preview,
+					state: scan ? null : ended ? (now?.failed ? 'failed' : (now?.total ? now.done >= now.total : now?.exist) ? 'exists' : null) : cardState(progress.active, now, preview),
 					now,
 					running,
-					next: running || (!progress.active && (preview?.jobs || 0) > 0),
+					ended,
+					counted: running || Boolean(ended && now?.total),
+					next: running || (!progress.active && !ended && (preview?.jobs || 0) > 0),
 					mark: scan || !marks ? null : (marks[id] ?? null)
 				};
 				const keys = STEP_COUNTS.map((one) => one.key);
-				return [id, { ...card, lines: cardLines({ ...card, scan, failed: now?.failed }, keys) }];
+				return [id, { ...card, lines: cardLines({ ...card, running: card.counted || ended, scan, failed: now?.failed }, keys) }];
 			})
 		)
 	);
@@ -185,7 +189,7 @@
 		return [
 			node.label,
 			node.state ? STATES[node.state]?.label : '',
-			node.running ? GRAPH.progress(node.now.done + node.now.failed, node.now.total) : counts.join(', '),
+			node.counted ? GRAPH.progress(node.now.done + node.now.failed, node.now.total) : counts.join(', '),
 			node.now?.failed ? GRAPH.failed(node.now.failed) : '',
 			node.temporary ? TEMPORARY.label : ''
 		]
@@ -264,8 +268,8 @@
 			data-testid="dag-node"
 			data-step={node.id}
 			data-state={scaleOf(node.state)}
-			data-done={node.running ? node.now.done + node.now.failed : null}
-			data-total={node.running ? node.now.total : null}
+			data-done={node.counted ? node.now.done + node.now.failed : null}
+			data-total={node.counted ? node.now.total : null}
 			data-failed={node.now?.failed || null}
 			data-mark={node.mark}
 			aria-current={selected === node.id ? 'true' : undefined}
@@ -286,8 +290,12 @@
 					{:else}<span class="ok" data-state="scanned">{SCAN.scanned.label}</span>{/if}
 				{:else if node.mark}
 					<span data-testid="dag-mark">{GRAPH_LOOK.marks[node.mark] ?? node.mark}</span>
-				{:else if node.running}
+				{:else if node.counted}
 					<span data-testid="dag-progress">{GRAPH_LOOK.done(node.now.done + node.now.failed, node.now.total)}</span>
+				{:else if node.ended}
+					{#if node.now?.exist}<StateChip state="exists" quiet count={node.now.exist} data-state="exists" data-count={node.now.exist}
+							>{STATES.exists.word}</StateChip
+						>{:else}<span>{GRAPH_LOOK.waiting}</span>{/if}
 				{:else if node.preview}
 					{#each STEP_COUNTS as one (one.key)}
 						{#if node.preview[one.key]}<StateChip state={STATES[one.state].scale} quiet count={node.preview[one.key]} data-state={one.state} data-count={node.preview[one.key]} style={chipColours(STATES[one.state].scale)}
@@ -307,7 +315,7 @@
 	{/each}
 </div>
 
-{#if nodes.length}<DagLegend active={progress.active} />{/if}
+{#if nodes.length}<DagLegend active={progress.active} ended={Boolean(progress.ended)} />{/if}
 
 {#if tip && tipEdge}
 	<div class="tip" role="tooltip" style="left: {tip.x}px; top: {tip.y}px; transform: translate({tip.left ? 'calc(-100% - 14px)' : '14px'}, {tip.up
