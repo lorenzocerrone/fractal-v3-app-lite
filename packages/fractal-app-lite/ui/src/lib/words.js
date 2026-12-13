@@ -961,3 +961,36 @@ export const REASONS = {
 	now: 'Now',
 	nowTitle: 'The parameters of the job of this node as the workflow has them now, with the defaults of the task'
 };
+
+// The step editor says its runs (boards M, Q, T2 and T3): the strip of its facts, the
+// value that a run used beside a parameter that differs, the description of a
+// parameter and of the task as a tooltip, and an example output.
+export const STEP_RUNS = {
+	facts: 'The step in a few facts',
+	lastRun: 'Last run',
+	nextRun: 'Next run',
+	now: 'Now',
+	edits: 'Edits',
+	inputs: 'Inputs',
+	outputs: 'Outputs',
+	jobs: (count) => `${count} ${count === 1 ? 'job' : 'jobs'}`,
+	of: (done, total) => `${done} of ${total}`,
+	failed: (count) => `${count} failed`,
+	nothing: 'nothing to run',
+	lastTitle: 'Show the run, with the jobs of this step',
+	before: (number) => `before run ${number}`,
+	beforeTitle: 'The page holds the newest runs only: the last run of this step is older.',
+	nextTitle: 'Show the workflow, with the plan of the next run',
+	timeTitle: 'From the times of the jobs of this step in the last run',
+	nextRunWord: 'next run',
+	editsTitle: (number) => `Your edits apply to the next run. Run ${number} keeps the values it started with.`,
+	used: (number, value) => `Run ${number} used ${value}`,
+	uses: (number, value) => `Run ${number} · uses ${value}`,
+	theDefault: 'the default',
+	usedTitle: 'The value in the workflow of the run, as written',
+	about: (name) => `About ${name}`,
+	example: 'Example output',
+	exampleNone: 'No output of this step exists yet: a run makes one.',
+	another: (type) => `Another ${type === 'table' ? 'table' : 'image'}`,
+	showNode: 'Show the node in the centre'
+};
