@@ -15,6 +15,12 @@
 	// The job records of the active run, when the page holds that run.
 	const jobs = $derived(active && history.run?.run === active.run ? history.run.jobs || [] : null);
 	let stopped = $state(null); // the run that the user asked to stop
+	// The label of a run that can start, in two parts: the action, "Run", and what it
+	// does, "60 jobs", quieter. Any other label stays whole.
+	const label = $derived.by(() => {
+		const at = button.kind === 'ready' ? button.label.indexOf(' · ') : -1;
+		return at < 0 ? { head: button.label, more: '' } : { head: button.label.slice(0, at), more: button.label.slice(at + 3) };
+	});
 	let asking = $state(false);
 
 	const button = $derived(
@@ -72,8 +78,12 @@
 	title={button.title}
 	onclick={click}
 >
-	{#if button.action === 'stop'}■{:else if button.kind === 'ready'}▶{/if}
-	{button.label}
+	{#if button.action === 'stop'}<span class="glyph" aria-hidden="true">■</span>{:else if button.kind === 'ready'}<span
+			class="glyph"
+			aria-hidden="true">▶</span
+		>{/if}
+	<!-- The first word is the action; what follows it ("60 jobs") is quieter. -->
+	{#if label.more}{label.head} <span class="more">{label.more}</span>{:else}{button.label}{/if}
 </button>
 {#if asking}
 	<RunConfirm refs={fates(flow.preview)?.deleted || []} onconfirm={confirmed} oncancel={() => (asking = false)} />
@@ -81,14 +91,34 @@
 
 <style>
 	.run {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		gap: 8px;
 		min-width: 132px;
-		padding: 3px 14px;
+		height: 36px;
+		padding: 0 16px 0 13px;
+		border-radius: var(--radius-lg);
+		font-size: 14px;
 		white-space: nowrap;
 	}
+	.glyph {
+		font-size: 11px;
+	}
+	.more {
+		font-weight: var(--weight-medium);
+	}
+	.run.primary .more {
+		color: var(--accent-soft);
+	}
+	/* Stop: white, with the red of a run that ends now. */
 	.run.danger {
 		border-color: var(--refuse);
+		color: var(--refuse);
+		font-weight: var(--weight-bold);
 	}
 	.hint {
+		height: 36px;
 		border-color: var(--warn);
 		color: var(--warn);
 		background: var(--warn-soft);

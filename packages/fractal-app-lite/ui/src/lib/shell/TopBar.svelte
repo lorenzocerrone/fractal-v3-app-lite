@@ -18,13 +18,17 @@
 </script>
 
 <header class="bar">
-	<a class="brand" href="/projects">Fractal <span class="muted">v3 lite</span></a>
+	<!-- The logo of Fractal is the file of fractal-web (`src/lib/assets/fractal-logo-small.png`). -->
+	<a class="brand" href="/projects"
+		><img src="/fractal-logo-small.png" alt="" width="23" height="30" /><span class="word">Fractal</span>
+		<span class="version">v3 lite</span></a
+	>
 	<nav class="row">
 		<a class="tab" class:on={at('/projects')} href="/projects">Projects</a>
 		<a class="tab" class:on={at('/tasks')} href="/tasks">Tasks</a>
 	</nav>
 	{#if page.name}
-		<span class="muted">▸</span>
+		<span class="crumb" aria-hidden="true">›</span>
 		<button class="project" title={BAR.projectTitle} disabled={!record} onclick={() => (editing = true)}>
 			{#if title !== page.name}<span class="name" data-testid="project-title">{title}</span>{/if}
 			<span class={title !== page.name ? 'mono muted' : 'name'} data-testid="project-name">{page.name}</span>
@@ -54,9 +58,9 @@
 	.bar {
 		display: flex;
 		align-items: center;
-		gap: 10px;
-		padding: 0 16px;
-		height: 42px;
+		gap: 12px;
+		padding: 0 20px;
+		height: 52px;
 		flex: none;
 		background: var(--card);
 		border-bottom: 1px solid var(--line);
@@ -66,37 +70,53 @@
 		gap: 0;
 	}
 	.history button {
-		padding: 2px 6px;
-		font-size: 15px;
+		padding: 2px 5px;
+		font-size: 16px;
 		line-height: 1;
 	}
 	.brand {
-		font-size: var(--text-lg);
-		font-weight: var(--weight-bold);
+		display: flex;
+		align-items: center;
+		gap: 9px;
 		color: var(--ink);
 		text-decoration: none;
-		margin-right: 6px;
+		margin-right: 8px;
+	}
+	.brand img {
+		display: block;
+		height: 30px;
+		width: auto;
+	}
+	.word {
+		font-size: 17px;
+		font-weight: 700;
+		letter-spacing: -0.01em;
+	}
+	.version {
+		font-size: var(--text-xs);
+		font-weight: var(--weight-normal);
+		color: var(--muted);
 	}
 	nav {
-		gap: 2px;
+		gap: 12px;
 	}
+	/* The places: soft links; the place of the page is dark. */
 	.tab {
-		padding: 4px 10px;
-		border-radius: 6px;
 		color: var(--muted);
-		text-decoration: none;
+		font-weight: var(--weight-medium);
 	}
 	.tab:hover {
 		color: var(--ink);
 	}
 	.tab.on {
-		background: var(--accent-soft);
-		color: var(--accent);
-		font-weight: var(--weight-bold);
+		color: var(--ink);
+	}
+	.crumb {
+		color: var(--edge);
 	}
 	.name {
 		font-size: var(--text-lg);
-		font-weight: var(--weight-bold);
+		font-weight: 700;
 	}
 	.project {
 		display: flex;
@@ -108,6 +128,9 @@
 		max-width: 46vw;
 		overflow: hidden;
 		white-space: nowrap;
+	}
+	.project:hover:not(:disabled) {
+		border-color: var(--edge);
 	}
 	.project:disabled {
 		opacity: 1;
