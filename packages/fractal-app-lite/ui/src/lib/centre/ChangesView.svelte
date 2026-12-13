@@ -183,85 +183,105 @@
 					{/each}
 				</ul>
 			{/if}
-			<Dag workflow={after} {marks} removed={removed.length} direction="down" onselect={(id) => inDraft(id) && select({ step: id })} />
+			<Dag workflow={after} {marks} removed={removed.length} direction="right" onselect={(id) => inDraft(id) && select({ step: id })} />
 		</section>
 
-		<section class="box">
-			<div class="box-head">
-				<h3>{CHANGES.what}</h3>
-				<span class="grow"></span>
-				<span class="muted small">{short(from)} → {short(to)}</span>
-			</div>
-			{#if changes.length}
-				<ChangeList {changes} {before} {after} from={from.label} to={to.label} />
-			{:else}
-				<p class="muted same" data-testid="changes-same">{CHANGES.same}</p>
-			{/if}
-		</section>
-
-		{#if old && (changes.length || outcome)}
-			<section class="box restore" data-testid="changes-restore" data-side={old.id}>
-				<div class="restore-line">
-					<span class="label">{CHANGES.restoreOf(short(old))}</span>
-					{#if totals}
-						<b data-testid="restore-cost" data-jobs={totals.work}
-							>{totals.work ? WORKFLOW_VIEW.jobs(totals.work) : CHANGES.nothing}{#if seconds !== null}{' · '}{roughly(seconds)}{/if}</b
-						>
-						{#if rest.length}<span class="muted">{rest.join(' · ')}</span>{/if}
-					{:else}
-						<span class="muted">…</span>
-					{/if}
+		<div class="below">
+			<section class="box">
+				<div class="box-head">
+					<h3>{CHANGES.what}</h3>
 					<span class="grow"></span>
-					{#if totals?.work}
-						<LinkButton title={CHANGES.planTitle} aria-expanded={plan} data-testid="restore-plan-toggle" onclick={() => (plan = !plan)}
-							>{plan ? CHANGES.hidePlan : CHANGES.showPlan}</LinkButton
-						>
-					{/if}
-					<button
-						class="primary"
-						data-testid="restore"
-						disabled={!changes.length || restoring || !!flow.theirs}
-						title={flow.theirs ? CHANGES.restoreHeld : CHANGES.restoreTitle}
-						onclick={restore}>{CHANGES.restore(short(old))}</button
-					>
+					<span class="muted small">{short(from)} → {short(to)}</span>
 				</div>
-				{#if outcome?.state === 'refused'}
-					<div class="notice warn" role="alert" data-testid="restore-refused">{CHANGES.refused(outcome.author)}</div>
-				{:else if outcome?.state === 'restored'}
-					<div class="notice ok" role="status" data-testid="restore-done">{CHANGES.restored}</div>
-				{/if}
-				{#if plan && totals?.work}
-					<table class="plan" data-testid="restore-plan">
-						<thead
-							><tr><th>{RUNS.step}</th><th class="num">{STATES.torun.label}</th><th class="num">{STATES.exists.label}</th><th class="num"
-									>{STATES.blocked.label}</th
-								></tr
-							></thead
-						>
-						<tbody>
-							{#each cost.answer.preview.steps as step (step.step)}
-								<tr
-									><td class="step" style:--step={stepColourOf(oldWorkflow, step.step)}
-										><span class="square" aria-hidden="true"></span>{step.step}</td
-									><td class="num">{(step.jobs || 0) + (step.waiting || 0) || ''}</td><td class="num">{step.exist || ''}</td><td class="num"
-										>{step.blocked || ''}</td
-									></tr
-								>
-							{/each}
-						</tbody>
-					</table>
+				{#if changes.length}
+					<ChangeList {changes} {before} {after} from={from.label} to={to.label} />
+				{:else}
+					<p class="muted same" data-testid="changes-same">{CHANGES.same}</p>
 				{/if}
 			</section>
-		{/if}
+
+			{#if old && (changes.length || outcome)}
+				<section class="box restore" data-testid="changes-restore" data-side={old.id}>
+					<div class="restore-line">
+						<span class="label">{CHANGES.restoreOf(short(old))}</span>
+						{#if totals}
+							<b data-testid="restore-cost" data-jobs={totals.work}
+								>{totals.work ? WORKFLOW_VIEW.jobs(totals.work) : CHANGES.nothing}{#if seconds !== null}{' · '}{roughly(seconds)}{/if}</b
+							>
+							{#if rest.length}<span class="muted">{rest.join(' · ')}</span>{/if}
+						{:else}
+							<span class="muted">…</span>
+						{/if}
+						<span class="grow"></span>
+						{#if totals?.work}
+							<LinkButton title={CHANGES.planTitle} aria-expanded={plan} data-testid="restore-plan-toggle" onclick={() => (plan = !plan)}
+								>{plan ? CHANGES.hidePlan : CHANGES.showPlan}</LinkButton
+							>
+						{/if}
+						<button
+							class="primary"
+							data-testid="restore"
+							disabled={!changes.length || restoring || !!flow.theirs}
+							title={flow.theirs ? CHANGES.restoreHeld : CHANGES.restoreTitle}
+							onclick={restore}>{CHANGES.restore(short(old))}</button
+						>
+					</div>
+					{#if outcome?.state === 'refused'}
+						<div class="notice warn" role="alert" data-testid="restore-refused">{CHANGES.refused(outcome.author)}</div>
+					{:else if outcome?.state === 'restored'}
+						<div class="notice ok" role="status" data-testid="restore-done">{CHANGES.restored}</div>
+					{/if}
+					{#if plan && totals?.work}
+						<table class="plan" data-testid="restore-plan">
+							<thead
+								><tr><th>{RUNS.step}</th><th class="num">{STATES.torun.label}</th><th class="num">{STATES.exists.label}</th><th class="num"
+										>{STATES.blocked.label}</th
+									></tr
+								></thead
+							>
+							<tbody>
+								{#each cost.answer.preview.steps as step (step.step)}
+									<tr
+										><td class="step" style:--step={stepColourOf(oldWorkflow, step.step)}
+											><span class="square" aria-hidden="true"></span>{step.step}</td
+										><td class="num">{(step.jobs || 0) + (step.waiting || 0) || ''}</td><td class="num">{step.exist || ''}</td><td class="num"
+											>{step.blocked || ''}</td
+										></tr
+									>
+								{/each}
+							</tbody>
+						</table>
+					{/if}
+				</section>
+			{/if}
+		</div>
 	{/if}
 </div>
 
 <style>
+	/* The view takes the height of the centre: the graph takes what the rest leaves,
+	   and the list and the restore scroll in their box under it. */
 	.view {
+		flex: 1;
 		display: flex;
 		flex-direction: column;
 		gap: 14px;
 		min-width: 0;
+		min-height: 0;
+	}
+	.view > :not(.canvas, .below) {
+		flex: none;
+	}
+	.below {
+		flex: 0 100 auto;
+		min-height: 100px;
+		display: flex;
+		flex-direction: column;
+		gap: 14px;
+		overflow: auto;
+	}
+	.below > * {
+		flex: none;
 	}
 	.head {
 		display: flex;
@@ -285,26 +305,27 @@
 		border-radius: var(--radius);
 		background: var(--card);
 	}
-	/* The graph on a grid of dots, in the middle; it scrolls when it is wider. */
+	/* The graph on a grid of dots, in the middle; it scrolls in its window when it is
+	   larger. Its floor holds the graph of a usual workflow, with its legend. */
 	.canvas {
 		position: relative;
+		flex: 1 1 auto;
+		min-height: 280px;
 		display: flex;
 		flex-direction: column;
-		align-items: safe center;
+		align-items: center;
 		gap: 6px;
 		padding: 20px 16px 8px;
-		overflow-x: auto;
+		overflow: hidden;
 		background: radial-gradient(circle at 1px 1px, var(--line) 1px, transparent 1.5px) 0 0 / 20px 20px, var(--card);
 	}
-	/* The steps that the graph does not draw, beside it, at the top left. */
+	/* The steps that the graph does not draw, above it, at the left: never over a card. */
 	.removed {
-		position: absolute;
-		top: 10px;
-		left: 12px;
-		z-index: 1;
+		flex: none;
+		align-self: flex-start;
 		display: flex;
-		flex-direction: column;
-		gap: 4px;
+		flex-wrap: wrap;
+		gap: 4px 12px;
 		margin: 0;
 		padding: 6px 8px;
 		list-style: none;

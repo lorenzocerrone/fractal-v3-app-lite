@@ -13,12 +13,16 @@
 	let { selected } = $props(); // the id of the scan or of the step in the editor
 
 	const kind = $derived(inCentre(selected).kind);
+	// A view with a graph takes the room of the centre, and the centre does not
+	// scroll: what is under the graph scrolls in its own box. In a window too low for
+	// the floor of the graph and of that box, the centre scrolls.
+	const GRAPHS = ['workflow', 'run', 'changes'];
 	const View = $derived(VIEWS[kind]);
 	const stepIndex = $derived(flow.draft.steps.findIndex((one) => one.id === selected));
 	const scanIndex = $derived(flow.draft.scans.findIndex((one) => one.id === selected));
 </script>
 
-<div class="editor" data-testid="centre" data-show={kind}>
+<div class="editor" class:graph={GRAPHS.includes(kind)} data-testid="centre" data-show={kind}>
 	{#if kind === 'step' || kind === 'workflow'}
 		<WorkflowBar />
 		{#if flow.preview?.error}
@@ -50,6 +54,12 @@
 		gap: 10px;
 		padding: 10px 16px 24px;
 		max-width: 920px;
+	}
+	.editor.graph {
+		max-width: none;
+		height: 100%;
+		min-height: 560px;
+		box-sizing: border-box;
 	}
 	.empty {
 		padding: 24px 0;
