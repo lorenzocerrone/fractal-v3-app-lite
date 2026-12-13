@@ -7,11 +7,15 @@ test('the demo story', async ({ page }) => {
 	// The first page is the list of the projects, and the new project opens.
 	await page.goto('/');
 	await expect(page).toHaveURL(/\/projects$/);
-	// With no project yet, the page offers the demo; later, the dialog of a new project does.
-	const demo = page.getByRole('button', { name: 'Create the demo project' });
+	// With no project yet, the page lists the demo projects; later, the dialog of a new
+	// project does. The story is the one of the engine test.
+	const demo = page.getByTestId('demo-engine').getByRole('button');
 	const add = page.getByRole('button', { name: '+ New project' });
 	await expect(demo.or(add).first()).toBeVisible();
-	if (!(await demo.isVisible())) await add.click();
+	if (!(await demo.isVisible())) {
+		await add.click();
+		await page.getByTestId('show-demos').click();
+	}
 	await demo.click();
 	await expect(page).toHaveURL(/\/projects\/demo(-\d+)?$/);
 
@@ -26,10 +30,10 @@ test('the demo story', async ({ page }) => {
 
 	// The first run creates every node.
 	await runButton(page).click();
-	await expect(runState(page)).toHaveText('complete');
+	await expect(runState(page)).toHaveAttribute('data-state', 'complete');
 	await drawerTab(page, 'history');
 	const runs = page.getByTestId('runs');
-	await expect(runs.locator('tbody tr').first()).toContainText('complete');
+	await expect(runs.locator('tbody tr').first().locator('[data-state="complete"]')).toBeVisible();
 	await drawerTab(page, 'plan');
 	await expect(page.getByTestId('tab-plan')).toHaveAttribute('data-kind', 'nothing');
 
@@ -46,11 +50,11 @@ test('the demo story', async ({ page }) => {
 	await expect(runButton(page)).toBeEnabled();
 	await runButton(page).click();
 	await expect(page.getByTestId('run-detail').getByRole('heading', { name: 'Run 2' })).toBeVisible();
-	await expect(runState(page)).toHaveText('complete');
+	await expect(runState(page)).toHaveAttribute('data-state', 'complete');
 	await drawerTab(page, 'history');
 	const last = runs.locator('tbody tr').first();
 	await expect(last.locator('td').first()).toHaveText('2');
-	await expect(last).toContainText('complete');
+	await expect(last.locator('[data-state="complete"]')).toBeVisible();
 	await drawerTab(page, 'plan');
 	await expect(page.getByTestId('tab-plan')).toHaveAttribute('data-kind', 'nothing');
 });

@@ -1,6 +1,7 @@
 <script>
 	// The log of one job: what its task printed. While the job runs, the panel
 	// follows the end of the log.
+	import { RUN_EXTRA } from '../words.js';
 	import { untrack } from 'svelte';
 	import { fail } from '../stores/page.svelte.js';
 	import { nodeKey } from '../stores/query.js';
@@ -92,7 +93,7 @@
 				<span class="chip {TONE[job.state]}">{job.state}</span>
 				<span class="muted small">{seconds(job.started, job.ended)}</span>
 			{:else}
-				<span class="muted mono">job {id.slice(0, 13)}…</span>
+				<span class="muted mono">{RUN_EXTRA.job(id.slice(0, 13))}</span>
 			{/if}
 			{#if following}<span class="chip accent" data-testid="log-following">{RUNS.following}</span>{/if}
 			<span class="grow"></span>

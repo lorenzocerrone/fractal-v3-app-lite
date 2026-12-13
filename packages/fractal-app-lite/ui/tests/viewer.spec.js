@@ -63,7 +63,7 @@ test('a node opens in vizarr, in a small window of its own', async ({ page, requ
 	await row('plate.zarr/A/1/0/labels/nuclei').click();
 	await open.click();
 	await expect(view).toHaveURL(/node=plate\.zarr%2FA%2F1%2F0&labels=nuclei$/);
-	await expect(view.getByTestId('view-label')).toHaveText('label nuclei');
+	await expect(view.getByTestId('view-label')).toHaveText('Label nuclei');
 	await expect(view.getByTestId('view-label')).toHaveAttribute('data-state', 'on');
 	await expect(nuclei).toBeChecked();
 	await expect.poll(async () => (await drawn(view)).coloured).toBeGreaterThan(100);
@@ -71,7 +71,7 @@ test('a node opens in vizarr, in a small window of its own', async ({ page, requ
 
 	// A label that the image does not have: the window says so, and shows the image.
 	await view.goto(windowOn(name, 'plate.zarr/A/1/0', '&labels=nothing'));
-	await expect(view.getByTestId('view-label')).toHaveText('label nothing: not found by the viewer', { timeout: 15_000 });
+	await expect(view.getByTestId('view-label')).toHaveText('Label nothing: not found by the viewer', { timeout: 15_000 });
 	await expect.poll(async () => (await drawn(view)).bright).toBeGreaterThan(500);
 
 	// The plate: its wells in one picture. A click on a well goes into it, in the
@@ -98,7 +98,7 @@ test('a node opens in vizarr, in a small window of its own', async ({ page, requ
 	const files = `/datasets/${name}/files`;
 	const first = (await api.post(files)).url;
 	expect((await (await request.delete(`/api${files}`, { headers: api.headers })).json()).stopped).toBe(true);
-	await view.getByRole('button', { name: 'load again' }).click();
+	await view.getByRole('button', { name: 'Load again' }).click();
 	await expect(view.getByTestId('view-node')).toHaveText('plate.zarr');
 	await expect.poll(async () => (await drawn(view)).bright).toBeGreaterThan(500);
 	expect((await api.post(files)).url).not.toBe(first);
@@ -247,7 +247,7 @@ test('the regions of a ROI table over the image, and the clicks both ways', asyn
 	await page.goto(`${projectPath(name)}?node=${encodeURIComponent(`${rois}|`)}`);
 	const [view] = await Promise.all([context.waitForEvent('page'), page.getByTestId('open-vizarr').click()]);
 	await expect(view).toHaveURL(/node=plate\.zarr%2FA%2F1%2F0&table=nuclei_ROI_table$/);
-	await expect(view.getByTestId('view-table')).toHaveText('table nuclei_ROI_table');
+	await expect(view.getByTestId('view-table')).toHaveText('Table nuclei_ROI_table');
 	await expect(view.getByTestId('regions').getByRole('button').first()).toBeVisible();
 	await view.close();
 

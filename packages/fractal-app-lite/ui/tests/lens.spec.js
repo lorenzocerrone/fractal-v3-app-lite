@@ -35,7 +35,7 @@ test('the tree shows what the next run does, and a node leads to its step and it
 
 	// The run creates them: the same rows are nodes now, and the selection stays.
 	await runButton(page).click();
-	await expect(page.getByTestId('run-state')).toHaveText('complete');
+	await expect(page.getByTestId('run-state')).toHaveAttribute('data-state', 'complete');
 	await expect(words(page)).toHaveAttribute('data-count', '0');
 	await expect(tree(page).locator('.node.ghost')).toHaveCount(0);
 	await expect(image).not.toHaveAttribute('data-mark');
@@ -123,7 +123,7 @@ test('the plate shows each well in the colour of its state, and a well opens in 
 
 	// The run fills the wells: their nodes exist, and nothing of them is marked.
 	await runButton(page).click();
-	await expect(page.getByTestId('run-state')).toHaveText('complete');
+	await expect(page.getByTestId('run-state')).toHaveAttribute('data-state', 'complete');
 	for (const place of ['A/1', 'A/2', 'B/1', 'B/2']) await expect(well(place)).toHaveAttribute('data-state', 'exists');
 	await expect(well('B/2')).toHaveAttribute('data-count', '0');
 

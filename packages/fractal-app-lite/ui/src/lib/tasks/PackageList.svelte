@@ -6,6 +6,7 @@
 	import { registerPackage, reloadEnvironments } from '../stores/packages.svelte.js';
 	import { page } from '../stores/page.svelte.js';
 	import { address, panelAddress, stateOf, packageLine } from './packages.js';
+	import { TASKS } from '../words.js';
 
 	// `current`: the package on the page, or null. `panel`: 'register', 'install' or null.
 	let { status, current = null, panel = null } = $props();
@@ -19,8 +20,8 @@
 	}
 </script>
 
-<nav class="list" data-testid="package-list" aria-label="the task packages">
-	<div class="cap">Registered</div>
+<nav class="list" data-testid="package-list" aria-label={TASKS.listLabel}>
+	<div class="cap">{TASKS.registered}</div>
 	{#each status.packages as one (one.package + ' ' + one.version)}
 		{@const state = stateOf(one)}
 		<a class="item" class:on={on(one)} href={address(one.package, one.version)} data-testid="package-row" data-state={one.environment.state}>
@@ -29,39 +30,35 @@
 				<span class="chip">{one.version}</span>
 				<span class="grow"></span>
 				{#if one.environment.state === 'ok'}
-					<span class="dot" title="its environment is ready"></span>
+					<span class="dot" title={TASKS.ready}></span>
 				{:else}
-					<span class="chip {state.tone}">{state.text}</span>
+					<span class="chip {state.tone}" title={state.title}>{state.text}</span>
 				{/if}
 			</span>
 			<span class="muted small">{packageLine(one)}</span>
 		</a>
 	{:else}
-		<div class="muted empty">No task package is registered.</div>
+		<div class="muted empty">{TASKS.noneRegistered}</div>
 	{/each}
 
 	{#if status.found.length}
-		<div class="cap" title="A command of an environment of this machine that prints the manifest of a task package">
-			Found here, not registered
-		</div>
+		<div class="cap" title={TASKS.foundTitle}>{TASKS.found}</div>
 		{#each status.found as one (one.bin + '/' + one.command)}
-			<div class="item" data-testid="found-package">
+			<div class="item" data-testid="found-package" data-environment={one.environment}>
 				<span class="row line">
 					<b class="name mono">{one.command}</b>
 					<span class="grow"></span>
-					<button disabled={Boolean(page.working)} onclick={() => register(one)}>Register</button>
+					<button disabled={Boolean(page.working)} onclick={() => register(one)}>{TASKS.register}</button>
 				</span>
 				<span class="muted small" title={one.bin}
-					>{one.environment === 'own' ? 'in an environment of its own' : 'in the default environment'}</span
+					>{one.environment === 'own' ? TASKS.ownEnvironment : TASKS.defaultEnvironment}</span
 				>
 			</div>
 		{/each}
 	{/if}
 
 	{#if status.missing.length}
-		<div class="cap" title="A workflow names a task of this package, and no such package is registered">
-			Named by a workflow, not registered
-		</div>
+		<div class="cap" title={TASKS.missingTitle}>{TASKS.missing}</div>
 		{#each status.missing as one (one.package + ' ' + one.version)}
 			<div class="item" data-testid="missing-package">
 				<span class="row line">
@@ -69,21 +66,21 @@
 					<span class="chip warn">{one.version}</span>
 				</span>
 				<span class="muted small"
-					>in {#each one.used_by as user, index}{index ? ', ' : ''}<a href={project(user.dataset)}>{user.title}</a>{/each}</span
+					>{TASKS.usedIn} {#each one.used_by as user, index}{index ? ', ' : ''}<a href={project(user.dataset)}>{user.title}</a>{/each}</span
 				>
 			</div>
 		{/each}
 	{/if}
 
-	<div class="cap">Add</div>
-	<a class="item more" class:on={panel === 'register'} href={panelAddress('register')}>Register by a command or a manifest</a>
-	<a class="item more" class:on={panel === 'install'} href={panelAddress('install')}>Install a task package</a>
+	<div class="cap">{TASKS.add}</div>
+	<a class="item more" class:on={panel === 'register'} href={panelAddress('register')}>{TASKS.registerLink}</a>
+	<a class="item more" class:on={panel === 'install'} href={panelAddress('install')}>{TASKS.installLink}</a>
 	{#if status.reload}
 		<button
 			class="quiet again"
 			disabled={Boolean(page.working)}
-			title="Read again which environment each package has, after an install in a terminal"
-			onclick={reloadEnvironments}>↻ read the environments again</button
+			title={TASKS.reloadTitle}
+			onclick={reloadEnvironments}>↻ {TASKS.reload}</button
 		>
 	{/if}
 </nav>

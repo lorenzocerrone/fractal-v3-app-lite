@@ -19,6 +19,7 @@ MODULE_OF = {
 DIST_OF = {module: dist for dist, module in MODULE_OF.items()} | {
     "fractal_spec": "fractal-spec",
     "skimage": "scikit-image",
+    "PIL": "pillow",
 }
 
 # Where the dataset is, and the part of the server. Neither side imports the other.

@@ -3,7 +3,7 @@
 	// hold. Each line is a condition, with groups inside (see Condition.svelte).
 	import Condition from './Condition.svelte';
 	import { flow, edited } from './stores/workflow.svelte.js';
-	import { BINDING } from './words.js';
+	import { BINDING, STEP } from './words.js';
 
 	// `holder.where` is the condition. A filter names no filter: `filters` is false.
 	// `advanced`: the condition of a binding, behind "Advanced filter" while it has
@@ -44,7 +44,7 @@
 				<span class="cap">Only the nodes where</span>
 				<span class="grow"></span>
 				{#if lines.length === 0}
-					<button class="quiet" onclick={() => (opened = false)} title="close the filter" aria-label="close the filter">×</button>
+					<button class="quiet" onclick={() => (opened = false)} title={STEP.closeFilter} aria-label={STEP.closeFilter}>×</button>
 				{/if}
 			</div>
 		{/if}

@@ -53,8 +53,13 @@ pixi run -e app serve     # the API and the UI on http://127.0.0.1:8765
 ```
 
 The page opens on the projects. A project is one dataset with its workflow and its
-runs, with a title and a description. "Create the demo project" writes synthetic raw
-data, registers the example task package and writes a workflow with four steps. "New
+runs, with a title and a description. With no project yet, the page lists the demo
+projects. "Nuclei of cardiomyocytes" writes a CellVoyager plate of 8 wells made from
+the sample image of ngio and a workflow that converts, segments and measures it with
+the real tasks: it needs the environments `cellvoyager-converter` and
+`basic-analysis-tasks` (`pixi install -e cellvoyager-converter -e
+basic-analysis-tasks`), and the page says so when they are missing. "Engine test"
+writes synthetic blobs with the example task package, for a test of the engine. "New
 project" asks for a title and for the folder of the dataset, which you choose in a
 browser of the folders: a new folder, or a folder that holds a dataset already. Its
 workflow starts from nothing, from a file, or from another project. A project can be

@@ -2,16 +2,19 @@
 	// A new project: a title, the folder of its dataset, and what its workflow starts
 	// from. The server checks the request while the user writes it, and writes nothing
 	// before "Create".
-	import { createProject, createDemo, planProject, exportProject } from '../stores/actions.js';
+	import { createProject, planProject, exportProject } from '../stores/actions.js';
 	import { catalog } from '../stores/catalog.svelte.js';
 	import { page } from '../stores/page.svelte.js';
 	import Dialog from '../shell/Dialog.svelte';
 	import FolderPicker from './FolderPicker.svelte';
+	import DemoProjects from './DemoProjects.svelte';
+	import { DEMOS } from '../words.js';
 	import { nameOf, inside, parentOf, planWords, projectOf, sorted } from './project.js';
 
 	// `copy`: the name of a project whose workflow the new one starts from.
 	let { onclose, oncreated, copy = null } = $props();
 
+	let demos = $state(false); // the list of the demo projects is open
 	let title = $state('');
 	let description = $state('');
 	let parent = $state(null); // the folder that the picker shows
@@ -107,13 +110,14 @@
 		if (record) oncreated(record);
 	}
 
-	async function demo() {
-		const record = await createDemo();
-		if (record) oncreated(record);
-	}
 </script>
 
 <Dialog title="New project" {onclose} width={640} testid="new-project">
+	{#if demos}
+		<section class="card demo-list">
+			<DemoProjects {oncreated} />
+		</section>
+	{/if}
 	<label class="field">
 		<span>title</span>
 		<!-- svelte-ignore a11y_autofocus -->
@@ -189,11 +193,7 @@
 	</div>
 
 	{#snippet footer()}
-		<button
-			disabled={Boolean(page.working)}
-			title="Synthetic raw data of a small plate, the example task package and a workflow with four steps, in the folder of the application"
-			onclick={demo}>{page.working === 'demo' ? 'Creating…' : 'Create the demo project'}</button
-		>
+		<button aria-expanded={demos} data-testid="show-demos" onclick={() => (demos = !demos)}>{demos ? DEMOS.hide : DEMOS.show}</button>
 		<span class="grow"></span>
 		<button onclick={onclose}>Cancel</button>
 		<button class="primary" disabled={!ready} onclick={create}>{page.working === 'register' ? 'Creating…' : 'Create'}</button>
@@ -201,6 +201,9 @@
 </Dialog>
 
 <style>
+	.demo-list {
+		margin-bottom: 12px;
+	}
 	.field {
 		display: flex;
 		align-items: center;

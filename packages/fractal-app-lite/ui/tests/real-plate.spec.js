@@ -68,10 +68,10 @@ test('a real plate from raw files to a table of measurements, in the page', asyn
 	await showTasks(page);
 	for (const command of [CONVERTER.package, ANALYSIS.package]) {
 		const found = page.getByTestId('found-package').filter({ has: page.getByText(command, { exact: true }) });
-		await expect(found).toContainText('in an environment of its own');
+		await expect(found).toHaveAttribute('data-environment', 'own');
 		await found.getByRole('button', { name: 'Register' }).click();
 		await expect(page.getByTestId('package-detail').getByRole('heading', { name: command, exact: true })).toBeVisible();
-		await expect(page.getByTestId('package-state')).toHaveText('ready');
+		await expect(page.getByTestId('package-state')).toHaveAttribute('data-state', 'ok');
 	}
 
 	// The workflow from a file.
@@ -94,7 +94,7 @@ test('a real plate from raw files to a table of measurements, in the page', asyn
 	await drawerTab(page, 'history');
 	const runs = page.getByTestId('runs');
 	const last = runs.locator('tbody tr').first();
-	await expect(last).toContainText('complete', { timeout: 25 * 60_000 });
+	await expect(last.locator('[data-state="complete"]')).toBeVisible({ timeout: 25 * 60_000 });
 	await expect(last.locator('td').nth(5)).toHaveText(String(3 * wells)); // done: one job a step and image
 	await expect(last.locator('td').nth(6)).toHaveText(''); // failed: none
 	await drawerTab(page, 'plan');
@@ -118,7 +118,7 @@ test('a real plate from raw files to a table of measurements, in the page', asyn
 	await expect.poll(async () => (await drawn(view)).bright).toBeGreaterThan(500);
 	await page.goto(`${projectPath(name)}?node=${encodeURIComponent(`${label.path}|`)}`);
 	await page.getByTestId('open-vizarr').click();
-	await expect(view.getByTestId('view-label')).toHaveText(`label ${label.name}`);
+	await expect(view.getByTestId('view-label')).toHaveText(`Label ${label.name}`);
 	await expect(view.getByTestId('view-label')).toHaveAttribute('data-state', 'on');
 	await expect(view.getByTestId('view-node')).toHaveText(image.path);
 	await expect(vizarr.getByRole('checkbox', { name: `Toggle label ${label.name}` })).toBeChecked();

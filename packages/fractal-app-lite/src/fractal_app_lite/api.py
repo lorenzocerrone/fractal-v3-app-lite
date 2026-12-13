@@ -532,10 +532,30 @@ def create_app(application: Application | None = None) -> FastAPI:
         asks again every few seconds while it is on the screen."""
         return core.activity()
 
+    @api.get("/api/demos")
+    def demos():
+        """The demo projects that the page offers, in their order: each one with its
+        id, its title, its description, the task packages it registers, and
+        ``missing``, the ones of them that are not installed (the page then says so
+        and creates nothing)."""
+        return [
+            {key: one[key] for key in ("id", "title", "description", "packages")}
+            | {"missing": demo.missing(core, one["id"])}
+            for one in demo.CATALOGUE
+        ]
+
     @api.post("/api/demo")
     def create_demo(body: DemoRequest | None = None):
         body = body or DemoRequest()
-        name = demo.create(core, body.name, body.rows, body.columns, body.fields)
+        found = demo.entry(body.project)
+        name = demo.create(
+            core,
+            found["name"] if body.name is None else body.name,
+            body.rows,
+            body.columns,
+            body.fields,
+            body.project,
+        )
         return summary(core.store.dataset(name))
 
     def message(dataset: str, events: list[tuple], missed: bool, busy) -> dict:

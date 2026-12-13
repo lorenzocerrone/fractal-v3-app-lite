@@ -10,9 +10,10 @@ import { set } from './layout.svelte.js';
 import { select } from './selection.svelte.js';
 
 // The two requests that create a project give its record: the page goes to it.
-export const createDemo = () =>
+// `project`: the id of a demo project of the catalogue (`GET /api/demos`).
+export const createDemo = (project) =>
 	act('demo', async () => {
-		const dataset = await api.post('/demo', {});
+		const dataset = await api.post('/demo', { project });
 		catalog.packages = await api.get('/packages');
 		catalog.datasets = await api.get('/datasets');
 		return dataset;

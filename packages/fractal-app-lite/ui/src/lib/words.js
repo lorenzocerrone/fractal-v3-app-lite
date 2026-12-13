@@ -418,3 +418,278 @@ export const NODE_RECORD = {
 	value: 'Value',
 	hash: 'Hash'
 };
+
+// The demo projects of the list on the home page and in the dialog of a new project.
+export const DEMOS = {
+	heading: 'Try a demo project',
+	ownData: 'Or start from your own data',
+	show: 'Demo projects…',
+	hide: 'Hide the demo projects',
+	loading: 'Loading the demo projects…',
+	failed: 'The list of the demo projects did not load.',
+	create: 'Create',
+	creating: 'Creating…',
+	createLabel: (title) => `Create ${title}`,
+	uses: (packages) => `Uses the task packages ${packages.join(' and ')}`,
+	missing: (packages) =>
+		`Needs ${packages.join(' and ')}: install with pixi install ${packages.map((one) => `-e ${one}`).join(' ')}`
+};
+
+// The words of the Tasks page: the task packages of the application.
+
+/** The state of the environment of a task package, by the key of the server. */
+export const PACKAGE_STATES = {
+	ok: { tone: 'ok', text: 'Ready', title: 'Its environment has every command of the package.' },
+	broken: { tone: 'refuse', text: 'Command missing', title: 'Its environment lacks a command of the package.' },
+	missing: { tone: 'refuse', text: 'No environment', title: 'No environment of this machine holds the package.' },
+	unknown: { tone: '', text: 'Unknown', title: 'The application has not read its environment.' }
+};
+
+/** The Tasks page, its list of packages, one package, and the parts that add one. */
+export const TASKS = {
+	title: 'Tasks',
+	subtitle: 'Task packages, for every project',
+	loading: 'Loading the task packages…',
+	listLabel: 'Task packages',
+	registered: 'Registered',
+	noneRegistered: 'No task package is registered.',
+	ready: 'Its environment is ready',
+	found: 'Found, not registered',
+	foundTitle: 'A command of an environment of this machine that prints the manifest of a task package',
+	ownEnvironment: 'Own environment',
+	defaultEnvironment: 'Default environment',
+	missing: 'Named by a workflow, not registered',
+	missingTitle: 'A workflow names a task of this package, and no such package is registered',
+	usedIn: 'Used in',
+	add: 'Add',
+	registerLink: 'Register by a command or a manifest',
+	installLink: 'Install a task package',
+	reload: 'Reload environments',
+	reloadTitle: 'Read again which environment each package has, after an install in a terminal',
+	register: 'Register',
+	noPackage: (name, version) => `No task package ${name}${version ? ` ${version}` : ''} is registered.`,
+	noPackageUsers: 'Projects that name it:',
+	noPackageRefused: 'A run of such a project is refused until the package is registered.',
+	registerOne: 'Register a task package',
+	// One package.
+	unregister: 'Unregister…',
+	unregisterTitle: 'Remove the package from the application. Its environment stays as it is.',
+	unregisterIt: 'Unregister',
+	cancel: 'Cancel',
+	readAgain: 'Read manifest again',
+	readAgainTitle: (command) => `Run “${command} manifest” in the environment, and register what it prints`,
+	environment: 'Environment',
+	commands: (count) => (count === 1 ? 'Command' : 'Commands'),
+	usedBy: 'Used by',
+	noProject: 'No project',
+	tasks: (count) => `${count} ${count === 1 ? 'task' : 'tasks'}`,
+	find: 'Find a task',
+	readingManifest: 'Loading the manifest…',
+	scanTask: 'Scan task',
+	scanTaskTitle: 'A scan task reads raw data: a workflow starts with one',
+	parameters: 'Parameters',
+	oneJob: 'One job needs',
+	otherOutputs: 'The task can create nodes that its manifest does not name.',
+	noMatch: (text) => `No task matches “${text}”.`,
+	// Register.
+	registerIntro:
+		'The application reads the manifest of the package: its tasks, what each one takes and what it creates. It installs nothing: the tasks run in an environment that exists already.',
+	howInstall: 'How a package gets an environment',
+	fromCommand: 'From a command',
+	fromCommandHelp: 'A command of an environment that prints the manifest with',
+	fromCommandWhere: 'The application looks in the default environment, then in the one of each package.',
+	commandLabel: 'The command of the package',
+	foundHere: 'Found here:',
+	fromManifest: 'From a manifest',
+	fromManifestHelp: 'The JSON of a manifest. The command of each task must be a command of the environment of the package.',
+	manifestLabel: 'The JSON of a manifest',
+	registerManifest: 'Register the manifest',
+	notJson: (message) => `The manifest is not JSON: ${message}`,
+	// Install.
+	installIntro:
+		'The application installs nothing. The tasks of a package run in an environment that exists before the application starts; the application only reads where it is.',
+	reloadNow: 'Reload now',
+	restart: 'Start the application again.',
+	seesNow: 'What the application sees now',
+	doesNotExist: 'Does not exist',
+	notRegistered: 'Not registered'
+};
+
+/** The panel of the activity, on the bar of every page. */
+export const ACTIVITY = {
+	label: 'Activity',
+	running: (count) => `${count} running`,
+	now: 'Now',
+	nothing: 'Nothing is running.',
+	recent: 'Recent runs',
+	done: (done, failed) => `${done} done${failed ? ` · ${failed} failed` : ''}`
+};
+
+/** The notices above a page: a run that failed, and the last error of a request. */
+export const NOTICES = {
+	inRun: (number) => `in run ${number}`,
+	openRun: 'Open the run',
+	dismiss: 'Dismiss'
+};
+
+/** A dialog above the page. */
+export const DIALOG = { close: 'Close' };
+
+/** The page of an error. */
+export const ERROR_PAGE = {
+	notFound: 'No such page',
+	failed: 'The page failed',
+	toProjects: 'Go to the projects'
+};
+
+/** The list of the projects, the home of the application. */
+export const PROJECTS = {
+	title: 'Projects',
+	filter: 'Filter',
+	filterLabel: 'Filter the projects',
+	orderLabel: 'The order of the projects',
+	recent: 'Opened last',
+	byTitle: 'By title',
+	add: '+ New project',
+	start: 'Start with a project',
+	startHelp: 'A project is one dataset on the disk, the workflow that makes it, and the runs of that workflow.',
+	ownDataHelp: 'A title, a folder for the dataset, and a workflow.',
+	loading: 'Loading…',
+	openRun: 'Open the run',
+	noData: (count) => `${count} with no data`,
+	noDataTitle: 'Intermediate nodes: a run removed their data',
+	notRegistered: (name, version) => `${name} ${version} is not registered`,
+	notRegisteredTitle: 'The workflow names a task package that is not registered',
+	folderTitle: 'The folder of the dataset',
+	removeAsk: 'Remove the project? Its folder stays as it is.',
+	removeIt: 'Remove',
+	cancel: 'Cancel',
+	edit: 'Edit',
+	editTitle: 'The title and the description',
+	duplicate: 'Duplicate',
+	duplicateTitle: 'A new project that starts from the workflow of this one',
+	export: 'Export',
+	exportTitle: 'The project as a file: its title, its description and its workflow',
+	remove: 'Remove…',
+	removeTitle: 'Remove the project from the application: its workflow and its runs. The folder of the dataset stays as it is.',
+	noMatch: (text) => `No project matches “${text}”.`
+};
+
+/** The state of a run, by the key of the server; `failed` is a run that ended with an
+ * error. A chip says `label`, in the colour of `tone`. */
+export const RUN_STATES = {
+	active: { label: 'Running', tone: 'accent' },
+	complete: { label: 'Complete', tone: 'ok' },
+	incomplete: { label: 'Incomplete', tone: 'warn' },
+	stopped: { label: 'Stopped', tone: 'refuse' },
+	failed: { label: 'Failed', tone: 'refuse' }
+};
+
+/** The key of the state of a run in `RUN_STATES`: a run with an error failed. */
+export const runStateOf = (run) => (run?.error || run?.error_kind ? 'failed' : (run?.state ?? 'active'));
+
+/** The word of the state of a run: "Complete". */
+export const runStateLabel = (run) => RUN_STATES[runStateOf(run)]?.label ?? run?.state ?? '';
+
+/** What changes a dataset now, as the server says it ("a sync"), as a chip: "A sync…". */
+export const busyLabel = (what) => (what ? `${what[0].toUpperCase()}${what.slice(1)}…` : '');
+
+/** The words of a task package in a line or a sentence, for `lib/tasks/packages.js`. */
+export const PACKAGE_WORDS = {
+	source: {
+		version: 'An environment of its own, for this version',
+		package: 'An environment of its own',
+		default: 'The default environment, with the harness and the system tasks'
+	},
+	task: ['task', 'tasks'],
+	scanTask: ['scan task', 'scan tasks'],
+	project: ['project', 'projects'],
+	usedBy: 'used by',
+	notUsed: 'not used',
+	cpu: ['CPU', 'CPUs'],
+	memory: (mb) => `${mb} MB of memory`,
+	gpu: 'a GPU',
+	forgets: 'The application forgets the manifest of this package.',
+	stays: 'Its environment stays as it is, and so do the nodes that its tasks created.',
+	users: (count) =>
+		`${count} ${count === 1 ? 'project uses' : 'projects use'} it. The next run of such a project is refused until the package is registered again.`
+};
+
+/** The buttons that many parts of the page share. */
+export const ACTIONS = {
+	cancel: 'Cancel',
+	remove: 'Remove',
+	rename: 'Rename',
+	apply: 'Apply',
+	edit: 'Edit',
+	export: 'Export'
+};
+
+/** The editor of a condition: a filter of the nodes of a selection. */
+export const CONDITION = {
+	asJson: 'Edit as JSON',
+	removeCondition: 'Remove the condition',
+	removeGroup: 'Remove the group',
+	all: 'All of',
+	any: 'Any of',
+	not: 'Not',
+	negate: 'Negate',
+	removeNot: 'Remove not',
+	removeNotTitle: 'Keep the condition, without the not',
+	filter: 'Filter'
+};
+
+/** The editors of a step and of a scan, the parts that P9 did not reach. */
+export const STEP = {
+	showInDataset: 'Show in the dataset',
+	showNode: 'Show the node in the dataset',
+	removeRelation: 'Remove the relation',
+	relationStart: 'The node that the first relation starts from',
+	perJob: 'A value of each job',
+	maybe: 'Maybe: the task says which nodes when it runs',
+	scanMark: 'A scan',
+	newCount: (count) => `${count} new`,
+	changedCount: (count) => `${count} changed`,
+	sameCount: (count) => `${count} same`,
+	missingCount: (count) => `${count} missing`,
+	missingTitle: 'Nodes of the last scan that this one did not find',
+	removeSource: 'Remove the source',
+	removeFilter: 'Remove the filter',
+	closeFilter: 'Close the filter'
+};
+
+/** The workflow that a run used, beside the workflow of now. */
+export const RUN_WORKFLOW = {
+	title: 'Workflow of this run',
+	exportTitle: 'The workflow of the run as a file',
+	showIt: 'Show it in the editor',
+	notInRun: 'Not in the run',
+	notNow: 'In the run, not in the workflow now'
+};
+
+/** The parts of the runs and the record of a node that P11 did not reach. */
+export const RUN_EXTRA = {
+	nodeRun: (number) => `Run ${number} · log of its job`,
+	nodeRunTitle: 'The run, and the log of the job',
+	job: (id) => `Job ${id}…`,
+	showNodes: 'Show these nodes in the dataset'
+};
+
+/** The rails of a folded pane. */
+export const RAILS = {
+	workflow: 'Workflow',
+	workflowTitle: 'Show the outline of the workflow',
+	dataset: 'Dataset',
+	datasetTitle: 'Show the dataset'
+};
+
+/** The window of the viewer. */
+export const VIEW = {
+	viewer: 'Viewer',
+	table: (name) => `Table ${name}`,
+	label: (name) => `Label ${name}`,
+	notFound: ': not found by the viewer',
+	hint: 'Drag to move · wheel to zoom',
+	again: 'Load again',
+	againTitle: 'Ask where the files are again, and load the viewer again'
+};

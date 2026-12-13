@@ -7,7 +7,7 @@
 	import { select } from '../stores/selection.svelte.js';
 	import { flow } from '../stores/workflow.svelte.js';
 	import { GROUPS, planTotals, fates } from './runButton.js';
-	import { STATES, RUNS, countsOf, where } from '../words.js';
+	import { STATES, RUNS, RUN_EXTRA, countsOf, where } from '../words.js';
 
 	let shown = $state({}); // the groups of nodes that are open
 	// The columns of the counts, in the order that they had: to run, exist, queued.
@@ -109,7 +109,7 @@
 				</div>
 			{/each}
 			{#if !nothing}
-				<div><button class="quiet" onclick={showInTree}>show these nodes in the dataset</button></div>
+				<div><button class="quiet" onclick={showInTree}>{RUN_EXTRA.showNodes}</button></div>
 			{/if}
 			{#each notMade.slice(0, 8) as [kind, one]}
 				<div class="small" data-testid="plan-not-made">

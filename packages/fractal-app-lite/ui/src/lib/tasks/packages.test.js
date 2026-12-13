@@ -28,13 +28,13 @@ test('the package of an address', () => {
 });
 
 test('the words of an environment', () => {
-	assert.deepEqual(stateOf({ environment: { state: 'ok' } }), { tone: 'ok', text: 'ready' });
+	assert.deepEqual(stateOf({ environment: { state: 'ok' } }), { tone: 'ok', text: 'Ready', title: 'Its environment has every command of the package.' });
 	assert.equal(stateOf({ environment: { state: 'broken' } }).tone, 'refuse');
-	assert.equal(stateOf({ environment: { state: 'missing' } }).text, 'no environment');
-	assert.equal(stateOf(null).text, 'not known');
+	assert.equal(stateOf({ environment: { state: 'missing' } }).text, 'No environment');
+	assert.equal(stateOf(null).text, 'Unknown');
 	assert.match(sourceWords('version'), /for this version/);
 	assert.match(sourceWords('package'), /of its own$/);
-	assert.match(sourceWords('default'), /^the default environment/);
+	assert.match(sourceWords('default'), /^The default environment/);
 });
 
 test('one line about a package', () => {

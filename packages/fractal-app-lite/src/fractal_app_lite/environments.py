@@ -30,8 +30,10 @@ def task_environments(default: Path) -> dict[str, Path]:
     """The folder ``bin`` of the environment of each task package that has its own,
     by the name of the package. ``FRACTAL_LITE_TASK_ENVS`` is a JSON object from a
     name to a folder. With no variable, and with no ``FRACTAL_LITE_TASKS_BIN``, each
-    environment beside the default one (``.pixi/envs/<name>/bin``) that holds a
-    command with its own name is the environment of the package of that name."""
+    environment beside the default one (``.pixi/envs/<name>/bin``) whose command with
+    its own name is of a task package (``task_commands``) is the environment of the
+    package of that name. An environment of a tool with a command of its own name
+    (``mcp``) is not."""
     text = os.environ.get("FRACTAL_LITE_TASK_ENVS")
     if text:
         try:
@@ -46,7 +48,7 @@ def task_environments(default: Path) -> dict[str, Path]:
         return found
     if default.name == "bin" and default.parent.parent.name == "envs":
         for folder in sorted(default.parent.parent.iterdir()):
-            if folder != default.parent and (folder / "bin" / folder.name).is_file():
+            if folder != default.parent and folder.name in task_commands(folder / "bin"):
                 found[folder.name] = folder / "bin"
     return found
 

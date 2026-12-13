@@ -3,6 +3,7 @@
 	// `not`, a predicate on an attribute (`=`, `in`, `exists`) and a named filter.
 	// A condition that the form cannot show (`has_derived`) is edited as JSON, and
 	// each condition can be: the button {} shows its JSON.
+	import { ACTIONS, CONDITION } from './words.js';
 	import Condition from './Condition.svelte';
 	import { data } from './stores/data.svelte.js';
 	import { flow } from './stores/workflow.svelte.js';
@@ -99,15 +100,15 @@
 <div class="condition {kind}">
 	{#if asJson}
 		<div class="row line">
-			<textarea class="mono grow" class:bad rows="3" aria-label="condition as JSON" bind:value={text}></textarea>
-			<button class="quiet small" onclick={applyJson}>apply</button>
-			<button class="quiet small" onclick={() => (asJson = false)}>cancel</button>
+			<textarea class="mono grow" class:bad rows="3" aria-label={CONDITION.asJson} bind:value={text}></textarea>
+			<button class="quiet small" onclick={applyJson}>{ACTIONS.apply}</button>
+			<button class="quiet small" onclick={() => (asJson = false)}>{ACTIONS.cancel}</button>
 		</div>
 	{:else if kind === 'json'}
 		<div class="row line">
 			<code class="mono small grow json">{JSON.stringify(value)}</code>
-			<button class="quiet small" onclick={openJson} title="edit as JSON">edit</button>
-			<button class="quiet" onclick={() => onchange(null)} title="remove the condition">×</button>
+			<button class="quiet small" onclick={openJson} title={CONDITION.asJson}>{ACTIONS.edit}</button>
+			<button class="quiet" onclick={() => onchange(null)} title={CONDITION.removeCondition} aria-label={CONDITION.removeCondition}>×</button>
 		</div>
 	{:else if kind === 'all' || kind === 'any'}
 		<div class="row line">
@@ -116,12 +117,12 @@
 				value={kind}
 				onchange={(event) => onchange({ [event.target.value]: plain()[kind] })}
 			>
-				<option value="all">all of</option>
-				<option value="any">any of</option>
+				<option value="all">{CONDITION.all}</option>
+				<option value="any">{CONDITION.any}</option>
 			</select>
 			<span class="grow"></span>
-			<button class="quiet small" onclick={openJson} title="edit as JSON">{'{}'}</button>
-			<button class="quiet" onclick={() => onchange(null)} title="remove the group">×</button>
+			<button class="quiet small" onclick={openJson} title={CONDITION.asJson}>{'{}'}</button>
+			<button class="quiet" onclick={() => onchange(null)} title={CONDITION.removeGroup} aria-label={CONDITION.removeGroup}>×</button>
 		</div>
 		<div class="children">
 			{#each value[kind] as one, index}
@@ -138,25 +139,25 @@
 		</div>
 	{:else if kind === 'not'}
 		<div class="row line">
-			<span class="chip warn">not</span>
+			<span class="chip warn">{CONDITION.not}</span>
 			<span class="grow"></span>
-			<button class="quiet small" onclick={() => onchange(plain().not)} title="remove the not">remove not</button>
-			<button class="quiet" onclick={() => onchange(null)} title="remove the condition">×</button>
+			<button class="quiet small" onclick={() => onchange(plain().not)} title={CONDITION.removeNotTitle}>{CONDITION.removeNot}</button>
+			<button class="quiet" onclick={() => onchange(null)} title={CONDITION.removeCondition} aria-label={CONDITION.removeCondition}>×</button>
 		</div>
 		<div class="children">
 			<Condition value={value.not} {filters} onchange={(next) => onchange(next === null ? null : { not: next })} />
 		</div>
 	{:else if kind === 'filter'}
 		<div class="row line">
-			<span class="muted small">filter</span>
+			<span class="muted small">{CONDITION.filter}</span>
 			<select aria-label="filter" value={value.filter} onchange={(event) => onchange({ filter: event.target.value })}>
 				{#each Object.keys(flow.draft.filters || {}).includes(value.filter) ? Object.keys(flow.draft.filters || {}) : [value.filter, ...Object.keys(flow.draft.filters || {})] as name}
 					<option>{name}</option>
 				{/each}
 			</select>
 			<span class="grow"></span>
-			<button class="quiet small" onclick={() => onchange({ not: plain() })} title="negate">not</button>
-			<button class="quiet" onclick={() => onchange(null)} title="remove the condition">×</button>
+			<button class="quiet small" onclick={() => onchange({ not: plain() })} title={CONDITION.negate}>{CONDITION.not}</button>
+			<button class="quiet" onclick={() => onchange(null)} title={CONDITION.removeCondition} aria-label={CONDITION.removeCondition}>×</button>
 		</div>
 	{:else}
 		<div class="row line">
@@ -202,9 +203,9 @@
 				{#each valuesOf(value.attribute) as one}<option value={one}></option>{/each}
 			</datalist>
 			<span class="grow"></span>
-			<button class="quiet small" onclick={() => onchange({ not: plain() })} title="negate">not</button>
-			<button class="quiet small" onclick={openJson} title="edit as JSON">{'{}'}</button>
-			<button class="quiet" onclick={() => onchange(null)} title="remove the condition">×</button>
+			<button class="quiet small" onclick={() => onchange({ not: plain() })} title={CONDITION.negate}>{CONDITION.not}</button>
+			<button class="quiet small" onclick={openJson} title={CONDITION.asJson}>{'{}'}</button>
+			<button class="quiet" onclick={() => onchange(null)} title={CONDITION.removeCondition} aria-label={CONDITION.removeCondition}>×</button>
 		</div>
 	{/if}
 </div>

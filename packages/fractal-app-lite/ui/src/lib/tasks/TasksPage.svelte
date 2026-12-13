@@ -10,6 +10,7 @@
 	import RegisterPackage from './RegisterPackage.svelte';
 	import InstallHelp from './InstallHelp.svelte';
 	import { chosen, panelAddress } from './packages.js';
+	import { TASKS } from '../words.js';
 
 	const name = $derived(route.params.package ?? null);
 	const version = $derived(route.url.searchParams.get('version'));
@@ -44,9 +45,9 @@
 <svelte:document onvisibilitychange={seen} />
 
 <div class="sheet">
-	<div class="row">
-		<h2>Tasks</h2>
-		<span class="muted small">the task packages that the application knows, for every project</span>
+	<div class="row title">
+		<h2>{TASKS.title}</h2>
+		<span class="muted">{TASKS.subtitle}</span>
 	</div>
 	{#if status}
 		<div class="layout">
@@ -63,26 +64,28 @@
 				{:else if name}
 					<section class="card" data-testid="no-package">
 						<h2>{name} {version ?? ''}</h2>
-						<div>No task package with this name{version ? ' and this version' : ''} is registered.</div>
+						<div>{TASKS.noPackage(name, version)}</div>
 						{#if lost}
 							<div class="muted">
-								The workflow of
+								{TASKS.noPackageUsers}
 								{#each lost.used_by as user, index}{index ? ', ' : ''}<a href="/projects/{encodeURIComponent(user.dataset)}">{user.title}</a
-									>{/each}
-								names it: a run of such a project is refused until the package is registered.
+									>{/each}. {TASKS.noPackageRefused}
 							</div>
 						{/if}
-						<div><a href={panelAddress('register')}>Register a task package</a></div>
+						<div><a href={panelAddress('register')}>{TASKS.registerOne}</a></div>
 					</section>
 				{/if}
 			</div>
 		</div>
 	{:else}
-		<div class="muted">The page reads the task packages…</div>
+		<div class="muted">{TASKS.loading}</div>
 	{/if}
 </div>
 
 <style>
+	.title {
+		align-items: baseline;
+	}
 	.layout {
 		display: grid;
 		grid-template-columns: minmax(240px, 320px) minmax(0, 1fr);

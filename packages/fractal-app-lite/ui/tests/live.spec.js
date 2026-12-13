@@ -21,7 +21,7 @@ test('a run that the page follows, a stop and a failure of the framework', async
 	// A slow run: jobs run, and the counts of convert move before the run ends.
 	turn('slow', true);
 	await runButton(page).click();
-	await expect(runState(page)).toHaveText('active');
+	await expect(runState(page)).toHaveAttribute('data-state', 'active');
 	// The graph follows the run: the box of a step with jobs to end runs, with the
 	// jobs of the step that ended of all of them, and a bar that fills.
 	await page.getByTestId('outline-view').locator('[data-value="graph"]').click();
@@ -31,7 +31,7 @@ test('a run that the page follows, a stop and a failure of the framework', async
 	await expect(running.locator('.fill')).toBeAttached();
 	await expect(runRow(page, 'convert').locator('td.live')).not.toHaveText('');
 	await expect(runRow(page, 'convert').locator('td').nth(2)).not.toHaveText('', { timeout: 30_000 });
-	await expect(runState(page)).toHaveText('active');
+	await expect(runState(page)).toHaveAttribute('data-state', 'active');
 
 	// The log of a job that runs: the panel follows it.
 	const runningJob = jobs(page)
@@ -45,7 +45,7 @@ test('a run that the page follows, a stop and a failure of the framework', async
 	// A stop of the user: the run stops with no error, and no banner.
 	await expectRun(page, 'active');
 	await runButton(page).click();
-	await expect(runState(page)).toHaveText('stopped');
+	await expect(runState(page)).toHaveAttribute('data-state', 'stopped');
 	await expect(page.getByText('Stopped by the user')).toBeVisible();
 	await expect(page.getByTestId('run-failed')).toHaveCount(0);
 
@@ -61,14 +61,14 @@ test('a run that the page follows, a stop and a failure of the framework', async
 	await expect(page.getByTestId('run-error')).toContainText('A system task or the runner failed');
 	await showWorkflow(page);
 	await expect(banner).toBeVisible();
-	await banner.getByRole('button', { name: 'open the run' }).click();
+	await banner.getByTestId('open-failed-run').click();
 	await expect(page.getByTestId('run-error')).toBeVisible();
 
 	// The next run goes on, and the banner goes away.
 	turn('fail-apply', false);
 	await expect(runButton(page)).toBeEnabled();
 	await runButton(page).click();
-	await expect(runState(page)).toHaveText('complete');
+	await expect(runState(page)).toHaveAttribute('data-state', 'complete');
 	await expect(banner).toHaveCount(0);
 	await drawerTab(page, 'plan');
 	await expect(page.getByTestId('tab-plan')).toHaveAttribute('data-kind', 'nothing');
