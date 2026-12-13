@@ -1,16 +1,19 @@
 <script>
 	// The legend under the graph (board T1): the states of a card, the lines, and
 	// the shapes at their ends. During a run (`active`), the blue says what runs,
-	// with the jobs that ended of all of them (board T4).
+	// with the jobs that ended of all of them (board T4). For a run that ended
+	// (`ended`), no card runs: the first key goes.
 	import { GRAPH_LOOK } from './words.js';
 
-	let { active = false } = $props();
+	let { active = false, ended = false } = $props();
 </script>
 
 <div class="legend" role="group" aria-label={GRAPH_LOOK.legend} data-testid="dag-legend">
-	<span class="key" data-key={active ? 'running' : 'next'}
-		><span class="next" aria-hidden="true"></span>{active ? GRAPH_LOOK.running : GRAPH_LOOK.runsNext}</span
-	>
+	{#if !ended}
+		<span class="key" data-key={active ? 'running' : 'next'}
+			><span class="next" aria-hidden="true"></span>{active ? GRAPH_LOOK.running : GRAPH_LOOK.runsNext}</span
+		>
+	{/if}
 	<span class="key" data-key="exists"><span class="exists" aria-hidden="true"></span>{GRAPH_LOOK.exists}</span>
 	{#each Object.entries(GRAPH_LOOK.kinds) as [kind, words]}
 		<span class="key" data-key={kind}><span class="line {kind}" aria-hidden="true"></span>{words}</span>

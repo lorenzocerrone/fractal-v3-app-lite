@@ -25,11 +25,16 @@
 	$effect(() => followLastRun(history.runs, history.run));
 
 	const run = $derived(history.run);
-	// The progress of this run on the graph: done of total on a card while it goes on,
-	// and the failed jobs of each step.
-	const progress = $derived(
-		run ? { active: run.state === 'active', steps: stepProgress(run, run.jobs ?? null) } : { active: false, steps: {} }
-	);
+	// The progress of this run on the graph: done of total on a card, with the failed
+	// jobs of each step. A run that ended says what it did, not what the next run does:
+	// a step with no job in it says the nodes that existed.
+	const progress = $derived.by(() => {
+		if (!run) return { active: false, steps: {} };
+		const steps = stepProgress(run, run.jobs ?? null);
+		if (run.state === 'active') return { active: true, steps };
+		for (const one of run.counts || []) if (steps[one.step]) steps[one.step].exist = one.exist || 0;
+		return { active: false, ended: true, steps };
+	});
 </script>
 
 <div class="view" data-testid="run-view" data-run={run?.run ?? null}>
