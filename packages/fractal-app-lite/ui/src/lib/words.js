@@ -772,3 +772,17 @@ export const RUN_VIEW = {
 	stopped: 'Stopped by the user. The next run applies the jobs that ended, and goes on.',
 	incomplete: 'A second run of the same workflow can change the dataset: it creates the failed jobs again.'
 };
+
+/** The status line of the runs (step 4b): a run that another started, and what the
+ * polite status region says. */
+export const RUN_STATUS = {
+	otherTitle: (number) => `Show run ${number} in the centre`,
+	startedBy: (name) => `${name}, an agent, started this run`,
+	started: (number, name) => (name ? `${name} started run ${number}` : `Run ${number} started`)
+};
+
+/** The failed jobs of a run in groups by their error message (step 4b). */
+export const FAILURES = {
+	count: (count) => `${count} ${STATES.failed.word}`,
+	noMessage: 'No error message'
+};
