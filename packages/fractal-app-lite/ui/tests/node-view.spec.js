@@ -103,7 +103,11 @@ test('no picture of a level above the limit', async ({ page, request }) => {
 
 test('the first rows of a table in Parquet, and no rows of another format', async ({ page, request }) => {
 	const name = 'node-view-table';
-	const { folder } = await ranDemo(request, name);
+	const { api, folder } = await ranDemo(request, name);
+	// A new threshold: the next run makes the label, and the table of it, again.
+	const workflow = await api.get(`/datasets/${name}/workflow`);
+	workflow.steps.find((step) => step.id === 'segment').parameters.threshold = 0.3;
+	await api.put(`/datasets/${name}/workflow`, workflow);
 	// The table of the image in Parquet, as ngio writes it (`tests/fixtures`: 120 rows
 	// and 9 columns, written with hyparquet-writer).
 	const table = join(folder, TABLE);
@@ -114,6 +118,8 @@ test('the first rows of a table in Parquet, and no rows of another format', asyn
 	await openProject(page, name);
 	await row(page, `${TABLE}|`).click();
 	await expect(centre(page)).toHaveAttribute('data-show', 'node');
+	await expect(detail(page).getByTestId('node-mark')).toHaveAttribute('data-state', 'rerun');
+	await expect(detail(page).getByTestId('node-next-run')).toHaveAttribute('data-state', 'rerun');
 	await expect(preview(page)).toHaveAttribute('data-kind', 'table');
 	await expect(preview(page)).toHaveAttribute('data-state', 'shown');
 	const rows = preview(page).getByTestId('preview-table');
