@@ -343,10 +343,8 @@
 						onclick={(event) => (event.stopPropagation(), toggle(row.key))}
 						style:visibility={row.below && !only ? 'visible' : 'hidden'}>{row.closed ? '▸' : '▾'}</button
 					>
-					<!-- The step that made the node: the colour of its icon, and its name in the tooltip. -->
-					<span class="made" title={one.owner || undefined}
-						><NodeDot type={one.type} hollow={one.state === 'no_data'} dashed={one.ghost} colour={colourOf(one)} /></span
-					>
+					<!-- The step that made the node: the colour of its icon, and its name at the right. -->
+					<NodeDot type={one.type} hollow={one.state === 'no_data'} dashed={one.ghost} colour={colourOf(one)} />
 					<span class="name" title={one.id ?? one.name}>{one.id ?? one.name}</span>
 					<span class="muted small kind">{one.fractal?.role || one.type}</span>
 					{#if one.state === 'no_data'}<span class="chip temp" title={DATASET.noDataTitle}>{DATASET.noData}</span>{/if}
@@ -356,6 +354,7 @@
 							>{row.below} {DATASET.inside}{#if row.marked}<b class="inside"> · {row.marked} {DATASET.marked}</b>{/if}</span
 						>
 					{/if}
+					{#if one.owner}<span class="muted small owner">{one.owner}</span>{/if}
 					{#if row.mark}<span class="mark" style={markColours(row.mark)} title={row.mark.title}
 							>{row.mark.text}<span class="box" aria-hidden="true"></span></span
 						>{/if}
@@ -494,10 +493,6 @@
 	.node.ghost .name {
 		font-style: italic;
 	}
-	.made {
-		display: inline-flex;
-		flex: none;
-	}
 	/* The mark of the lens: its words, and a small box in the colour of its state. */
 	.mark {
 		flex: none;
@@ -558,6 +553,12 @@
 	.inside {
 		color: var(--ink);
 		font-weight: var(--weight-bold);
+	}
+	.owner {
+		flex: 0 1 auto;
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
 	}
 	/* The foot: the count of the nodes, and the mark of the nodes that the next run
 	   makes again. */

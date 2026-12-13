@@ -102,6 +102,9 @@
 		font-size: 14px;
 		white-space: nowrap;
 	}
+	.run[hidden] {
+		display: none;
+	}
 	.glyph {
 		font-size: 11px;
 	}
