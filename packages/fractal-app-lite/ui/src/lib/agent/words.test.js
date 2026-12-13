@@ -162,7 +162,7 @@ test('what the server keeps of an agent: its runs, its versions, its comparisons
 		[
 			['run:r2', 'started run 2', { show: 'run', id: 'r2', number: 2 }],
 			['version:v1', 'saved the version “before the lower threshold”', { show: 'changes', id: 'v1' }],
-			['comparison:c2', 'asks you to compare: Which threshold?', { show: 'comparison', id: 'c2' }],
+			['comparison:c2', 'asked you to compare: Which threshold?', { show: 'comparison', id: 'c2' }],
 			['comparison:c3', 'asks you to compare: And now?', { show: 'comparison', id: 'c3' }],
 			['write:9', 'changed the workflow', null]
 		]

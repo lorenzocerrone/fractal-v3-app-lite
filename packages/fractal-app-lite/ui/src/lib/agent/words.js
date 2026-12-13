@@ -42,7 +42,8 @@ function actionWords(entry) {
 	if (entry.action === 'run') return { text: `started run ${detail.number ?? ''}`.trim(), title: '' };
 	if (entry.action === 'version') return { text: detail.name ? `saved the version “${detail.name}”` : 'saved a version', title: '' };
 	if (entry.action === 'comparison') {
-		return { text: detail.question ? `asks you to compare: ${detail.question}` : 'asks you to compare two results', title: '' };
+		const asks = detail.chosen ? 'asked you to compare' : 'asks you to compare';
+		return { text: detail.question ? `${asks}: ${detail.question}` : `${asks} two results`, title: '' };
 	}
 	return null;
 }
@@ -132,7 +133,7 @@ export function pastLines({ runs = [], versions = [], comparisons = [], write = 
 	const entries = [
 		...runs.map((one) => ({ author: one.author, action: 'run', time: one.started, detail: { run: one.run, number: one.number } })),
 		...versions.map((one) => ({ author: one.author, action: 'version', time: one.time, detail: { id: one.id, name: one.name } })),
-		...comparisons.map((one) => ({ author: one.author, action: 'comparison', time: null, detail: { id: one.id, question: one.question } }))
+		...comparisons.map((one) => ({ author: one.author, action: 'comparison', time: null, detail: { id: one.id, question: one.question, chosen: one.state === 'chosen' } }))
 	];
 	const found = [];
 	for (const entry of entries) {
