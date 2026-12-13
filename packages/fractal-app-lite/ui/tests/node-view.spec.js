@@ -74,14 +74,14 @@ test('a node of the tree goes to the centre, by a click or by the keys, with its
 
 	// The step that made it, and its last run: the run and the log of its job.
 	await expect(detail(page).getByTestId('node-step')).toHaveAttribute('data-step', 'segment');
-	await expect(detail(page).getByTestId('node-last-run')).toBeVisible();
+	await expect(detail(page).locator('[data-testid="node-run-row"][data-made="true"]')).toBeVisible();
 	await detail(page).getByTestId('node-run').click();
 	await expect(centre(page)).toHaveAttribute('data-show', 'run');
 	await expect(page).toHaveURL(/run=[0-9a-f-]+&job=[0-9a-f-]+/);
 	await expect(page.getByTestId('log')).toBeVisible();
 	await page.goBack();
 	await expect(centre(page)).toHaveAttribute('data-show', 'node');
-	await detail(page).getByTestId('node-last-run').getByRole('button').click();
+	await detail(page).locator('[data-testid="node-run-row"][data-made="true"]').getByRole('button').click();
 	await expect(centre(page)).toHaveAttribute('data-show', 'run');
 });
 

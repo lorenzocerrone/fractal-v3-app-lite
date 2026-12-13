@@ -8,9 +8,8 @@
 	// One node of the dataset in the centre (boards H, L, T5 and T6): its name and its
 	// state, the strip of its facts, its preview, what made it with its parameters then
 	// and in the workflow now, its runs, and the rest of its record. Each name of a
-	// step, of a run and of a node is a link to it. All the runs of the node are W3 of
-	// the plan of the centre pane: until then the runs say the last one, which the
-	// record holds.
+	// step, of a run and of a node is a link to it. Its runs are the runs of the step
+	// that made it on its primary node, as the server lists them (W3).
 	import { untrack } from 'svelte';
 	import { api } from '../api.js';
 	import { deleteNodes, view } from '../stores/actions.js';
@@ -38,9 +37,20 @@
 	import Preview, { hasPreview } from '../preview/Preview.svelte';
 	import { StateChip, stepColour, stateColours } from '../ui/index.js';
 	import { TONE } from '../run/words.js';
-	import { NODE_RECORD as WORDS, NODE_VIEW, ACTIONS, FOOT, STATES, REASONS, runStateOf, runStateLabel } from '../words.js';
+	import {
+		NODE_RECORD as WORDS,
+		NODE_VIEW,
+		NODE_RUNS,
+		ACTIONS,
+		FOOT,
+		STATES,
+		REASONS,
+		runStateOf,
+		runStateLabel
+	} from '../words.js';
 	import { madeBy, inputsOf } from './made.js';
 	import { reasonOf, thenAndNow } from '../run/reasons.js';
+	import { runsQuery, runsSignature, jobsOf, stepsOf, readDelay, runRows, renameOf } from './nodeRuns.js';
 
 	// `node`: a node record, or a node that the next run creates (`ghost`). `marks`:
 	// what the next run does to each node, by its key (`lensOf` of the lens "next").
@@ -75,6 +85,50 @@
 	// The run of the node, when the page has it in its list.
 	const run = $derived(node.job_mark && !isScan ? history.runs.find((one) => one.run === node.job_mark.run) : null);
 	const from = $derived(inputsOf(node));
+
+	// All the runs of the node (W3): the server lists the runs of the step that made it
+	// on its primary node. The page reads them when the node shows, and again when a
+	// run starts or ends, a job of the step of the node ends in a run that goes on, or
+	// the saved workflow changes (a rename: the server says it of the saved workflow);
+	// a later read drops the answer of an earlier one. While a run goes on, one read
+	// every two seconds at most, and the last change is read. Until the first answer,
+	// the run of the page that made the node.
+	let told = $state(null); // { key, answer }: the answer of the last read
+	let last = 0; // when the last read went
+	const nodeJobs = $derived(jobsOf(told?.answer));
+	const nodeSteps = $derived(stepsOf(told?.answer));
+	const active = $derived(history.runs.some((one) => one.state === 'active'));
+	const runsKey = $derived(
+		node.ghost || isScan || !page.name
+			? null
+			: `${page.name}|${node.job_mark?.job ?? ''}|${flow.revision ?? ''}|${runsSignature(history.runs, history.run?.jobs, nodeJobs, nodeSteps)}`
+	);
+	$effect(() => {
+		const key = runsKey;
+		if (key === null) return;
+		const query = untrack(() => path(`/nodes/runs${runsQuery(node)}`));
+		let dropped = false;
+		// The arrows of the tree go past a node faster than its answer comes; a run
+		// that goes on changes the key at each job of the node.
+		const wait = setTimeout(() => {
+			last = Date.now();
+			api
+				.get(query)
+				.then((answer) => !dropped && (told = { key, answer }))
+				.catch(() => !dropped && (told = { key, answer: null }));
+		}, readDelay(untrack(() => active), last, Date.now()));
+		return () => {
+			dropped = true;
+			clearTimeout(wait);
+		};
+	});
+	const answer = $derived(told?.answer ?? null);
+	const pastRuns = $derived(runRows(answer, node, run));
+	const renamed = $derived(renameOf(answer));
+	// The state of a row: the state of its job, else, before the answer, of its run.
+	const rowState = (row) => row.state ?? (row.run === run?.run ? runStateOf(run) : null);
+	const rowLabel = (row) => row.state ?? (row.run === run?.run ? runStateLabel(run) : '');
+	const rowTone = (row) => (row.state ? TONE[row.state] : run?.error ? 'refuse' : TONE[run?.state]);
 
 	// The steps that take the node, as the workflow is now.
 	const takers = $derived.by(() => {
@@ -435,7 +489,7 @@
 				</section>
 			{/if}
 
-			{#if fate || run}
+			{#if fate || pastRuns.length}
 				<section class="box" data-testid="node-runs">
 					<div class="box-head"><h3>{NODE_VIEW.runs}</h3></div>
 					<table class="runs">
@@ -450,19 +504,47 @@
 									<td class="num"><span class="fate" style={fateColours(fate)} title={fate.title}>{fateWord(fate)}</span></td>
 								</tr>
 							{/if}
-							{#if run}
-								<tr data-testid="node-last-run" data-run={run.run}>
-									<td><LinkButton onclick={() => openRun(run.run, { link: true })}>{NODE_VIEW.run} {run.number}</LinkButton></td>
-									<td>{when(run.ended ?? run.started)}</td>
+							{#each pastRuns as one (one.run)}
+								<tr
+									data-testid="node-run-row"
+									data-run={one.run}
+									data-number={one.number}
+									data-made={one.made ? 'true' : null}
+									data-state={rowState(one)}
+								>
+									<td
+										><LinkButton title={one.made ? NODE_RUNS.madeTitle : NODE_RUNS.runTitle} onclick={() => openRun(one.run, { link: true })}
+											>{NODE_VIEW.run} {one.number}</LinkButton
+										></td
+									>
+									<td>{when(one.at)}</td>
 									<td class="num"
-										><span class="state {run.error ? 'refuse' : TONE[run.state]}" data-state={runStateOf(run)}
-											>{runStateLabel(run)}</span
+										><span class="state {rowTone(one)}" title={one.state ? NODE_RUNS.stateTitle : null}
+											>{#if one.state === 'done'}<span aria-hidden="true">{`${NODE_RUNS.done} `}</span>{/if}{rowLabel(one)}</span
 										></td
 									>
 								</tr>
-							{/if}
+							{/each}
 						</tbody>
 					</table>
+					{#if renamed}
+						<div class="renamed" data-testid="node-runs-renamed" data-gone={renamed.gone} data-others={renamed.others.length || null}>
+							{#if renamed.gone}
+								<span title={NODE_RUNS.goneTitle}>{NODE_RUNS.gone(renamed.gone)}</span>
+							{/if}
+							{#each renamed.others as group (group.step)}
+								<span class="before" title={NODE_RUNS.beforeTitle}
+									>{`${NODE_RUNS.before(group.step)} `}{#each group.runs as one, at (one.run)}{#if at}<span aria-hidden="true"
+												>{NODE_RUNS.between}</span
+											>{/if}<LinkButton
+											data-testid="node-runs-before"
+											data-run={one.run}
+											onclick={() => openRun(one.run, { link: true })}>{NODE_VIEW.run} {one.number}</LinkButton
+										>{/each}</span
+								>
+							{/each}
+						</div>
+					{/if}
 				</section>
 			{/if}
 		</div>
@@ -736,6 +818,16 @@
 	}
 	.runs tr.next td {
 		background: var(--accent-soft);
+	}
+	/* A rename, in a line under the runs. */
+	.renamed {
+		display: flex;
+		flex-direction: column;
+		gap: 3px;
+		padding: 8px 14px 10px;
+		border-top: 1px solid var(--line);
+		font-size: var(--text-sm);
+		color: var(--muted);
 	}
 	.state {
 		font-weight: var(--weight-bold);

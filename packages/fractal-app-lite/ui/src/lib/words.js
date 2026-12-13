@@ -1040,3 +1040,17 @@ export const COMPARISON = {
 	cancel: 'Cancel',
 	openRow: 'Show the comparison in the centre'
 };
+
+// All the runs of a node in the centre (boards H, L, T5 and T6): the run of each job
+// of its step on its primary node, and a step that was renamed since.
+export const NODE_RUNS = {
+	runTitle: 'Show the run in the centre',
+	madeTitle: 'The run whose job made the node',
+	stateTitle: 'The state of the job of this node in the run',
+	done: '✓',
+	gone: (step) => `Step ${step} · not in the workflow now`,
+	goneTitle: 'The workflow has no step of this id now: it was renamed or removed. Its runs under a new id are not listed.',
+	before: (step) => `Earlier, as ${step}:`,
+	between: ' · ',
+	beforeTitle: 'The runs of the same task on the same node under another id, most likely the step before a rename'
+};
