@@ -1,17 +1,20 @@
 <script>
 	// The workflow at a glance: its scans and its steps in order, each a card in the
 	// colour of its step. Each card says what the next run does for the step, and a
-	// click puts the step in the editor. The title puts the whole workflow in the
-	// centre, with its graph and the plan of the next run. The foot counts the steps,
-	// and the ones that run next.
+	// click puts the step in the editor. While a run goes on, a card of a step that
+	// has jobs in it says the jobs that ended of all of them ("13 / 22"), as the graph
+	// does. The title puts the whole workflow in the centre, with its graph and the
+	// plan of the next run. The foot counts the steps, and the ones that run next (or
+	// that run, during a run).
 	import { taskOf, allTasks } from '../stores/catalog.svelte.js';
 	import { fold } from '../stores/layout.svelte.js';
 	import { history } from '../stores/runs.svelte.js';
 	import { select, inCentre, related } from '../stores/selection.svelte.js';
 	import { flow, stepState, edited } from '../stores/workflow.svelte.js';
 	import { newStep, newScan } from '../workflow/newStep.js';
+	import { runProgress } from '../workflow/graph.js';
 	import { StateChip, stepColour, stateColours } from '../ui/index.js';
-	import { STATES, STEP_COUNTS, SCAN, TEMPORARY, OUTLINE, FOOT, WORKFLOW_VIEW } from '../words.js';
+	import { STATES, STEP_COUNTS, SCAN, TEMPORARY, OUTLINE, FOOT, WORKFLOW_VIEW, GRAPH_LOOK, RUN_VIEW } from '../words.js';
 
 	// The `data-state` of a count is the key that the tests read ("jobs", "refused"),
 	// and it takes the place of the chip's own: the colours of the scale go inline.
@@ -32,9 +35,14 @@
 	// title has it and no step does.
 	const isOn = (id) => selected === id && !workflowInCentre;
 
+	// The run that goes on, by step, as the graph has it: a step with jobs in it says
+	// done of total.
+	const progress = $derived(runProgress(history.runs, history.run));
+	const runningNow = (id) => (progress.active && progress.steps[id]?.total ? progress.steps[id] : null);
+
 	// A step runs next when the next run has jobs of it: its card has the blue border,
-	// and the foot counts it.
-	const runsNext = (id) => (stepState(id)?.jobs || 0) > 0;
+	// and the foot counts it. During a run, the steps that have jobs in it do.
+	const runsNext = (id) => (progress.active ? Boolean(runningNow(id)) : (stepState(id)?.jobs || 0) > 0);
 	const next = $derived(flow.draft.steps.filter((step) => runsNext(step.id)).length);
 
 	const tasks = $derived(allTasks('tasks'));
@@ -135,6 +143,7 @@
 	<h3 class="part">{OUTLINE.steps}</h3>
 	{#each flow.draft.steps as step, index (step.id)}
 		{@const state = stepState(step.id)}
+		{@const now = runningNow(step.id)}
 		<button
 			class="item"
 			class:on={isOn(step.id)}
@@ -155,6 +164,10 @@
 			<span class="state">
 				{#if !taskOf(step.task)}
 					<span class="refuse" title={OUTLINE.noTaskTitle}>{OUTLINE.noTask}</span>
+				{:else if now}
+					<span class="progress" data-testid="outline-progress" data-done={now.done + now.failed} data-total={now.total}
+						>{GRAPH_LOOK.done(now.done + now.failed, now.total)}</span
+					>
 				{:else if state}
 					{#each STEP_COUNTS as one (one.key)}
 						{#if state[one.key]}<StateChip state={STATES[one.state].scale} quiet count={state[one.key]} title={one.title} data-state={one.state} data-count={state[one.key]} style={chipColours(STATES[one.state].scale)}
@@ -190,7 +203,11 @@
 	<div class="foot" data-testid="outline-foot">
 		<span class="grow">{FOOT.steps(flow.draft.steps.length)}</span>
 		<span class="next-mark" aria-hidden="true"></span>
-		<span title={FOOT.runsNextTitle} data-count={next}>{FOOT.runsNext} · {next}</span>
+		{#if progress.active}
+			<span title={RUN_VIEW.runningTitle} data-testid="outline-foot-running" data-count={next}>{RUN_VIEW.running} · {next}</span>
+		{:else}
+			<span title={FOOT.runsNextTitle} data-count={next}>{FOOT.runsNext} · {next}</span>
+		{/if}
 	</div>
 </div>
 
@@ -317,6 +334,10 @@
 	}
 	.item.next .state {
 		background: var(--accent-soft);
+	}
+	.item.next .state .progress {
+		color: var(--ink);
+		font-weight: var(--weight-bold);
 	}
 	.item.next .state :global([data-state='torun']) {
 		--text: var(--ink);
