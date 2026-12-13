@@ -22,7 +22,8 @@ its questions the same day, and the plan holds the answers: the steps that are r
 one time no longer share a file, the graph in the look has a step (2), green and amber
 are back for done and blocked, the history is the one of board O, and three things that
 some boards draw are not built ("take it back" beside a value, "trial", a count by
-kind of output). "Where a board is wrong" lists them.
+kind of output). "Where a board is wrong" lists them. A second reviewer read that
+revision; its findings are in the plan too.
 
 ## Start here
 
@@ -39,7 +40,7 @@ history, the changes between two workflows, or a comparison of two results.
 - The centre follows the selection. One thing at a time, no split.
 - A run that the person starts from this page takes the centre. A run that another
   started (an agent, another window) does not: the status line says it and offers
-  "Show run N". Nothing switches the centre when a run ends.
+  the run by its name ("Run 14"). Nothing switches the centre when a run ends.
 - The run drawer becomes one status line. Plan, jobs, log and history move to the
   centre. A log peek in the status line comes later, if it is missed.
 - The workflow is a graph in a window that moves and zooms. No stacking of like steps.
@@ -98,7 +99,7 @@ UI track: a UI step that needs it says so.
 | 5 | The history and the changes in the centre | M | 4a |
 | 6a | The graph of the centre left to right | M | 5 |
 | 6b | The graph in a window that moves and zooms | M | 6a |
-| 7 | A node in the centre, with its preview | M | L |
+| 7 | A node in the centre, with its preview | M | 5 |
 | 8 | The step editor says its runs, and shows an example output | M | 4a, S2, 7 |
 | 9 | A comparison of two results in the centre | M, the largest | 4b, 6a, 7 |
 | W1 | The reasons in the plan, and "made with / now" on a node | S | S1, 3, 7 |
@@ -111,7 +112,7 @@ UI track: a UI step that needs it says so.
 | S1 | A reason for each step of the plan, from the server | M | |
 | S2 | The jobs of one step in the next run, from the server | S | S1 |
 | S3 | The runs that made a node, from the server | M | S2 |
-| S4 | Lighter live updates | S | S3, 9 |
+| S4 | Lighter live updates | S | S3, A2, A3 |
 | S6 | "Hands off" on the server and in the MCP tools | S | S4 |
 
 Sizes are a guess: S is a day or less, M a few days.
@@ -121,13 +122,14 @@ Sizes are a guess: S is a day or less, M a few days.
 are ready at one time never own the same file, so they can be built at one time in two
 clones. Some "Needs" are there for this reason only: the steps of the server track
 are in a chain because they share `api.py`; 6a comes after 5 and 9 after 6a because
-each changes a part of `workspace/Workspace.svelte`; 9 comes after 7 because it marks
-rows of the tree; S4 comes after 9 because both change `stores/live.js`. At the start,
-1 and S1 are ready. After 1: L. After L: 2 and 7.
+each changes a part of `workspace/Workspace.svelte`; 7 comes after 5 because 3, 4a, 5
+and 7 change the same stories of the UI tests; 9 comes after 7 because it marks rows
+of the tree; S4 comes after 9, A2 and A3 because all change `stores/live.js` and
+`stores/workflow.svelte.js`. At the start, 1 and S1 are ready. After 1: L. After L: 2.
 
-The order of the queue, when more than one step is ready: 1, L, 2, 3, 4a, S1, 7, 5, 4b,
-6a, S2, 6b, 9, 8, S3, W1, W3, S4, A1, A2,
-A5, A3, S6, A6.
+The order of the queue, when more than one step is ready: 1, L, 2, 3, 4a, S1, 5, 7, 4b,
+6a, S2, 6b, 9, 8, S3, W1, W3, A1, A2,
+A5, A3, S4, S6, A6.
 
 ## How this plan is built
 
@@ -152,35 +154,39 @@ Paths below are under `packages/fractal-app-lite/ui/src/lib/` for the UI and und
 files it adds, the files of its row, and the tests of what it changes.
 `tests/helpers.js`, `words.js` and `api.js` are shared: a step adds to them
 and changes no line of another step. `app.css` is of step L; 6b adds one rule to it.
+A story of the UI tests (`tests/*.spec.js`) is of the step that changes what it tests:
+a step edits the lines that its own change breaks, in whatever file they are, and no
+other line.
 
 | Step | Branch `centre-pane/…` | Owns | Mocks | Not in this step |
 |---|---|---|---|---|
-| 1 | `1-centre-key` | `stores/query.js`, `stores/selection.svelte.js`, `workspace/EditorPane.svelte`, the new folder `centre/` with one file for each kind of `show`, the two classes on the rows of `workspace/Outline.svelte` and of `workspace/DatasetPane.svelte` | none | Anything the user sees: a Back control, a style for the two classes |
-| L | `l-look` | `app.css`, `ui/*` (the chips, the buttons, the switches, `states.js`, `ui.test.js`), the rows and the controls of `workspace/Outline.svelte` and of `workspace/DatasetPane.svelte`, `plate/PlateView.svelte` (colours), the look of `shell/TopBar.svelte` and of `run/RunButton.svelte`, the logo, `tests/ui.spec.js` | T1, T2 | A new view, a new word, a control that goes or moves, the graph (2) |
+| 1 | `1-centre-key` | `stores/query.js`, `stores/selection.svelte.js`, `workspace/EditorPane.svelte`, the new folder `centre/` with one file for each kind of `show`, the two classes on the rows of `workspace/Outline.svelte` and of `workspace/DatasetPane.svelte`, the four places that open the drawer on a run | none | Anything the user sees: a Back control, a style for the two classes |
+| L | `l-look` | `app.css`, `ui/*` (the chips, the buttons, the switches, `states.js`, `ui.test.js`), the rows and the controls of `workspace/Outline.svelte` and of `workspace/DatasetPane.svelte`, `plate/PlateView.svelte` (colours), the look of `shell/TopBar.svelte` and of `run/RunButton.svelte`, the logo, `tests/ui.spec.js` | T1, T2 | A new view, a new word, a control that goes or moves, the graph (2), the step editor beyond its colours (8) |
 | 2 | `2-graph-look` | `Dag.svelte`, its call in `workspace/Outline.svelte`, the legend, `tests/graph.spec.js` | T1, T4 | Another direction (6a), the centre (3), moving and zooming (6b) |
-| 3 | `3-workflow-view` | `workspace/Outline.svelte` (the title, the List / Graph switch that goes), `run/PlanTab.svelte`, `run/RunButton.svelte`, `centre/WorkflowView.svelte` | F, T1 | The "Why" column (W1), left to right (6a) |
-| 4a | `4a-run-view` | `run/RunDrawer.svelte`, `run/RunDetail.svelte`, `run/JobsTab.svelte`, `run/LogTab.svelte`, the drawer in `workspace/Workspace.svelte`, the line of `stores/actions.js` that opens the drawer on Run, `centre/RunView.svelte`, the specs of the drawer | G, T4 | What 4b lists. The History tab moves to the centre as it is: step 5 changes it |
-| 4b | `4b-run-start` | `stores/actions.js`, `run/JobsTab.svelte`, the status line of 4a | G, Q, T3, T4 | The log peek |
+| 3 | `3-workflow-view` | `workspace/Outline.svelte` (the title, the List / Graph switch that goes), `run/PlanTab.svelte`, `run/RunButton.svelte`, the new `run/times.js`, `centre/WorkflowView.svelte` | F, T1 | The "Why" column (W1), left to right (6a) |
+| 4a | `4a-run-view` | `run/RunDrawer.svelte`, `run/RunDetail.svelte`, `run/JobsTab.svelte`, `run/LogTab.svelte`, the drawer in `workspace/Workspace.svelte`, `openRun` of step 1, `centre/RunView.svelte`, `centre/HistoryView.svelte` (the History tab as it is, until 5), the cards of `workspace/Outline.svelte` during a run | G, T4 | What 4b lists. The History tab moves to the centre as it is: step 5 changes it |
+| 4b | `4b-run-start` | `stores/actions.js`, `run/JobsTab.svelte`, the status line of 4a (`run/RunDrawer.svelte`), with the status region in it | G, Q, T3, T4 | The log peek |
 | 5 | `5-history-changes` | `versions/*`, `run/HistoryTab.svelte`, `run/RunWorkflowDiff.svelte`, the Versions rail in `workspace/Workspace.svelte`, `centre/HistoryView.svelte`, `centre/ChangesView.svelte` | O, P, T7, T8 | "Take it back" for one value. The table of the comparisons (9) |
 | 6a | `6a-left-to-right` | `workflow/layout.js` and its tests, `Dag.svelte` (direction), the centre of `workspace/Workspace.svelte` | F, G, N, T1, T4 | Moving and zooming |
-| 6b | `6b-move-and-zoom` | The new window around the graph, `Dag.svelte` (keyboard, marks, names), `app.css` (reduced motion) | N | Stacking of like steps |
+| 6b | `6b-move-and-zoom` | The new window around the graph, inside `Dag.svelte` or a file that only `Dag.svelte` uses: no view changes. `Dag.svelte` (keyboard, marks, names), `app.css` (reduced motion) | N | Stacking of like steps |
 | 7 | `7-node-view` | `workspace/NodeDetail.svelte`, `workspace/DatasetPane.svelte`, `centre/NodeView.svelte`, the new preview | H, L, M, T5, T6 | Tables that are not Parquet, "made with / now" (W1), "Its runs" beyond the last one (W3) |
 | 8 | `8-step-runs` | `workspace/StepEditor.svelte`, `params/Field.svelte` | M, Q, T2, T3 | A picture of a value that was not run yet. "Take it back" beside a value |
-| 9 | `9-comparison` | `centre/ComparisonView.svelte`, `compare/*`, `routes/compare/[name]/+page.svelte`, `versions/CompareOffer.svelte` and its place in `workspace/Workspace.svelte`, the line of a comparison in the status line, the table of the comparisons in the history, its listener in `stores/live.js`, `tests/compare.spec.js` | R, O, T9, T7 | What is in the two viewers. A new mark for what an agent made |
+| 9 | `9-comparison` | `centre/ComparisonView.svelte`, the A and B of `workspace/DatasetPane.svelte`, `compare/*`, `routes/compare/[name]/+page.svelte`, `versions/CompareOffer.svelte` and its place in `workspace/Workspace.svelte`, the line of a comparison in the status line, the table of the comparisons in `centre/HistoryView.svelte`, `tests/compare.spec.js` | R, O, T9, T7 | What is in the two viewers. A new mark for what an agent made |
 | A1 | `a1-agent-button` | `agent/*`, `shell/TopBar.svelte`, the activity line in `workspace/Workspace.svelte`, the chip of an author in `versions/*`, in the history and in the status line | S, R, O, T10, T7 | A list that outlives a reload (A3), "Hands off" (A6) |
-| A2 | `a2-step-changed` | `workspace/Outline.svelte` (the mark), `workspace/StepEditor.svelte` (the notice, the chip of an output), `agent/Theirs.svelte` | S, T10 | A mark beside a value |
-| A3 | `a3-agent-log` | `agent/*` but `agent/Theirs.svelte` (A2), the mark on the rows of the history | S, O, T10, T7 | A filter "By an agent" |
+| A2 | `a2-step-changed` | `workspace/Outline.svelte` (the mark), `workspace/StepEditor.svelte` (the notice, the chip of an output), the notice of `centre/WorkflowView.svelte`, `agent/Theirs.svelte`, how the page follows a write of an agent (`stores/live.js`, `stores/workflow.svelte.js`) | S, T10 | A mark beside a value |
+| A3 | `a3-agent-log` | `agent/*` but `agent/Theirs.svelte` (A2), what `stores/live.js` does when the page enters a project | S, T10 | A filter "By an agent". The history: its rows have the mark since A1 |
 | A5 | `a5-node-authors` | `workspace/DatasetPane.svelte`, `workspace/NodeDetail.svelte` | S, H, T10, T5 | The word "trial", a link that deletes |
 | A6 | `a6-hands-off` | The switch in `agent/*` | S, T10 | |
 | S1 | `s1-plan-reasons` | `fractal-engine/.../plan.py`, the effect in `application.py`, `api.py` | none | A change of the `Preview` of the spec, anything in the page |
 | S2 | `s2-step-jobs` | `plan.py`, `api.py` | none | Anything in the page |
 | S3 | `s3-node-runs` | `store.py`, `api.py` | none | Anything in the page |
-| S4 | `s4-live-updates` | `stores/live.js`, `api.py` | none | |
+| S4 | `s4-live-updates` | `stores/live.js`, `stores/workflow.svelte.js` (the preview after an apply), `api.py` | none | |
 | S6 | `s6-hands-off` | `store.py`, `application.py`, `api.py`, `fractal-mcp` (`tools.py`, `server.py`), the skill `fractal-workflow` | none | Anything in the page |
 | W1 | `w1-reasons-in-page` | `run/PlanTab.svelte` (the "Why" column), `workspace/NodeDetail.svelte` ("made with / now") | F, H, T1, T5 | |
 | W3 | `w3-node-runs-in-page` | `workspace/NodeDetail.svelte` ("Its runs") | H, L, T5, T6 | |
 
-A step of the server track changes no file of the page. W1 and W3 put its data in
+A step of the server track changes no file of the page, but S4, which is why it comes
+after the steps that change the same two stores. W1 and W3 put its data in
 the views, when the step of the server and the steps of the views are merged.
 
 ## The look
@@ -194,12 +200,12 @@ Boards T1 to T10. The values below are the ones of the boards; step L puts them 
   the small square and the pale band of its card (in the list and in the graph), the
   icon of the nodes that it made in the tree, its name in a table. The colours of the
   steps have one lightness and one strength, so none is louder than another.
-- **The rest is held back.** Outside the steps the page has four colours with one
+- **The rest is held back.** Outside the steps the page has six colours with one
   meaning each:
 
   | Colour | Value | Means | Where |
   |---|---|---|---|
-  | Neutrals, a blue grey | ink `#1d2432`, soft `#5c6471`, edge `#c9ced7`, line `#dde1e9`, band `#f1f3f8`, page `#f4f7fb` | nothing | text, borders, the lines of the graph, done, kept, queued, blocked |
+  | Neutrals, a blue grey | ink `#1d2432`, soft `#5c6471`, edge `#c9ced7`, line `#dde1e9`, band `#f1f3f8`, page `#f4f7fb` | nothing | text, borders, the lines of the graph, kept, queued, deleted |
   | Blue | `#1e59cd`, pale `#d8e9ff` | it runs next, or it runs now; and the main action | the border and the state of a card, a value that changed, a node that is made again, the Run button |
   | Red | `#b02b27` | failed | a word, a count, the line of the log |
   | Violet | `#6040b0`, pale `#f3f1ff` | an agent | the diamond and its name, its notices, its button |
@@ -209,7 +215,7 @@ Boards T1 to T10. The values below are the ones of the boards; step L puts them 
 - **Green and amber are for a state** (the user, 2026-12-13: without them, exists,
   queued, blocked and deleted look alike wherever no word is beside the mark, as in
   the plate and in a box of the graph). They are the values of today. They are small:
-  a tick, a dot, the square of a well, the edge of a chip. Never the fill of a card,
+  a tick, a dot, a well of the plate, the edge of a chip. Never the fill of a card,
   never a text of more than a word. The T boards were drawn without them: where a T
   board has a dark tick or a dark "done", the page has it in green.
 - Changed and added are the pale blue with their word; removed is grey with the name
@@ -237,39 +243,43 @@ Boards T1 to T10. The values below are the ones of the boards; step L puts them 
 **The steps.** By their order: `#489cc9`, `#b48b40`, `#76a15e`, `#c97683`, `#28a6a0`,
 `#c77d5b`, `#ab7ebe`; a scan is `#9ba2ae`. A band is the colour at 9% on white, its
 lower line the colour at 25%. The eighth step takes the first colour again, and so
-on: the name of a step is always beside its colour. No second mark for a step, for
+on: the name of a step is always beside its colour. (`ui/steps.js` counts eight
+today: step L makes it seven, drops `--step-8`, and moves the two tests that say
+"again after the eighth".) No second mark for a step, for
 now (the user, 2026-12-13).
 
 **The states of today, in the look.** `app.css` has a scale of eight states with a
 colour each. In the look:
 
-| State | Colour | Where there is no word |
-|---|---|---|
-| exists | green | a tick, a full dot |
-| new, rerun | blue | a full dot; the pale blue fill on a card |
-| running | blue | the same, with the count "13 / 22" |
-| queued | neutral | an empty ring |
-| blocked | amber | a ring with a bar |
-| failed | red | a cross |
-| deleted | neutral | a dashed ring |
+| State | Colour |
+|---|---|
+| exists | green |
+| new, rerun, running | blue |
+| queued | neutral |
+| blocked | amber |
+| failed | red |
+| deleted | neutral |
 
-Where a word is beside the mark, the word is the second mark that the review asked
-for. Where there is none (the plate, a small box of the graph), the shape of the
-table is: these are the shapes of `ui/StateChip.svelte` and of the plate of today
-where they have one, and the session says under "Deviations" what it had to draw.
+The shapes of today stay as they are (`ui/StateChip.svelte`: a full dot, a dashed
+ring for new, a hollow ring for deleted; `plate/PlateView.svelte`: its full, dashed
+and ghost wells). Step L changes their colours and draws no new shape. Where a word
+is beside the mark, the word is the second mark that the review asked for.
 
 **The variables of `app.css`.** Step L keeps every name, so that no other file
 changes, and gives the values of the look: `--page`, `--line`, `--ink`, `--muted`
 (the soft ink), `--accent` and `--accent-soft` (the blue), `--refuse` (the red; its
 pale stays), `--ok` and `--warn` with their pales (as today), the eight `--state-*`
-by the table above, `--step-1` to `--step-8`. Three change their meaning:
+by the table above, `--step-1` to `--step-7`. `--card`, `--ink-2` and the `--type-*`
+of a plate, a well, a collection and "other" stay as they are. Two names are new:
+`--edge` (`#c9ced7`) and `--band` (`#f1f3f8`). Three change their meaning:
 
 - `--offer` is the violet of today, and marks the scans and the filters. Violet is
   now an agent only: `--offer` becomes the grey of a scan (`#9ba2ae`, pale the band).
   The violet has two new names, `--agent` and `--agent-soft`, which A1 uses.
 - `--type-image`, `--type-label`, `--type-table`: the kind is a shape now. The icon
   of a node in the tree takes the colour of the step that made it, and the grey of a
-  scan where no step did.
+  scan where no step did. The three names keep their values until step 2: the graph
+  reads them until then.
 - `--temp` becomes the soft ink.
 
 The ring of the focus stays `--accent`. Other values of the boards, for the places
@@ -304,11 +314,14 @@ build these:
   the trial" of S. It is no word of the spec. A node says the run that made it and
   who started the run, no more.
 - What a card says. T1 writes what a step made by kind ("22 labels", "22 tables").
-  The page has no such count and none is added. A card says what the outline says
-  today: the jobs of the next run ("22 jobs"), and nothing when it is up to date.
+  The page has no such count and none is added. A card says what a row of the outline
+  says today, with the words of today: "22 to run", "22 exist", "3 blocked", "No
+  input", the failed jobs of the last run, "Intermediate". During a run it also says
+  done of total ("13 / 22"), from what the graph has today (step 4a). "Kept" of T3
+  and T4 is not built.
 - "Needs a look · 8 | All · 47" on the jobs of a run (G, T4): the filter is "Failed
   only", as today.
-- The notice of a comparison at the top of the history (T7): it is in the status
+- The notice of a comparison at the top of the history (O, T7): it is in the status
   line (step 9).
 - A column or a fact that needs what the page does not have and no step of the
   server track gives (the "What" of a past run and "Read by" on T5 and T6): not
@@ -325,26 +338,28 @@ The page of today in the look of T1 and T2, with no new view and with every cont
 of today ("What the page of today has and no board draws").
 
 - The variables of `app.css`, by "The variables of `app.css`" above. The names stay:
-  about 45 files read them, and none of them changes in this step.
+  about 50 files read them, and none of them changes in this step.
 - The links (dark, bold, a thin grey underline), the buttons (the main action blue,
   the others white with a dark outline), the switches and the chips of `ui/*`.
 - The top bar with the logo of Fractal: the file `src/lib/assets/fractal-logo-small.png`
   of fractal-web, copied into the static files of the UI. The boards hold it only as
   text inside the page.
-- The list of the steps as cards (the square, the band, the state at the right, the
-  foot). During a run a card says what the outline says today.
+- The list of the steps as cards (the square, the band, the chips of today at the
+  right, the foot).
 - The dataset as a tree of files: no rule between the rows, the guides of the depth
   stay. The foot.
 - The two classes of step 1 get their style: "in the centre" is the dark border, on
   the fill `#e7ebf2` in the tree; "related to it" is the fill alone.
-- The plate takes the colours and the shapes of the states. Nothing else of it moves.
+- The plate takes the colours of the states. Nothing else of it moves.
+- The step editor takes the colours, the links and the buttons, and nothing else: its
+  strip of facts and its descriptions as tooltips are step 8.
 - The pages outside the workspace (Projects, Tasks) take the colours through the
   variables, and nothing else.
 - Tests: `lib/ui/ui.test.js`, and in `tests/ui.spec.js` the eight colours of the chips
   and the three colours of the icons. The graph, with `tests/graph.spec.js`, is step 2.
 
-Done when: the workspace of today reads as T2 with every control that it had, and no
-test reads a colour that is gone.
+Done when: the top bar and the two side panes of the workspace read as those of T2,
+with every control that they had, and no test reads a colour that is gone.
 
 
 ### 1. One key says what the centre shows
@@ -369,8 +384,13 @@ workflow, the history and the changes have no key.
 - The store says what is "in the centre" and what is "related to it" (the step that
   made the node in the centre, the two sides of a comparison). The rows of the two
   side panes get a class for each, with no style: step L gives them their look.
+- One function `openRun` in `stores/selection.svelte.js` opens the drawer on a run.
+  The four places that set `drawerOpen` today call it (`stores/actions.js`,
+  `workspace/NodeDetail.svelte`, `shell/Notices.svelte`, `workspace/Workspace.svelte`),
+  so that step 4a changes the function and none of these files.
 - Tests: the unit tests of `query.js`. In `tests/helpers.js`, `drawerTab`,
-  `showRuns` and `showWorkflow` become one `show(page, kind)`, still on the drawer.
+  `showRuns` and `showWorkflow` (19 calls, in the demo, history, live, real-plate and
+  runs stories) become one `show(page, kind)`, still on the drawer.
 
 Done when: every test passes with no change of behaviour, and the address of a page
 says what its centre shows.
@@ -387,13 +407,17 @@ live update.
   until step 3 puts it in the centre.
 - The look, as T1 draws it: a step is the card of the list (the square, the band,
   the state), a scan is the grey card. Selected is the dark border, "runs next" the
-  pale blue fill. A dashed line is another input.
+  pale blue fill. A dashed line is another input. A card says what the card of the
+  list says.
 - The shape at the end of a line (a dot, a ring, a square) is the type of what goes
-  through it, where the page knows it from the task. Where it does not, the line has
-  no shape. Nothing is asked of the server for it.
-- During a run a card says what the graph says today, as T4 draws it: done of total
-  ("13 / 22"), and the state by the table of "The look". No new count.
-- The legend of T1, under the graph: the lines, the shapes, the states.
+  through it, which the page knows from the catalogue of the tasks. It takes the
+  place of the arrowhead. A line with no type keeps its arrowhead.
+- What the graph has today and T1 does not draw stays, in the look: the dotted line
+  of a condition or a filter, and the badge of a problem.
+- During a run a card says done of total as text ("13 / 22"), as T4 draws it, from
+  the numbers that the graph holds today for its bar and its tooltip.
+- The legend of T1, under the graph: the lines (with the dotted one), the shapes, the
+  states.
 
 Done when: the outline graph is the one of T1 turned top to bottom, and a live update
 no longer runs the layout.
@@ -405,8 +429,16 @@ no longer runs the layout.
   the Run button opens this view. The graph is top to bottom until 6a.
 - The List / Graph switch of the outline goes, with the graph of the outline: the
   list is at the left and the graph in the centre. The stories of `tests/graph.spec.js`
-  move to the centre.
-- `PlanTab` keeps the rows and the columns of today, in the look of the table of T1.
+  move to the centre, and so does the line of `tests/live.spec.js` that uses the
+  switch. The Plan tab of the drawer stays until 4a.
+- `PlanTab` keeps the rows and the columns of today, in the look of the table of T1,
+  with one new column, "Time".
+- The times: `run/times.js` gives a time for a count of jobs, from the times of the
+  jobs of the last run, by step, and nothing when the last run has none. It shows on
+  the Run button, in the strip of facts and in the column "Time". Step 8 uses the
+  same file in the step editor.
+- The words of this view are the words of today. The pass on the words with the user
+  (open point 1) is part of the review at the end, and holds back no step.
   The "Why" column of the mock is W1. Until then the plan says what it says today.
 - The plan keeps the deleted nodes and the blocked and refused jobs that it shows today.
 - A plan shown while a run goes on says so: the server computes it on records that the
@@ -419,21 +451,27 @@ in this page, and the tests. **4b**: the rest.
 
 - `RunDetail`, `JobsTab` and `LogTab` move to the centre nearly as they are: they read
   the stores, not props.
+- The run view has, above the jobs, the strip of the counts and the graph of step 2
+  with the progress of the run, as G and T4 draw it. The cards of the list at the
+  left say done of total while the run goes on.
+- The History tab goes to `centre/HistoryView.svelte` as it is, and the Plan tab goes:
+  the workflow view has the plan since step 3.
 - The drawer becomes one line: the run, its state, done of total, the failed count, and
   a selected state when the centre shows it. `data-kind` stays on it for the tests.
 - Take the centre only for a run started in this page (`stores/actions.js` already
-  knows this for the drawer: 4a turns the line that opens the drawer into one that sets
-  `show=run`, so that Run always opens something). For another run (4b): the status
-  line, with who started it and a link with its name ("Run 14").
+  knows this for the drawer: 4a makes `openRun` of step 1 set `show=run`, so that Run
+  always opens something). For another run (4b): the status line, with who started it
+  (the chip of an author of today, until A1) and a link with its name ("Run 14").
 - Do not move the focus. Announce "Run N started" in a polite status region; the
-  workspace has none today.
+  workspace has none today. 4b puts it in the file of the status line.
 - "Failed only" stays, as today. Under it, the failed jobs are in groups by their
   error message: a row with the message and the count, above its jobs, in the same
   table. No board draws the groups.
 - No button "Run again what failed": the Run button already runs what failed.
 - The confirmation before a run deletes nodes stays as it is.
-- Tests: `history.spec.js`, `live.spec.js`, `lens.spec.js` and `runs.spec.js` assert the
-  drawer tabs (24 calls of the helpers); the helper of step 1 takes most of it.
+- Tests: the helper of step 1 takes most of it. The rest is where a story asserts the
+  drawer itself: `lens.spec.js`, `workspace.spec.js`, `projects.spec.js`, `demo.spec.js`
+  and `real-plate.spec.js`.
 
 ### 5. The history and the changes
 
@@ -441,8 +479,10 @@ Board O says what is in the history; T7 says how it looks.
 
 - One list in the centre: the saved versions and the copy of each run, the newest
   first. `GET /versions` already gives both; `Versions.svelte` already says "N changes
-  since". Add the columns of `HistoryTab` to the rows of the runs. The Versions rail
-  of `Workspace.svelte` goes.
+  since". The columns: what, by, state, started, time, done, failed, deleted, against
+  now. "Deleted" is of `HistoryTab` today and of O; T7 left it out. "By" has the chip
+  of an author that the versions have today, until A1. The Versions rail of
+  `Workspace.svelte` goes.
 - The last column is "Against now": how many changes between the workflow of the row
   and the workflow of now ("same", "4 changes"). It opens the Changes view with the
   two. It needs the workflow of each row: compute it for the rows in view only.
@@ -502,15 +542,17 @@ Two steps. **6a**: the first two points. **6b**: the rest.
 
 ### 8. The step editor says its runs
 
-- A line under the title: the last run of the step and the next one, as links.
+- A strip of facts under the title, as T2: the last run of the step and the next one,
+  as links.
+- The description of a parameter and of the task becomes a tooltip, on a click or
+  under the pointer, in place of the text under each field.
 - "Run N used X" beside a parameter that differs, from the workflow copy of the run.
   Both sides are values as written, so the page can compare them.
 - No "take it back" beside it.
 - While a run goes on: "Run 14 · uses 1000" and "Edits · next run", as T3 writes it.
 - The example output: the small picture of step 7, for one output of the step, folded
   by default. It shows what exists.
-- A time beside the count of jobs: from the times of the jobs of the last run, by step.
-  No time when the last run has none for a step.
+- A time beside the count of jobs of the step editor, from `run/times.js` of step 3.
 
 ### 9. A comparison in the centre
 
@@ -597,6 +639,8 @@ on what, and an agent has the same mark wherever the page names it.
   knows only what the server keeps, the author and the time of the last write: the
   notice then says "Claude changed the workflow at 17:38" on the workflow view, with
   no list of the changes and no "Take it back".
+- "See the changes" gives the Changes view the two workflows through `with`, as any
+  other caller: A2 does not change that view.
 - A step that an agent added, and a step that it removed while it was in the centre:
   the first has the mark, the second falls back to the workflow view with a notice
   (the risk "a step that disappears").
@@ -613,9 +657,8 @@ before anything else, and undoes it in one click.
 No change of the server. After a reload, the list of the button is made again from
 what the server keeps with an author: the runs, the saved versions, the comparisons,
 and the last write of the workflow. The previews and the earlier writes are in the
-list only while the page that saw them is open. The history marks the same rows (a
-run that an agent started, a version that it saved, a comparison that it opened), in
-its column "By". No new filter.
+list only while the page that saw them is open. The history already has the mark of
+A1 on these rows, in its column "By". No new filter.
 
 ### A5. A node says that a run of an agent made it
 
@@ -663,8 +706,8 @@ id was renamed breaks the match: say so in the view.
 Each applied job makes the page read the nodes, the whole run and a preview: two
 analyses for each apply, in the process of the loop. Fine at 1k nodes, about 1 s each
 at 10k. Skip the preview unless the centre shows the plan, and wait longer between
-refreshes during a run. It comes after step 9, which removes a listener of the same
-file.
+refreshes during a run. It comes after 9, A2 and A3, which change what the same two
+stores do on a message.
 
 ### S6. "Hands off"
 
@@ -688,7 +731,7 @@ file.
 - **A step that disappears under an agent's write** while it is in the centre. The
   theirs/yours guard of today covers the draft; the centre needs a fallback for each
   kind of `show`.
-- **Test churn.** About a third of the 47 Playwright tests touch the drawer (`real-plate.spec.js` is skipped without `FRACTAL_REAL_DATA`). The helper
+- **Test churn.** About a third of the Playwright tests (16 files) touch the drawer (`real-plate.spec.js` is skipped without `FRACTAL_REAL_DATA`). The helper
   of step 1 holds most of it; steps 4 and 5 move the rest.
 - **The word "compare"** already names a route and a folder. The new view is "changes"
   in the code too.
@@ -697,8 +740,8 @@ file.
 
 1. The words. The end user of the review did not read these as a biologist would:
    "node", "probes of the scans", "Kept" on the graph of a run (it reads as "not
-   deleted"), "data service", "coarsest level". They need a pass with the user before
-   step 3 ships.
+   deleted"), "data service", "coarsest level". They need a pass with the user at the
+   review of the end. Until then every step keeps the words of today.
 2. The limit above which an image has no thumbnail, and whether a small PNG from the
    serve program is wanted later. It would add numpy and zarr to a program that imports
    only the standard library today.
