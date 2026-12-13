@@ -1,7 +1,7 @@
 // The demo story: create the demo, scan, run, change a parameter and read the plan
 // of the next run.
 import { test, expect } from '@playwright/test';
-import { showRuns, showWorkflow, drawerTab, runButton, runState, openStep, planRow } from './helpers.js';
+import { show, runButton, runState, openStep, planRow } from './helpers.js';
 
 test('the demo story', async ({ page }) => {
 	// The first page is the list of the projects, and the new project opens.
@@ -20,7 +20,7 @@ test('the demo story', async ({ page }) => {
 	await expect(page).toHaveURL(/\/projects\/demo(-\d+)?$/);
 
 	// The scan: the page asks for it before the first run.
-	await showRuns(page);
+	await show(page, 'run');
 	const scanNow = page.getByTestId('scan-now');
 	await expect
 		.poll(async () => (await scanNow.isVisible()) || (await runButton(page).isEnabled()))
@@ -31,18 +31,18 @@ test('the demo story', async ({ page }) => {
 	// The first run creates every node.
 	await runButton(page).click();
 	await expect(runState(page)).toHaveAttribute('data-state', 'complete');
-	await drawerTab(page, 'history');
+	await show(page, 'history');
 	const runs = page.getByTestId('runs');
 	await expect(runs.locator('tbody tr').first().locator('[data-state="complete"]')).toBeVisible();
-	await drawerTab(page, 'plan');
+	await show(page, 'plan');
 	await expect(page.getByTestId('tab-plan')).toHaveAttribute('data-kind', 'nothing');
 
 	// A new threshold: the plan shows jobs of the segmentation, and no convert.
-	await showWorkflow(page);
+	await show(page, 'workflow');
 	const card = await openStep(page, 'Segment nuclei');
 	await card.locator('#p-threshold').fill('0.6');
 	await card.locator('#p-threshold').blur();
-	await drawerTab(page, 'plan');
+	await show(page, 'plan');
 	await expect(planRow(page, 'segment').locator('td').nth(1)).not.toHaveText('');
 	await expect(planRow(page, 'convert').locator('td').nth(1)).toHaveText('');
 
@@ -51,10 +51,10 @@ test('the demo story', async ({ page }) => {
 	await runButton(page).click();
 	await expect(page.getByTestId('run-detail').getByRole('heading', { name: 'Run 2' })).toBeVisible();
 	await expect(runState(page)).toHaveAttribute('data-state', 'complete');
-	await drawerTab(page, 'history');
+	await show(page, 'history');
 	const last = runs.locator('tbody tr').first();
 	await expect(last.locator('td').first()).toHaveText('2');
 	await expect(last.locator('[data-state="complete"]')).toBeVisible();
-	await drawerTab(page, 'plan');
+	await show(page, 'plan');
 	await expect(page.getByTestId('tab-plan')).toHaveAttribute('data-kind', 'nothing');
 });

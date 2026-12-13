@@ -134,22 +134,25 @@ export async function openProject(page, name) {
 
 // The workspace of a project holds the workflow, the dataset and the runs in one
 // page. The runs are in a drawer that folds.
-async function drawer(page, open) {
-	const now = (await page.getByTestId('drawer').getAttribute('data-open')) === 'true';
-	if (now !== open) await page.getByTestId('drawer-toggle').click();
-	await expect(page.getByTestId('drawer')).toHaveAttribute('data-open', String(open));
+
+/**
+ * Show a part of the workspace: 'workflow' folds the drawer of the runs; 'plan',
+ * 'run', 'log' and 'history' open it on that tab. A test says what it wants to see,
+ * and this helper knows where the page has it: the drawer today, the centre later.
+ */
+export async function show(page, kind) {
+	const drawer = page.getByTestId('drawer');
+	if (kind === 'workflow') {
+		if ((await drawer.getAttribute('data-open')) === 'true') await page.getByTestId('drawer-toggle').click();
+		await expect(drawer).toHaveAttribute('data-open', 'false');
+		return;
+	}
+	await page.getByTestId(`tab-${kind}`).click();
+	await expect(drawer).toHaveAttribute('data-open', 'true');
+	await expect(drawer).toHaveAttribute('data-tab', kind);
 }
 
-/** A tab of the runs: 'plan', 'run', 'log' or 'history'. The drawer opens on it. */
-export async function drawerTab(page, name) {
-	await page.getByTestId(`tab-${name}`).click();
-	await expect(page.getByTestId('drawer')).toHaveAttribute('data-open', 'true');
-	await expect(page.getByTestId('drawer')).toHaveAttribute('data-tab', name);
-}
-
-export const showWorkflow = (page) => drawer(page, false);
 export const showDataset = (page) => expect(page.getByTestId('dataset')).toBeVisible();
-export const showRuns = (page) => drawer(page, true);
 export const showTasks = (page) => page.goto('/tasks');
 
 /** No field holds the keyboard: the next key is for the page, as after a click beside the fields. */
