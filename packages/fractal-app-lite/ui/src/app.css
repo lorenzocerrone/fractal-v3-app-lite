@@ -374,3 +374,11 @@ a:hover {
 	max-width: 1500px;
 	margin: 0 auto;
 }
+/* Reduced motion: the graph of the centre (`Dag.svelte`) does not glide when it moves
+   or zooms, and its cards and edges do not fade. */
+@media (prefers-reduced-motion: reduce) {
+	.dag-window,
+	.dag-window * {
+		transition-duration: 0.01ms !important;
+	}
+}

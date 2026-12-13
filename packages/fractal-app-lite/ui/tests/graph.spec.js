@@ -225,9 +225,21 @@ test('the graph of the centre goes left to right, and the centre does not scroll
 	await openWorkflow(page);
 	await right(page.getByTestId('workflow-graph'));
 	await still();
+	// The workflow view and the run view each keep their own place: a zoom in one
+	// does not open the other zoomed.
+	const zoomOf = (graph) => graph.getByTestId('dag-window').getAttribute('data-zoom').then(Number);
+	const before = await zoomOf(page.getByTestId('workflow-graph'));
+	await page.getByTestId('workflow-graph').getByTestId('dag-zoom-in').click();
 	await show(page, 'run');
 	await right(page.getByTestId('run-graph'));
 	await still();
+	expect(await zoomOf(page.getByTestId('run-graph'))).toBeCloseTo(before, 5);
+	// A run says no count of the steps that run again: it is not of the next run.
+	await expect(page.getByTestId('run-graph').getByTestId('dag-hint')).toHaveCount(0);
+	await openWorkflow(page);
+	expect(await zoomOf(page.getByTestId('workflow-graph'))).toBeCloseTo(before * 1.25, 5);
+	await page.getByTestId('workflow-graph').getByTestId('dag-fit').click();
+	await show(page, 'run');
 	// What is under the graph scrolls in its own box, and the legend stays in view.
 	await expect(page.getByTestId('dag-legend')).toBeInViewport();
 	await page.getByTestId('run-below').evaluate((below) => (below.scrollTop = below.scrollHeight));
@@ -237,13 +249,18 @@ test('the graph of the centre goes left to right, and the centre does not scroll
 	await expect(centre).toHaveAttribute('data-show', 'step');
 	expect(await centre.evaluate((editor) => editor.clientWidth)).toBeLessThan(step);
 
-	// On a laptop the window of the graph holds its whole height, and the centre does
-	// not scroll: the box under the graph gives way first. Under their floors, it does.
+	// On a laptop the window of the graph holds the whole graph, fitted (nothing runs
+	// again), and the centre does not scroll: the box under the graph gives way first.
+	// Under their floors, it does.
 	const whole = async (graph) => {
-		const [room, height] = await graph
-			.getByTestId('dag-window')
-			.evaluate((window) => [window.clientHeight, window.querySelector('[data-direction]').offsetHeight]);
-		expect(room).toBeGreaterThanOrEqual(height);
+		const out = await graph.getByTestId('dag-window').evaluate((window) => {
+			const room = window.getBoundingClientRect();
+			return [...window.querySelectorAll('[data-testid="dag-node"]')]
+				.map((card) => [card.dataset.step, card.getBoundingClientRect()])
+				.filter(([, box]) => box.left < room.left || box.right > room.right || box.top < room.top || box.bottom > room.bottom)
+				.map(([step]) => step);
+		});
+		expect(out).toEqual([]);
 	};
 	const flat = async () =>
 		expect(await centre.evaluate((editor) => editor.parentElement.scrollHeight - editor.parentElement.clientHeight)).toBeLessThanOrEqual(0);
@@ -255,4 +272,208 @@ test('the graph of the centre goes left to right, and the centre does not scroll
 	await show(page, 'run');
 	await whole(page.getByTestId('run-graph'));
 	await flat();
+});
+
+test('the graph moves and zooms in its window: the controls, the keys, the wheel, a drag, and the names', async ({ page, request }) => {
+	const name = 'graph-zoom';
+	await demo(request, name, { columns: 3, fields: 2 });
+	await page.emulateMedia({ reducedMotion: 'reduce' });
+	await page.setViewportSize({ width: 1280, height: 720 });
+	await openProject(page, name);
+	const view = await openWorkflow(page);
+	const window = view.getByTestId('dag-window');
+	const graph = window.locator('[data-direction]');
+	const zoom = async () => Number(await window.getAttribute('data-zoom'));
+	const card = (step) => view.locator(`[data-testid="dag-node"][data-step="${step}"]`);
+	const inside = async (step) => {
+		const [room, box] = [await window.boundingBox(), await card(step).boundingBox()];
+		return box.x >= room.x && box.x + box.width <= room.x + room.width && box.y >= room.y && box.y + box.height <= room.y + room.height;
+	};
+
+	// It opens fitted: the names read (70% or more), and no name is under 11 px.
+	const steps = ['convert_init', 'convert', 'segment', 'measure', 'well_table'];
+	await expect.poll(async () => (await Promise.all(steps.map(inside))).every(Boolean)).toBe(true);
+	const fitted = await zoom();
+	expect(fitted).toBeGreaterThanOrEqual(0.7);
+	expect(fitted).toBeLessThanOrEqual(1);
+	await expect(window).toHaveAttribute('data-names', 'all');
+	const smallest = await window.evaluate((element, k) =>
+		Math.min(...[...element.querySelectorAll('.name')].map((name) => parseFloat(getComputedStyle(name).fontSize) * k)), fitted);
+	expect(smallest).toBeGreaterThanOrEqual(11 - 0.01);
+	// The hint says how many steps run again. The small map shows only while a part
+	// of the graph is out of the window: not when it is fitted.
+	const hint = window.getByTestId('dag-hint');
+	const runsNext = await view.locator('[data-testid="dag-node"].next').count();
+	await expect(hint).toHaveAttribute('data-count', String(runsNext));
+	await expect(hint).toHaveText(`${runsNext} of 4 steps run again`);
+	const map = window.getByTestId('dag-map');
+	await expect(map).toHaveCount(0);
+	// With reduced motion, a move does not glide.
+	expect(await page.evaluate(() => matchMedia('(prefers-reduced-motion: reduce)').matches)).toBe(true);
+
+	// The controls have names, and zoom.
+	const controls = view.getByTestId('dag-controls');
+	// The controls are the first stops of the keyboard in the window, before the
+	// edges and the cards.
+	expect(await window.evaluate((element) => element.querySelector('button:not(:disabled), [tabindex="0"]').dataset.testid)).toBe('dag-zoom-out');
+	await view.locator('[data-testid="dag-edge"]').first().focus();
+	await page.keyboard.press('Shift+Tab');
+	await expect(controls.getByTestId('dag-full')).toBeFocused();
+	await expect(controls.getByRole('button', { name: 'Zoom in' })).toBeVisible();
+	await expect(controls.getByRole('button', { name: 'Zoom out' })).toBeVisible();
+	await controls.getByTestId('dag-zoom-in').click();
+	expect(await zoom()).toBeCloseTo(fitted * 1.25, 5);
+	expect(await graph.evaluate((element) => parseFloat(getComputedStyle(element).transitionDuration))).toBeLessThan(0.001);
+	await expect(controls.getByTestId('dag-zoom')).toHaveText(`${Math.round(fitted * 125)}%`);
+	await controls.getByTestId('dag-full').click();
+	expect(await zoom()).toBe(1);
+	// At 100% the map shows the whole graph, the steps that run again in blue, and the
+	// window on it, a part of it; a screen reader skips it.
+	await expect(map).toHaveAttribute('aria-hidden', 'true');
+	await expect(map.locator('rect.next')).toHaveCount(runsNext);
+	const [svg, seen] = [await map.locator('svg').boundingBox(), await map.getByTestId('dag-map-window').boundingBox()];
+	expect(seen.width).toBeLessThan(svg.width - 1);
+	expect(seen.x).toBeGreaterThan(svg.x);
+	// A click on the part of a card that the window shows opens its step: the graph
+	// does not move it from under the pointer.
+	const cut = await window.evaluate((element) => {
+		const room = element.getBoundingClientRect();
+		for (const one of element.querySelectorAll('[data-testid="dag-node"]')) {
+			const box = one.getBoundingClientRect();
+			const left = Math.max(box.left, room.left);
+			const right = Math.min(box.right, room.right);
+			if ((box.left < room.left || box.right > room.right) && right - left > 20)
+				return { step: one.dataset.step, x: (left + right) / 2, y: box.top + box.height / 2 };
+		}
+		return null;
+	});
+	expect(cut).not.toBeNull();
+	await page.mouse.click(cut.x, cut.y, { delay: 120 });
+	await expect(page).toHaveURL(new RegExp(`\\?step=${cut.step}$`));
+	await openWorkflow(page);
+	expect(await zoom()).toBe(1);
+	await controls.getByTestId('dag-fit').click();
+	expect(await zoom()).toBeCloseTo(fitted, 5);
+	await expect(map).toHaveCount(0);
+
+	// Not the colour alone: a step that runs again has a thick edge and a mark in its
+	// corner. An edge says its kind in its name.
+	const next = view.locator('[data-testid="dag-node"].next').first();
+	await expect(next).toBeVisible();
+	const marks = await next.evaluate((element) => [parseFloat(getComputedStyle(element).borderTopWidth), getComputedStyle(element, '::after').content]);
+	expect(marks[0]).toBeGreaterThanOrEqual(3);
+	expect(marks[1]).not.toBe('none');
+	await expect(view.locator('[data-edge="convert>segment"]')).toHaveAttribute('aria-label', /main input/);
+
+	// The keyboard: each step takes the focus as before; + − 0 zoom; the arrows go
+	// along the edges, and the graph moves to the step in focus.
+	await card('convert').focus();
+	await page.keyboard.press('+');
+	expect(await zoom()).toBeCloseTo(fitted * 1.25, 5);
+	await page.keyboard.press('0');
+	expect(await zoom()).toBe(1);
+	await page.keyboard.press('+');
+	await page.keyboard.press('+');
+	expect(await zoom()).toBeCloseTo(1.5625, 5);
+	await page.keyboard.press('ArrowLeft');
+	await expect(card('convert_init')).toBeFocused();
+	await expect.poll(() => inside('convert_init')).toBe(true);
+	let step = 'convert_init';
+	for (let hop = 0; hop < 4 && step !== 'well_table'; hop++) {
+		await page.keyboard.press('ArrowRight');
+		step = await page.evaluate(() => document.activeElement.dataset.step);
+		await expect.poll(() => inside(step)).toBe(true);
+	}
+	await page.keyboard.press('ArrowLeft');
+	expect(await page.evaluate(() => document.activeElement.dataset.step)).not.toBe(step);
+	await page.keyboard.press('-');
+	expect(await zoom()).toBeCloseTo(1.25, 5);
+	// Enter still opens the step.
+	await page.keyboard.press('Enter');
+	await expect(page.getByTestId('centre')).toHaveAttribute('data-show', 'step');
+
+	// The window keeps its place and its zoom for the workflow.
+	await openWorkflow(page);
+	expect(await zoom()).toBeCloseTo(1.25, 5);
+
+	// A mouse wheel zooms at the pointer: the point under it stays. The place of the
+	// graph is read from its transform, which a glide does not hold back.
+	const placeOf = () =>
+		graph.evaluate((element) => {
+			const [tx, ty, k] = element.style.transform.match(/-?[\d.]+/g).map(Number);
+			return { tx, ty, k };
+		});
+	await controls.getByTestId('dag-fit').click();
+	await expect.poll(zoom).toBeCloseTo(fitted, 5);
+	const room = await window.boundingBox();
+	const box = await card('segment').boundingBox();
+	const before = await placeOf();
+	// The pointer on a whole pixel: the event of a wheel may carry its place rounded.
+	const [x, y] = [Math.round(box.x + 30), Math.round(box.y + 20)];
+	const [px, py] = [x - room.x, y - room.y];
+	await page.mouse.move(x, y);
+	await page.mouse.wheel(0, 120);
+	await expect.poll(zoom).toBeLessThan(fitted);
+	const after = await placeOf();
+	expect(after.tx + ((px - before.tx) / before.k) * after.k).toBeCloseTo(px, 1);
+	expect(after.ty + ((py - before.ty) / before.k) * after.k).toBeCloseTo(py, 1);
+	// Two fingers on a trackpad move the graph; a pinch zooms.
+	const wheel = (init) =>
+		window.evaluate((element, init) => element.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, ...init })), {
+			clientX: room.x + room.width / 2,
+			clientY: room.y + room.height / 2,
+			...init
+		});
+	await wheel({ deltaX: 6, deltaY: 4 });
+	await expect.poll(async () => (await placeOf()).tx).toBeCloseTo(after.tx - 6, 1);
+	expect(await placeOf()).toEqual({ k: after.k, tx: expect.closeTo(after.tx - 6, 1), ty: expect.closeTo(after.ty - 4, 1) });
+	await wheel({ deltaY: -10, ctrlKey: true });
+	await expect.poll(zoom).toBeGreaterThan(after.k);
+
+	// A drag of the background moves the graph.
+	await controls.getByTestId('dag-fit').click();
+	await expect.poll(zoom).toBeCloseTo(fitted, 5);
+	const start = await placeOf();
+	await page.mouse.move(room.x + room.width - 6, room.y + room.height - 6);
+	await page.mouse.down();
+	await page.mouse.move(room.x + room.width - 46, room.y + room.height - 26, { steps: 4 });
+	await page.mouse.up();
+	await expect.poll(async () => (await placeOf()).tx).toBeCloseTo(start.tx - 40, 1);
+	expect((await placeOf()).ty).toBeCloseTo(start.ty - 20, 1);
+
+	// Under the zoom where names read, the names go but for the steps that run again
+	// and the step under the pointer, which have theirs beside the card at 11 px.
+	await controls.getByTestId('dag-fit').click();
+	while ((await zoom()) >= 0.7) await controls.getByTestId('dag-zoom-out').click();
+	await expect(window).toHaveAttribute('data-names', 'some');
+	await expect(hint).toHaveText('Names are dropped below 70%');
+	const runsAgain = await view.locator('[data-testid="dag-node"].next').evaluateAll((cards) => cards.map((one) => one.dataset.step));
+	const tags = window.getByTestId('dag-name');
+	expect(await tags.evaluateAll((all) => all.map((one) => one.dataset.step))).toEqual(runsAgain);
+	expect(await tags.first().evaluate((tag) => parseFloat(getComputedStyle(tag).fontSize))).toBeGreaterThanOrEqual(11);
+	// A kept name ends before the next rank (a card and its channel, 118 + 28 px).
+	const k = await zoom();
+	for (const width of await tags.evaluateAll((all) => all.map((one) => one.getBoundingClientRect().width))) expect(width).toBeLessThanOrEqual(146 * k);
+	await card('well_table').hover();
+	await expect(window.locator('[data-testid="dag-name"][data-step="well_table"]')).toBeVisible();
+});
+
+test('a graph whose names would not read when fitted opens at 100% on the steps that run again', async ({ page, request }) => {
+	const name = 'graph-open';
+	await demo(request, name, { columns: 3, fields: 2 });
+	await page.setViewportSize({ width: 1100, height: 700 });
+	await openProject(page, name);
+	const view = await openWorkflow(page);
+	const window = view.getByTestId('dag-window');
+	await expect(window).toHaveAttribute('data-zoom', '1');
+	const next = view.locator('[data-testid="dag-node"].next');
+	await expect(next).not.toHaveCount(0);
+	const [room, box] = [await window.boundingBox(), await next.first().boundingBox()];
+	expect(box.x).toBeGreaterThanOrEqual(room.x);
+	expect(box.x + box.width).toBeLessThanOrEqual(room.x + room.width);
+	// "Fit all" shows the whole graph, under the zoom where names read: the names go
+	// but for the steps that run again.
+	await view.getByTestId('dag-fit').click();
+	await expect(window).toHaveAttribute('data-names', 'some');
+	await expect(window.getByTestId('dag-name')).toHaveCount(await next.count());
 });
