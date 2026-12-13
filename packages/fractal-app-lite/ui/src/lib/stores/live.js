@@ -19,7 +19,7 @@ import { page, path, fail } from './page.svelte.js';
 import { catalog } from './catalog.svelte.js';
 import { data } from './data.svelte.js';
 import { load, clear, flush, readPreview, follow } from './workflow.svelte.js';
-import { record, forget } from '../agent/activity.svelte.js';
+import { record, forget, readKept, lastWrite } from '../agent/activity.svelte.js';
 import { forgetVersions, versionsChanged, readComparisons } from '../versions/store.svelte.js';
 import { history, putRun, putJob, newestRuns, noRun, readRunAgain } from './runs.svelte.js';
 
@@ -94,9 +94,16 @@ export async function enter(name) {
 	load(found.workflow, found.revision);
 	// The list of the projects shows the one that the user opened last first.
 	api.post(`/datasets/${encodeURIComponent(name)}/open`).catch(() => {});
+	// What the agents did in the project before: the button of the agent lists it with
+	// the runs, after the refresh. The last write of the workflow is in the first
+	// message of the events.
+	readKept();
 	await refresh();
 	if (mine !== entry) return false;
-	stopEvents = events(name, receive);
+	stopEvents = events(name, (message) => {
+		lastWrite(message.workflow);
+		receive(message);
+	});
 	return true;
 }
 
