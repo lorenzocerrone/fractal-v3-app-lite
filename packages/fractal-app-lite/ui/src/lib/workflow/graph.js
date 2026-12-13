@@ -72,12 +72,13 @@ export function cardState(active, now, state) {
 /**
  * The lines of the state of a card, one for each thing that it says, as the row of
  * the list: the counts of the preview whose key is in `keys` (or the jobs that ended
- * during a run, or a mark), the jobs that failed, and "Intermediate". A scan and a
- * step with no task say one thing.
+ * during a run, or a mark), the jobs that failed, and "Intermediate". A scan says
+ * one thing; a step with no task says so on one line, and its failed jobs and
+ * "Intermediate" below it.
  */
 export function cardLines({ scan, task, mark, running, preview, failed, temporary }, keys) {
-	if (scan || !task) return 1;
-	const first = mark || running ? 1 : Math.max(1, keys.filter((key) => preview?.[key]).length);
+	if (scan) return 1;
+	const first = !task || mark || running ? 1 : Math.max(1, keys.filter((key) => preview?.[key]).length);
 	return first + (failed ? 1 : 0) + (temporary ? 1 : 0);
 }
 

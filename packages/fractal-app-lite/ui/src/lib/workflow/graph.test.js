@@ -109,6 +109,7 @@ test('a card has a line for each thing that it says, and grows with them', () =>
 	const step = { task: {}, preview: { jobs: 8, exist: 4 } };
 	assert.equal(cardLines({ scan: true }, keys), 1);
 	assert.equal(cardLines({ task: null, preview: { jobs: 8 } }, keys), 1);
+	assert.equal(cardLines({ task: null, failed: 2, temporary: true }, keys), 3);
 	assert.equal(cardLines({ task: {}, preview: {} }, keys), 1);
 	assert.equal(cardLines(step, keys), 2);
 	assert.equal(cardLines({ ...step, failed: 8 }, keys), 3);
