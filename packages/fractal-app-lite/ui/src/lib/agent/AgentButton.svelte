@@ -49,12 +49,15 @@
 		else select({ show: 'history' }, { link: true });
 	}
 
+	// A press of the pointer outside closes the list, and not a click: a viewer of a
+	// comparison (vizarr) clicks its own buttons from its code as it loads, and such a
+	// click would close the list that the person just opened.
 	function outside(event) {
 		if (open && root && !root.contains(event.target)) open = false;
 	}
 	// The focus went to another control, outside the list and the button (Tab): the
 	// list closes. A focus that goes nowhere (a click on the words of a line) keeps it
-	// open; a click outside closes it (`outside`).
+	// open; a press outside closes it (`outside`).
 	function left(event) {
 		if (open && root && event.relatedTarget && !root.contains(event.relatedTarget)) open = false;
 	}
@@ -65,7 +68,7 @@
 	}
 </script>
 
-<svelte:window onclick={outside} onkeydown={escape} />
+<svelte:window onpointerdown={outside} onkeydown={escape} />
 
 {#if name && page.name}
 	<div class="agent" bind:this={root} onfocusout={left}>
