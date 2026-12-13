@@ -103,3 +103,30 @@ test('the history in the centre, from the status line, and a run of it', async (
 	await page.getByTestId('run-workflow-view').click();
 	await expect(centre(page)).toHaveAttribute('data-show', 'workflow');
 });
+
+test('a run that another starts does not take the centre from the run of the person', async ({ page, request }) => {
+	const name = 'run-other';
+	const api = await demo(request, name);
+	await openProject(page, name);
+
+	// The person's run, to its end: the centre shows it by its id, and its graph says
+	// what it did, not what the next run does.
+	await runButton(page).click();
+	await expect(centre(page)).toHaveAttribute('data-show', 'run');
+	await expect(page).toHaveURL(/show=run&run=[0-9a-f-]+/);
+	await expect(runState(page)).toHaveAttribute('data-state', 'complete');
+	const heading = page.getByTestId('run-detail').getByRole('heading', { name: 'Run 1' });
+	await expect(heading).toBeVisible();
+	const graph = page.getByTestId('run-graph');
+	await expect(graph.locator('[data-testid="dag-node"].next')).toHaveCount(0);
+	await expect(graph.getByTestId('dag-progress').first()).toBeVisible();
+	await expect(graph.getByTestId('dag-legend').locator('[data-key="next"], [data-key="running"]')).toHaveCount(0);
+
+	// Another starts a run through the API: the status line says it, the centre stays.
+	await api.post(`/datasets/${name}/runs`, {});
+	await expect(page.getByTestId('status-run')).toContainText('Run 2');
+	await expect(heading).toBeVisible();
+	await page.reload();
+	await expect(centre(page)).toHaveAttribute('data-show', 'run');
+	await expect(heading).toBeVisible();
+});
