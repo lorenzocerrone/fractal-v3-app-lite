@@ -862,3 +862,69 @@ export const CHANGES = {
 		`${who ?? 'Someone else'} wrote the workflow just before: nothing was restored. The page shows the workflow of now.`,
 	restored: 'Restored. Undo brings the workflow of before back.'
 };
+
+// A node in the centre (boards H, L, T5 and T6): the strip of its facts, its
+// preview, what made it and its runs.
+export const NODE_VIEW = {
+	facts: 'The facts of the node',
+	path: 'Path',
+	kind: 'Kind',
+	madeBy: 'Made by',
+	exists: 'exists',
+	existsTitle: 'The node exists, with its data.',
+	kindOf: (type, parent) => (parent ? `${type} of ${/^[aeiou]/.test(parent) ? 'an' : 'a'} ${parent}` : type),
+	nobody: 'nothing in the workflow',
+	openStep: 'Open the step',
+	openScan: 'Open the scan',
+	log: 'Log',
+	logTitle: 'The run, and the log of the job that made the node',
+	parameter: 'Parameter',
+	input: 'Input',
+	nextRun: 'Next run',
+	notStarted: 'not started',
+	runs: 'Runs',
+	run: 'Run',
+	when: 'When',
+	state: 'State',
+	viewer: 'Open in the viewer',
+	viewerTitle: 'A viewer in a small window of the browser: one plane, with pan and zoom',
+	viewerTableTitle: 'The image of the table in a small window of the browser, with the regions of a ROI table over it',
+	napari: 'Open in napari',
+	napariTitle: 'napari, as a program on this machine',
+	napariOpened: 'napari opens on this machine: it can take a few seconds.',
+	exploreTable: 'Explore the table',
+	exploreTables: 'Explore the tables',
+	more: 'More of the record',
+	coming: (ready) =>
+		`This node does not exist yet. The next run creates it${ready ? '' : ', after the job that its job waits for'}.`,
+	noNode: 'Select a node of the dataset: its record shows here.'
+};
+
+// The small picture of a node, and the first rows of a table: the preview of a node
+// in the centre, and of an output in the step editor.
+export const PREVIEW = {
+	title: 'Preview',
+	reading: 'Reading…',
+	coarsest: 'coarsest level',
+	channel: (name) => name || 'channel 1',
+	size: (plane, full) =>
+		plane.width === full.width && plane.height === full.height
+			? `${plane.width} × ${plane.height} px`
+			: `${plane.width} × ${plane.height} of ${full.width} × ${full.height} px`,
+	large: (plane) =>
+		`No preview: the coarsest level of this image is ${plane.width} × ${plane.height} px, too large to read in the page. The viewer shows it.`,
+	failed: (reason) => `No preview: ${reason}`,
+	views: 'What the picture shows',
+	labels: 'Labels',
+	imageOnly: 'Image only',
+	alone: 'The label alone: the page did not find its image.',
+	rows: (shown, rows) => `${shown} of ${rows} ${rows === 1 ? 'row' : 'rows'}`,
+	columns: (shown, columns) => `${shown} of ${columns} ${columns === 1 ? 'column' : 'columns'}`,
+	tableFacts: (rows, columns, format, size) =>
+		[`${rows} ${rows === 1 ? 'row' : 'rows'}`, `${columns} ${columns === 1 ? 'column' : 'columns'}`, format, size]
+			.filter(Boolean)
+			.join(' · '),
+	chooseColumns: 'Columns',
+	chooseColumnsLabel: 'The columns in view',
+	format: (format) => `No preview: the page reads tables in Parquet, and this one is in ${format}.`
+};
