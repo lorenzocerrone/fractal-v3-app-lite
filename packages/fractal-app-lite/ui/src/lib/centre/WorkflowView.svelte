@@ -261,7 +261,7 @@
 	}
 	.plan {
 		flex: 0 100 auto;
-		min-height: 140px;
+		min-height: 100px;
 		display: flex;
 		flex-direction: column;
 	}
