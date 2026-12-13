@@ -56,34 +56,41 @@
 </div>
 
 <style>
+	/* The options side by side in one outline: the one that is on has the fill of a
+	   band and bold words, the others soft words. */
 	.segmented {
 		display: inline-flex;
-		padding: 2px;
-		gap: 2px;
 		border-radius: var(--radius);
-		background: var(--page);
-		border: 1px solid var(--line);
+		background: var(--card);
+		border: 1px solid var(--edge);
+		overflow: hidden;
 	}
 	button {
 		border: none;
-		border-radius: var(--radius-sm);
+		border-radius: 0;
 		background: none;
-		padding: 1px 10px;
-		color: var(--ink-2);
+		padding: 2px 10px;
+		color: var(--muted);
 		white-space: nowrap;
+	}
+	button + button {
+		border-left: 1px solid var(--edge);
 	}
 	.sm button {
 		font-size: var(--text-sm);
-		padding: 0 8px;
+		padding: 1px 8px;
 	}
 	button:hover:not(:disabled):not(.on) {
 		color: var(--ink);
-		background: var(--card);
+		background: var(--band);
 	}
 	button.on {
-		background: var(--card);
+		background: var(--band);
 		color: var(--ink);
-		font-weight: var(--weight-medium);
-		box-shadow: 0 0 0 1px var(--line), 0 1px 2px rgb(0 0 0 / 0.06);
+		font-weight: var(--weight-bold);
+	}
+	/* The ring of the keyboard, inside the outline that clips. */
+	button:focus-visible {
+		outline-offset: -2px;
 	}
 </style>

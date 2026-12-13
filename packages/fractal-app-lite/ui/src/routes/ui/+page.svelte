@@ -2,7 +2,7 @@
 	// The shared pieces of the page in one sheet: the scale of the states, the icons
 	// of the types, the colours of the steps, the type, and the controls. For the
 	// people who build a pane, and for the tests of `lib/ui/`. No link leads here.
-	import { StateChip, NodeIcon, StepChip, Segmented, Menu, STATES, ICON_TYPES } from '$lib/ui';
+	import { StateChip, NodeIcon, StepChip, Segmented, Menu, STATES, ICON_TYPES, stepColour } from '$lib/ui';
 
 	const SAMPLE = { exists: 8, new: 8, rerun: 4, queued: 4, running: 2, blocked: 3, failed: 1, deleted: 2 };
 	const STEPS = [
@@ -51,6 +51,10 @@
 			{#each ICON_TYPES as type (type)}
 				<span class="row"><NodeIcon {type} size={16} ghost />{type}, not yet</span>
 			{/each}
+		</div>
+		<div class="row" data-testid="ui-icons-made">
+			<span class="row"><NodeIcon type="image" size={16} colour={stepColour(0)} />an image that Convert made</span>
+			<span class="row"><NodeIcon type="label" size={16} colour={stepColour(1)} />a label that Segment nuclei made</span>
 		</div>
 	</section>
 
