@@ -4,9 +4,11 @@
 	// workflow in the page, with the draft one undo away; "Keep mine" saves the
 	// draft over theirs. The draft lives in the page only, so the workspace lets
 	// nobody leave the project before the choice: `held` says that it stopped one.
+	// An agent has its mark (step A1).
 	import { fail } from '../stores/page.svelte.js';
 	import { flow, takeTheirs, keepMine } from '../stores/workflow.svelte.js';
 	import { writeWords } from './words.js';
+	import AgentMark from './AgentMark.svelte';
 
 	let { held = false } = $props();
 
@@ -20,7 +22,7 @@
 {#if theirs}
 	<div class="notice warn row theirs" role="alert" data-testid="theirs" data-author={agent ?? ''} data-held={held}>
 		<span class="grow">
-			<b>{agent ? `${agent} changed the workflow` : 'The workflow changed in another window'}</b>
+			{#if agent}<AgentMark name={agent} /> <b>changed the workflow</b>{:else}<b>The workflow changed in another window</b>{/if}
 			while you were editing. Nothing is saved until you choose.
 			{#if changes}
 				<span class="small" data-testid="theirs-changes" title={changes.title || null}>Theirs: {changes.text}.</span>

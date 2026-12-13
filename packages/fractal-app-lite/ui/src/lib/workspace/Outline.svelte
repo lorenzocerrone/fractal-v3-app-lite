@@ -5,16 +5,19 @@
 	// has jobs in it says the jobs that ended of all of them ("13 / 22"), as the graph
 	// does. The title puts the whole workflow in the centre, with its graph and the
 	// plan of the next run. The foot counts the steps, and the ones that run next (or
-	// that run, during a run).
+	// that run, during a run). A step that an agent changed has the mark of the agent
+	// under its name, until the person says "Seen" in its editor (step A2).
 	import { taskOf, allTasks } from '../stores/catalog.svelte.js';
 	import { fold } from '../stores/layout.svelte.js';
 	import { history } from '../stores/runs.svelte.js';
 	import { select, inCentre, related } from '../stores/selection.svelte.js';
-	import { flow, stepState, edited } from '../stores/workflow.svelte.js';
+	import { flow, stepState, edited, agentMark } from '../stores/workflow.svelte.js';
+	import AgentMark from '../agent/AgentMark.svelte';
+	import { when } from '../versions/versions.js';
 	import { newStep, newScan } from '../workflow/newStep.js';
 	import { runProgress } from '../workflow/graph.js';
 	import { StateChip, stepColour, stateColours } from '../ui/index.js';
-	import { STATES, STEP_COUNTS, SCAN, TEMPORARY, OUTLINE, FOOT, WORKFLOW_VIEW, GRAPH_LOOK, RUN_VIEW } from '../words.js';
+	import { STATES, STEP_COUNTS, SCAN, TEMPORARY, OUTLINE, FOOT, WORKFLOW_VIEW, GRAPH_LOOK, RUN_VIEW, AGENT_CHANGED } from '../words.js';
 
 	// The `data-state` of a count is the key that the tests read ("jobs", "refused"),
 	// and it takes the place of the chip's own: the colours of the scale go inline.
@@ -144,6 +147,7 @@
 	{#each flow.draft.steps as step, index (step.id)}
 		{@const state = stepState(step.id)}
 		{@const now = runningNow(step.id)}
+		{@const mark = agentMark(step.id)}
 		<button
 			class="item"
 			class:on={isOn(step.id)}
@@ -157,9 +161,15 @@
 			data-step={step.id}
 			onclick={() => select({ step: step.id })}
 		>
-			<span class="band">
+			<span class="band" class:marked={mark}>
 				<span class="square"></span>
 				<span class="title">{step.name || step.id}</span>
+				{#if mark}
+					{@const words = (mark.added ? AGENT_CHANGED.addedIt : AGENT_CHANGED.changedIt)(mark.author)}
+					<span class="by" data-testid="outline-agent" data-author={mark.author} title={[words, when(mark.time)].filter(Boolean).join(' · ')}
+						><AgentMark name={[mark.author, when(mark.time)].filter(Boolean).join(' · ')} /></span
+					>
+				{/if}
 			</span>
 			<span class="state">
 				{#if !taskOf(step.task)}
@@ -274,6 +284,23 @@
 		padding: 0 8px 0 10px;
 		background: color-mix(in srgb, var(--step) 9%, var(--fill));
 		border-right: 1px solid color-mix(in srgb, var(--step) 25%, var(--fill));
+	}
+	/* The mark of an agent, on a line of its own under the name. */
+	.band.marked {
+		flex-wrap: wrap;
+		row-gap: 1px;
+		padding-top: 3px;
+		padding-bottom: 3px;
+	}
+	.band.marked .title {
+		flex-basis: 0;
+	}
+	.by {
+		flex-basis: 100%;
+		min-width: 0;
+		display: flex;
+		padding-left: 17px;
+		font-size: var(--text-xs);
 	}
 	.square {
 		flex: none;

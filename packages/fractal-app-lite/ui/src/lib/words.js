@@ -1079,3 +1079,23 @@ export const NODE_AUTHOR = {
 	madeByRunOf: 'made by a run of',
 	madeTitle: (name) => `${name}, an agent, started the run that made this node`
 };
+
+// A step that an agent changed (step A2 of the plan of the centre pane, boards S and
+// T10): its mark in the list of the steps, the notice of the step editor and of the
+// workflow view, and the mark of an output that a run of an agent made.
+export const AGENT_CHANGED = {
+	changedIt: (name) => `${name} changed it`,
+	addedIt: (name) => `${name} added it`,
+	workflow: (time) => (time ? `changed the workflow at ${time}` : 'changed the workflow'),
+	see: 'See the changes',
+	seeTitle: 'Show the changes from the workflow before the write to the workflow of now',
+	back: 'Take it back',
+	backTitle: 'The values of before for this step, as one change that undo takes back',
+	backHeld: 'Take theirs or keep yours first.',
+	seen: 'Seen',
+	seenTitle: 'Remove this notice and the mark',
+	refused: (who) => `${who ?? 'Someone else'} wrote the workflow just before: nothing was taken back.`,
+	side: (name, time) => `Before ${name}${time ? ` · ${time}` : ''}`,
+	run: (number) => `run ${number}`,
+	runTitle: (name, number) => `${name} started run ${number}, which made these nodes: show the run`
+};
