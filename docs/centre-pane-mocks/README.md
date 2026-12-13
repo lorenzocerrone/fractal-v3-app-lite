@@ -22,9 +22,32 @@ with inline styles, and the script at the end holds the made-up data).
 | `Zoom.dc.html` | N · The graph in a window that moves and zooms, left to right. Large: read the first 60 lines and the script at the end. |
 | `canvas.json` | The layout of the canvas and its notes. |
 
+## The look (2026-12-13)
+
+The page "New look" of the same canvas: the same views in the look that the user
+approved on 2026-12-13. These boards say how a view looks and which words show; the
+boards above say what is in it and how it behaves. `docs/centre-pane-plan.md`, section
+"The look", has the rules and the colours.
+
+| file | board |
+| --- | --- |
+| `WorkflowPrecise.dc.html` | T1 · The workflow selected. The first board of the look: the two side panes, the cards, the legend. |
+| `LookStep.dc.html` | T2 · A step selected. |
+| `LookStepRunning.dc.html` | T3 · A step selected while a run goes on. |
+| `LookRun.dc.html` | T4 · A run selected. |
+| `LookNode.dc.html` | T5 · A label node selected. |
+| `LookTable.dc.html` | T6 · A table node selected. |
+| `LookHistory.dc.html` | T7 · The history. |
+| `LookChanges.dc.html` | T8 · The changes between two workflows. |
+| `LookComparison.dc.html` | T9 · A comparison of two results. |
+| `LookAgent.dc.html` | T10 · An agent at work, with the list of its button open. |
+
+The T boards hold no script data: all is in the body. The pictures of nuclei are drawn
+with circles. The graphs of T4 and T8 are drawn small to leave room.
+
 All numbers are made up. F and G draw the graph by hand; N uses the layout of the app,
 turned by a quarter, so its edges are an approximation. The sentences that start with
 "New:" or "Unchanged:" are notes for the reader of the mock, not text of the page.
 
-Not copied: the three static scale sheets (I, J, K), and the page "Data-first", a
-direction that the user set aside.
+Not copied: the three static scale sheets (I, J, K), the board of the card styles
+(U), and the page "Data-first", a direction that the user set aside.
