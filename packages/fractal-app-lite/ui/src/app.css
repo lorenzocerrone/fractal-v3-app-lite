@@ -35,11 +35,9 @@
 	/* The guides of the depth in the tree, and the fill of the row in the centre. */
 	--guide: #d2d8e1;
 	--centre: #e7ebf2;
-	/* The types of the outputs, on the edges of the graph of a workflow, until the
-	   graph says the type with a shape. */
-	--type-image: #3b6fb6;
-	--type-label: #c0621d;
-	--type-table: #13806f;
+	/* The type "other", of before the look: the graph says the type of an output
+	   with a shape, in the soft ink, and the colours of an image, a label and a
+	   table went with it. */
 	--type-other: #8b909a;
 	--mono: ui-monospace, SFMono-Regular, Menlo, monospace;
 

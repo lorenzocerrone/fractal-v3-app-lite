@@ -11,6 +11,7 @@
 	import { newStep, newScan } from '../workflow/newStep.js';
 	import { tick } from 'svelte';
 	import Dag from '../Dag.svelte';
+	import { runProgress } from '../workflow/graph.js';
 	import { Segmented, StateChip, stepColour, stateColours } from '../ui/index.js';
 	import { STATES, STEP_COUNTS, SCAN, TEMPORARY, OUTLINE, FOOT } from '../words.js';
 
@@ -116,7 +117,16 @@
 	</div>
 
 	{#if layout.outlineView === 'graph'}
-		<div class="graph"><Dag {selected} onselect={(id) => select({ step: id })} onopen={openInput} /></div>
+		<div class="graph">
+			<Dag
+				workflow={flow.draft}
+				progress={runProgress(history.runs, history.run)}
+				direction="down"
+				{selected}
+				onselect={(id) => select({ step: id })}
+				onopen={openInput}
+			/>
+		</div>
 	{:else}
 		<h3 class="part">{OUTLINE.scans}</h3>
 		{#each flow.draft.scans as one (one.id)}

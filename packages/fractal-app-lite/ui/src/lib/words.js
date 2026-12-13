@@ -328,6 +328,21 @@ export const GRAPH = {
 	failed: (count) => `${count} ${count === 1 ? 'job' : 'jobs'} failed`
 };
 
+/** The graph in the look: what a card says beside the words of the outline, and
+ * the legend under the graph (board T1; during a run, T4). */
+export const GRAPH_LOOK = {
+	done: (done, total) => `${done} / ${total}`,
+	label: 'the steps as a graph',
+	waiting: '…',
+	marks: { changed: 'changed', added: 'added' },
+	legend: 'What the graph says',
+	runsNext: 'runs next',
+	running: 'running · done / total',
+	exists: 'exists',
+	kinds: { primary: 'main input', secondary: 'another input', indirect: 'condition or filter' },
+	types: { image: 'images', label: 'labels', table: 'tables' }
+};
+
 /** The workflow as a whole, above the editor. */
 export const WORKFLOW_BAR = {
 	filters: 'Filters',

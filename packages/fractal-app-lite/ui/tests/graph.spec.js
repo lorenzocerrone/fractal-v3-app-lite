@@ -1,7 +1,18 @@
 // The workflow as a graph: each edge says what it carries and what is wrong with
 // it, lights its lineage, and opens the node argument that it feeds.
 import { test, expect } from '@playwright/test';
+import { readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { demo, openProject } from './helpers.js';
+
+// `slow`: each example task waits two seconds (`playwright.config.js`).
+const slow = (on) => {
+	const file = join(process.env.FRACTAL_LITE_UI_HOME, 'slow');
+	if (on) writeFileSync(file, '');
+	else rmSync(file, { force: true });
+};
+
+test.afterEach(() => slow(false));
 
 const edge = (page, from, to) => page.locator(`[data-edge="${from}>${to}"]`);
 
@@ -24,6 +35,7 @@ test('the edges of the graph: their type, their argument, their problems, and a 
 		return { want, have: getComputedStyle(chip).color };
 	});
 	expect(colours.have).toBe(colours.want);
+	const toRunCount = await toRun.getAttribute('data-count');
 	await page.getByTestId('outline-view').locator('[data-value="graph"]').click();
 
 	// The demo reads the image of convert twice, and the label of segment and the
@@ -40,6 +52,32 @@ test('the edges of the graph: their type, their argument, their problems, and a 
 	await expect(label).toHaveClass(/t-label/);
 	await expect(label).toHaveClass(/secondary/);
 	await expect(edge(page, 'measure', 'well_table')).toHaveClass(/t-table/);
+	// The end of an edge is the shape of its type: a dot for an image, a ring for a
+	// label, a square for a table; a unit of the scan has no such type: the arrowhead.
+	const end = (from, to) => edge(page, from, to).getByTestId('dag-end');
+	await expect(end('convert', 'measure')).toHaveAttribute('data-shape', 'dot');
+	await expect(end('segment', 'measure')).toHaveAttribute('data-shape', 'ring');
+	await expect(end('measure', 'well_table')).toHaveAttribute('data-shape', 'square');
+	await expect(end('convert_init', 'well_table')).toHaveAttribute('data-shape', 'arrow');
+
+	// A card says what the row of the list says: convert runs next, with its count.
+	await expect(box('convert')).toHaveClass(/next/);
+	await expect(box('convert').locator('[data-state="torun"]')).toHaveAttribute('data-count', toRunCount);
+	await expect(box('segment')).not.toHaveClass(/next/);
+	await expect(box('segment').locator('[data-state="queued"]')).toHaveAttribute('data-count', /^[1-9]\d*$/);
+	await expect(box('convert_init').locator('[data-state="scanned"]')).toBeVisible();
+	// The legend under the graph: the states, the lines, the shapes.
+	const legend = page.getByTestId('dag-legend');
+	for (const key of ['next', 'exists', 'primary', 'secondary', 'indirect', 'image', 'label', 'table']) {
+		await expect(legend.locator(`[data-key="${key}"]`)).toBeVisible();
+	}
+
+	// A card takes the focus, and Enter selects it: the dark border of the selected.
+	await box('segment').focus();
+	await page.keyboard.press('Enter');
+	await expect(page).toHaveURL(/\?step=segment$/);
+	await expect(box('segment')).toHaveClass(/open/);
+	await expect(box('segment')).toHaveAttribute('aria-current', 'true');
 
 	// A hover gives the words of the edge, and dims what is not in its lineage.
 	await label.locator('.head').hover();
@@ -83,4 +121,70 @@ test('the edges of the graph: their type, their argument, their problems, and a 
 	await edge(page, 'convert_init', 'well_table').focus();
 	await page.keyboard.press(' ');
 	await expect(page).toHaveURL(/\?step=well_table$/);
+});
+
+test('the graph during a run and after it: done of total, then what exists', async ({ page, request }) => {
+	const name = 'graph-run';
+	const api = await demo(request, name);
+	await openProject(page, name);
+	await page.getByTestId('outline-view').locator('[data-value="graph"]').click();
+	const box = (step) => page.locator(`[data-testid="dag-node"][data-step="${step}"]`);
+	await expect(page.getByTestId('dag-legend').locator('[data-key="next"]')).toBeVisible();
+	// The place of a card: the same before, during and after the run, whose cards
+	// say one thing each. (That the layout reads the shape only is a unit test.)
+	const place = async (step) => box(step).evaluate((card) => `${card.style.left} ${card.style.top}`);
+	const before = await place('measure');
+
+	// During a run, a card of the run says the jobs that ended of all of them, in the
+	// blue of what runs, and so does the legend.
+	slow(true);
+	await api.post(`/datasets/${name}/runs`);
+	const progress = box('convert').getByTestId('dag-progress');
+	await expect(progress).toBeVisible();
+	await expect(progress).toHaveText(/^\d+ \/ [1-9]\d*$/);
+	await expect(box('convert')).toHaveAttribute('data-total', /^[1-9]\d*$/);
+	await expect(box('convert')).toHaveClass(/next/);
+	await expect(page.getByTestId('dag-legend').locator('[data-key="running"]')).toBeVisible();
+	expect(await place('measure')).toBe(before);
+
+	// After the run: what exists, and nothing runs next.
+	slow(false);
+	await expect(box('well_table')).toHaveAttribute('data-state', 'exists', { timeout: 120_000 });
+	await expect(box('convert').locator('[data-state="exists"]')).toHaveAttribute('data-count', /^[1-9]\d*$/);
+	await expect(box('convert').getByTestId('dag-progress')).toHaveCount(0);
+	await expect(page.locator('[data-testid="dag-node"].next')).toHaveCount(0);
+	await expect(page.getByTestId('dag-legend').locator('[data-key="next"]')).toBeVisible();
+	expect(await place('measure')).toBe(before);
+});
+
+test('after a run with failures, a card says its failed jobs with the rest, cut nowhere', async ({ page, request }) => {
+	const name = 'graph-failed';
+	const api = await demo(request, name, { fields: 2 });
+	// The raw file of one field goes: its job of convert fails, and the jobs after
+	// it are blocked.
+	const raw = (await api.get(`/datasets/${name}/workflow`)).scans[0].parameters.raw_path;
+	rmSync(join(raw, readdirSync(raw).find((file) => file.endsWith('.npy'))));
+	const { run } = await api.post(`/datasets/${name}/runs`);
+	await expect.poll(async () => (await api.get(`/runs/${run}`)).state, { timeout: 120_000 }).not.toBe('active');
+	await openProject(page, name);
+	await page.getByTestId('outline-view').locator('[data-value="graph"]').click();
+	const convert = page.locator('[data-testid="dag-node"][data-step="convert"]');
+	const failed = convert.getByTestId('dag-failed');
+	await expect(failed).toHaveAttribute('data-count', '1');
+	await expect(convert.locator('[data-state="exists"]')).toHaveAttribute('data-count', /^[1-9]\d*$/);
+	await failed.scrollIntoViewIfNeeded();
+	await expect(failed).toBeInViewport();
+	// Each line of the state is whole, inside its card.
+	const cut = await page.locator('[data-testid="dag-node"]').evaluateAll((cards) =>
+		cards.flatMap((card) => {
+			const box = card.getBoundingClientRect();
+			return [...card.querySelector('.state').children]
+				.filter((line) => {
+					const at = line.getBoundingClientRect();
+					return line.scrollWidth > line.clientWidth || at.bottom > box.bottom + 0.5 || at.right > box.right + 0.5;
+				})
+				.map((line) => `${card.dataset.step}: ${line.textContent}`);
+		})
+	);
+	expect(cut).toEqual([]);
 });
