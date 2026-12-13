@@ -127,8 +127,8 @@
 		color: var(--muted);
 	}
 	.tab.on {
-		background: var(--accent-soft);
-		color: var(--accent);
+		background: var(--band);
+		color: var(--ink);
 		font-weight: var(--weight-bold);
 	}
 </style>

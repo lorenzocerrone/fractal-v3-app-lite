@@ -291,7 +291,7 @@
 	.cost {
 		margin-top: 4px;
 		font-size: var(--text-sm);
-		color: var(--accent);
+		color: var(--ink);
 		font-weight: var(--weight-medium);
 	}
 	.cost.refused {
@@ -326,10 +326,14 @@
 		border: none;
 		background: none;
 		padding: 0 2px;
-		color: var(--accent);
+		color: var(--ink);
+		font-weight: var(--weight-bold);
+		text-decoration: underline;
+		text-decoration-color: var(--underline);
+		text-underline-offset: 3px;
 	}
 	.link:hover:not(:disabled) {
-		text-decoration: underline;
+		text-decoration-color: var(--ink);
 	}
 	.fold {
 		padding: 1px 6px;

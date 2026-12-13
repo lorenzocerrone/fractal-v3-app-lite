@@ -1,6 +1,8 @@
 <script>
-	// The workflow at a glance: its scans and its steps in order. Each row says what
-	// the next run does for the step, and a click puts the step in the editor.
+	// The workflow at a glance: its scans and its steps in order, each a card in the
+	// colour of its step. Each card says what the next run does for the step, and a
+	// click puts the step in the editor. The foot counts the steps, and the ones that
+	// run next.
 	import { taskOf, allTasks } from '../stores/catalog.svelte.js';
 	import { layout, set, fold } from '../stores/layout.svelte.js';
 	import { history } from '../stores/runs.svelte.js';
@@ -10,7 +12,7 @@
 	import { tick } from 'svelte';
 	import Dag from '../Dag.svelte';
 	import { Segmented, StateChip, stepColour, stateColours } from '../ui/index.js';
-	import { STATES, STEP_COUNTS, SCAN, TEMPORARY, OUTLINE } from '../words.js';
+	import { STATES, STEP_COUNTS, SCAN, TEMPORARY, OUTLINE, FOOT } from '../words.js';
 
 	// The `data-state` of a count is the key that the tests read ("jobs", "refused"),
 	// and it takes the place of the chip's own: the colours of the scale go inline.
@@ -28,6 +30,11 @@
 	const centre = $derived(inCentre(selected));
 	const near = $derived(related(selected).steps);
 	const isCentre = (id) => centre.kind === 'step' && centre.id === id;
+
+	// A step runs next when the next run has jobs of it: its card has the blue border,
+	// and the foot counts it.
+	const runsNext = (id) => (stepState(id)?.jobs || 0) > 0;
+	const next = $derived(flow.draft.steps.filter((step) => runsNext(step.id)).length);
 
 	const tasks = $derived(allTasks('tasks'));
 	const scanTasks = $derived(allTasks('scan_tasks'));
@@ -114,7 +121,7 @@
 		<h3 class="part">{OUTLINE.scans}</h3>
 		{#each flow.draft.scans as one (one.id)}
 			<button
-				class="item"
+				class="item scan"
 				class:on={selected === one.id}
 				class:in-centre={isCentre(one.id)}
 				class:centre-related={near.includes(one.id)}
@@ -123,14 +130,14 @@
 				data-step={one.id}
 				onclick={() => select({ step: one.id })}
 			>
-				<span class="mark scan" title={OUTLINE.scanMark}>⟳</span>
-				<span class="text">
+				<span class="band">
+					<span class="square" title={OUTLINE.scanMark}></span>
 					<span class="title">{one.id}</span>
-					<span class="state">
-						{#if !taskOf(one.task, 'scan_tasks')}<span class="refuse" title={OUTLINE.noTaskTitle}>{OUTLINE.noTask}</span>
-						{:else if notProbed(one.id)}<span class="warn" data-state="unscanned" title={SCAN.unscanned.title}>{SCAN.unscanned.label}</span>
-						{:else}<span class="ok" data-state="scanned" title={SCAN.scanned.title}>{SCAN.scanned.label}</span>{/if}
-					</span>
+				</span>
+				<span class="state">
+					{#if !taskOf(one.task, 'scan_tasks')}<span class="refuse" title={OUTLINE.noTaskTitle}>{OUTLINE.noTask}</span>
+					{:else if notProbed(one.id)}<span class="warn" data-state="unscanned" title={SCAN.unscanned.title}>{SCAN.unscanned.label}</span>
+					{:else}<span class="ok" data-state="scanned" title={SCAN.scanned.title}>{SCAN.scanned.label}</span>{/if}
 				</span>
 			</button>
 		{/each}
@@ -150,32 +157,34 @@
 				class:in-centre={isCentre(step.id)}
 				class:centre-related={near.includes(step.id)}
 				class:temporary={step.temporary}
+				class:next={runsNext(step.id)}
+				style:--step={stepColour(index)}
 				aria-current={selected === step.id ? 'true' : undefined}
 				data-testid="outline-row"
 				data-step={step.id}
 				onclick={() => select({ step: step.id })}
 			>
-				<span class="mark" style:--step={stepColour(index)}>{index + 1}</span>
-				<span class="text">
+				<span class="band">
+					<span class="square"></span>
 					<span class="title">{step.name || step.id}</span>
-					<span class="state">
-						{#if !taskOf(step.task)}
-							<span class="refuse" title={OUTLINE.noTaskTitle}>{OUTLINE.noTask}</span>
-						{:else if state}
-							{#each STEP_COUNTS as one (one.key)}
-								{#if state[one.key]}<StateChip state={STATES[one.state].scale} quiet count={state[one.key]} title={one.title} data-state={one.state} data-count={state[one.key]} style={chipColours(STATES[one.state].scale)}
-										>{one.word}</StateChip
-									>{/if}
-							{/each}
-							{#if !STEP_COUNTS.some((one) => state[one.key])}<span data-state="none" title={STATES.none.title}>{STATES.none.label}</span>{/if}
-						{:else}
-							<span>…</span>
-						{/if}
-						{#if failed[step.id]}<StateChip state="failed" quiet count={failed[step.id]} title={STATES.failed.title} data-count={failed[step.id]}
-								>{STATES.failed.word}</StateChip
-							>{/if}
-						{#if step.temporary}<span class="temp" data-testid="intermediate" title={TEMPORARY.title}>{TEMPORARY.label}</span>{/if}
-					</span>
+				</span>
+				<span class="state">
+					{#if !taskOf(step.task)}
+						<span class="refuse" title={OUTLINE.noTaskTitle}>{OUTLINE.noTask}</span>
+					{:else if state}
+						{#each STEP_COUNTS as one (one.key)}
+							{#if state[one.key]}<StateChip state={STATES[one.state].scale} quiet count={state[one.key]} title={one.title} data-state={one.state} data-count={state[one.key]} style={chipColours(STATES[one.state].scale)}
+									>{one.word}</StateChip
+								>{/if}
+						{/each}
+						{#if !STEP_COUNTS.some((one) => state[one.key])}<span data-state="none" title={STATES.none.title}>{STATES.none.label}</span>{/if}
+					{:else}
+						<span>…</span>
+					{/if}
+					{#if failed[step.id]}<StateChip state="failed" quiet count={failed[step.id]} title={STATES.failed.title} data-count={failed[step.id]}
+							>{STATES.failed.word}</StateChip
+						>{/if}
+					{#if step.temporary}<span class="temp" data-testid="intermediate" title={TEMPORARY.title}>{TEMPORARY.label}</span>{/if}
 				</span>
 			</button>
 		{/each}
@@ -195,114 +204,158 @@
 			<div class="muted small hint"><a href="/tasks">{OUTLINE.noTasks}</a></div>
 		{/if}
 	{/if}
+	<div class="foot" data-testid="outline-foot">
+		<span class="grow">{FOOT.steps(flow.draft.steps.length)}</span>
+		<span class="next-mark" aria-hidden="true"></span>
+		<span title={FOOT.runsNextTitle} data-count={next}>{FOOT.runsNext} · {next}</span>
+	</div>
 </div>
 
 <style>
 	.outline {
 		display: flex;
 		flex-direction: column;
-		gap: 2px;
-		padding: 8px;
+		gap: 6px;
+		padding: 12px 12px 0;
 		min-height: 100%;
 	}
 	.head {
-		padding: 0 4px 4px;
+		padding: 0 0 2px;
 	}
 	.head h2 {
-		font-size: var(--text-lg);
+		font-size: var(--text-md);
+		font-weight: var(--weight-title);
 	}
 	.part {
-		padding: 8px 4px 2px;
-		font-size: var(--text-sm);
-		font-weight: var(--weight-medium);
-		color: var(--ink-2);
-	}
-	.item {
-		display: flex;
-		align-items: flex-start;
-		gap: 8px;
-		width: 100%;
-		text-align: left;
-		border: 1px solid transparent;
-		background: none;
-		border-radius: 6px;
-		padding: 5px 6px;
-	}
-	.item:hover:not(.on) {
-		background: var(--page);
-		border-color: transparent;
-	}
-	.item.on {
-		background: var(--accent-soft);
-		border-color: var(--accent);
-	}
-	/* The number of a step, in the colour of the step: the same as its chip in the
-	   dataset. */
-	.mark {
-		--step: var(--muted);
-		flex: none;
-		width: 20px;
-		height: 20px;
-		border-radius: 50%;
-		background: var(--page);
-		border: 1.5px solid var(--step);
-		color: var(--step);
+		padding: 8px 2px 0;
+		font-size: var(--text-xs);
 		font-weight: var(--weight-bold);
-		font-size: 11px;
+		letter-spacing: 0.06em;
+		text-transform: uppercase;
+		color: var(--muted);
+	}
+	/* A step is a card: its square and its name on a band in its colour (the colour
+	   at 9% on white, its line at 25%), and at the right what the next run does. */
+	.item {
+		--step: var(--offer);
+		--fill: var(--card);
+		display: flex;
+		align-items: stretch;
+		width: 100%;
+		min-height: 36px;
+		padding: 0;
+		text-align: left;
+		border: 1px solid var(--edge);
+		border-radius: var(--radius);
+		background: var(--fill);
+		overflow: hidden;
+	}
+	.item:hover:not(:disabled):not(.next):not(.on):not(.in-centre) {
+		border-color: var(--muted);
+	}
+	.band {
+		flex: 1;
+		min-width: 0;
 		display: flex;
 		align-items: center;
-		justify-content: center;
+		gap: 8px;
+		padding: 0 8px 0 10px;
+		background: color-mix(in srgb, var(--step) 9%, var(--fill));
+		border-right: 1px solid color-mix(in srgb, var(--step) 25%, var(--fill));
 	}
-	.mark.scan {
-		background: var(--offer-soft);
-		border-color: transparent;
-		color: var(--offer);
-	}
-	.item.on .mark:not(.scan) {
+	.square {
+		flex: none;
+		width: 9px;
+		height: 9px;
+		border-radius: 2px;
 		background: var(--step);
-		border-color: var(--step);
-		color: var(--card);
 	}
-	.item.temporary .mark {
-		border-style: dashed;
-		border-color: var(--temp);
-	}
-	.text {
-		display: flex;
-		flex-direction: column;
-		min-width: 0;
+	/* An intermediate step: the square is hollow and dashed. */
+	.item.temporary .square {
+		background: none;
+		border: 1.5px dashed var(--step);
 	}
 	.title {
-		font-weight: 600;
+		flex: 1;
+		min-width: 0;
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
+		font-size: var(--text-md);
 	}
 	.state {
+		flex: none;
+		min-width: 82px;
+		max-width: 55%;
 		display: flex;
-		flex-wrap: wrap;
-		gap: 0 8px;
-		font-size: 11px;
+		flex-direction: column;
+		align-items: flex-end;
+		justify-content: center;
+		padding: 3px 10px 3px 8px;
+		font-size: var(--text-sm);
+		font-variant-numeric: tabular-nums;
 		color: var(--muted);
+		background: var(--fill);
+	}
+	.state :global(.state-chip) {
+		font-size: var(--text-sm);
 	}
 	.state .ok {
 		color: var(--state-exists);
 	}
 	.state .warn {
-		color: var(--state-rerun);
+		color: var(--state-blocked);
 	}
 	.state .refuse {
 		color: var(--state-failed);
 	}
+	.item .state :global(.state-chip[data-state='refused']) {
+		--text: var(--state-failed);
+	}
 	.state .temp {
 		color: var(--temp);
+		font-size: var(--text-xs);
+	}
+	/* Runs next: the blue border, and the pale blue fill on the state with dark words. */
+	.item.next {
+		border: 1.5px solid var(--accent);
+	}
+	.item.next .state {
+		background: var(--accent-soft);
+	}
+	.item.next .state :global([data-state='torun']) {
+		--text: var(--ink);
+		font-weight: var(--weight-bold);
+	}
+	.item.next .state :global([data-state='torun'] .dot) {
+		display: none;
+	}
+	/* Selected, and in the centre: the dark border. Related to the centre: the fill. */
+	.item.on,
+	.item.in-centre {
+		border: 1.5px solid var(--ink);
+	}
+	.item.on .title,
+	.item.in-centre .title,
+	.item.next .title {
+		font-weight: var(--weight-bold);
+	}
+	.item.centre-related {
+		--fill: var(--centre);
 	}
 	.adder {
-		align-self: flex-start;
-		border-style: dashed;
+		width: 100%;
+		height: 34px;
+		border: 1px dashed var(--edge);
+		border-radius: var(--radius);
+		background: var(--card);
 		color: var(--muted);
-		max-width: 150px;
-		margin: 2px 0 0 4px;
+		text-align: center;
+		text-align-last: center;
+	}
+	.adder:hover:not(:disabled) {
+		border-color: var(--muted);
+		color: var(--ink);
 	}
 	.graph {
 		overflow: auto;
@@ -310,5 +363,27 @@
 	}
 	.hint {
 		padding: 6px 4px;
+	}
+	/* The foot: the count of the steps, and the mark of the steps that run next. */
+	.foot {
+		position: sticky;
+		bottom: 0;
+		margin: auto -12px 0;
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		height: 30px;
+		padding: 0 14px;
+		font-size: var(--text-sm);
+		color: var(--muted);
+		background: var(--card);
+	}
+	.next-mark {
+		flex: none;
+		width: 12px;
+		height: 9px;
+		border-radius: 2px;
+		background: var(--accent-soft);
+		border: 1.5px solid var(--accent);
 	}
 </style>

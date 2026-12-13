@@ -18,9 +18,13 @@
 </span>
 
 <style>
+	/* The chip is in the colour of its state (`--strong`), and so is its dot; its
+	   words are in the colour of a text (`--text`). Blue is never a text: the words
+	   of a state in blue are dark. Green, amber and red are short words of a state. */
 	.state-chip {
 		--strong: var(--state-queued);
 		--soft: var(--state-queued-soft);
+		--text: var(--muted);
 		display: inline-flex;
 		align-items: center;
 		gap: 5px;
@@ -32,6 +36,10 @@
 		white-space: nowrap;
 		background: var(--soft);
 		color: var(--strong);
+	}
+	.count,
+	.words {
+		color: var(--text);
 	}
 	.state-chip.quiet {
 		background: none;
@@ -51,26 +59,32 @@
 	.state-chip[data-state='exists'] {
 		--strong: var(--state-exists);
 		--soft: var(--state-exists-soft);
+		--text: var(--state-exists);
 	}
 	.state-chip[data-state='new'] {
 		--strong: var(--state-new);
 		--soft: var(--state-new-soft);
+		--text: var(--ink);
 	}
 	.state-chip[data-state='rerun'] {
 		--strong: var(--state-rerun);
 		--soft: var(--state-rerun-soft);
+		--text: var(--ink);
 	}
 	.state-chip[data-state='running'] {
 		--strong: var(--state-running);
 		--soft: var(--state-running-soft);
+		--text: var(--ink);
 	}
 	.state-chip[data-state='blocked'] {
 		--strong: var(--state-blocked);
 		--soft: var(--state-blocked-soft);
+		--text: var(--state-blocked);
 	}
 	.state-chip[data-state='failed'] {
 		--strong: var(--state-failed);
 		--soft: var(--state-failed-soft);
+		--text: var(--state-failed);
 	}
 	/* A node that a run deletes: a hollow dot, the node goes. */
 	.state-chip[data-state='deleted'] {
@@ -85,6 +99,11 @@
 	.state-chip[data-state='new'] .dot {
 		background: none;
 		border: 1.5px dashed var(--strong);
+	}
+	/* A quiet chip, beside a row that has a colour already: the dot says the state,
+	   the words are soft; a failure stays red. */
+	.state-chip.quiet:not([data-state='failed']) {
+		--text: var(--muted);
 	}
 	.state-chip.unknown {
 		--strong: var(--muted);

@@ -153,8 +153,9 @@
 	.well.marked {
 		box-shadow: 0 0 0 2px var(--accent-soft);
 	}
+	/* Selected: the dark border, never blue (blue is what runs next). */
 	.well.chosen {
-		outline: 2px solid var(--accent);
+		outline: 2px solid var(--ink);
 		outline-offset: 1px;
 	}
 	.count {
@@ -181,6 +182,12 @@
 	.well[data-state='running'] {
 		--strong: var(--state-running);
 		--soft: var(--state-running-soft);
+	}
+	/* Blue is a fill and a line, never a text: the count of a blue well is dark. */
+	.well[data-state='new'],
+	.well[data-state='rerun'],
+	.well[data-state='running'] {
+		color: var(--ink);
 	}
 	.well[data-state='blocked'] {
 		--strong: var(--state-blocked);

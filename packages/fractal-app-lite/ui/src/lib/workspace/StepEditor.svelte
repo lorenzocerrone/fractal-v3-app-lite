@@ -558,12 +558,12 @@
 		color: var(--ink-2);
 	}
 	.more {
-		color: var(--state-new);
-		font-weight: var(--weight-medium);
+		color: var(--ink);
+		font-weight: var(--weight-bold);
 	}
 	.again {
-		color: var(--state-rerun);
-		font-weight: var(--weight-medium);
+		color: var(--ink);
+		font-weight: var(--weight-bold);
 	}
 	.path {
 		min-width: 0;
@@ -576,11 +576,15 @@
 		border: none;
 		background: none;
 		padding: 0;
-		color: var(--accent);
+		color: var(--ink);
+		font-weight: var(--weight-bold);
+		text-decoration: underline;
+		text-decoration-color: var(--underline);
+		text-underline-offset: 3px;
 		cursor: pointer;
 	}
 	.link:hover {
-		text-decoration: underline;
+		text-decoration-color: var(--ink);
 	}
 	.notice .link {
 		color: inherit;
