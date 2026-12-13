@@ -58,6 +58,9 @@
 	// The polite status region says a run that starts. The runs that the page found
 	// when it entered the project are no news: only a run that started after.
 	let said = $state('');
+	// The run of the line: the link at the right goes when its run enters the centre,
+	// and the focus goes to this button, which shows the same run.
+	let line = $state(null);
 	let seen = { name: null, since: 0, told: new Set() };
 	$effect(() => {
 		const name = page.name;
@@ -74,6 +77,7 @@
 	<b class="title">{RUNS.title}</b>
 	{#if run}
 		<button
+			bind:this={line}
 			class="run"
 			class:in-centre={runInCentre}
 			aria-current={runInCentre ? 'true' : undefined}
@@ -112,7 +116,10 @@
 			title={RUN_STATUS.otherTitle(offered.number)}
 			data-testid="status-other"
 			data-run={offered.run}
-			onclick={() => openRun(offered.run, { link: true })}>{RUNS.run(offered.number)}</button
+			onclick={() => {
+				openRun(offered.run, { link: true });
+				line?.focus();
+			}}>{RUNS.run(offered.number)}</button
 		>
 	{:else if last}
 		<button class="link" title={RUN_VIEW.lastRunTitle} data-testid="status-last" onclick={() => openRun(last.run, { link: true })}

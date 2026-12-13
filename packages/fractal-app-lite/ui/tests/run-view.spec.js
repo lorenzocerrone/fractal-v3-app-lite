@@ -157,13 +157,15 @@ test('a run of an agent says so in the status line, and the keyboard reaches it'
 	await expect(centre(page)).toHaveAttribute('data-show', 'step');
 	expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true);
 
-	// The keyboard opens it: the run takes the centre, and the link goes.
+	// The keyboard opens it: the run takes the centre, and the link goes. The focus
+	// goes to the run of the line, which shows the same run.
 	await other.focus();
 	await page.keyboard.press('Enter');
 	await expect(centre(page)).toHaveAttribute('data-show', 'run');
 	await expect(page.getByTestId('run-view')).toHaveAttribute('data-run', run);
 	await expect(line).toHaveAttribute('aria-current', 'true');
 	await expect(other).toHaveCount(0);
+	await expect(line).toBeFocused();
 	slow(false);
 });
 

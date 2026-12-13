@@ -71,11 +71,11 @@
 						{#each groups as group (group.message)}
 							<tbody data-testid="failed-group" data-count={group.jobs.length}>
 								<tr class="group">
-									<td colspan="5"
+									<th scope="rowgroup" colspan="5"
 										><span class="message"
 											>{#if group.message}<pre class="error">{group.message}</pre>{:else}<span class="muted">{FAILURES.noMessage}</span
 												>{/if}</span
-										><b class="count">{FAILURES.count(group.jobs.length)}</b></td
+										><b class="count">{FAILURES.count(group.jobs.length)}</b></th
 									>
 								</tr>
 								{#each group.shown as job (job.job)}{@render row(job, false)}{/each}
@@ -143,10 +143,19 @@
 		white-space: nowrap;
 	}
 	/* The row of a group: its message and its count, above its jobs. */
-	.group td {
+	/* A head of rows, in the style of a row of the table, not of its head. */
+	.group th {
 		height: auto;
-		padding-top: 8px;
+		padding: 8px 8px 4px;
+		vertical-align: middle;
+		border-top: 1px solid var(--line);
 		background: var(--band);
+		color: var(--ink);
+		font-size: inherit;
+		font-weight: normal;
+		letter-spacing: normal;
+		text-align: left;
+		text-transform: none;
 		white-space: normal;
 	}
 	.group .message {
