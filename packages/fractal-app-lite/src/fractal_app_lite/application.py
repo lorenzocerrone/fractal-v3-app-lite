@@ -4,6 +4,7 @@ The application holds no logic of a run. The engine decides which jobs run, and 
 runner reaches the disk: the application opens no file of a dataset.
 """
 
+import json
 import os
 import shlex
 import threading
@@ -1067,7 +1068,13 @@ class Application:
         A node comes back when the workflow requires its job: the run deletes each
         node of the job, and the job runs again. It comes back too when another job
         that the workflow requires names its place as an exact output. When the plan
-        cannot name the place, the answer is by the step: see ``_can_come``."""
+        cannot name the place, the answer is by the step: see ``_can_come``.
+
+        ``reasons``: why the run has each job, or each job that waits, see
+        ``JobReason`` of the engine; ``reasons_more``: how many the answer leaves
+        out. ``step_reasons``: the same in groups, for each step with jobs. The page
+        cannot compute them: a record holds the parameters with the defaults filled
+        in, and the workflow holds them as they are written."""
         starts = {job.hash for job in analysis.jobs}
         there = {(record.path, record.id) for record in analysis.index.all}
         new = []
@@ -1121,13 +1128,69 @@ class Application:
             if not self._can_come(analysis, definitions, record, known):
                 gone.append(ref)
         gone.sort(key=lambda ref: (ref[0], ref[1] or ""))
+        reasons = [self._reason(one) for one in analysis.reasons()]
         return {
             "new": new[: self.MAX_NEW],
             "new_more": max(0, len(new) - self.MAX_NEW),
             "unpredicted": unpredicted,
             "cleared": [{"path": path, "id": node_id} for path, node_id in analysis.clears],
             "gone": [{"path": path, "id": node_id} for path, node_id in gone],
+            "reasons": reasons[: self.MAX_NEW],
+            "reasons_more": max(0, len(reasons) - self.MAX_NEW),
+            "step_reasons": self._step_reasons(analysis, reasons),
         }
+
+    @staticmethod
+    def _reason(reason) -> dict:
+        """The reason of one job of the next run, see ``JobReason``."""
+        task = reason.task
+        return {
+            "step": reason.step,
+            "primary": {"path": reason.primary.path, "id": reason.primary.id},
+            "kind": reason.kind,
+            "nodes": [{"path": one.path, "id": one.id} for one in reason.nodes],
+            "task": {"before": task[0], "now": task[1]} if task else None,
+            "parameters": reason.parameters,
+            "inputs": [{"name": name, "after": after} for name, after in reason.inputs.items()],
+        }
+
+    MAX_GROUPS = 20  # the most groups of one kind for a step
+
+    def _step_reasons(self, analysis, reasons: list[dict]) -> list[dict]:
+        """The reasons of the jobs of each step, in groups, for a step with jobs: how
+        many jobs are ``new``, ``changed`` or ``again``; each change of the version of
+        the task, each change of a parameter with its two values, and each node
+        argument with the steps after which it runs, with the count of its jobs. The
+        groups with the most jobs come first; ``more`` counts the ones left out."""
+        steps: dict[str, dict] = {}
+        for reason in reasons:
+            step = steps.setdefault(
+                reason["step"],
+                {"kinds": {}, "task": {}, "parameters": {}, "inputs": {}},
+            )
+            step["kinds"][reason["kind"]] = step["kinds"].get(reason["kind"], 0) + 1
+            groups = [("task", reason["task"])] if reason["task"] else []
+            groups += [("parameters", one) for one in reason["parameters"]]
+            groups += [("inputs", one) for one in reason["inputs"]]
+            for kind, group in groups:
+                key = json.dumps(group, sort_keys=True)
+                step[kind][key] = step[kind].get(key, 0) + 1
+        found = []
+        for step_id in analysis.steps:
+            if step_id not in steps:
+                continue
+            step = steps[step_id]
+            one = {"step": step_id} | {
+                kind: step["kinds"].get(kind, 0) for kind in ("new", "changed", "again")
+            }
+            more = 0
+            for kind in ("task", "parameters", "inputs"):
+                groups = sorted(step[kind].items(), key=lambda item: -item[1])
+                one[kind] = [json.loads(key) | {"jobs": jobs} for key, jobs in groups]
+                more += max(0, len(groups) - self.MAX_GROUPS)
+                one[kind] = one[kind][: self.MAX_GROUPS]
+            found.append(one | {"more": more})
+        return found
 
     def _can_come(self, analysis, definitions: dict, record, known: dict[str, bool]) -> bool:
         """Whether a step of the workflow can create the node of a job again, at a

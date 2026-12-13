@@ -67,6 +67,28 @@ def node_ref(ref: Ref) -> NodeRef:
 
 
 @dataclass
+class JobReason:
+    """Why the next run has a job: ``new`` when no record comes from a job of the
+    task on its primary node, ``changed`` when one does and its job is not the job
+    of now, ``again`` when the job is applied and a later job needs the data of a
+    node of it. After a delete and a sync, a missing output is ``new`` too.
+
+    ``nodes``: the nodes of the job before, which the run replaces (for ``again``,
+    the nodes of the job itself). ``task``: the version before and now, when it
+    changed. ``parameters``: each filled parameter that differs, with ``before``
+    and ``now``, a side with no value has no key. ``inputs``: each node argument
+    whose nodes differ, with the steps that make its nodes of now in the run."""
+
+    step: str
+    primary: NodeRef
+    kind: str
+    nodes: tuple[NodeRef, ...] = ()
+    task: tuple[str, str] | None = None
+    parameters: list[dict] = field(default_factory=list)
+    inputs: dict[str, list[str]] = field(default_factory=dict)
+
+
+@dataclass
 class StepWork:
     """What the plan finds for one step."""
 
@@ -618,6 +640,95 @@ class Analysis:
             if owner is not None:
                 owners[ref_of(record)] = owner
         return owners
+
+    # The reasons ------------------------------------------------------------------
+
+    def reasons(self) -> list[JobReason]:
+        """The reason of each job that the next run has, or that waits for another
+        job: see ``JobReason``. The plan decides by the hash of a job; this compares
+        the job with the record of a job of the same task and primary node that the
+        workflow no longer requires."""
+        index = self.index
+        stale: dict[tuple, list[str]] = {}  # by the task and the primary node
+        for record in index.all:
+            job = index.job_of.get(record.hash)
+            if job is None or job in self.required:
+                continue
+            provenance = record.provenance
+            key = (provenance.task.package, provenance.task.name, provenance.primary.path)
+            key += (provenance.primary.id,)
+            if job not in stale.setdefault(key, []):
+                stale[key].append(job)
+        reasons = []
+        for job in self.made.values():
+            if self.steps[job.step].outcome.get(job.primary.node.hash) not in ("jobs", "waiting"):
+                continue
+            primary = NodeRef(path=job.primary.node.path, id=job.primary.node.id)
+            if job.hash in self.applied:
+                nodes = tuple(node_ref(ref_of(one)) for one in index.of_job[job.hash])
+                reasons.append(JobReason(job.step, primary, "again", nodes))
+                continue
+            key = (job.task.package, job.task.name, primary.path, primary.id)
+            found = [self._against(job, before) for before in stale.get(key, ())]
+            if found:
+                reasons.append(min(found, key=lambda one: one[0])[1])
+            else:
+                reasons.append(JobReason(job.step, primary, "new"))
+        return reasons
+
+    def _against(self, job: Job, before: str) -> tuple[tuple[int, int], JobReason]:
+        """The reason of a job against the job of a record that is not current, and
+        how far the two are: a job of before whose nodes are at the places of the
+        nodes of now comes first (two steps can have one task), then the one with
+        the fewest differences."""
+        records = self.index.of_job[before]
+        provenance = records[0].provenance
+        reason = JobReason(
+            job.step,
+            NodeRef(path=job.primary.node.path, id=job.primary.node.id),
+            "changed",
+            tuple(node_ref(ref_of(one)) for one in records),
+        )
+        if provenance.task.version != job.task.version:
+            reason.task = (provenance.task.version, job.task.version)
+        then, now = provenance.parameters, job.parameters
+        for name in sorted(then.keys() | now.keys()):
+            if name not in then or name not in now or then[name] != now[name]:
+                values = {"before": then[name]} if name in then else {}
+                values |= {"now": now[name]} if name in now else {}
+                reason.parameters.append({"name": name} | values)
+
+        # The hashes of the nodes of each node argument, before and now. A node of
+        # the provenance has its hash in ``node``, a node of a job in ``hash``.
+        inputs = {job.primary.name: [provenance.primary.node]}
+        for name, bound in provenance.secondary.items():
+            inputs[name] = [one.node for one in _bound(bound)]
+        given = {job.primary.name: [job.primary.node.hash]}
+        for name, bound in job.secondary.items():
+            given[name] = [one.hash for one in _bound(bound)]
+        for name in sorted(inputs.keys() | given.keys()):
+            if sorted(inputs.get(name, [])) == sorted(given.get(name, [])):
+                continue
+            # The step whose job of the next run makes a node of now: the input is
+            # made again. With none, the step takes another node that exists.
+            made = {
+                self.required[self.index.job_of[one]]
+                for one in given.get(name, [])
+                if one in self.predicted
+            }
+            reason.inputs[name] = [step for step in self.steps if step in made]
+        places = {
+            (node.parent.path, f"{name}/{node.name}") if node.path is None else (node.path, None)
+            for name, node in self.outputs[job.hash].items()
+        }
+        near = sum(ref_of(one) in places for one in records)
+        far = len(reason.parameters) + len(reason.inputs) + (reason.task is not None)
+        return (-near, far), reason
+
+
+def _bound(bound) -> tuple:
+    """The nodes of a node argument: one node, a tuple of nodes or None."""
+    return bound if isinstance(bound, tuple) else () if bound is None else (bound,)
 
 
 def make_plan(workflow, definitions, dataset, records, applied, lists, run) -> Plan:

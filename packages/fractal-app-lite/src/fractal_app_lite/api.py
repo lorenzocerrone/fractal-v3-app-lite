@@ -357,7 +357,8 @@ def create_app(application: Application | None = None) -> FastAPI:
     @api.post("/api/datasets/{dataset}/preview")
     def preview(dataset: str, request: Request, body: PreviewRequest | None = None):
         """The preview and the selection counts of the workflow, or of a draft that the
-        body holds. It changes nothing."""
+        body holds. With ``new``, what the next run does to the nodes and the reason
+        of each of its jobs, see ``Application.effect``. It changes nothing."""
         record = core.store.dataset(dataset)
         author = author_of(request)
         draft = body.workflow if body else None

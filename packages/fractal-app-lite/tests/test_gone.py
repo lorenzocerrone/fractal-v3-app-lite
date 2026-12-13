@@ -366,3 +366,50 @@ def test_an_exact_output_of_a_task_with_other_outputs_is_gone_with_its_step(clie
     assert paths(found["gone"]) == left
     after = run(disk, draft)
     assert not set(left) & after and f"{IMAGE}/labels/s1" in after
+
+
+def test_the_reason_of_each_job_beside_the_effect(client, app, disk):
+    """``reasons`` and ``step_reasons`` of the preview (docs/centre-pane-plan.md, S1):
+    the threshold of the segmentation changed, and the later steps run after it."""
+    found = preview(client, app, document(world.workflow()))
+    assert {one["kind"] for one in found["reasons"]} == {"new"}
+    assert [one["step"] for one in found["step_reasons"]] == [
+        "convert",
+        "segment",
+        "measure",
+        "well_table",
+    ]
+    run(disk, document(world.workflow()))
+    found = preview(client, app, document(world.workflow()))
+    assert found["reasons"] == [] and found["step_reasons"] == []
+
+    found = preview(client, app, document(world.workflow(threshold=0.3)))
+    assert len(found["reasons"]) == 8 + 8 + 4 and found["reasons_more"] == 0
+    reason = next(one for one in found["reasons"] if one["primary"]["path"] == IMAGE)
+    assert reason == {
+        "step": "segment",
+        "primary": {"path": IMAGE, "id": None},
+        "kind": "changed",
+        "nodes": [{"path": f"{IMAGE}/labels/nuclei", "id": None}],
+        "task": None,
+        "parameters": [{"name": "threshold", "before": 0.5, "now": 0.3}],
+        "inputs": [],
+    }
+    steps = {one["step"]: one for one in found["step_reasons"]}
+    assert set(steps) == {"segment", "measure", "well_table"}
+    assert steps["segment"] == {
+        "step": "segment",
+        "new": 0,
+        "changed": 8,
+        "again": 0,
+        "task": [],
+        "parameters": [{"name": "threshold", "before": 0.5, "now": 0.3, "jobs": 8}],
+        "inputs": [],
+        "more": 0,
+    }
+    assert steps["measure"]["inputs"] == [{"name": "label", "after": ["segment"], "jobs": 8}]
+    assert steps["well_table"]["inputs"] == [{"name": "tables", "after": ["measure"], "jobs": 4}]
+
+    # With no ``new``, the preview has no effect and no reason.
+    answer = client.post(f"/api/datasets/{NAME}/preview", json={"workflow": None}).json()
+    assert "reasons" not in answer and "step_reasons" not in answer
