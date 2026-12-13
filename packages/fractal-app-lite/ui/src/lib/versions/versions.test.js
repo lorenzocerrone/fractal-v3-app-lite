@@ -41,24 +41,18 @@ test('the time of a version is the clock today, and the day too before', () => {
 	assert.equal(when(null, today), '');
 });
 
-test('the offer opens the one comparison that waits, or the list of them', () => {
+test('the offer: the comparisons that wait, but the ones put aside', () => {
 	const claude = { kind: 'agent', name: 'Claude' };
 	const one = { id: 'c1', question: 'Which threshold?', author: claude, state: 'open' };
 	const two = { id: 'c2', question: 'Which label?', author: { kind: 'person' }, state: 'open' };
-	assert.equal(offer('demo', []), null);
-	const single = offer('demo', [one]);
-	assert.equal(single.href, '/projects/demo?show=comparison&comparison=c1');
-	assert.match(single.text, /^Claude asks/);
-	assert.equal(single.question, 'Which threshold?');
-	assert.deepEqual(single.ids, ['c1']);
-	const both = offer('demo', [one, two]);
-	assert.equal(both.href, '/projects/demo?show=history');
-	assert.deepEqual(both.ids, ['c1', 'c2']);
+	assert.equal(offer([]), null);
+	assert.deepEqual(offer([one]), { ids: ['c1'], title: 'Which threshold?' });
+	assert.deepEqual(offer([one, two]), { ids: ['c1', 'c2'], title: 'Which threshold?\nWhich label?' });
 	// One that the person put aside is not offered again; a new one is.
-	assert.deepEqual(offer('demo', [one, two], ['c1']).ids, ['c2']);
-	assert.equal(offer('demo', [one, two], ['c1', 'c2']), null);
+	assert.deepEqual(offer([one, two], ['c1']).ids, ['c2']);
+	assert.equal(offer([one, two], ['c1', 'c2']), null);
 	// A chosen one waits for nothing.
-	assert.equal(offer('demo', [{ ...one, state: 'chosen' }]), null);
+	assert.equal(offer([{ ...one, state: 'chosen' }]), null);
 });
 
 test('a row of the history says today and yesterday, and the day before them', () => {

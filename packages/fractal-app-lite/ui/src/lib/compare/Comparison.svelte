@@ -149,7 +149,7 @@
 						<span class="grow"></span>
 						{#if facts.values.length}
 							<span class="facts" data-testid="compare-facts">
-								{#each facts.values as one (one.parameter)}
+								{#each facts.values as one, at (at)}
 									<span class="fact" title="{one.parameter} {one.value}"><span class="mono">{one.parameter}</span> <b>{one.value}</b></span>
 								{/each}
 							</span>
@@ -176,9 +176,10 @@
 					<footer class="side-foot">
 						{#if side.note}
 							{#if asker}<span class="chip accent">{asker}</span>{/if}
-							<span class="note" title={side.note} data-testid="compare-note">{side.note}</span>
+							<span class="note" data-testid="compare-note">{side.note}</span>
+						{:else}
+							<span class="grow"></span>
 						{/if}
-						<span class="grow"></span>
 						{#if comparison.state === 'open'}
 							<button
 								class="primary keep"
@@ -248,16 +249,22 @@
 		gap: 5px;
 		overflow-wrap: anywhere;
 	}
+	/* The two sides in one grid: their heads in one row, their viewers in one, their
+	   feet in one. A long note makes both feet higher, and the two viewers keep one
+	   height. */
 	.pair {
 		flex: 1;
 		min-height: 320px;
 		display: grid;
 		grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-		gap: 14px;
+		grid-template-rows: auto minmax(0, 1fr) auto;
+		column-gap: 14px;
 	}
 	.side {
-		display: flex;
-		flex-direction: column;
+		grid-row: span 3;
+		display: grid;
+		grid-template-rows: subgrid;
+		grid-template-columns: minmax(0, 1fr);
 		min-height: 0;
 		background: var(--card);
 		border: 1px solid var(--line);
@@ -320,10 +327,8 @@
 		border-radius: 4px;
 		overflow: hidden;
 	}
-	/* The note on one line, cut, and the choice at the right: the two viewers keep one
-	   height. */
+	/* The note, whole: the words of an agent are theirs. The choice at the right. */
 	.side-foot {
-		flex: none;
 		display: flex;
 		align-items: center;
 		gap: 10px;
@@ -332,17 +337,13 @@
 	}
 	.note {
 		min-width: 0;
-		max-width: 100%;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
 		color: var(--muted);
 	}
 	.side-foot > :global(*) {
 		flex: none;
 	}
 	.side-foot > .note {
-		flex: 0 1 auto;
+		flex: 1 1 0;
 	}
 	.box {
 		border: 1px solid var(--line);

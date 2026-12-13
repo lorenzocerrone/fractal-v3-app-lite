@@ -2,11 +2,10 @@
 // words. A version is one that a person or an agent saved under a name, or the copy
 // of the workflow that a run holds; the server lists them the newest first. Pure
 // functions, with tests for `node --test`.
-import { VERSIONS, ASKS, HISTORY, CHANGES, RUNS } from '../words.js';
+import { VERSIONS, HISTORY, CHANGES, RUNS } from '../words.js';
 import { diff, changeWords } from '../workflow/diff.js';
 import { normal } from '../workflow/normal.js';
 import { withOf } from '../stores/query.js';
-import { compareAddress } from '../compare/comparison.js';
 
 /** Who made a version: { kind: 'person' | 'agent' | 'run', label, title }. An author
  * that the page does not know is a person's: a request without a name is one. */
@@ -33,31 +32,14 @@ export function when(text, today = new Date()) {
 }
 
 /**
- * What the page offers for the comparisons that wait for a choice, the ones that the
- * person put aside left out: { text, title, href, ids }, or null when none waits.
- * One comparison opens itself; more open the list of them.
+ * The comparisons that wait for a choice, the ones that the person put aside left
+ * out, for the status line: { ids, title }, or null when none waits. `title`: their
+ * questions, one to a line.
  */
-export function offer(dataset, open, aside = []) {
+export function offer(open, aside = []) {
 	const waiting = open.filter((one) => one.state === 'open' && !aside.includes(one.id));
 	if (!waiting.length) return null;
-	if (waiting.length === 1) {
-		const [one] = waiting;
-		const who = one.author?.kind === 'agent' && one.author.name ? one.author.name : null;
-		return {
-			text: ASKS.one(who),
-			title: one.question || '',
-			question: one.question || '',
-			href: compareAddress(dataset, one.id),
-			ids: [one.id]
-		};
-	}
-	return {
-		text: ASKS.many(waiting.length),
-		title: waiting.map((one) => one.question).filter(Boolean).join('\n'),
-		question: '',
-		href: compareAddress(dataset),
-		ids: waiting.map((one) => one.id)
-	};
+	return { ids: waiting.map((one) => one.id), title: waiting.map((one) => one.question).filter(Boolean).join('\n') };
 }
 
 // The history and the changes in the centre (step 5 of the plan of the centre pane).

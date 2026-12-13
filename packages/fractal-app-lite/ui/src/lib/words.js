@@ -258,8 +258,6 @@ export const VERSIONS = {
 
 /** The words of the offer to open a comparison that waits for the person. */
 export const ASKS = {
-	one: (agent) => (agent ? `${agent} asks you to compare two results` : 'A comparison waits for your choice'),
-	many: (count) => `${count} comparisons wait for your choice`,
 	open: 'Open',
 	later: 'Later',
 	laterTitle: 'Hide this until another comparison is opened'
@@ -1001,9 +999,9 @@ export const COMPARISON = {
 	noRun: (letters) => `${letters.join(' and ')}: made by no run`,
 	noRunTitle: 'A label that no run of the workflow made, as one that a person brought: no parameter to compare',
 	reading: 'Reading the runs…',
+	unread: (letters) => `${letters.join(' and ')}: the page could not read the workflow of its run`,
 	changes: 'Changes',
 	changesTitle: 'Show the changes between the workflows of the two runs',
-	run: (label) => label,
 	runTitle: 'Show the run that made this side',
 	sideTitle: (letter) => `${letter} of the comparison in the centre`,
 	missing: (id) => `No comparison ${id}`,
@@ -1013,6 +1011,8 @@ export const COMPARISON = {
 	waitsMany: (count) => `${count} comparisons waiting for your choice`,
 	openTitle: 'Show the comparison in the centre',
 	openManyTitle: 'Show the comparisons in the history',
+	asks: (agent, question) => (agent ? `${agent} asks: ${question}` : `A comparison waits: ${question}`),
+	newMany: (count) => `${count} new comparisons wait for your choice`,
 	// The table of the history.
 	comparison: 'Comparison',
 	by: 'By',

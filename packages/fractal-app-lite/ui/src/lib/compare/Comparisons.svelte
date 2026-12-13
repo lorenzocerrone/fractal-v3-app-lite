@@ -32,6 +32,7 @@
 	let working = $state(false);
 	let error = $state(null);
 	let first = $state();
+	let button = $state();
 
 	const labels = $derived(images.find((one) => one.image === image)?.labels ?? []);
 	const body = $derived(request({ question, image, a, b }));
@@ -70,10 +71,17 @@
 		}
 	}
 
+	// The form closes, and the focus goes back to the button that opened it.
+	async function stopMaking() {
+		making = false;
+		await tick();
+		button?.focus();
+	}
+
 	function keys(event) {
 		if (event.key !== 'Escape') return;
 		event.stopPropagation();
-		making = false;
+		stopMaking();
 	}
 </script>
 
@@ -81,7 +89,7 @@
 	<div class="box-head">
 		<h3>{COMPARISON.title}</h3>
 		<span class="grow"></span>
-		<button title={COMPARISON.freshTitle} disabled={making || !page.name} data-testid="new-comparison-button" onclick={startMaking}
+		<button bind:this={button} title={COMPARISON.freshTitle} disabled={making || !page.name} data-testid="new-comparison-button" onclick={startMaking}
 			>{COMPARISON.fresh}</button
 		>
 	</div>
@@ -115,7 +123,7 @@
 					<input bind:value={question} maxlength="1000" data-testid="new-comparison-question" />
 				</label>
 				<div class="row actions">
-					<button type="button" class="quiet" onclick={() => (making = false)}>{COMPARISON.cancel}</button>
+					<button type="button" class="quiet" data-testid="new-comparison-cancel" onclick={stopMaking}>{COMPARISON.cancel}</button>
 					<button class="primary" type="submit" disabled={!body || working} data-testid="new-comparison-start">{COMPARE.start}</button>
 				</div>
 				{#if error}<p class="notice" data-testid="new-comparison-error">{error}</p>{/if}

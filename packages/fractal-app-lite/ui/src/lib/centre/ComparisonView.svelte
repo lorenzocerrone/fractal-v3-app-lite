@@ -16,16 +16,17 @@
 	import Comparison from '../compare/Comparison.svelte';
 	import { compared, comparisonsHeld, followComparisons, putComparison, readAllComparisons } from '../compare/store.svelte.js';
 	import { SIDES, differs, madeOf, valuesOf } from '../compare/comparison.js';
+	import { api } from '../api.js';
 	import LinkButton from '../run/LinkButton.svelte';
 	import { data } from '../stores/data.svelte.js';
-	import { page } from '../stores/page.svelte.js';
+	import { page, path } from '../stores/page.svelte.js';
 	import { history } from '../stores/runs.svelte.js';
 	import { selection, select, openRun } from '../stores/selection.svelte.js';
 	import { flow } from '../stores/workflow.svelte.js';
 	import { stepColour } from '../ui/index.js';
-	import { versions, followVersions, readWorkflowOf } from '../versions/store.svelte.js';
+	import { versions, followVersions } from '../versions/store.svelte.js';
 	import { runVersion, sideOf, showChanges } from '../versions/versions.js';
-	import { COMPARE, COMPARISON } from '../words.js';
+	import { COMPARISON } from '../words.js';
 
 	followComparisons();
 	// The list of the versions: the names of the runs.
@@ -45,19 +46,34 @@
 				})
 			: []
 	);
+	// The workflow of the run of each side: the one that the page holds, or read here
+	// one time. `false`: it did not come, and the box says so.
+	let read = $state({});
+	const asking = new Set();
+	function readRun(id) {
+		if (id in versions.workflows || id in read || asking.has(id)) return;
+		const name = page.name;
+		asking.add(id);
+		api
+			.get(path(`/versions/${encodeURIComponent(id)}`))
+			.then(
+				(one) => name === page.name && (read = { ...read, [id]: one.workflow }),
+				() => name === page.name && (read = { ...read, [id]: false })
+			)
+			.finally(() => asking.delete(id));
+	}
 	$effect(() => {
-		for (const side of made) if (side.run) readWorkflowOf(runVersion(side.run));
+		for (const side of made) if (side.run) untrack(() => readRun(runVersion(side.run)));
 	});
-	const found = $derived(
-		comparison ? differs(made.map((side) => ({ ...side, workflow: side.run ? (versions.workflows[runVersion(side.run)] ?? null) : null }))) : null
-	);
+	const workflowOf = (run) => versions.workflows[runVersion(run)] ?? read[runVersion(run)] ?? null;
+	const found = $derived(comparison ? differs(made.map((side) => ({ ...side, workflow: side.run ? workflowOf(side.run) : null }))) : null);
 	const runLabel = (run) => sideOf(runVersion(run), history.runs, versions.list).label;
 	// The head of each side: the values that differ, and the run that made it.
 	const about = $derived(
 		Object.fromEntries(
 			made.map((side) => [
 				side.key,
-				{ values: found?.state === 'ready' ? valuesOf(found.rows, side.key) : [], run: side.run ? { id: side.run, label: runLabel(side.run) } : null }
+				{ values: found?.state === 'ready' ? valuesOf(found.rows, side.key, side.step) : [], run: side.run ? { id: side.run, label: runLabel(side.run) } : null }
 			])
 		)
 	);
@@ -82,7 +98,7 @@
 						<span class="grow"></span>
 						{#if found.state === 'ready'}
 							<span class="muted"
-								>{#if found.sameRun}{COMPARISON.sameRun(runLabel(runs[0]))} · {/if}{found.more
+								>{#if found.sameRun}{`${COMPARISON.sameRun(runLabel(runs[0]))} · `}{/if}{found.more
 									? COMPARISON.more(found.more)
 									: COMPARISON.nothingElse}</span
 							>
@@ -98,6 +114,8 @@
 					</div>
 					{#if found.state === 'no-run'}
 						<p class="muted empty" title={COMPARISON.noRunTitle} data-testid="compare-no-run">{COMPARISON.noRun(found.missing)}</p>
+					{:else if found.state === 'unread'}
+						<p class="muted empty" data-testid="compare-unread">{COMPARISON.unread(found.missing)}</p>
 					{:else if found.state === 'reading'}
 						<p class="muted empty">{COMPARISON.reading}</p>
 					{:else if found.rows.length === 0}

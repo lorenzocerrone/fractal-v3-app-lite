@@ -4,7 +4,9 @@
 	// opened one. One that waits says who asks, and "Open" shows it in the centre;
 	// several say how many, and "Open" shows the history, which lists them. The page
 	// never opens one by itself. "Later" puts them aside: a comparison that is opened
-	// after it is offered again.
+	// after it is offered again. A comparison that comes is said in the polite status
+	// region of the status line (`onsay`).
+	import { untrack } from 'svelte';
 	import LinkButton from '../run/LinkButton.svelte';
 	import { page } from '../stores/page.svelte.js';
 	import { inCentre, select } from '../stores/selection.svelte.js';
@@ -12,11 +14,30 @@
 	import { asks, putAside } from './store.svelte.js';
 	import { offer } from './versions.js';
 
-	const found = $derived(page.name ? offer(page.name, asks.open, asks.aside) : null);
+	// `onsay(text)`: say a comparison that comes, in the status region.
+	let { onsay = () => {} } = $props();
+
+	const found = $derived(page.name ? offer(asks.open, asks.aside) : null);
 	const one = $derived(found?.ids.length === 1 ? asks.open.find((comparison) => comparison.id === found.ids[0]) : null);
 	const asker = $derived(one?.author?.kind === 'agent' ? one.author.name || null : null);
 	const centre = $derived(inCentre());
 	const shown = $derived(one ? centre.kind === 'comparison' && centre.id === one.id : centre.kind === 'history');
+
+	// The comparisons that waited and were said, for the dataset on the page: a new id
+	// is said, one time.
+	let seen = { name: null, ids: new Set() };
+	$effect(() => {
+		const [name, open] = [page.name, asks.open];
+		untrack(() => {
+			if (seen.name !== name) seen = { name, ids: new Set() };
+			const fresh = open.filter((one) => one.state === 'open' && !seen.ids.has(one.id));
+			for (const one of fresh) seen.ids.add(one.id);
+			if (fresh.length === 1) {
+				const [one] = fresh;
+				onsay(COMPARISON.asks(one.author?.kind === 'agent' ? one.author.name || null : null, one.question));
+			} else if (fresh.length > 1) onsay(COMPARISON.newMany(fresh.length));
+		});
+	});
 
 	const open = () => select(one ? { show: 'comparison', comparison: one.id } : { show: 'history' }, { link: true });
 </script>

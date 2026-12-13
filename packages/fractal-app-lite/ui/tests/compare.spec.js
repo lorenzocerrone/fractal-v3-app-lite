@@ -105,12 +105,19 @@ test('two labels of one image side by side, the cameras together, and the choice
 	await openProject(page, name);
 	const centre = page.getByTestId('centre');
 	const before = await centre.getAttribute('data-show');
+	// The person closes the well of the image: its labels are not in the tree.
+	const tree = page.getByTestId('tree');
+	const labelRow = (label) => tree.locator(`[data-testid="tree-row"][data-key^="${IMAGE}/labels/${label}|"]`);
+	await tree.locator('[data-testid="tree-row"][data-key^="plate.zarr/A/1|"]').getByRole('button', { name: 'close' }).click();
+	await expect(labelRow('trial_a')).toHaveCount(0);
 	const id = await ask(request, api, name);
 
-	// The status line offers it, with who asks; the centre stays where it was.
+	// The status line offers it, with who asks, and says it in its status region; the
+	// centre stays where it was.
 	const offer = page.getByTestId('compare-offer');
 	await expect(offer).toHaveAttribute('data-ids', id);
 	await expect(offer.getByTestId('compare-asker')).toBeVisible();
+	await expect(page.getByTestId('status-said')).toContainText('Which threshold finds the nuclei better?');
 	await expect(centre).toHaveAttribute('data-show', before);
 	await offer.getByTestId('compare-open').click();
 	await expect(centre).toHaveAttribute('data-show', 'comparison');
@@ -121,10 +128,11 @@ test('two labels of one image side by side, the cameras together, and the choice
 	await expect(page.getByTestId('compare-author')).toContainText('Claude');
 	await expect(page.getByTestId('compare-image')).toHaveText(IMAGE);
 	await expect(page.getByTestId('compare-waiting')).toBeVisible();
-	// The two labels are marked A and B in the tree of the dataset.
-	const tree = page.getByTestId('tree');
-	await expect(tree.locator(`[data-key^="${IMAGE}/labels/trial_a|"] [data-testid="tree-side"]`)).toHaveAttribute('data-side', 'a');
-	await expect(tree.locator(`[data-key^="${IMAGE}/labels/trial_b|"] [data-testid="tree-side"]`)).toHaveAttribute('data-side', 'b');
+	// The two labels are marked A and B in the tree of the dataset: the well opens
+	// again for them, and A is in view.
+	await expect(labelRow('trial_a')).toBeInViewport();
+	await expect(labelRow('trial_a').getByTestId('tree-side')).toHaveAttribute('data-side', 'a');
+	await expect(labelRow('trial_b').getByTestId('tree-side')).toHaveAttribute('data-side', 'b');
 	await expect(tree.getByTestId('tree-side')).toHaveCount(2);
 	// What differs: one run made both, with two steps; their parameters differ.
 	const differs = page.getByTestId('compare-differs');
@@ -316,7 +324,13 @@ test('a person opens a comparison from the history, with no agent; the addresses
 	await show(page, 'history');
 	const table = page.getByTestId('history-comparisons');
 	await expect(table.getByTestId('comparisons-none')).toBeVisible();
-	await table.getByTestId('new-comparison-button').click();
+	// The form opens, and Cancel gives the focus back to its button.
+	const fresh = table.getByTestId('new-comparison-button');
+	await fresh.click();
+	await page.getByTestId('new-comparison-cancel').click();
+	await expect(page.getByTestId('new-comparison')).toHaveCount(0);
+	await expect(fresh).toBeFocused();
+	await fresh.click();
 	const form = page.getByTestId('new-comparison');
 	const start = form.getByTestId('new-comparison-start');
 	await expect(start).toBeDisabled();

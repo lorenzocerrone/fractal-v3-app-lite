@@ -124,11 +124,12 @@ function parameterRows(changes, steps) {
  * What differs between the two sides of a comparison (board R): each side is a node,
  * a node says the run that made it, and a run holds its workflow. `sides`: the two
  * sides, A then B, each { letter, run, step, workflow } (`madeOf`, and the workflow
- * of the run, null while the page reads it).
+ * of the run: null while the page reads it, false when it could not).
  *
  * The answer: { state, missing, rows, more, sameRun }.
- * - `state`: 'no-run' when a side has no run (`missing`: their letters), 'reading'
- *   while a workflow is not read, else 'ready'.
+ * - `state`: 'no-run' when a side has no run (`missing`: their letters), 'unread'
+ *   when the workflow of a run could not be read (`missing` too), 'reading' while a
+ *   workflow is not read, else 'ready'.
  * - `rows`: one for each parameter that differs, by `diff.js`: { steps, parameter, a,
  *   b }, `steps` the step of the row in each workflow ({ id, name, index }, one when
  *   it is one step). When two steps made the two sides, their parameters are compared
@@ -139,6 +140,8 @@ function parameterRows(changes, steps) {
 export function differs(sides) {
 	const missing = sides.filter((side) => !side.run).map((side) => side.letter);
 	if (missing.length) return { state: 'no-run', missing, rows: [], more: 0, sameRun: false };
+	const unread = sides.filter((side) => side.workflow === false).map((side) => side.letter);
+	if (unread.length) return { state: 'unread', missing: unread, rows: [], more: 0, sameRun: false };
 	if (sides.some((side) => !side.workflow)) return { state: 'reading', missing: [], rows: [], more: 0, sameRun: false };
 	const [a, b] = sides.map((side) => ({ ...side, workflow: normal(side.workflow) }));
 	const stepOf = (side, id) => {
@@ -164,6 +167,19 @@ export function differs(sides) {
 	return { state: 'ready', missing: [], rows, more, sameRun: a.run === b.run };
 }
 
-/** The values of the rows of `differs` for one side (`a` or `b`), for the head of
- * that side: [{ parameter, value }], at most `count`. */
-export const valuesOf = (rows, key, count = 2) => rows.slice(0, count).map((row) => ({ parameter: row.parameter, value: row[key] }));
+/**
+ * The values of the rows of `differs` for one side (`a` or `b`), for the head of that
+ * side: [{ parameter, value }], at most `count`, one for each name of a parameter.
+ * Where two rows have the same name, the row of `step`, the step that made the side.
+ */
+export function valuesOf(rows, key, step = null, count = 2) {
+	const mine = (row) => row.steps.some((one) => one.id === step);
+	const ordered = [...rows.filter(mine), ...rows.filter((row) => !mine(row))];
+	const found = [];
+	for (const row of ordered) {
+		if (found.length >= count) break;
+		if (found.some((one) => one.parameter === row.parameter)) continue;
+		found.push({ parameter: row.parameter, value: row[key] });
+	}
+	return found;
+}

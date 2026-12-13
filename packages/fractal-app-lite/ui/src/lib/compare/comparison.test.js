@@ -132,8 +132,8 @@ test('what differs between A and B: the parameters of the workflows of the two r
 	assert.deepEqual(found.rows, [{ steps: [{ id: 'segment', name: 'Segment', index: 1 }], parameter: 'threshold', a: '1200', b: '1000' }]);
 	assert.equal(found.more, 0);
 	assert.equal(found.sameRun, false);
-	assert.deepEqual(valuesOf(found.rows, 'a'), [{ parameter: 'threshold', value: '1200' }]);
-	assert.deepEqual(valuesOf(found.rows, 'b'), [{ parameter: 'threshold', value: '1000' }]);
+	assert.deepEqual(valuesOf(found.rows, 'a', 'segment'), [{ parameter: 'threshold', value: '1200' }]);
+	assert.deepEqual(valuesOf(found.rows, 'b', 'segment'), [{ parameter: 'threshold', value: '1000' }]);
 
 	// What is not a parameter counts as more: a step that B added, an input.
 	const more = workflow(step('convert', { level: 1 }), step('segment', { threshold: 1000, label_name: 'nuclei' }, { temporary: true }), step('measure', {}));
@@ -178,7 +178,29 @@ test('what differs: a side that no run made says so, and a workflow that is not 
 	});
 	assert.deepEqual(differs([{ letter: 'A', run: null }, { letter: 'B', run: null }]).missing, ['A', 'B']);
 	assert.equal(differs([{ letter: 'A', run: 'r1', workflow: flow }, { letter: 'B', run: 'r2', workflow: null }]).state, 'reading');
+	// A workflow that the page could not read: the box says so.
+	const unread = differs([{ letter: 'A', run: 'r1', workflow: false }, { letter: 'B', run: 'r2', workflow: null }]);
+	assert.deepEqual([unread.state, unread.missing, unread.rows], ['unread', ['A'], []]);
 	// The same workflow: no row.
 	const same = differs([{ letter: 'A', run: 'r1', step: 'segment', workflow: flow }, { letter: 'B', run: 'r2', step: 'segment', workflow: flow }]);
 	assert.deepEqual([same.state, same.rows, same.more], ['ready', [], 0]);
+});
+
+test('the values of the head of a side: one for each parameter, the row of its own step first', () => {
+	const rows = [
+		{ steps: [{ id: 'trial_a' }, { id: 'trial_b' }], parameter: 'threshold', a: '0.3', b: '0.7' },
+		{ steps: [{ id: 'convert' }], parameter: 'level', a: '0', b: '1' },
+		{ steps: [{ id: 'segment' }], parameter: 'threshold', a: '1', b: '2' }
+	];
+	// Two steps differ on the same parameter: one value of it, of the step of the side.
+	assert.deepEqual(valuesOf(rows, 'a', 'segment'), [
+		{ parameter: 'threshold', value: '1' },
+		{ parameter: 'level', value: '0' }
+	]);
+	assert.deepEqual(valuesOf(rows, 'b', 'trial_b'), [
+		{ parameter: 'threshold', value: '0.7' },
+		{ parameter: 'level', value: '1' }
+	]);
+	assert.deepEqual(valuesOf(rows, 'a', null, 1), [{ parameter: 'threshold', value: '0.3' }]);
+	assert.deepEqual(valuesOf([], 'a', 'segment'), []);
 });

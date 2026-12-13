@@ -113,7 +113,7 @@
 		<span class="muted">{RUNS.noRun}</span>
 	{/if}
 	<span class="grow"></span>
-	<CompareOffer />
+	<CompareOffer onsay={(text) => (said = text)} />
 	{#if offered}
 		<button
 			class="link"

@@ -169,6 +169,29 @@
 	});
 	const free = () => (held = null);
 
+	// A comparison that comes to the centre: the nodes above its two labels open, and
+	// the tree scrolls to A, one time. Then the tree is the person's again.
+	const sides = $derived(
+		[...lettered.keys()]
+			.map((path) => data.nodes.find((one) => one.path === path && !one.id) ?? data.nodes.find((one) => one.path === path))
+			.filter(Boolean)
+			.map(nodeKey)
+			.filter((key) => tree.byKey.has(key))
+	);
+	let shownComparison = null;
+	$effect(() => {
+		const id = centre.kind === 'comparison' ? centre.id : null;
+		const keys = sides;
+		untrack(() => {
+			if (!id) shownComparison = null;
+			if (!id || id === shownComparison || !keys.length) return;
+			shownComparison = id;
+			const closed = keys.flatMap((key) => above(tree, key)).filter((one) => collapsed.has(one));
+			if (closed.length) collapsed = new Set([...collapsed].filter((one) => !closed.includes(one)));
+			held = keys[0];
+		});
+	});
+
 	function toggle(key) {
 		const next = new Set(collapsed);
 		if (next.has(key)) next.delete(key);
