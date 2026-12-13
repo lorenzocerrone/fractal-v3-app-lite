@@ -1,6 +1,7 @@
 <script>
-	// The dataset of the project: its nodes as a tree or as the wells of a plate, a
-	// lens that marks the nodes of one question, and the record of one node. The tree
+	// The dataset of the project: its nodes as a tree or as the wells of a plate, and
+	// a lens that marks the nodes of one question. A node that the person chooses goes
+	// to the centre, with its record (`centre/NodeView.svelte`). The tree
 	// holds each node that exists and, with a lens, the nodes that the next run
 	// creates. The icon of a node says its type, in the colour of the step that made
 	// it: faint for a node whose data a clear removed, dashed for a node that does not
@@ -15,19 +16,19 @@
 	import { history } from '../stores/runs.svelte.js';
 	import { selection, select, inCentre, related } from '../stores/selection.svelte.js';
 	import { flow } from '../stores/workflow.svelte.js';
-	import { lensOf, ghostOf } from './lens.js';
+	import { lensOf } from './lens.js';
 	import { treeOf, rowsOf, above, windowOf } from './rows.js';
-	import NodeDetail from './NodeDetail.svelte';
 	import NodeDot from './NodeDot.svelte';
 	import PlateView from '../plate/PlateView.svelte';
 	import { planTotals } from '../run/runButton.js';
-	import { Segmented, NodeIcon, stepColour, stateColours } from '../ui/index.js';
+	import { Segmented, stepColour, stateColours } from '../ui/index.js';
+	import { madeBy } from './made.js';
 	import { DATASET, FOOT, STATES } from '../words.js';
 
 	let { selected = null } = $props(); // the step or the scan in the editor
 
 	const ROW = 24; // the height of a row in pixels, as in the style below
-	const chosen = $derived(selection.node); // the key of the node in the detail
+	const chosen = $derived(selection.node); // the key of the node of the selection
 	// The row of the node in the centre, and the rows of the nodes related to it (the
 	// two sides of a comparison). Classes only: the look gives them a style.
 	const centre = $derived(inCentre(selected));
@@ -53,36 +54,22 @@
 	// A long tree draws the rows of its window only.
 	const shown = $derived(windowOf(rows.length, { top, height, row: ROW }));
 
-	// The node of the detail: a node of the tree, or a node that the next run creates
-	// and that the lens does not show.
-	const node = $derived.by(() => {
-		if (!chosen) return null;
-		const there = tree.byKey.get(chosen);
-		if (there) return there;
-		const coming = (flow.preview?.new || []).find((one) => nodeKey(one) === chosen);
-		return coming ? ghostOf(coming) : null;
-	});
-
-	// The colour of the step that made a node: its owner, when the owner is a step.
-	// The server names the owner of a node that the workflow requires now; a node that
-	// the next run makes again has none, and its task tells the step, when one step
-	// of the workflow has that task (as the engine reads it). A scan, or no step: the
+	// The colour of the step that made a node (`made.js`). A scan, or no step: the
 	// grey of a scan, the colour of the icon.
-	const places = $derived(new Map((flow.draft?.steps || []).map((step, index) => [step.id, index])));
-	const byTask = $derived.by(() => {
-		const found = new Map();
-		(flow.draft?.steps || []).forEach((step, index) => {
-			const key = `${step.task?.package} ${step.task?.name}`;
-			found.set(key, [...(found.get(key) || []), index]);
-		});
-		return found;
-	});
 	function colourOf(node) {
-		if (places.has(node.owner)) return stepColour(places.get(node.owner));
-		const task = node.provenance?.task;
-		const steps = task ? byTask.get(`${task.package} ${task.name}`) : null;
-		return steps?.length === 1 ? stepColour(steps[0]) : undefined;
+		const at = madeBy(node, flow.draft?.steps || []);
+		return at < 0 ? undefined : stepColour(at);
 	}
+
+	// A node goes to the centre: a click on its row or on its well, the keys.
+	const show = (key) => select({ node: key, show: 'node' });
+
+	// An address that names a node and nothing else for the centre shows the node: a
+	// link from another page, or the record of before. An address that names a step
+	// shows the step.
+	$effect(() => {
+		if (selection.node && !selection.show && !selection.step) untrack(() => select({ show: 'node' }, { replace: true }));
+	});
 
 	// The mark of the lens on a row: a small box in the colour of the state that it
 	// says (or of the lens: blue, and green for what a step made), and its words.
@@ -137,7 +124,7 @@
 	function openWell(key) {
 		if (collapsed.has(key)) collapsed = new Set([...collapsed].filter((one) => one !== key));
 		set('datasetView', 'tree');
-		select({ node: key });
+		show(key);
 	}
 
 	// A large dataset opens with its wells closed, one time.
@@ -193,7 +180,7 @@
 		if (event.target !== box) return;
 		const at = rows.findIndex((row) => row.key === chosen);
 		const row = rows[at];
-		const go = (index) => rows[index] && select({ node: rows[index].key });
+		const go = (index) => rows[index] && show(rows[index].key);
 		if (event.key === 'ArrowDown') go(at + 1);
 		else if (event.key === 'ArrowUp') go(Math.max(at - 1, 0));
 		else if (event.key === 'Home') go(0);
@@ -203,8 +190,8 @@
 			else if (row.below) go(at + 1);
 		} else if (event.key === 'ArrowLeft' && row) {
 			if (row.below && !row.closed && !only) toggle(row.key);
-			else if (row.node.parent) select({ node: nodeKey(row.node.parent) });
-		} else if (event.key === 'Escape' && chosen) select({ node: null });
+			else if (row.node.parent) show(nodeKey(row.node.parent));
+		} else if (event.key === 'Escape' && chosen) select(selection.show === 'node' ? { node: null, show: null } : { node: null });
 		else return free(); // a key that scrolls, for example
 		event.preventDefault();
 	}
@@ -332,7 +319,7 @@
 					data-testid="tree-row"
 					data-key={row.key}
 					data-mark={row.mark ? (row.mark.state ?? row.mark.text) : null}
-					onclick={() => (select({ node: row.key }), box.focus())}
+					onclick={() => (show(row.key), box.focus())}
 				>
 					<!-- The guides of the depth: one line for each node above. -->
 					<span class="guides" aria-hidden="true">{#each { length: row.depth } as _}<span></span>{/each}</span>
@@ -375,20 +362,6 @@
 		{/if}
 	</div>
 
-	<aside class="side" data-testid="node-detail">
-		{#if node}
-			{#key chosen}
-				<NodeDetail {node} mark={found.marks.get(chosen) ?? null} has={(key) => tree.byKey.has(key)} />
-			{/key}
-		{:else if chosen}
-			<p class="empty">{DATASET.missing}: {chosen.replace(/\|$/, '').replace('|', ' · ')}</p>
-		{:else}
-			<div class="empty pick" title={DATASET.selectHint}>
-				<NodeIcon type="other" size={18} />
-				<span>{DATASET.selectItem}</span>
-			</div>
-		{/if}
-	</aside>
 </div>
 
 <style>
@@ -572,15 +545,6 @@
 		font-size: var(--text-sm);
 		color: var(--muted);
 	}
-	/* The record of the node: its head stays, and its facts scroll below it. */
-	.side {
-		flex: none;
-		max-height: 50%;
-		display: flex;
-		flex-direction: column;
-		overflow: auto;
-		border-top: 1px solid var(--line);
-	}
 	.empty {
 		margin: 0;
 		padding: 14px 16px;
@@ -588,11 +552,5 @@
 		text-wrap: balance;
 		color: var(--muted);
 		font-size: 12px;
-	}
-	.empty.pick {
-		display: flex;
-		flex-direction: column;
-		align-items: center;
-		gap: 6px;
 	}
 </style>
