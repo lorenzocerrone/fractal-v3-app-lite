@@ -408,8 +408,10 @@ test('the graph moves and zooms in its window: the controls, the keys, the wheel
 	const room = await window.boundingBox();
 	const box = await card('segment').boundingBox();
 	const before = await placeOf();
-	const [px, py] = [box.x - room.x + 30, box.y - room.y + 20];
-	await page.mouse.move(room.x + px, room.y + py);
+	// The pointer on a whole pixel: the event of a wheel may carry its place rounded.
+	const [x, y] = [Math.round(box.x + 30), Math.round(box.y + 20)];
+	const [px, py] = [x - room.x, y - room.y];
+	await page.mouse.move(x, y);
 	await page.mouse.wheel(0, 120);
 	await expect.poll(zoom).toBeLessThan(fitted);
 	const after = await placeOf();
