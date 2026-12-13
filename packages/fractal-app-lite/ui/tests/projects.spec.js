@@ -109,7 +109,7 @@ test('a project from a folder to its removal', async ({ page, request }, info) =
 	// The last run of a project is a link from the list to the run.
 	await page.goto('/projects');
 	await row(page, 'source').getByRole('link', { name: /Run 1/ }).click();
-	await expect(page).toHaveURL(/\/projects\/source\?run=/);
+	await expect(page).toHaveURL(/\/projects\/source\?show=run&run=/);
 	await expect(runDetail(page)).toContainText('Run 1');
 
 	// A removed project leaves its folder as it is.
@@ -155,9 +155,9 @@ test('a run of another project is in view from every page', async ({ page, reque
 	const line = panel.getByRole('link', { name: /watched/ }).first();
 	await expect(line.locator('[data-state="complete"]')).toContainText('Run 1');
 	await line.click();
-	await expect(page).toHaveURL(new RegExp(`/projects/watched\\?run=${run}$`));
+	await expect(page).toHaveURL(new RegExp(`/projects/watched\\?show=run&run=${run}$`));
 	await expect(panel).toHaveCount(0);
-	await expect(page.getByTestId('drawer')).toHaveAttribute('data-open', 'true');
+	await expect(page.getByTestId('centre')).toHaveAttribute('data-show', 'run');
 	await expect(runDetail(page)).toContainText('Run 1');
 });
 

@@ -12,13 +12,13 @@ test('the workflow of a run, what changed since, and the way back', async ({ pag
 	await finishRun(api, NAME);
 	await openProject(page, NAME);
 
-	// The bar of the runs says what the next run does and how the last run ended,
-	// with the drawer folded. Each word is a tab.
+	// The status line of the runs says what the next run does and how the last run
+	// ended, and offers the history.
 	const bar = page.getByTestId('run-status');
-	await expect(bar.getByTestId('tab-plan')).toHaveAttribute('data-kind', 'nothing');
-	await expect(bar.getByTestId('tab-run')).toContainText('Run 1');
-	await expect(bar.getByTestId('tab-run').locator('[data-state="complete"]')).toBeVisible();
-	await expect(bar.getByTestId('tab-history')).toHaveText('History · 1');
+	await expect(bar).toHaveAttribute('data-kind', 'nothing');
+	await expect(bar.getByTestId('status-run')).toContainText('Run 1');
+	await expect(bar.getByTestId('status-run')).toHaveAttribute('data-state', 'complete');
+	await expect(bar.getByTestId('status-history')).toHaveAttribute('data-count', '1');
 
 	// The run: its workflow is the workflow now.
 	await show(page, 'run');
@@ -53,6 +53,7 @@ test('the workflow of a run, what changed since, and the way back', async ({ pag
 	await expect(group('overwrite')).toHaveAttribute('data-count', '6');
 	await planRow(page, 'segment').click();
 	await expect(page).toHaveURL(/step=segment/);
+	await show(page, 'plan');
 	await page.getByTestId('plan').getByRole('button', { name: 'Show these nodes in the dataset' }).click();
 	await expectLens(page, 'next');
 	await expect(page.getByTestId('lens-only')).toBeChecked();
@@ -80,7 +81,7 @@ test('the workflow of a run, what changed since, and the way back', async ({ pag
 			return [flow.steps.length, flow.steps[1].parameters.threshold];
 		})
 		.toEqual([4, 0.5]);
-	await expect(page.getByTestId('tab-plan')).toHaveAttribute('data-kind', 'nothing');
+	await expect(page.getByTestId('run-status')).toHaveAttribute('data-kind', 'nothing');
 	await page.getByRole('button', { name: 'undo', exact: true }).click();
 	await expect(page.getByTestId('run-workflow-changes')).toContainText('2 changes since');
 	await expect.poll(async () => (await stored(request)).steps.length).toBe(3);
@@ -121,15 +122,15 @@ test('the workflow of a run, what changed since, and the way back', async ({ pag
 	await expect(rows).toHaveCount(2);
 	await expect(rows.nth(1)).toHaveClass(/chosen/);
 	await rows.first().click();
-	await expect(page.getByTestId('drawer')).toHaveAttribute('data-tab', 'run');
+	await expect(page.getByTestId('centre')).toHaveAttribute('data-show', 'run');
 	await expect(runDetail(page).getByRole('heading', { name: 'Run 2' })).toBeVisible();
 
 	// A job of the run shows its log, and the log names its step and its node.
 	await jobs(page).locator('tbody tr').first().getByRole('button', { name: 'log' }).click();
-	await expect(page.getByTestId('drawer')).toHaveAttribute('data-tab', 'log');
+	await expect(page.getByTestId('centre')).toHaveAttribute('data-show', 'run');
 	await expect(page.getByTestId('log')).toBeVisible();
 	await expect(page).toHaveURL(/job=/);
 	await page.getByRole('button', { name: 'Close', exact: true }).click();
-	await expect(page.getByTestId('drawer')).toHaveAttribute('data-tab', 'run');
+	await expect(page.getByTestId('centre')).toHaveAttribute('data-show', 'run');
 	await expect(page).not.toHaveURL(/job=/);
 });

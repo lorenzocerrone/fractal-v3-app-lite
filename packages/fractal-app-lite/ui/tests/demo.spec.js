@@ -20,7 +20,6 @@ test('the demo story', async ({ page }) => {
 	await expect(page).toHaveURL(/\/projects\/demo(-\d+)?$/);
 
 	// The scan: the page asks for it before the first run.
-	await show(page, 'run');
 	const scanNow = page.getByTestId('scan-now');
 	await expect
 		.poll(async () => (await scanNow.isVisible()) || (await runButton(page).isEnabled()))
@@ -35,7 +34,7 @@ test('the demo story', async ({ page }) => {
 	const runs = page.getByTestId('runs');
 	await expect(runs.locator('tbody tr').first().locator('[data-state="complete"]')).toBeVisible();
 	await show(page, 'plan');
-	await expect(page.getByTestId('tab-plan')).toHaveAttribute('data-kind', 'nothing');
+	await expect(page.getByTestId('run-status')).toHaveAttribute('data-kind', 'nothing');
 
 	// A new threshold: the plan shows jobs of the segmentation, and no convert.
 	await show(page, 'workflow');
@@ -56,5 +55,5 @@ test('the demo story', async ({ page }) => {
 	await expect(last.locator('td').first()).toHaveText('2');
 	await expect(last.locator('[data-state="complete"]')).toBeVisible();
 	await show(page, 'plan');
-	await expect(page.getByTestId('tab-plan')).toHaveAttribute('data-kind', 'nothing');
+	await expect(page.getByTestId('run-status')).toHaveAttribute('data-kind', 'nothing');
 });

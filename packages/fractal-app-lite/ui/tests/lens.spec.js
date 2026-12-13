@@ -53,8 +53,7 @@ test('the tree shows what the next run does, and a node leads to its step and it
 	await expect(detail(page).getByTestId('node-step')).toHaveText('segment');
 	await detail(page).getByTestId('node-run').click();
 	await expect(page).toHaveURL(/run=[0-9a-f-]+&job=[0-9a-f-]+/);
-	await expect(page.getByTestId('drawer')).toHaveAttribute('data-open', 'true');
-	await expect(page.getByTestId('drawer')).toHaveAttribute('data-tab', 'log');
+	await expect(page.getByTestId('centre')).toHaveAttribute('data-show', 'run');
 	await expect(page.getByTestId('log')).toBeVisible();
 
 	// What the step made: its nodes, each with its output. The owner of a node comes

@@ -133,23 +133,29 @@ export async function openProject(page, name) {
 }
 
 // The workspace of a project holds the workflow, the dataset and the runs in one
-// page. The runs are in a drawer that folds.
+// page. The centre shows one thing at a time; the status line of the runs is at the
+// bottom, always on the page.
 
 /**
- * Show a part of the workspace: 'workflow' folds the drawer of the runs; 'plan',
- * 'run', 'log' and 'history' open it on that tab. A test says what it wants to see,
- * and this helper knows where the page has it: the drawer today, the centre later.
+ * Show a part of the workspace in the centre: 'workflow' and 'plan' the workflow
+ * with the plan of the next run; 'run' and 'log' the run of the page with its jobs
+ * and the log of its job (the run of the status line, when the centre shows no run);
+ * 'history' every run. A test says what it wants to see, and this helper knows where
+ * the page has it.
  */
 export async function show(page, kind) {
-	const drawer = page.getByTestId('drawer');
-	if (kind === 'workflow') {
-		if ((await drawer.getAttribute('data-open')) === 'true') await page.getByTestId('drawer-toggle').click();
-		await expect(drawer).toHaveAttribute('data-open', 'false');
+	const centre = page.getByTestId('centre');
+	if (kind === 'workflow' || kind === 'plan') {
+		await openWorkflow(page);
 		return;
 	}
-	await page.getByTestId(`tab-${kind}`).click();
-	await expect(drawer).toHaveAttribute('data-open', 'true');
-	await expect(drawer).toHaveAttribute('data-tab', kind);
+	if (kind === 'history') {
+		await page.getByTestId('status-history').click();
+		await expect(centre).toHaveAttribute('data-show', 'history');
+		return;
+	}
+	if ((await centre.getAttribute('data-show')) !== 'run') await page.getByTestId('status-run').click();
+	await expect(centre).toHaveAttribute('data-show', 'run');
 }
 
 export const showDataset = (page) => expect(page.getByTestId('dataset')).toBeVisible();
