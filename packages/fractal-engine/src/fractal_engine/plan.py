@@ -75,9 +75,7 @@ class JobReason:
     are a job that failed and the jobs after it: they have no record.
 
     The job of a record answers for one job only: first for a job whose nodes of
-    now are at the places of its nodes. A job whose nodes have places, and that
-    finds no job of before at one of them, is ``new``: a step that has the task of
-    another step and writes elsewhere did not run, even when the other one changed.
+    now are at the places of its nodes.
 
     ``nodes``: the nodes of the job before, which the run replaces (for ``again``,
     the nodes of the job itself). ``task``: the version before and now, when it
@@ -686,8 +684,8 @@ class Analysis:
         # order of the workflow when two are as near.
         given: dict[str, JobReason] = {}
         used: set[str] = set()
-        for score, reason, job, before in sorted(pairs, key=lambda pair: pair[0]):
-            if job in given or before in used or (score[0] == 0 and self.outputs[job]):
+        for _, reason, job, before in sorted(pairs, key=lambda pair: pair[0]):
+            if job in given or before in used:
                 continue
             given[job] = reason
             used.add(before)

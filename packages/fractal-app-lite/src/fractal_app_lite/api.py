@@ -378,7 +378,7 @@ def create_app(application: Application | None = None) -> FastAPI:
             readable[step.id] = readable_names(task) if task else []
         effect = core.effect(analysis, record.ome_zarr_version) if body and body.new else {}
         if body and body.reasons_of is not None:
-            effect = effect | {"reasons_of": core.reasons_of(analysis, body.reasons_of)}
+            effect = effect | {"reasons_of": core._reasons_of_node(analysis, body.reasons_of)}
         return effect | {
             "check": core.check(dataset, draft),
             "preview": _json(found),

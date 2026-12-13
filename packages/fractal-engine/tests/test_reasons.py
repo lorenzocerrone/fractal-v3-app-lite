@@ -102,6 +102,19 @@ def test_a_new_step_with_the_task_of_a_step_that_changed_is_new():
     assert new.kind == "new" and new.nodes == () and new.parameters == []
 
 
+def test_a_parameter_that_moves_the_output_is_a_change():
+    # The label has a new name, at a new place: the job of before is still the one
+    # of the step.
+    world = World(rows="A", columns=[1], fields=1)
+    world.run(workflow())
+    flow = workflow().model_dump(mode="json", by_alias=True)
+    flow["steps"][1]["parameters"] = {"label_name": "cells", "threshold": 0.5}
+    (reason,) = by_step(world.analysis(Workflow.model_validate(flow)).reasons())["segment"]
+    assert reason.kind == "changed"
+    assert [node.path for node in reason.nodes] == ["plate.zarr/A/1/0/labels/nuclei"]
+    assert reason.parameters == [{"name": "label_name", "before": "nuclei", "now": "cells"}]
+
+
 def test_a_value_is_compared_as_the_hash_reads_it():
     # True == 1 in Python, and not in the hash of a job.
     world = World(rows="A", columns=[1], fields=1)
@@ -121,6 +134,6 @@ def test_the_data_of_a_temporary_step_made_again():
     assert set(found) == {"measure", "well_table"}
     assert {one.kind for one in found["measure"]} == {"again"}
     assert found["measure"][0].nodes[0].path.endswith("/tables/nuclei")
-    # Its new name puts the table of the well at a new place: no job of before is
-    # there, so the job is new.
-    assert {one.kind for one in found["well_table"]} == {"new"}
+    assert found["well_table"][0].parameters == [
+        {"name": "table_name", "before": "well", "now": "summary"}
+    ]

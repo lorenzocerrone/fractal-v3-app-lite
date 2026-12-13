@@ -433,3 +433,18 @@ def test_the_reason_of_one_node_has_no_limit(client, app, disk, monkeypatch):
     body = {"workflow": draft, "reasons_of": {"path": "plate.zarr"}}
     answer = client.post(f"/api/datasets/{NAME}/preview", json=body).json()
     assert answer["reasons_of"] == [] and "reasons" not in answer
+
+
+def test_the_reason_of_a_label_that_a_new_name_replaces(client, app, disk):
+    """``label_name`` nuclei -> cells: the run deletes the old label, and the reason
+    of the old label is the change of the name."""
+    run(disk, document(world.workflow()))
+    parameters = {"label_name": "cells", "threshold": 0.5}
+    draft = document(world.workflow(), segment={"parameters": parameters})
+    label = f"{IMAGE}/labels/nuclei"
+    app.sync(NAME)
+    body = {"workflow": draft, "reasons_of": {"path": label, "id": None}}
+    (reason,) = client.post(f"/api/datasets/{NAME}/preview", json=body).json()["reasons_of"]
+    assert reason["step"] == "segment" and reason["kind"] == "changed"
+    assert reason["nodes"] == [{"path": label, "id": None}]
+    assert reason["parameters"] == [{"name": "label_name", "before": "nuclei", "now": "cells"}]
