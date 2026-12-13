@@ -73,7 +73,7 @@
 					temporary: Boolean(steps.get(id)?.step.temporary),
 					task: nodeTask(id),
 					preview: ended ? null : preview,
-					state: scan ? null : ended ? (now?.failed ? 'failed' : now?.total || now?.exist ? 'exists' : null) : cardState(progress.active, now, preview),
+					state: scan ? null : ended ? (now?.failed ? 'failed' : (now?.total ? now.done >= now.total : now?.exist) ? 'exists' : null) : cardState(progress.active, now, preview),
 					now,
 					running,
 					ended,
