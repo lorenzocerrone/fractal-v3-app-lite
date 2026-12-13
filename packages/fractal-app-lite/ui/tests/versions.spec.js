@@ -102,7 +102,7 @@ test('a person and an agent save versions, each says what changed since, and a r
 	await expect(view).toHaveAttribute('data-count', '1');
 
 	// The history lists both, and the version of the agent is the same as now again.
-	await page.goBack();
+	await view.getByTestId('changes-history').click();
 	await expect(page.getByTestId('centre')).toHaveAttribute('data-show', 'history');
 	await expect(list(page).getByTestId('history-row')).toHaveCount(2);
 	await expect(theirs).toHaveAttribute('data-against', '0');
