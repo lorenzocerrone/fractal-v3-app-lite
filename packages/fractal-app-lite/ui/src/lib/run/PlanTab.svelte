@@ -1,6 +1,6 @@
 <script>
-	// The next run, before it starts: what a run request would do for each step, with
-	// the time of its jobs, the nodes that it removes or creates again, and each reason
+	// The next run, before it starts: what a run request would do for each step, why,
+	// with the time of its jobs, the nodes that it removes or creates again, and each reason
 	// why it is refused. While a run goes on, a label says that the plan moves with it.
 	// It is in the centre with the workflow, and in the drawer of the runs.
 	import { lens, look } from '../stores/lens.svelte.js';
@@ -11,14 +11,16 @@
 	import { stepColourOf } from '../ui/index.js';
 	import { lastRun } from './lastRun.svelte.js';
 	import LinkButton from './LinkButton.svelte';
+	import { why } from './reasons.js';
 	import { GROUPS, planTotals, fates } from './runButton.js';
 	import { timeOf, duration } from './times.js';
-	import { STATES, RUNS, RUN_EXTRA, WORKFLOW_VIEW, countsOf, where } from '../words.js';
+	import { STATES, RUNS, RUN_EXTRA, WORKFLOW_VIEW, REASONS, countsOf, where } from '../words.js';
 
 	// `errors`: say the error of the workflow; the centre says it above the view.
 	let { errors = true } = $props();
 
 	let shown = $state({}); // the groups of nodes that are open
+	let opened = $state({}); // the steps whose reasons are all in view, by their id
 	// The columns of the counts, in the order that they had: to run, exist, queued.
 	const PLAN_COUNTS = countsOf('jobs', 'exist', 'waiting', 'blocked', 'refused');
 
@@ -35,6 +37,14 @@
 	// The time of the jobs of a step in the next run, from the last run: in seconds,
 	// or null.
 	const timeOfStep = (step) => timeOf({ [step.step]: (step.jobs || 0) + (step.waiting || 0) }, lastRun.times);
+
+	// Why each step has jobs, from the reasons of the server, by the id of the step. A
+	// step names another by its name, as the list of the steps does.
+	const reasons = $derived(new Map((flow.preview?.step_reasons || []).map((one) => [one.step, one])));
+	const nameOf = (id) => {
+		const found = flow.draft?.steps.find((one) => one.id === id);
+		return found?.name || id;
+	};
 
 	function showInTree() {
 		look('next');
@@ -60,7 +70,7 @@
 			<table>
 				<thead>
 					<tr
-						><th>{RUNS.step}</th>{#each PLAN_COUNTS as one (one.key)}<th class="num" data-state={one.state} title={one.title}
+						><th>{RUNS.step}</th><th title={REASONS.whyTitle}>{REASONS.why}</th>{#each PLAN_COUNTS as one (one.key)}<th class="num" data-state={one.state} title={one.title}
 								>{STATES[one.state].label}</th
 							>{/each}<th
 							data-state="current"
@@ -71,12 +81,42 @@
 				<tbody>
 					{#each preview.steps as step}
 						{@const seconds = timeOfStep(step)}
+						{@const told = why(reasons.get(step.step), nameOf)}
+						{@const open = Boolean(opened[step.step])}
 						<tr class="pick" onclick={() => select({ step: step.step }, { link: true })} title="show the step in the editor">
 							<td class="step" style:--step={stepColourOf(flow.draft, step.step)}><span class="square" aria-hidden="true"></span><LinkButton
 									data-testid="plan-step"
 									title="show the step in the editor"
 									onclick={() => select({ step: step.step }, { link: true })}>{step.step}</LinkButton
 								></td>
+							<td class="why" data-testid="plan-why" data-more={told.more || null} title={told.title || null}>
+								<span class="unseen">{told.words}</span>
+								<span aria-hidden="true"
+									>{#each open ? told.parts : told.shown as part, index}{#if index}<span class="muted">{', '}</span>{/if}<span
+											data-testid="plan-why-part"
+											data-kind={part.kind}
+											data-name={part.name}
+											data-jobs={part.jobs}
+											>{part.text}{#if part.values}<span class="muted">{' · '}</span><span class="values"
+													>{open ? part.whole : part.values}</span
+												>{/if}{#if part.partial}<span class="muted">{` · ${REASONS.jobs(part.jobs)}`}</span>{/if}</span
+										>{/each}{#if open && reasons.get(step.step)?.more}<span class="muted"
+											>{`, ${REASONS.left(reasons.get(step.step).more)}`}</span
+										>{/if}</span
+								>
+								{#if told.more}
+									<button
+										class="quiet more"
+										data-testid="plan-why-more"
+										aria-expanded={open}
+										title={open ? REASONS.lessTitle : REASONS.moreTitle}
+										onclick={(event) => {
+											event.stopPropagation();
+											opened[step.step] = !open;
+										}}>{open ? REASONS.less : REASONS.more(told.more)}</button
+									>
+								{/if}
+							</td>
 							{#each PLAN_COUNTS as one (one.key)}<td class="num" data-state={one.state}>{step[one.key] || ''}</td>{/each}
 							<td class="ok" data-state="current">{step.closed ? RUNS.upToDate : ''}</td>
 							<td class="num" data-testid="plan-time" data-seconds={seconds === null ? null : Math.round(seconds)}>{duration(seconds)}</td>
@@ -209,6 +249,28 @@
 		font-variant-numeric: tabular-nums;
 	}
 	td.step {
+		white-space: nowrap;
+	}
+	/* The reasons of a step, short: the whole is in the title. */
+	td.why {
+		max-width: 360px;
+		color: var(--ink-2);
+	}
+	.values {
+		white-space: nowrap;
+	}
+	.why .more {
+		margin-left: 4px;
+		padding: 0 4px;
+		font-size: var(--text-sm);
+	}
+	/* Words for a reader of the screen only: the cell whole, values not cut. */
+	.unseen {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+		clip-path: inset(50%);
 		white-space: nowrap;
 	}
 	.square {

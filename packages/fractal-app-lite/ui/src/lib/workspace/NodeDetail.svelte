@@ -1,13 +1,21 @@
+<script module>
+	// The last reason that the server gave for one node, past the reasons of the
+	// preview: the view of a node that comes back to the centre does not ask again.
+	let remembered = null; // { key, reason }
+</script>
+
 <script>
 	// One node of the dataset in the centre (boards H, L, T5 and T6): its name and its
-	// state, the strip of its facts, its preview, what made it, its runs, and the rest
-	// of its record. Each name of a step, of a run and of a node is a link to it.
-	// "Made with / in the workflow now" is W1 of the plan of the centre pane; all the
-	// runs of the node are W3: until then the runs say the last one, which the record
-	// holds.
+	// state, the strip of its facts, its preview, what made it with its parameters then
+	// and in the workflow now, its runs, and the rest of its record. Each name of a
+	// step, of a run and of a node is a link to it. All the runs of the node are W3 of
+	// the plan of the centre pane: until then the runs say the last one, which the
+	// record holds.
+	import { untrack } from 'svelte';
+	import { api } from '../api.js';
 	import { deleteNodes, view } from '../stores/actions.js';
 	import { data } from '../stores/data.svelte.js';
-	import { page } from '../stores/page.svelte.js';
+	import { page, path } from '../stores/page.svelte.js';
 	import { nodeKey } from '../stores/query.js';
 	import { history } from '../stores/runs.svelte.js';
 	import { select, openRun } from '../stores/selection.svelte.js';
@@ -30,8 +38,9 @@
 	import Preview, { hasPreview } from '../preview/Preview.svelte';
 	import { StateChip, stepColour, stateColours } from '../ui/index.js';
 	import { TONE } from '../run/words.js';
-	import { NODE_RECORD as WORDS, NODE_VIEW, ACTIONS, FOOT, STATES, runStateOf, runStateLabel } from '../words.js';
+	import { NODE_RECORD as WORDS, NODE_VIEW, ACTIONS, FOOT, STATES, REASONS, runStateOf, runStateLabel } from '../words.js';
 	import { madeBy, inputsOf } from './made.js';
+	import { reasonOf, thenAndNow } from '../run/reasons.js';
 
 	// `node`: a node record, or a node that the next run creates (`ghost`). `marks`:
 	// what the next run does to each node, by its key (`lensOf` of the lens "next").
@@ -126,6 +135,38 @@
 		given && typeof given === 'object' && !Array.isArray(given) ? Object.entries(given) : null
 	);
 	const plain = (value) => value === null || typeof value !== 'object';
+
+	// The parameters then and in the workflow now (boards H and T5). The server says
+	// what differs, for the job of the next run that replaces the node: the record
+	// holds the parameters with the defaults of the task, and the workflow holds them
+	// as written. The reasons of the preview stop at a number of jobs: past it, the
+	// page asks for the reason of this node alone, one time for the node as it is and
+	// the workflow as it is (a live update reads the preview again, with the same
+	// answer). A node that the next run keeps, of a step of the workflow, is made with
+	// the parameters of now.
+	let asked = $state(remembered); // { key, reason }: the reason of one node, for one workflow
+	const known = $derived(flow.preview && !flow.stale && Array.isArray(flow.preview.reasons) ? flow.preview : null);
+	const listed = $derived(known ? reasonOf(known.reasons, node) : null);
+	const ask = $derived(
+		Boolean(known && !listed && known.reasons_more > 0 && fate?.state === 'rerun' && !node.ghost && node.provenance)
+	);
+	const askKey = $derived(ask ? `${nodeKey(node)}|${node.hash ?? ''}|${JSON.stringify(flow.draft)}` : null);
+	$effect(() => {
+		const key = askKey;
+		if (key === null || untrack(() => asked?.key) === key) return;
+		const ref = untrack(() => ({ path: node.path, id: node.id ?? null }));
+		const workflow = untrack(() => $state.snapshot(flow.draft));
+		api
+			.post(path('/preview'), { workflow, reasons_of: ref })
+			.then((got) => (asked = remembered = { key, reason: got.reasons_of?.[0] ?? null }))
+			.catch(() => (asked = null));
+	});
+	const reason = $derived(listed ?? (asked && askKey !== null && asked.key === askKey ? asked.reason : null));
+	const current = $derived(Boolean(known && maker && !isScan && (!fate || fate.state === 'cleared')));
+	const thenNow = $derived(thenAndNow(given, reason, current));
+	const showNow = $derived(Boolean(parameters) && thenNow.now);
+	// The rows of the table: with no value of now, the ones of the record only.
+	const rows = $derived(showNow ? thenNow.rows : thenNow.rows.filter((one) => one.before !== undefined));
 	const madeHere = $derived(Boolean(makerName || node.job_mark || node.provenance));
 	const preview = $derived(hasPreview(node) && page.name);
 	const parentType = $derived(inside?.type ?? null);
@@ -316,22 +357,43 @@
 								{/if}
 							</div>
 						{/if}
-						{#if parameters?.length}
-							<table class="facts-table" data-testid="node-parameters">
+						{#if rows.length || (showNow && thenNow.task)}
+							<table class="facts-table" data-testid="node-parameters" data-now={showNow ? 'true' : null}>
 								<thead>
-									<tr><th>{NODE_VIEW.parameter}</th><th class="num">{run ? `${NODE_VIEW.run} ${run.number}` : WORDS.parameters}</th></tr>
+									<tr
+										><th>{NODE_VIEW.parameter}</th><th class="num">{run ? `${NODE_VIEW.run} ${run.number}` : WORDS.parameters}</th
+										>{#if showNow}<th class="num" title={REASONS.nowTitle}>{REASONS.now}</th>{/if}</tr
+									>
 								</thead>
 								<tbody>
-									{#each parameters as [name, value]}
-										<tr>
-											<td class="mono">{name}</td>
-											<td class="num">
-												{#if plain(value)}
-													<span class="mono">{JSON.stringify(value)}</span>
-												{:else}
-													<pre>{JSON.stringify(value, null, 1)}</pre>
-												{/if}
-											</td>
+									{#if showNow && thenNow.task}
+										<tr class="changed" data-testid="node-task" data-changed="true">
+											<td>{WORDS.task}<span class="unseen">{` ${REASONS.changedRow}`}</span></td>
+											<td class="num mono">{thenNow.task.before}</td>
+											<td class="num mono now">{thenNow.task.now}</td>
+										</tr>
+									{/if}
+									{#each rows as one (one.name)}
+										<tr
+											class:changed={showNow && one.changed}
+											data-testid="node-parameter"
+											data-name={one.name}
+											data-changed={showNow ? String(one.changed) : null}
+										>
+											<td class="mono"
+												>{one.name}{#if showNow && one.changed}<span class="unseen">{` ${REASONS.changedRow}`}</span>{/if}</td
+											>
+											{#each showNow ? [one.before, one.after] : [one.before] as value, side}
+												<td class="num" class:now={side === 1}>
+													{#if value === undefined}
+														<span class="muted">{REASONS.none}</span>
+													{:else if plain(value)}
+														<span class="mono">{JSON.stringify(value)}</span>
+													{:else}
+														<pre>{JSON.stringify(value, null, 1)}</pre>
+													{/if}
+												</td>
+											{/each}
 										</tr>
 									{/each}
 								</tbody>
@@ -633,9 +695,32 @@
 	.facts-table td {
 		overflow-wrap: anywhere;
 	}
-	/* An input that the next run makes again: the pale blue of what runs next. */
-	tr.again td {
+	/* An input that the next run makes again: the pale blue of what runs next. A
+	   parameter that changed since the node was made: the pale blue of a value that
+	   changed, with its value of now bold, as T5 draws it. */
+	tr.again td,
+	tr.changed td {
 		background: var(--accent-soft);
+	}
+	tr.changed td.now {
+		font-weight: var(--weight-bold);
+	}
+	/* Words for a reader of the screen only. */
+	.unseen {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+		clip-path: inset(50%);
+		white-space: nowrap;
+	}
+	/* The pale of the row goes a little past its words, which stay in line with the
+	   other rows. */
+	tr.changed td:first-child {
+		box-shadow: -6px 0 0 var(--accent-soft);
+	}
+	tr.changed td:last-child {
+		box-shadow: 6px 0 0 var(--accent-soft);
 	}
 	.runs th,
 	.runs td {
