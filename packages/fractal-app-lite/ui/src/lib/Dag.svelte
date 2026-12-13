@@ -15,7 +15,7 @@
 	// so a live update never lays it out again.
 	import { taskOf } from './stores/catalog.svelte.js';
 	import { flow, stepState, stepCounts } from './stores/workflow.svelte.js';
-	import { STATES, STEP_COUNTS, GRAPH, GRAPH_LOOK, SCAN, TEMPORARY, OUTLINE } from './words.js';
+	import { STATES, STEP_COUNTS, GRAPH, GRAPH_LOOK, SCAN, TEMPORARY, OUTLINE, CHANGES } from './words.js';
 	import { StateChip, stateColours, stepColour } from './ui/index.js';
 	import { graphShape, drawShape, endShape, cardState, cardLines, cardHeight } from './workflow/graph.js';
 	import { graphEdges, edgeKind, mainLink, linkProblem, worst, linkWords, lineage } from './workflow/edges.js';
@@ -24,7 +24,10 @@
 	// `workflow`: the workflow to draw. `progress`: a run, `{ active, steps }` of
 	// `runProgress`; with `ended`, a run that ended, whose cards say what it did (done
 	// of total, or the nodes that existed: `exist` in its step) and not the next run. `marks`: a mark by the id of a step, 'changed' or 'added'; null
-	// for a graph with no marks.
+	// for a graph with no marks. A graph with marks is a graph of the changes between
+	// two workflows (board T8): a mark can be `{ mark, count }` ("changed · 2"), a step
+	// with no mark says "same", a scan with no mark says what it says, and no card says
+	// the next run. `removed`: the steps that it does not draw, for its legend.
 	// `direction`: the way of the ranks; only 'down' is drawn for now. `selected`: the
 	// id of the scan or of the step in the editor. `onopen(step, argument)`: open the
 	// node argument of a step in the editor.
@@ -32,6 +35,7 @@
 		workflow,
 		progress = { active: false, steps: {} },
 		marks = null,
+		removed = 0,
 		direction = 'down',
 		selected = null,
 		onselect = () => {},
@@ -62,7 +66,10 @@
 			[...scans.keys(), ...steps.keys()].map((id) => {
 				const scan = scans.has(id);
 				const now = progress.steps?.[id] ?? null;
-				const preview = scan ? null : stepState(id);
+				// A graph of the changes can draw an old workflow: the preview of the draft
+				// is not of it.
+				const preview = scan || marks ? null : stepState(id);
+				const marked = marks?.[id] ?? null;
 				// During a run, a step of the run has the blue of what runs; else a step
 				// with jobs in the next run.
 				const running = Boolean(progress.active && now?.total);
@@ -79,7 +86,8 @@
 					ended,
 					counted: running || Boolean(ended && now?.total),
 					next: running || (!progress.active && !ended && (preview?.jobs || 0) > 0),
-					mark: scan || !marks ? null : (marks[id] ?? null)
+					mark: typeof marked === 'string' ? marked : (marked?.mark ?? (marks && !scan ? 'same' : null)),
+					markCount: marked?.count ?? null
 				};
 				const keys = STEP_COUNTS.map((one) => one.key);
 				return [id, { ...card, lines: cardLines({ ...card, running: card.counted || ended, scan, failed: now?.failed }, keys) }];
@@ -106,7 +114,7 @@
 			const counts = stepCounts(edge.to);
 			const main = mainLink(links);
 			const type = nodeTask(main.from)?.outputs?.[main.output]?.type ?? null;
-			const problem = worst(links.map((link) => linkProblem(link, counts, task?.secondary?.[link.argument])));
+			const problem = marks ? null : worst(links.map((link) => linkProblem(link, counts, task?.secondary?.[link.argument])));
 			const known = TYPES.includes(type) ? type : 'other';
 			return {
 				...edge,
@@ -257,7 +265,7 @@
 			class="card"
 			class:scan={node.scan}
 			class:next={node.next}
-			class:marked={node.mark}
+			class:marked={node.mark && node.mark !== 'same'}
 			class:open={selected === node.id}
 			class:temporary={node.temporary}
 			class:dim={dimNode(node.id)}
@@ -285,11 +293,13 @@
 			<span class="state">
 				{#if !node.task}
 					<span class="refuse">{OUTLINE.noTask}</span>
+				{:else if node.mark}
+					<span data-testid="dag-mark" data-count={node.markCount}
+						>{node.markCount ? CHANGES.changedCount(node.markCount) : (CHANGES.marks[node.mark] ?? node.mark)}</span
+					>
 				{:else if node.scan}
 					{#if notProbed(node.id)}<span class="warn" data-state="unscanned">{SCAN.unscanned.label}</span>
 					{:else}<span class="ok" data-state="scanned">{SCAN.scanned.label}</span>{/if}
-				{:else if node.mark}
-					<span data-testid="dag-mark">{GRAPH_LOOK.marks[node.mark] ?? node.mark}</span>
 				{:else if node.counted}
 					<span data-testid="dag-progress">{GRAPH_LOOK.done(node.now.done + node.now.failed, node.now.total)}</span>
 				{:else if node.ended}
@@ -315,7 +325,7 @@
 	{/each}
 </div>
 
-{#if nodes.length}<DagLegend active={progress.active} ended={Boolean(progress.ended)} />{/if}
+{#if nodes.length}<DagLegend active={progress.active} ended={Boolean(progress.ended)} changes={marks ? { removed } : null} />{/if}
 
 {#if tip && tipEdge}
 	<div class="tip" role="tooltip" style="left: {tip.x}px; top: {tip.y}px; transform: translate({tip.left ? 'calc(-100% - 14px)' : '14px'}, {tip.up

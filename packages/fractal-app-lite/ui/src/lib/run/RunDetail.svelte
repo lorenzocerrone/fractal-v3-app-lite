@@ -16,6 +16,8 @@
 	import { STATES, RUNS, RUN_STATES, RUN_VIEW, WORKFLOW_VIEW } from '../words.js';
 	import { EXPLORER_WINDOW, EXPLORER_FEATURES, explorerAddress, explorerResults, inWindow } from '../viewer/window.js';
 	import RunWorkflowDiff from './RunWorkflowDiff.svelte';
+	import LinkButton from './LinkButton.svelte';
+	import { showChanges, runVersion } from '../versions/versions.js';
 
 	let { run, children = null } = $props();
 
@@ -118,9 +120,9 @@
 			<span class="row">
 				<span class="label" data-testid="run-total" data-count={counts.total}>{WORKFLOW_VIEW.jobs(counts.total)}</span>
 				<span class="grow"></span>
-				{#if since}<span class="since" title={RUN_VIEW.sinceTitle} data-testid="run-since" data-count={since}
-						>{RUN_VIEW.since(since, run.number - 1)}</span
-					>{/if}
+				{#if since}<span class="since"><LinkButton title={RUN_VIEW.sinceTitle} data-testid="run-since" data-count={since} onclick={() => select(showChanges(runVersion(lastRun.run.run), runVersion(run.run)), { link: true })}
+						>{RUN_VIEW.since(since, run.number - 1)}</LinkButton
+					></span>{/if}
 			</span>
 			<span class="bar" aria-hidden="true">
 				<span class="done" style:width={part(counts.done)}></span><span class="running" style:width={part(counts.running)}></span><span
