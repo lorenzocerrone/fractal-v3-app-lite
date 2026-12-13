@@ -37,8 +37,10 @@
 		changes: { word: () => CHANGES.title, title: AGENT.changesTitle },
 		comparison: { word: () => ASKS.open, title: AGENT.comparisonTitle }
 	};
+	// The link leaves the list, which closes: the focus goes back to the button.
 	function go(link) {
 		open = false;
+		button?.focus();
 		if (link.show === 'run') openRun(link.id, { link: true });
 		else if (link.show === 'changes') select(showChanges(link.id), { link: true });
 		else if (link.show === 'comparison') select({ show: 'comparison', comparison: link.id }, { link: true });
@@ -47,6 +49,10 @@
 
 	function outside(event) {
 		if (open && root && !root.contains(event.target)) open = false;
+	}
+	// The focus left the list and the button (Tab): the list closes.
+	function left(event) {
+		if (open && root && !root.contains(event.relatedTarget)) open = false;
 	}
 	function escape(event) {
 		if (!open || event.key !== 'Escape') return;
@@ -58,7 +64,7 @@
 <svelte:window onclick={outside} onkeydown={escape} />
 
 {#if name && page.name}
-	<div class="agent" bind:this={root}>
+	<div class="agent" bind:this={root} onfocusout={left}>
 		<button
 			bind:this={button}
 			class="toggle"
@@ -110,22 +116,29 @@
 {/if}
 
 <style>
+	/* The button gives way in a narrow window: its words are cut, not the bar. */
 	.agent {
 		position: relative;
-		min-width: 0;
+		display: flex;
+		flex: 0 4 auto;
+		min-width: 150px;
 	}
 	/* The button of an agent: its violet, pale, with the mark. */
 	.toggle {
 		display: inline-flex;
 		align-items: center;
 		gap: 8px;
-		max-width: 340px;
+		max-width: min(340px, 100%);
+		min-width: 0;
 		height: 32px;
 		padding: 0 11px;
 		border: 1.5px solid var(--agent);
 		border-radius: var(--radius-sm);
 		background: var(--agent-soft);
 		color: var(--muted);
+	}
+	.toggle > :global(.agent-mark) {
+		flex: none;
 	}
 	.doing {
 		min-width: 0;

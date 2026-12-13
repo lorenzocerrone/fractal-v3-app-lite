@@ -68,6 +68,12 @@
 		background: var(--card);
 		border-bottom: 1px solid var(--line);
 	}
+	/* In a narrow window the name of the project and the button of an agent give
+	   way; the places of the application stay whole. */
+	.brand,
+	nav {
+		flex: none;
+	}
 	.history {
 		display: flex;
 		gap: 0;

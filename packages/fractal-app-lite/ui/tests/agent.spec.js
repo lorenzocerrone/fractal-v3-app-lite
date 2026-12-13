@@ -84,10 +84,17 @@ test('the button says what the agent does, and its list opens what it made', asy
 	await expect(lines.nth(1)).toHaveAttribute('data-action', 'version');
 	await lines.nth(0).getByTestId('agent-open').click();
 	await expect(list(page)).toHaveCount(0);
+	await expect(button(page)).toBeFocused();
 	await expect(centre(page)).toHaveAttribute('data-show', 'run');
 	await expect(page.getByTestId('run-view')).toHaveAttribute('data-run', run);
 	slow(false);
 	await expect(button(page)).toHaveAttribute('data-state', 'done');
+
+	// Tab out of the list closes it.
+	await button(page).click();
+	await expect(list(page)).toBeVisible();
+	for (let at = 0; at < 8; at++) await page.keyboard.press('Tab');
+	await expect(list(page)).toHaveCount(0);
 
 	// The version opens its changes.
 	await button(page).click();

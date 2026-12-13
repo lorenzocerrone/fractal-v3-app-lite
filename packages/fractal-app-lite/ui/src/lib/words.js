@@ -241,8 +241,6 @@ export const VERSIONS = {
 	saveIt: 'Save',
 	cancel: 'Cancel',
 	empty: 'No version yet. Save one before an experiment: to restore it is the way back.',
-	person: 'Person',
-	personTitle: 'A person saved it.',
 	agent: 'Agent',
 	agentTitle: (name) => `${name}, an agent, saved it.`,
 	run: 'Run',
