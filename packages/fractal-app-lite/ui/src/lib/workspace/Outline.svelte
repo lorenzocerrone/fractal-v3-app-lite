@@ -4,7 +4,7 @@
 	import { taskOf, allTasks } from '../stores/catalog.svelte.js';
 	import { layout, set, fold } from '../stores/layout.svelte.js';
 	import { history } from '../stores/runs.svelte.js';
-	import { select } from '../stores/selection.svelte.js';
+	import { select, inCentre, related } from '../stores/selection.svelte.js';
 	import { flow, stepState, edited } from '../stores/workflow.svelte.js';
 	import { newStep, newScan } from '../workflow/newStep.js';
 	import { tick } from 'svelte';
@@ -22,6 +22,12 @@
 	const VIEWS = Object.entries(OUTLINE.views).map(([value, one]) => ({ value, ...one }));
 
 	let { selected } = $props(); // the id of the scan or of the step in the editor
+
+	// The row of the step in the centre, and the rows of the steps related to it (the
+	// step that made the node in the centre). Classes only: the look gives them a style.
+	const centre = $derived(inCentre(selected));
+	const near = $derived(related(selected).steps);
+	const isCentre = (id) => centre.kind === 'step' && centre.id === id;
 
 	const tasks = $derived(allTasks('tasks'));
 	const scanTasks = $derived(allTasks('scan_tasks'));
@@ -110,6 +116,8 @@
 			<button
 				class="item"
 				class:on={selected === one.id}
+				class:in-centre={isCentre(one.id)}
+				class:centre-related={near.includes(one.id)}
 				aria-current={selected === one.id ? 'true' : undefined}
 				data-testid="outline-row"
 				data-step={one.id}
@@ -139,6 +147,8 @@
 			<button
 				class="item"
 				class:on={selected === step.id}
+				class:in-centre={isCentre(step.id)}
+				class:centre-related={near.includes(step.id)}
 				class:temporary={step.temporary}
 				aria-current={selected === step.id ? 'true' : undefined}
 				data-testid="outline-row"
