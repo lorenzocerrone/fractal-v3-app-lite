@@ -1,7 +1,7 @@
 // Run with `node --test` (pixi run -e app ui-unit).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { lines, previewWords, writeWords, authorName, nowOf } from './words.js';
+import { lines, previewWords, writeWords, authorName, nowOf, pastLines, merge } from './words.js';
 
 const claude = { kind: 'agent', name: 'Claude' };
 const step = (id, name, parameters = {}) => ({
@@ -77,7 +77,7 @@ test('the writes of one message are one line, and a write that changed nothing i
 test('a write with no entry is a line when an agent made it, and none for a person', () => {
 	const time = '2026-12-11T10:00:00+00:00';
 	const found = lines([], { before: EMPTY, after: ONE, author: claude, time });
-	assert.deepEqual(found, [{ action: 'write', author: 'Claude', time, text: 'added the step Segment nuclei', title: '', link: null }]);
+	assert.deepEqual(found, [{ action: 'write', author: 'Claude', time, text: 'added the step Segment nuclei', title: '', link: null, key: null }]);
 	assert.deepEqual(lines([], { before: EMPTY, after: ONE, author: { kind: 'person' }, time }), []);
 	assert.deepEqual(lines([], { before: EMPTY, after: ONE, author: null, time }), []);
 	assert.equal(authorName({ kind: 'person' }), 'Someone');
@@ -117,4 +117,84 @@ test('what an agent does now: a comparison of its own that waits, else a run of 
 		text: 'waits for your choice',
 		link: { show: 'comparison', id: 'c1' }
 	});
+});
+
+test('a line says what it is of: the run, the version, the comparison, the revision of a write', () => {
+	const change = { before: EMPTY, after: ONE, revision: '7', author: claude, time: null };
+	const found = lines(
+		[
+			entry('write', { revision: '6', changed: true }),
+			entry('write', { revision: '7', changed: true }),
+			entry('preview', { draft: false, jobs: 2, waiting: 0, blocked: 0, refused: 0 }),
+			entry('run', { run: 'abc', number: 3 }),
+			entry('version', { id: 'v1', name: 'before the trials' }),
+			entry('comparison', { id: 'c1', question: 'Which threshold?' })
+		],
+		change
+	);
+	// The writes of one message are one line, of the revision that the page read.
+	assert.deepEqual(found.map((one) => one.key), ['write:7', null, 'run:abc', 'version:v1', 'comparison:c1']);
+});
+
+const person = { kind: 'person' };
+const KEPT = {
+	runs: [
+		{ run: 'r2', number: 2, started: '2026-12-11T10:40:00+00:00', author: claude },
+		{ run: 'r1', number: 1, started: '2026-12-11T09:00:00+00:00', author: person }
+	],
+	versions: [
+		{ id: 'run-r2', name: 'run 2', time: '2026-12-11T10:40:00+00:00', author: { kind: 'run', name: 'run 2' } },
+		{ id: 'v2', name: 'mine', time: '2026-12-11T10:30:00+00:00', author: person },
+		{ id: 'v1', name: 'before the lower threshold', time: '2026-12-11T10:39:00+00:00', author: claude }
+	],
+	comparisons: [
+		{ id: 'c1', question: 'Which one?', author: person, state: 'chosen' },
+		{ id: 'c2', question: 'Which threshold?', author: claude, state: 'chosen' },
+		{ id: 'c3', question: 'And now?', author: claude, state: 'open' }
+	],
+	write: { revision: '9', author: claude, time: '2026-12-11T10:38:00+00:00' }
+};
+
+test('what the server keeps of an agent: its runs, its versions, its comparisons, its last write', () => {
+	const found = pastLines(KEPT);
+	assert.deepEqual(
+		found.map((one) => [one.key, one.text, one.link]),
+		[
+			['run:r2', 'started run 2', { show: 'run', id: 'r2', number: 2 }],
+			['version:v1', 'saved the version “before the lower threshold”', { show: 'changes', id: 'v1' }],
+			['comparison:c2', 'asks you to compare: Which threshold?', { show: 'comparison', id: 'c2' }],
+			['comparison:c3', 'asks you to compare: And now?', { show: 'comparison', id: 'c3' }],
+			['write:9', 'changed the workflow', null]
+		]
+	);
+	assert.ok(found.every((one) => one.author === 'Claude' && one.action));
+	// The server keeps no time of a comparison.
+	assert.equal(found[2].time, null);
+	assert.equal(found[0].time, '2026-12-11T10:40:00+00:00');
+	// A last write of a person is no line, and so is nothing.
+	assert.deepEqual(pastLines({ write: { revision: '9', author: person, time: null } }), []);
+	assert.deepEqual(pastLines(), []);
+});
+
+test('the list merges what the server keeps and what the page saw, without doubles, the newest first', () => {
+	const past = pastLines(KEPT).map((one) => ({ ...one, id: `kept:${one.key}` }));
+	const live = [
+		// The page saw the write: its words say more than the ones of the server.
+		{ id: 1, action: 'write', key: 'write:9', time: '2026-12-11T10:38:00+00:00', text: 'set threshold of the step Segment nuclei to 1000' },
+		{ id: 2, action: 'preview', key: null, time: '2026-12-11T10:38:30+00:00', text: 'previewed: 22 jobs' },
+		{ id: 3, action: 'run', key: 'run:r2', time: '2026-12-11T10:40:01+00:00', text: 'started run 2' },
+		{ id: 4, action: 'preview', key: null, time: '2026-12-11T10:41:00+00:00', text: 'previewed: 0 jobs' }
+	];
+	const found = merge(past, live);
+	assert.deepEqual(
+		found.map((one) => one.id),
+		// The comparisons have no time: after the others, the last opened first.
+		[4, 3, 'kept:version:v1', 2, 1, 'kept:comparison:c3', 'kept:comparison:c2']
+	);
+	// At most so many, the newest.
+	assert.deepEqual(merge(past, live, 2).map((one) => one.id), [4, 3]);
+	// Lines of one time keep the order in which they came, the last first.
+	const same = '2026-12-11T10:00:00+00:00';
+	assert.deepEqual(merge([], [{ id: 1, time: same }, { id: 2, time: same }]).map((one) => one.id), [2, 1]);
+	assert.deepEqual(merge(), []);
 });
