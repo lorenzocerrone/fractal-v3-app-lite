@@ -3,7 +3,7 @@
 import { test, expect } from '@playwright/test';
 import { readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { demo, openProject, openWorkflow } from './helpers.js';
+import { demo, finishRun, openProject, openWorkflow, show } from './helpers.js';
 
 // `slow`: each example task waits two seconds (`playwright.config.js`).
 const slow = (on) => {
@@ -189,4 +189,51 @@ test('after a run with failures, a card says its failed jobs with the rest, cut 
 		})
 	);
 	expect(cut).toEqual([]);
+});
+
+test('the graph of the centre goes left to right, and the centre does not scroll around it', async ({ page, request }) => {
+	const name = 'graph-right';
+	const api = await demo(request, name, { columns: 3, fields: 2 });
+	await finishRun(api, name);
+	await page.setViewportSize({ width: 1800, height: 800 });
+	await openProject(page, name);
+	const centre = page.getByTestId('centre');
+	const box = (step) => page.locator(`[data-testid="dag-node"][data-step="${step}"]`).boundingBox();
+	// The scan, then convert at its right; an edge leaves from the right side of a card
+	// and its end is on the left side of the next.
+	const right = async (graph) => {
+		await expect(graph.locator('[data-direction]')).toHaveAttribute('data-direction', 'right');
+		const [scan, convert] = [await box('convert_init'), await box('convert')];
+		expect(convert.x).toBeGreaterThanOrEqual(scan.x + scan.width);
+		const end = await graph.locator('[data-edge="convert_init>convert"]').getByTestId('dag-end').boundingBox();
+		expect(end.x + end.width).toBeLessThanOrEqual(convert.x + 1);
+		expect(end.x).toBeGreaterThan(scan.x + scan.width);
+		expect(end.y).toBeGreaterThanOrEqual(convert.y);
+		expect(end.y + end.height).toBeLessThanOrEqual(convert.y + convert.height);
+	};
+	// The centre takes the height of its pane and does not scroll; the step editor
+	// keeps its width, and a graph does not.
+	const still = async () => {
+		const pane = await centre.evaluate((editor) => {
+			const pane = editor.parentElement;
+			return { scroll: pane.scrollHeight - pane.clientHeight, width: editor.clientWidth, room: pane.clientWidth };
+		});
+		expect(pane.scroll).toBeLessThanOrEqual(0);
+		expect(pane.width).toBe(pane.room);
+		expect(pane.width).toBeGreaterThan(920);
+	};
+	await openWorkflow(page);
+	await right(page.getByTestId('workflow-graph'));
+	await still();
+	await show(page, 'run');
+	await right(page.getByTestId('run-graph'));
+	await still();
+	// What is under the graph scrolls in its own box, and the legend stays in view.
+	await expect(page.getByTestId('dag-legend')).toBeInViewport();
+	await page.getByTestId('run-below').evaluate((below) => (below.scrollTop = below.scrollHeight));
+	await expect(page.getByTestId('dag-legend')).toBeInViewport();
+	const step = await centre.evaluate((editor) => editor.clientWidth);
+	await page.locator('[data-testid="outline-row"][data-step="convert"]').click();
+	await expect(centre).toHaveAttribute('data-show', 'step');
+	expect(await centre.evaluate((editor) => editor.clientWidth)).toBeLessThan(step);
 });

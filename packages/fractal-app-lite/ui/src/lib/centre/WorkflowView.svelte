@@ -136,7 +136,7 @@
 		<Dag
 			workflow={flow.draft}
 			progress={runProgress(history.runs, history.run)}
-			direction="down"
+			direction="right"
 			onselect={(id) => select({ step: id })}
 			onopen={openInput}
 		/>
@@ -159,11 +159,15 @@
 </div>
 
 <style>
+	/* The view takes the height of the centre: the graph takes what the plan leaves,
+	   and the plan scrolls in its box when it is longer than the room under the graph. */
 	.view {
+		flex: 1;
 		display: flex;
 		flex-direction: column;
 		gap: 14px;
 		min-width: 0;
+		min-height: 0;
 	}
 	.head {
 		display: flex;
@@ -177,6 +181,7 @@
 	/* The strip of facts: a label in small capitals over a value. The line between two
 	   is the strip under them, through a gap: it holds when the facts wrap. */
 	.facts {
+		flex: none;
 		display: flex;
 		flex-wrap: wrap;
 		gap: 1px;
@@ -241,17 +246,27 @@
 		border-radius: var(--radius);
 		background: var(--card);
 	}
-	/* The graph on a grid of dots, in the middle; it scrolls when it is wider. */
+	/* The graph on a grid of dots, in the middle; it scrolls in its window when it is
+	   larger. */
 	.canvas {
+		flex: 1 1 auto;
+		min-height: 220px;
 		display: flex;
 		flex-direction: column;
-		align-items: safe center;
+		align-items: center;
 		gap: 6px;
 		padding: 20px 16px 8px;
-		overflow-x: auto;
+		overflow: hidden;
 		background: radial-gradient(circle at 1px 1px, var(--line) 1px, transparent 1.5px) 0 0 / 20px 20px, var(--card);
 	}
+	.plan {
+		flex: 0 100 auto;
+		min-height: 140px;
+		display: flex;
+		flex-direction: column;
+	}
 	.plan-head {
+		flex: none;
 		display: flex;
 		align-items: center;
 		gap: 10px;
@@ -263,6 +278,8 @@
 		font-weight: var(--weight-title);
 	}
 	.plan-body {
+		min-height: 0;
+		overflow: auto;
 		padding: 8px 14px 12px;
 	}
 </style>

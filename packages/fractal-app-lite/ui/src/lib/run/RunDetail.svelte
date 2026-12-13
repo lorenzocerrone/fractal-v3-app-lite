@@ -1,7 +1,9 @@
 <script>
 	// The record of one run: its state, why it stopped, its counts in a strip of facts,
 	// what it did for each step, and the workflow that it used. What the caller puts
-	// inside (the graph, the jobs and the log) goes under the strip.
+	// inside goes under the strip: `graph` first, then the rest (the jobs and the
+	// log). The record takes the height that it is given: the graph takes what is
+	// left, and what is under the graph scrolls in its own box.
 	import { data } from '../stores/data.svelte.js';
 	import { look } from '../stores/lens.svelte.js';
 	import { page } from '../stores/page.svelte.js';
@@ -19,7 +21,7 @@
 	import LinkButton from './LinkButton.svelte';
 	import { showChanges, runVersion } from '../versions/versions.js';
 
-	let { run, children = null } = $props();
+	let { run, graph = null, children = null } = $props();
 
 	// The columns of the counts of the preview, after the ones of the jobs.
 	const HELD = ['exists', 'queued', 'blocked', 'refused'];
@@ -139,55 +141,72 @@
 		{/each}
 	</section>
 
-	{@render children?.()}
+	{@render graph?.()}
 
-	<section class="box steps">
-		<div class="box-head"><h3>{RUN_VIEW.steps}</h3></div>
-		<div class="box-body">
-			<table>
-				<thead>
-					<tr
-						><th>{RUNS.step}</th><th class="num" data-state="running" title={RUNS.runningTitle}>{STATES.running.label}</th
-						><th class="num" title={RUNS.doneTitle}>{RUNS.done}</th><th class="num" data-state="failed" title={STATES.failed.title}
-							>{STATES.failed.label}</th
-						><th class="num" title={RUNS.notAppliedTitle}>{RUNS.notApplied}</th
-						>{#each HELD as state}<th class="num" data-state={state} title={STATES[state].title}>{STATES[state].label}</th
-						>{/each}<th data-state="current" title={STATES.current.title}>{STATES.current.label}</th></tr
-					>
-				</thead>
-				<tbody>
-					{#each run.counts as step}
-						<tr>
-							<td class="step" style:--step={stepColourOf(flow.draft, step.step)}
-								><span class="square" aria-hidden="true"></span>{step.step}</td
-							>
-							<td class="num live">{running[step.step] || ''}</td>
-							<td class="num">{step.done || ''}</td>
-							<td class="num bad">{step.failed || ''}</td>
-							<td class="num bad">{step.refused_changesets || ''}</td>
-							<td class="num">{step.exist || ''}</td>
-							<td class="num">{step.waiting || ''}</td>
-							<td class="num">{step.blocked || ''}</td>
-							<td class="num">{step.refused || ''}</td>
-							<td class="ok">{step.closed ? RUNS.upToDate : ''}</td>
-						</tr>
-					{/each}
-				</tbody>
-			</table>
-			{#if run.state === 'incomplete'}
-				<div class="muted small">{RUN_VIEW.incomplete}</div>
-			{/if}
-			<RunWorkflowDiff {run} />
-		</div>
-	</section>
+	<div class="below" data-testid="run-below">
+		{@render children?.()}
+
+		<section class="box steps">
+			<div class="box-head"><h3>{RUN_VIEW.steps}</h3></div>
+			<div class="box-body">
+				<table>
+					<thead>
+						<tr
+							><th>{RUNS.step}</th><th class="num" data-state="running" title={RUNS.runningTitle}>{STATES.running.label}</th
+							><th class="num" title={RUNS.doneTitle}>{RUNS.done}</th><th class="num" data-state="failed" title={STATES.failed.title}
+								>{STATES.failed.label}</th
+							><th class="num" title={RUNS.notAppliedTitle}>{RUNS.notApplied}</th
+							>{#each HELD as state}<th class="num" data-state={state} title={STATES[state].title}>{STATES[state].label}</th
+							>{/each}<th data-state="current" title={STATES.current.title}>{STATES.current.label}</th></tr
+						>
+					</thead>
+					<tbody>
+						{#each run.counts as step}
+							<tr>
+								<td class="step" style:--step={stepColourOf(flow.draft, step.step)}
+									><span class="square" aria-hidden="true"></span>{step.step}</td
+								>
+								<td class="num live">{running[step.step] || ''}</td>
+								<td class="num">{step.done || ''}</td>
+								<td class="num bad">{step.failed || ''}</td>
+								<td class="num bad">{step.refused_changesets || ''}</td>
+								<td class="num">{step.exist || ''}</td>
+								<td class="num">{step.waiting || ''}</td>
+								<td class="num">{step.blocked || ''}</td>
+								<td class="num">{step.refused || ''}</td>
+								<td class="ok">{step.closed ? RUNS.upToDate : ''}</td>
+							</tr>
+						{/each}
+					</tbody>
+				</table>
+				{#if run.state === 'incomplete'}
+					<div class="muted small">{RUN_VIEW.incomplete}</div>
+				{/if}
+				<RunWorkflowDiff {run} />
+			</div>
+		</section>
+	</div>
 </section>
 
 <style>
 	.detail {
+		flex: 1;
 		display: flex;
 		flex-direction: column;
 		gap: 14px;
 		min-width: 0;
+		min-height: 0;
+	}
+	.detail > :not(.below) {
+		flex: none;
+	}
+	.below {
+		flex: 0 100 auto;
+		min-height: 160px;
+		display: flex;
+		flex-direction: column;
+		gap: 14px;
+		overflow: auto;
 	}
 	.head {
 		align-items: center;

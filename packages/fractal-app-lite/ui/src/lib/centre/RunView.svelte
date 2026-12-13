@@ -40,9 +40,11 @@
 <div class="view" data-testid="run-view" data-run={run?.run ?? null}>
 	{#if run}
 		<RunDetail {run}>
-			<section class="box canvas" aria-label={RUN_VIEW.graph} data-testid="run-graph">
-				<Dag workflow={flow.draft} {progress} direction="down" onselect={(id) => select({ step: id })} />
-			</section>
+			{#snippet graph()}
+				<section class="box canvas" aria-label={RUN_VIEW.graph} data-testid="run-graph">
+					<Dag workflow={flow.draft} {progress} direction="right" onselect={(id) => select({ step: id })} />
+				</section>
+			{/snippet}
 			<div class="two">
 				<JobsTab />
 				<LogTab />
@@ -54,25 +56,31 @@
 </div>
 
 <style>
+	/* The view takes the height of the centre (`RunDetail`). */
 	.view {
+		flex: 1;
 		display: flex;
 		flex-direction: column;
 		gap: 14px;
 		min-width: 0;
+		min-height: 0;
 	}
 	.box {
 		border: 1px solid var(--line);
 		border-radius: var(--radius);
 		background: var(--card);
 	}
-	/* The graph on a grid of dots, in the middle; it scrolls when it is wider. */
+	/* The graph on a grid of dots, in the middle; it scrolls in its window when it is
+	   larger. */
 	.canvas {
+		flex: 1 1 auto;
+		min-height: 200px;
 		display: flex;
 		flex-direction: column;
-		align-items: safe center;
+		align-items: center;
 		gap: 6px;
 		padding: 20px 16px 8px;
-		overflow-x: auto;
+		overflow: hidden;
 		background: radial-gradient(circle at 1px 1px, var(--line) 1px, transparent 1.5px) 0 0 / 20px 20px, var(--card);
 	}
 	/* The jobs, and the log beside them; under them where the two do not fit. */
