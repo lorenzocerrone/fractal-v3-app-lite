@@ -718,3 +718,22 @@ export const FOOT = {
 	madeAgain: 'made again',
 	madeAgainTitle: 'The nodes that the next run deletes and creates again'
 };
+
+/** The workflow in the centre (board T1): the title of the outline that opens it, its
+ * strip of facts, and the plan of the next run with the time of its jobs, which the
+ * Run button says too. */
+export const WORKFLOW_VIEW = {
+	open: 'Show the workflow: its graph and the plan of the next run',
+	facts: 'The workflow in a few facts',
+	lastRun: 'Last run',
+	jobs: (count) => `${count} ${count === 1 ? 'job' : 'jobs'}`,
+	since: (number) => `Since run ${number}`,
+	changes: (count) => `${count} ${count === 1 ? 'change' : 'changes'}`,
+	sinceTitle: 'Show the run, with what changed in the workflow since',
+	plan: 'Plan of the next run',
+	about: (time) => `about ${time}`,
+	timeTitle: 'From the times of the jobs of the last run',
+	countTitle: 'Show the plan of the next run',
+	during: (number) => `Run ${number} is active: the plan is of the run after it.`,
+	duringTitle: 'The server computes this plan on records that the run still changes.'
+};

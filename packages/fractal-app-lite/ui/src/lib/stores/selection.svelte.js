@@ -25,6 +25,9 @@ let latest = null;
  * another, a place to come back to. `replace`: a correction, never a new place.
  */
 export function select(patch, { link = false, replace = false } = {}) {
+	// A step that is chosen goes to the centre, wherever the click was ("show the
+	// step in the editor"), unless the change says what the centre shows.
+	if (patch.step && !('show' in patch)) patch = { ...patch, show: null };
 	const before = $state.snapshot(selection);
 	const after = { ...before, ...patch };
 	let mode = historyMode(before, after, { link, sincePush: Date.now() - lastPush });

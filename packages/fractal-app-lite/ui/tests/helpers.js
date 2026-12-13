@@ -223,3 +223,11 @@ export const expectLens = (page, kind) => expect(page.getByTestId('lens')).toHav
 
 /** The view of the dataset pane: 'tree' or 'plate'. */
 export const datasetView = (page, view) => page.getByTestId('dataset-view').locator(`[data-value="${view}"]`).click();
+
+/** The workflow in the centre, by the title of the outline: its strip of facts, its
+ * graph and the plan of the next run. */
+export async function openWorkflow(page) {
+	await page.getByTestId('outline-workflow').click();
+	await expect(page.getByTestId('centre')).toHaveAttribute('data-show', 'workflow');
+	return page.getByTestId('workflow-view');
+}

@@ -3,7 +3,7 @@
 import { test, expect } from '@playwright/test';
 import { rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { demo, openProject, show, runButton, runState, runRow, jobs, expectRun } from './helpers.js';
+import { demo, openProject, openWorkflow, show, runButton, runState, runRow, jobs, expectRun } from './helpers.js';
 
 const home = process.env.FRACTAL_LITE_UI_HOME;
 const turn = (name, on) => (on ? writeFileSync(join(home, name), '') : rmSync(join(home, name), { force: true }));
@@ -24,7 +24,7 @@ test('a run that the page follows, a stop and a failure of the framework', async
 	await expect(runState(page)).toHaveAttribute('data-state', 'active');
 	// The graph follows the run: the box of a step with jobs to end runs, with the
 	// jobs of the step that ended of all of them, as "done / total".
-	await page.getByTestId('outline-view').locator('[data-value="graph"]').click();
+	await openWorkflow(page);
 	const running = page.locator('[data-testid="dag-node"][data-state="running"]').first();
 	await expect(running).toHaveAttribute('data-total', /^[1-9]\d*$/);
 	await expect(running).toHaveAttribute('data-done', /^\d+$/);

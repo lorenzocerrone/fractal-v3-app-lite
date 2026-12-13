@@ -1,19 +1,17 @@
 <script>
 	// The workflow at a glance: its scans and its steps in order, each a card in the
 	// colour of its step. Each card says what the next run does for the step, and a
-	// click puts the step in the editor. The foot counts the steps, and the ones that
-	// run next.
+	// click puts the step in the editor. The title puts the whole workflow in the
+	// centre, with its graph and the plan of the next run. The foot counts the steps,
+	// and the ones that run next.
 	import { taskOf, allTasks } from '../stores/catalog.svelte.js';
-	import { layout, set, fold } from '../stores/layout.svelte.js';
+	import { fold } from '../stores/layout.svelte.js';
 	import { history } from '../stores/runs.svelte.js';
 	import { select, inCentre, related } from '../stores/selection.svelte.js';
 	import { flow, stepState, edited } from '../stores/workflow.svelte.js';
 	import { newStep, newScan } from '../workflow/newStep.js';
-	import { tick } from 'svelte';
-	import Dag from '../Dag.svelte';
-	import { runProgress } from '../workflow/graph.js';
-	import { Segmented, StateChip, stepColour, stateColours } from '../ui/index.js';
-	import { STATES, STEP_COUNTS, SCAN, TEMPORARY, OUTLINE, FOOT } from '../words.js';
+	import { StateChip, stepColour, stateColours } from '../ui/index.js';
+	import { STATES, STEP_COUNTS, SCAN, TEMPORARY, OUTLINE, FOOT, WORKFLOW_VIEW } from '../words.js';
 
 	// The `data-state` of a count is the key that the tests read ("jobs", "refused"),
 	// and it takes the place of the chip's own: the colours of the scale go inline.
@@ -22,8 +20,6 @@
 		return `--strong: ${strong}; --soft: ${soft}`;
 	};
 
-	const VIEWS = Object.entries(OUTLINE.views).map(([value, one]) => ({ value, ...one }));
-
 	let { selected } = $props(); // the id of the scan or of the step in the editor
 
 	// The row of the step in the centre, and the rows of the steps related to it (the
@@ -31,6 +27,10 @@
 	const centre = $derived(inCentre(selected));
 	const near = $derived(related(selected).steps);
 	const isCentre = (id) => centre.kind === 'step' && centre.id === id;
+	const workflowInCentre = $derived(centre.kind === 'workflow');
+	// The step in the editor has the dark border; with the workflow in the centre, the
+	// title has it and no step does.
+	const isOn = (id) => selected === id && !workflowInCentre;
 
 	// A step runs next when the next run has jobs of it: its card has the blue border,
 	// and the foot counts it.
@@ -72,23 +72,6 @@
 		select({ step: next.dataset.step });
 	}
 
-	// An edge of the graph opens the node argument that it feeds: its step in the
-	// editor, the inputs unfolded, the argument in view for a moment.
-	async function openInput(step, argument) {
-		select({ step }, { link: true });
-		if (layout.folds?.inputs) set('folds', { ...layout.folds, inputs: false });
-		await tick();
-		for (let frame = 0; frame < 20; frame++) {
-			const found = document.querySelector(`[data-argument="${CSS.escape(argument)}"][data-of="${CSS.escape(step)}"]`);
-			if (found) {
-				found.scrollIntoView({ block: 'center', behavior: 'smooth' });
-				found.animate([{ background: 'var(--accent-soft)' }, { background: 'transparent' }], { duration: 1400 });
-				return;
-			}
-			await new Promise((done) => requestAnimationFrame(done));
-		}
-	}
-
 	function addScan(event) {
 		const picked = event.target.value;
 		event.target.value = '';
@@ -103,116 +86,106 @@
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div class="outline" data-testid="outline" onkeydown={keys}>
 	<div class="row head">
-		<h2>{OUTLINE.title}</h2>
-		<span class="grow"></span>
-		<Segmented
-			options={VIEWS}
-			value={layout.outlineView === 'graph' ? 'graph' : 'list'}
-			onchange={(value) => set('outlineView', value)}
-			label={OUTLINE.viewsLabel}
-			size="sm"
-			data-testid="outline-view"
-		/>
+		<h2>
+			<button
+				class="item whole"
+				class:in-centre={workflowInCentre}
+				aria-current={workflowInCentre ? 'true' : undefined}
+				title={WORKFLOW_VIEW.open}
+				data-testid="outline-workflow"
+				onclick={() => select({ show: 'workflow' }, { link: true })}
+			>
+				<span class="band"><span class="title">{OUTLINE.title}</span></span>
+				<span class="state">{FOOT.steps(flow.draft.steps.length)}</span>
+			</button>
+		</h2>
 		<button class="quiet" title={OUTLINE.fold} aria-label={OUTLINE.fold} onclick={() => fold('outline', true)}>⟨</button>
 	</div>
 
-	{#if layout.outlineView === 'graph'}
-		<div class="graph">
-			<Dag
-				workflow={flow.draft}
-				progress={runProgress(history.runs, history.run)}
-				direction="down"
-				{selected}
-				onselect={(id) => select({ step: id })}
-				onopen={openInput}
-			/>
-		</div>
-	{:else}
-		<h3 class="part">{OUTLINE.scans}</h3>
-		{#each flow.draft.scans as one (one.id)}
-			<button
-				class="item scan"
-				class:on={selected === one.id}
-				class:in-centre={isCentre(one.id)}
-				class:centre-related={near.includes(one.id)}
-				aria-current={selected === one.id ? 'true' : undefined}
-				data-testid="outline-row"
-				data-step={one.id}
-				onclick={() => select({ step: one.id })}
-			>
-				<span class="band">
-					<span class="square" title={OUTLINE.scanMark}></span>
-					<span class="title">{one.id}</span>
-				</span>
-				<span class="state">
-					{#if !taskOf(one.task, 'scan_tasks')}<span class="refuse" title={OUTLINE.noTaskTitle}>{OUTLINE.noTask}</span>
-					{:else if notProbed(one.id)}<span class="warn" data-state="unscanned" title={SCAN.unscanned.title}>{SCAN.unscanned.label}</span>
-					{:else}<span class="ok" data-state="scanned" title={SCAN.scanned.title}>{SCAN.scanned.label}</span>{/if}
-				</span>
-			</button>
-		{/each}
-		<select class="adder" onchange={addScan} disabled={!scanTasks.length} aria-label="add a scan">
-			<option value="">{OUTLINE.addScan}</option>
-			{#each scanTasks as entry, index}
-				<option value={index}>{entry.task.name} · {entry.ref.package} {entry.ref.version}</option>
-			{/each}
-		</select>
-
-		<h3 class="part">{OUTLINE.steps}</h3>
-		{#each flow.draft.steps as step, index (step.id)}
-			{@const state = stepState(step.id)}
-			<button
-				class="item"
-				class:on={selected === step.id}
-				class:in-centre={isCentre(step.id)}
-				class:centre-related={near.includes(step.id)}
-				class:temporary={step.temporary}
-				class:next={runsNext(step.id)}
-				style:--step={stepColour(index)}
-				aria-current={selected === step.id ? 'true' : undefined}
-				data-testid="outline-row"
-				data-step={step.id}
-				onclick={() => select({ step: step.id })}
-			>
-				<span class="band">
-					<span class="square"></span>
-					<span class="title">{step.name || step.id}</span>
-				</span>
-				<span class="state">
-					{#if !taskOf(step.task)}
-						<span class="refuse" title={OUTLINE.noTaskTitle}>{OUTLINE.noTask}</span>
-					{:else if state}
-						{#each STEP_COUNTS as one (one.key)}
-							{#if state[one.key]}<StateChip state={STATES[one.state].scale} quiet count={state[one.key]} title={one.title} data-state={one.state} data-count={state[one.key]} style={chipColours(STATES[one.state].scale)}
-									>{one.word}</StateChip
-								>{/if}
-						{/each}
-						{#if !STEP_COUNTS.some((one) => state[one.key])}<span data-state="none" title={STATES.none.title}>{STATES.none.label}</span>{/if}
-					{:else}
-						<span>…</span>
-					{/if}
-					{#if failed[step.id]}<StateChip state="failed" quiet count={failed[step.id]} title={STATES.failed.title} data-count={failed[step.id]}
-							>{STATES.failed.word}</StateChip
-						>{/if}
-					{#if step.temporary}<span class="temp" data-testid="intermediate" title={TEMPORARY.title}>{TEMPORARY.label}</span>{/if}
-				</span>
-			</button>
-		{/each}
-		<select
-			class="adder"
-			onchange={addStep}
-			disabled={!tasks.length}
-			aria-label="add a step"
-			title={OUTLINE.addStepTitle}
+	<h3 class="part">{OUTLINE.scans}</h3>
+	{#each flow.draft.scans as one (one.id)}
+		<button
+			class="item scan"
+			class:on={isOn(one.id)}
+			class:in-centre={isCentre(one.id)}
+			class:centre-related={near.includes(one.id)}
+			aria-current={isOn(one.id) ? 'true' : undefined}
+			data-testid="outline-row"
+			data-step={one.id}
+			onclick={() => select({ step: one.id })}
 		>
-			<option value="">{OUTLINE.addStep}</option>
-			{#each tasks as entry, index}
-				<option value={index}>{entry.task.name} · {entry.ref.package} {entry.ref.version}</option>
-			{/each}
-		</select>
-		{#if !tasks.length}
-			<div class="muted small hint"><a href="/tasks">{OUTLINE.noTasks}</a></div>
-		{/if}
+			<span class="band">
+				<span class="square" title={OUTLINE.scanMark}></span>
+				<span class="title">{one.id}</span>
+			</span>
+			<span class="state">
+				{#if !taskOf(one.task, 'scan_tasks')}<span class="refuse" title={OUTLINE.noTaskTitle}>{OUTLINE.noTask}</span>
+				{:else if notProbed(one.id)}<span class="warn" data-state="unscanned" title={SCAN.unscanned.title}>{SCAN.unscanned.label}</span>
+				{:else}<span class="ok" data-state="scanned" title={SCAN.scanned.title}>{SCAN.scanned.label}</span>{/if}
+			</span>
+		</button>
+	{/each}
+	<select class="adder" onchange={addScan} disabled={!scanTasks.length} aria-label="add a scan">
+		<option value="">{OUTLINE.addScan}</option>
+		{#each scanTasks as entry, index}
+			<option value={index}>{entry.task.name} · {entry.ref.package} {entry.ref.version}</option>
+		{/each}
+	</select>
+
+	<h3 class="part">{OUTLINE.steps}</h3>
+	{#each flow.draft.steps as step, index (step.id)}
+		{@const state = stepState(step.id)}
+		<button
+			class="item"
+			class:on={isOn(step.id)}
+			class:in-centre={isCentre(step.id)}
+			class:centre-related={near.includes(step.id)}
+			class:temporary={step.temporary}
+			class:next={runsNext(step.id)}
+			style:--step={stepColour(index)}
+			aria-current={isOn(step.id) ? 'true' : undefined}
+			data-testid="outline-row"
+			data-step={step.id}
+			onclick={() => select({ step: step.id })}
+		>
+			<span class="band">
+				<span class="square"></span>
+				<span class="title">{step.name || step.id}</span>
+			</span>
+			<span class="state">
+				{#if !taskOf(step.task)}
+					<span class="refuse" title={OUTLINE.noTaskTitle}>{OUTLINE.noTask}</span>
+				{:else if state}
+					{#each STEP_COUNTS as one (one.key)}
+						{#if state[one.key]}<StateChip state={STATES[one.state].scale} quiet count={state[one.key]} title={one.title} data-state={one.state} data-count={state[one.key]} style={chipColours(STATES[one.state].scale)}
+								>{one.word}</StateChip
+							>{/if}
+					{/each}
+					{#if !STEP_COUNTS.some((one) => state[one.key])}<span data-state="none" title={STATES.none.title}>{STATES.none.label}</span>{/if}
+				{:else}
+					<span>…</span>
+				{/if}
+				{#if failed[step.id]}<StateChip state="failed" quiet count={failed[step.id]} title={STATES.failed.title} data-count={failed[step.id]}
+						>{STATES.failed.word}</StateChip
+					>{/if}
+				{#if step.temporary}<span class="temp" data-testid="intermediate" title={TEMPORARY.title}>{TEMPORARY.label}</span>{/if}
+			</span>
+		</button>
+	{/each}
+	<select
+		class="adder"
+		onchange={addStep}
+		disabled={!tasks.length}
+		aria-label="add a step"
+		title={OUTLINE.addStepTitle}
+	>
+		<option value="">{OUTLINE.addStep}</option>
+		{#each tasks as entry, index}
+			<option value={index}>{entry.task.name} · {entry.ref.package} {entry.ref.version}</option>
+		{/each}
+	</select>
+	{#if !tasks.length}
+		<div class="muted small hint"><a href="/tasks">{OUTLINE.noTasks}</a></div>
 	{/if}
 	<div class="foot" data-testid="outline-foot">
 		<span class="grow">{FOOT.steps(flow.draft.steps.length)}</span>
@@ -230,9 +203,21 @@
 		min-height: 100%;
 	}
 	.head {
+		flex-wrap: nowrap;
 		padding: 0 0 2px;
 	}
+	/* The title is a card of its own, on the band of the page: it puts the workflow
+	   in the centre. */
 	.head h2 {
+		flex: 1;
+		min-width: 0;
+		font-size: var(--text-md);
+	}
+	.whole .band {
+		background: var(--band);
+		border-right-color: var(--line);
+	}
+	.whole .title {
 		font-size: var(--text-md);
 		font-weight: var(--weight-title);
 	}
@@ -366,10 +351,6 @@
 	.adder:hover:not(:disabled) {
 		border-color: var(--muted);
 		color: var(--ink);
-	}
-	.graph {
-		overflow: auto;
-		padding-top: 6px;
 	}
 	.hint {
 		padding: 6px 4px;
