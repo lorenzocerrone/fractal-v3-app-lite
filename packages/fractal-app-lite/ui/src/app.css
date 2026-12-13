@@ -30,6 +30,8 @@
 	--agent-soft: #f3f1ff;
 	/* What a run cleans up: the soft text. */
 	--temp: #5c6471;
+	/* The thin underline of a link: the soft ink, lighter. */
+	--underline: color-mix(in srgb, var(--muted) 60%, var(--card));
 	/* The guides of the depth in the tree, and the fill of the row in the centre. */
 	--guide: #d2d8e1;
 	--centre: #e7ebf2;
@@ -52,6 +54,9 @@
 	--weight-normal: 400;
 	--weight-medium: 500;
 	--weight-bold: 600;
+	/* The titles of the bar and of the panes: the name of the app, of the project,
+	   of a pane. */
+	--weight-title: 700;
 	--radius-sm: 5px;
 	--radius: 6px;
 	--radius-lg: 8px;
@@ -154,6 +159,15 @@ a.button {
 	color: inherit;
 	font-weight: inherit;
 	text-decoration: none;
+}
+/* A link that is a whole row, a head or a chip keeps the weight of its text: only a
+   link in a text is bold. */
+a.item,
+a.head,
+a.line,
+a.chip,
+a.quiet {
+	font-weight: inherit;
 }
 button:hover:not(:disabled),
 a.button:hover {
@@ -344,7 +358,7 @@ a {
 	color: var(--ink);
 	font-weight: var(--weight-bold);
 	text-decoration: underline;
-	text-decoration-color: color-mix(in srgb, var(--muted) 60%, var(--card));
+	text-decoration-color: var(--underline);
 	text-decoration-thickness: 1px;
 	text-underline-offset: 3px;
 }

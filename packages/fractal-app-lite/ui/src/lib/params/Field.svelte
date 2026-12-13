@@ -329,7 +329,7 @@
 		color: var(--ink);
 		font-weight: var(--weight-bold);
 		text-decoration: underline;
-		text-decoration-color: color-mix(in srgb, var(--muted) 60%, var(--card));
+		text-decoration-color: var(--underline);
 		text-underline-offset: 3px;
 	}
 	.link:hover:not(:disabled) {
