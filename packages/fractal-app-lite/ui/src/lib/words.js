@@ -1071,3 +1071,10 @@ export const AGENT = {
 	changesTitle: 'Show the changes from this version to the workflow of now',
 	comparisonTitle: 'Show the comparison in the centre'
 };
+
+/** A node that a run of an agent made (step A5 of the plan of the centre pane, boards
+ * S and T10): the mark of the agent beside it in the tree, and the run in its view. */
+export const NODE_AUTHOR = {
+	startedBy: 'started by',
+	madeTitle: (name) => `${name}, an agent, started the run that made this node`
+};

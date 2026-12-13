@@ -5,7 +5,8 @@
 	// holds each node that exists and, with a lens, the nodes that the next run
 	// creates. The icon of a node says its type, in the colour of the step that made
 	// it: faint for a node whose data a clear removed, dashed for a node that does not
-	// exist yet. The foot counts the nodes, and the ones that the next run makes again.
+	// exist yet. A node that a run of an agent made has the mark of the agent (A5). The
+	// foot counts the nodes, and the ones that the next run makes again.
 	import { untrack } from 'svelte';
 	import { sync } from '../stores/actions.js';
 	import { data } from '../stores/data.svelte.js';
@@ -23,9 +24,11 @@
 	import { planTotals } from '../run/runButton.js';
 	import { Segmented, stepColour, stateColours } from '../ui/index.js';
 	import { madeBy } from './made.js';
+	import { agentRuns, agentOf } from './nodeAuthors.js';
+	import AgentMark from '../agent/AgentMark.svelte';
 	import { comparisonsHeld } from '../compare/store.svelte.js';
 	import { SIDES } from '../compare/comparison.js';
-	import { COMPARISON, DATASET, FOOT, STATES } from '../words.js';
+	import { COMPARISON, DATASET, FOOT, NODE_AUTHOR, STATES } from '../words.js';
 
 	let { selected = null } = $props(); // the step or the scan in the editor
 
@@ -68,6 +71,10 @@
 		const at = madeBy(node, flow.draft?.steps || []);
 		return at < 0 ? undefined : stepColour(at);
 	}
+
+	// The runs of an agent among the runs that the page holds: the nodes that they made
+	// have its mark.
+	const agents = $derived(agentRuns(history.runs));
 
 	// A node goes to the centre: a click on its row or on its well, the keys.
 	const show = (key) => select({ node: key, show: 'node' });
@@ -324,6 +331,7 @@
 			<div style:height="{shown.before}px"></div>
 			{#each rows.slice(shown.first, shown.last) as row (row.key)}
 				{@const one = row.node}
+				{@const agent = agentOf(one, agents)}
 				<!-- data-mark: the key of the state of the mark (lib/words.js), or the name
 				     that the lens marks (an argument, an output, a run). -->
 				<!-- svelte-ignore a11y_click_events_have_key_events -->
@@ -366,6 +374,9 @@
 						>
 					{/if}
 					{#if one.owner}<span class="muted small owner">{one.owner}</span>{/if}
+					{#if agent}<span class="author"
+							><AgentMark name={agent} title={NODE_AUTHOR.madeTitle(agent)} data-testid="tree-agent" /></span
+						>{/if}
 					{#if row.mark}<span class="mark" style={markColours(row.mark)} title={row.mark.title}
 							>{row.mark.text}<span class="box" aria-hidden="true"></span></span
 						>{/if}
@@ -563,6 +574,13 @@
 	.inside {
 		color: var(--ink);
 		font-weight: var(--weight-bold);
+	}
+	/* The mark of the agent whose run made the node: whole, as the name of the agent is
+	   the sign, not its colour. */
+	.author {
+		flex: none;
+		display: inline-flex;
+		font-size: 12px;
 	}
 	.owner {
 		flex: 0 1 auto;

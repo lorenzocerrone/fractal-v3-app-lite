@@ -9,7 +9,8 @@
 	// state, the strip of its facts, its preview, what made it with its parameters then
 	// and in the workflow now, its runs, and the rest of its record. Each name of a
 	// step, of a run and of a node is a link to it. Its runs are the runs of the step
-	// that made it on its primary node, as the server lists them (W3).
+	// that made it on its primary node, as the server lists them (W3). A node that a run
+	// of an agent made says who started the run, with the mark of the agent (A5).
 	import { untrack } from 'svelte';
 	import { api } from '../api.js';
 	import { deleteNodes, view } from '../stores/actions.js';
@@ -34,6 +35,7 @@
 		viewAddress
 	} from '../viewer/window.js';
 	import LinkButton from '../run/LinkButton.svelte';
+	import AgentMark from '../agent/AgentMark.svelte';
 	import Preview, { hasPreview } from '../preview/Preview.svelte';
 	import { StateChip, stepColour, stateColours } from '../ui/index.js';
 	import { TONE } from '../run/words.js';
@@ -41,6 +43,7 @@
 		NODE_RECORD as WORDS,
 		NODE_VIEW,
 		NODE_RUNS,
+		NODE_AUTHOR,
 		ACTIONS,
 		FOOT,
 		STATES,
@@ -50,6 +53,7 @@
 	} from '../words.js';
 	import { madeBy, inputsOf } from './made.js';
 	import { reasonOf, thenAndNow } from '../run/reasons.js';
+	import { agentRuns, agentOf } from './nodeAuthors.js';
 	import { runsQuery, runsSignature, jobsOf, stepsOf, readDelay, runRows, renameOf } from './nodeRuns.js';
 
 	// `node`: a node record, or a node that the next run creates (`ghost`). `marks`:
@@ -125,6 +129,9 @@
 	const answer = $derived(told?.answer ?? null);
 	const pastRuns = $derived(runRows(answer, node, run));
 	const renamed = $derived(renameOf(answer));
+	// The agent that started the run that made the node: the run of the page, else the
+	// run of the answer. A run of a person has no mark.
+	const agent = $derived(isScan ? null : agentOf(node, agentRuns([...history.runs, ...(answer?.runs || [])])));
 	// The state of a row: the state of its job, else, before the answer, of its run.
 	const rowState = (row) => row.state ?? (row.run === run?.run ? runStateOf(run) : null);
 	const rowLabel = (row) => row.state ?? (row.run === run?.run ? runStateLabel(run) : '');
@@ -225,6 +232,11 @@
 	const preview = $derived(hasPreview(node) && page.name);
 	const parentType = $derived(inside?.type ?? null);
 </script>
+
+<!-- Who started the run that made the node, when an agent did. -->
+{#snippet startedBy()}{#if agent}{' · '}<span class="started-by"
+			>{`${NODE_AUTHOR.startedBy} `}<AgentMark name={agent} title={NODE_AUTHOR.madeTitle(agent)} data-testid="node-agent" /></span
+		>{/if}{/snippet}
 
 <section class="detail" data-testid="node-detail" data-key={nodeKey(node)}>
 	<header class="head">
@@ -395,7 +407,9 @@
 						{#if node.job_mark}
 							<div class="line">
 								{#if run}
-									<span class="muted">{NODE_VIEW.run} {run.number} · {when(run.ended ?? run.started)}</span>
+									<span class="muted"
+										>{NODE_VIEW.run} {run.number} · {when(run.ended ?? run.started)}{@render startedBy()}</span
+									>
 									<span class="grow"></span>
 									<LinkButton
 										data-testid="node-run"
@@ -406,7 +420,7 @@
 									<span class="muted mono" title="probe {node.job_mark.run}">{WORDS.probe} · {node.job_mark.run.slice(0, 8)}…</span>
 								{:else}
 									<span class="muted mono" title="run {node.job_mark.run}, job {node.job_mark.job}"
-										>{WORDS.run} {node.job_mark.run.slice(0, 8)}…</span
+										>{WORDS.run} {node.job_mark.run.slice(0, 8)}…{@render startedBy()}</span
 									>
 								{/if}
 							</div>
@@ -757,6 +771,10 @@
 	}
 	.links {
 		gap: 3px;
+	}
+	/* Who started the run: its words and the mark go to a new line together. */
+	.started-by {
+		white-space: nowrap;
 	}
 	/* The tables of the boxes: the head in small capitals, as T5 and T6 write it. */
 	table th {
