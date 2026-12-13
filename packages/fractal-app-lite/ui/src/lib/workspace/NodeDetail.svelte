@@ -50,7 +50,7 @@
 	} from '../words.js';
 	import { madeBy, inputsOf } from './made.js';
 	import { reasonOf, thenAndNow } from '../run/reasons.js';
-	import { runsQuery, runsSignature, runRows, renameOf } from './nodeRuns.js';
+	import { runsQuery, runsSignature, jobsOf, runRows, renameOf } from './nodeRuns.js';
 
 	// `node`: a node record, or a node that the next run creates (`ghost`). `marks`:
 	// what the next run does to each node, by its key (`lensOf` of the lens "next").
@@ -88,15 +88,16 @@
 
 	// All the runs of the node (W3): the server lists the runs of the step that made it
 	// on its primary node. The page reads them when the node shows, and again when a
-	// run starts or ends or the ids of the steps change (a rename); a later read drops
+	// run starts or ends, a job of a run that goes on ends, or the saved workflow
+	// changes (a rename: the server says it of the saved workflow); a later read drops
 	// the answer of an earlier one. Until the first answer, the run of the page that
 	// made the node.
 	let told = $state(null); // { key, answer }: the answer of the last read
-	const stepIds = $derived(steps.map((one) => one.id).join(','));
+	const nodeJobs = $derived(jobsOf(told?.answer));
 	const runsKey = $derived(
 		node.ghost || isScan || !page.name
 			? null
-			: `${page.name}|${node.job_mark?.job ?? ''}|${stepIds}|${runsSignature(history.runs)}`
+			: `${page.name}|${node.job_mark?.job ?? ''}|${flow.revision ?? ''}|${runsSignature(history.runs, history.run?.jobs, nodeJobs)}`
 	);
 	$effect(() => {
 		const key = runsKey;
@@ -528,7 +529,7 @@
 							{#each renamed.others as group (group.step)}
 								<span class="before" title={NODE_RUNS.beforeTitle}
 									>{`${NODE_RUNS.before(group.step)} `}{#each group.runs as one, at (one.run)}{#if at}<span aria-hidden="true"
-												>{' · '}</span
+												>{NODE_RUNS.between}</span
 											>{/if}<LinkButton
 											data-testid="node-runs-before"
 											data-run={one.run}

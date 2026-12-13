@@ -9,12 +9,30 @@ export function runsQuery(node) {
 	return `?${query}`;
 }
 
-/** What makes the page read the runs of a node again: a run that starts or ends. */
-export const runsSignature = (runs) => (runs || []).map((one) => `${one.run}:${one.state}:${one.error ? 1 : 0}`).join(',');
+// The jobs of each step of a run that ended or that wait, from its counts.
+const progressOf = (run) => (run.counts || []).map((one) => `${one.done || 0}/${one.failed || 0}/${one.waiting || 0}`).join('.');
+
+/**
+ * What makes the page read the runs of a node again: a run that starts or ends, the
+ * counts of a run that goes on (a job that ends), and the state of a job of the node
+ * in `jobs`, the job records of the run that the page holds. `known`: the ids of the
+ * jobs of the node in the last answer.
+ */
+export function runsSignature(runs, jobs = [], known = new Set()) {
+	const said = (runs || []).map(
+		(one) => `${one.run}:${one.state}:${one.error ? 1 : 0}${one.state === 'active' ? `:${progressOf(one)}` : ''}`
+	);
+	for (const job of jobs || []) if (known.has(job.job)) said.push(`${job.job}:${job.state}`);
+	return said.join(',');
+}
+
+/** The ids of the jobs of an answer of the runs of a node. */
+export const jobsOf = (answer) => new Set((answer?.runs || []).flatMap((one) => (one.jobs || []).map((job) => job.job)));
 
 /**
  * The rows of the box "Runs", the newest first: `{ run, number, at, state, job, made }`.
- * `state` is the state of the job of the run for this node, `job` its id, and `made`
+ * `at` is the time of the job (its end, else its start), else of the run. `state` is
+ * the state of the job of the run for this node, `job` its id, and `made`
  * whether it is the job that made the node. With no answer, or an answer with no run,
  * the row of `last`, the run of the page that made the node, with no job state.
  */
@@ -31,7 +49,7 @@ export function runRows(answer, node, last = null) {
 		return {
 			run: one.run,
 			number: one.number,
-			at: one.ended ?? one.started,
+			at: job?.ended ?? job?.started ?? one.ended ?? one.started,
 			state: job?.state ?? null,
 			job: job?.job ?? null,
 			made: Boolean(mark && job?.job === mark)

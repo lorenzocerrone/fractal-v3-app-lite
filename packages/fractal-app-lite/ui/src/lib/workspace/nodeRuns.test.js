@@ -1,7 +1,7 @@
 // Run with `node --test` (pixi run -e app ui-unit).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { runsQuery, runsSignature, runRows, renameOf } from './nodeRuns.js';
+import { runsQuery, runsSignature, jobsOf, runRows, renameOf } from './nodeRuns.js';
 
 const NODE = { path: 'plate.zarr/A/1/0/labels/nuclei', id: null, job_mark: { run: 'r2', job: 'j2' } };
 
@@ -11,8 +11,8 @@ const ANSWER = {
 	in_workflow: true,
 	other_ids: [],
 	runs: [
-		{ run: 'r3', number: 3, state: 'incomplete', started: 's3', ended: 'e3', jobs: [{ job: 'j3', state: 'failed' }] },
-		{ run: 'r2', number: 2, state: 'complete', started: 's2', ended: 'e2', jobs: [{ job: 'j2', state: 'done' }] },
+		{ run: 'r3', number: 3, state: 'incomplete', started: 's3', ended: 'e3', jobs: [{ job: 'j3', state: 'failed', started: 'js3', ended: 'je3' }] },
+		{ run: 'r2', number: 2, state: 'complete', started: 's2', ended: 'e2', jobs: [{ job: 'j2', state: 'done', started: 'js2', ended: null }] },
 		{ run: 'r1', number: 1, state: 'complete', started: 's1', ended: null, jobs: [{ job: 'j1', state: 'done' }] }
 	]
 };
@@ -22,21 +22,35 @@ test('the query of a node: its path, and its id when it has one', () => {
 	assert.equal(runsQuery({ path: 'a b', id: 'x' }), '?path=a+b&id=x');
 });
 
-test('a run that starts or ends changes the signature; its progress does not', () => {
-	const runs = [{ run: 'r1', state: 'active', done: 1 }];
-	assert.equal(runsSignature(runs), runsSignature([{ run: 'r1', state: 'active', done: 5 }]));
-	assert.notEqual(runsSignature(runs), runsSignature([{ run: 'r1', state: 'complete' }]));
-	assert.notEqual(runsSignature(runs), runsSignature([{ run: 'r2', state: 'active' }, ...runs]));
+test('a run that starts or ends changes the signature, and so does a job that ends in a run that goes on', () => {
+	const runs = [{ run: 'r1', state: 'active', counts: [{ step: 'segment', done: 1, failed: 0, waiting: 2 }] }];
+	const same = runsSignature(runs);
+	assert.equal(same, runsSignature([{ ...runs[0], done: 5 }]));
+	assert.notEqual(same, runsSignature([{ run: 'r1', state: 'complete' }]));
+	assert.notEqual(same, runsSignature([{ run: 'r2', state: 'active' }, ...runs]));
+	assert.notEqual(same, runsSignature([{ ...runs[0], counts: [{ step: 'segment', done: 1, failed: 1, waiting: 1 }] }]));
+	// The counts of a run that ended do not count.
+	assert.equal(runsSignature([{ run: 'r1', state: 'complete', counts: [] }]), runsSignature([{ run: 'r1', state: 'complete', counts: [{ done: 3 }] }]));
+	// A job of the node in the run that the page holds; another job does not count.
+	const known = jobsOf(ANSWER);
+	const jobs = [{ job: 'j3', state: 'running' }, { job: 'other', state: 'running' }];
+	assert.notEqual(runsSignature(runs, jobs, known), runsSignature(runs, [{ job: 'j3', state: 'failed' }], known));
+	assert.equal(runsSignature(runs, jobs, known), runsSignature(runs, [jobs[0], { job: 'other', state: 'done' }], known));
 	assert.equal(runsSignature(undefined), '');
 });
 
-test('the rows: every run of the answer, the newest first, with the state of its job', () => {
+test('the jobs of an answer', () => {
+	assert.deepEqual([...jobsOf(ANSWER)], ['j3', 'j2', 'j1']);
+	assert.equal(jobsOf(null).size, 0);
+});
+
+test('the rows: every run of the answer, the newest first, with the state and the time of its job', () => {
 	const rows = runRows(ANSWER, NODE);
 	assert.deepEqual(
 		rows.map((one) => [one.number, one.state, one.made, one.at]),
 		[
-			[3, 'failed', false, 'e3'],
-			[2, 'done', true, 'e2'],
+			[3, 'failed', false, 'je3'],
+			[2, 'done', true, 'js2'],
 			[1, 'done', false, 's1']
 		]
 	);

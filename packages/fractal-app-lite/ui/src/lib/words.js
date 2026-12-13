@@ -1051,5 +1051,6 @@ export const NODE_RUNS = {
 	gone: (step) => `Step ${step} · not in the workflow now`,
 	goneTitle: 'The workflow has no step of this id now: it was renamed or removed. Its runs under a new id are not listed.',
 	before: (step) => `Earlier, as ${step}:`,
+	between: ' · ',
 	beforeTitle: 'The runs of the same task on the same node under another id, most likely the step before a rename'
 };
