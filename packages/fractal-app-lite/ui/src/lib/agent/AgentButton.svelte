@@ -301,6 +301,13 @@
 		font: inherit;
 		text-align: left;
 	}
+	/* Under the pointer the rule above stays: the switch says that it can be pressed. */
+	.hands-off:hover {
+		border-color: var(--line);
+	}
+	.hands-off:hover .track {
+		box-shadow: 0 0 0 1px var(--muted);
+	}
 	.hands-off:focus-visible {
 		outline-offset: -2px;
 	}
