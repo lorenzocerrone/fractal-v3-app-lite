@@ -36,11 +36,11 @@ from fastapi.staticfiles import StaticFiles
 from fractal_engine.plan import StepJob
 from fractal_predictor import readable_names
 from fractal_spec.models.run.common import ScanRequest
-from pydantic import ValidationError
+from pydantic import StrictBool, ValidationError
 
 from fractal_app_lite import authors, demo
-from fractal_app_lite.application import Application, Busy, HandsOff, Refused, reasons_of
-from fractal_app_lite.errors import Stale
+from fractal_app_lite.application import Application, Busy, Refused, reasons_of
+from fractal_app_lite.errors import HandsOff, Stale
 from fractal_app_lite.guard import Guard, new_token
 from fractal_app_lite.requests import (
     ChoiceRequest,
@@ -243,7 +243,7 @@ def create_app(application: Application | None = None) -> FastAPI:
         return summary(core.store.dataset(dataset))
 
     @api.put("/api/datasets/{dataset}/hands-off")
-    def hands_off(dataset: str, request: Request, on: Annotated[bool, Body(embed=True)]):
+    def hands_off(dataset: str, request: Request, on: Annotated[StrictBool, Body(embed=True)]):
         """Set "Hands off" on or off: the body is ``{"on": true}``. Only a person sets
         it: the request of an agent is refused. The pages that follow the dataset hear
         it in ``hands_off`` of the events."""

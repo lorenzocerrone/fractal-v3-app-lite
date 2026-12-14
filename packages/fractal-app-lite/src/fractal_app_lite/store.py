@@ -21,7 +21,7 @@ from fractal_spec.models.run.db import JobRecord, ProbeRecord, RunRecord, Stored
 from fractal_spec.models.sync.common import ScanList, SyncResult
 from fractal_spec.models.task.common import Manifest
 
-from fractal_app_lite.errors import Stale
+from fractal_app_lite.errors import HandsOff, Stale
 from fractal_app_lite.projects import ProjectRecord
 
 SCHEMA = """
@@ -260,6 +260,7 @@ class Store:
         time: datetime | None = None,
         author: str | None = None,
         expect: Collection[str] | None = None,
+        refused: str = "write the workflow",
     ) -> tuple[int, bool]:
         """Store the workflow. Returns its revision after the write, and whether the
         write changed the workflow. A write that changes it makes the next revision,
@@ -274,9 +275,13 @@ class Store:
         With ``expect``, the write is refused as ``Stale`` when the last revision is
         none of them, and nothing is stored: the check and the write are one
         transaction. With ``time``, a write that changes the workflow is the last
-        edit of the project."""
+        edit of the project. The write of an agent while the person set "Hands
+        off" is refused as ``HandsOff``, ``refused`` being what it may not do, in the
+        same transaction."""
         text = json.dumps(workflow)
         with self._write() as db:
+            if author is not None and self._hands_off(db, dataset):
+                raise HandsOff(dataset, refused)
             before = db.execute(
                 "select document, revision from workflows where dataset = ?", (dataset,)
             ).fetchone()
@@ -447,17 +452,56 @@ class Store:
 
     # The projects ------------------------------------------------------------------
 
+    # The document of a project holds one key beside the ``ProjectRecord``:
+    # ``hands_off``, true while the person asks that no agent change the dataset
+    # (docs/centre-pane-plan.md, S6). A record is read without it, and written with
+    # the one that the document has.
+
     def project(self, dataset: str) -> ProjectRecord:
-        rows = self._rows("select document from projects where dataset = ?", dataset)
+        rows = self._rows(
+            "select json_remove(document, '$.hands_off') from projects where dataset = ?",
+            dataset,
+        )
         if not rows:
             raise KeyError(f"no dataset {dataset}")
         return ProjectRecord.model_validate_json(rows[0][0])
 
     def write_project(self, dataset: str, project: ProjectRecord) -> None:
         with self._write() as db:
+            on = self._hands_off(db, dataset)
+            document = json.loads(_text(project)) | ({"hands_off": True} if on else {})
             db.execute(
-                "update projects set document = ? where dataset = ?", (_text(project), dataset)
+                "update projects set document = ? where dataset = ?",
+                (json.dumps(document), dataset),
             )
+
+    @staticmethod
+    def _hands_off(db, dataset: str) -> bool:
+        row = db.execute(
+            "select json_extract(document, '$.hands_off') from projects where dataset = ?",
+            (dataset,),
+        ).fetchone()
+        return bool(row and row[0])
+
+    def hands_off(self, dataset: str) -> bool:
+        """Whether the person set "Hands off" on the dataset; False for a dataset that
+        the store does not have."""
+        with self.lock:
+            return self._hands_off(self.db, dataset)
+
+    def set_hands_off(self, dataset: str, on: bool) -> bool:
+        """Set "Hands off" on or off, and return whether it changed: a change tells
+        the event ``hands_off``."""
+        with self._write() as db:
+            if self._hands_off(db, dataset) == on:
+                return False
+            db.execute(
+                "update projects set document = json_set(document, '$.hands_off', json(?))"
+                " where dataset = ?",
+                ("true" if on else "false", dataset),
+            )
+            self._emit(dataset, "hands_off", on)
+            return True
 
     @staticmethod
     def _set_time(db, dataset: str, name: str, time: datetime) -> None:
@@ -614,10 +658,16 @@ class Store:
 
     # What the loop writes ---------------------------------------------------------
 
-    def start_run(self, record: RunRecord, author: str | None = None) -> int:
+    def start_run(
+        self, record: RunRecord, author: str | None = None, refused: str = "start a run"
+    ) -> int:
         """Store a new run, and return its number in its dataset. ``author``: the
-        name of the agent that started the run, or None for a person."""
+        name of the agent that started the run, or None for a person. The run of an
+        agent while the person set "Hands off" is refused as ``HandsOff``, in the
+        transaction that stores it."""
         with self._write() as db:
+            if author is not None and self._hands_off(db, record.dataset):
+                raise HandsOff(record.dataset, refused)
             number = db.execute(
                 "select count(*) from runs where dataset = ?", (record.dataset,)
             ).fetchone()[0]

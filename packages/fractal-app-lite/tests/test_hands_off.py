@@ -11,9 +11,11 @@ import pytest
 from fastapi.testclient import TestClient
 from fractal_app_lite import application as module
 from fractal_app_lite.api import create_app
-from fractal_app_lite.application import Application, HandsOff
-from fractal_app_lite.errors import Refused
+from fractal_app_lite.application import Application
+from fractal_app_lite.errors import HandsOff, Refused
 from fractal_hash import DATASET_HASH
+from fractal_spec.models.run.common import RunRequest
+from fractal_spec.models.run.db import RunRecord
 from fractal_spec.models.sync.common import SyncResult
 
 NAME = "screen"
@@ -107,15 +109,37 @@ def test_a_person_sets_it_and_an_agent_cannot(client, app, tmp_path):
 
     # The body says on or off; a dataset that is not there is not found.
     assert client.put(HANDS_OFF, json={}).status_code == 422
-    assert client.put(HANDS_OFF, json={"on": "maybe"}).status_code == 422
+    # Only true and false: no text, no number.
+    for value in ("maybe", "off", "no", "true", "1", 0, 1, None):
+        answer = client.put(HANDS_OFF, json={"on": value})
+        assert answer.status_code == 422, value
+    assert client.get(DATASET).json()["hands_off"] is False
     assert client.put("/api/datasets/other/hands-off", json={"on": True}).status_code == 404
     # A request with no token is refused by the guard, as each change.
     no_token = {"x-fractal-token": ""}
     assert client.put(HANDS_OFF, json={"on": True}, headers=no_token).status_code == 401
 
-    # Another application on the same home starts with it off: it is kept in memory.
+    # It is of the project: a new start of the server on the same home has it.
     hands_off(client, True)
-    assert not Application(tmp_path / "home", Runner(), desktop=Runner()).hands_off(NAME)
+    again = Application(tmp_path / "home", Runner(), desktop=Runner())
+    assert again.hands_off(NAME)
+    with pytest.raises(HandsOff):
+        again.write_workflow(NAME, flow(), author="Claude")
+    assert not again.hands_off("other")
+
+
+def test_it_is_kept_beside_the_project_and_not_in_its_file(client, app):
+    hands_off(client, True)
+    # A new title keeps it; the project of an answer does not hold it.
+    changed = client.patch(DATASET, json={"title": "A screen"}).json()
+    assert changed["hands_off"] is True and "hands_off" not in changed["project"]
+    assert changed["project"]["title"] == "A screen"
+    client.post(f"{DATASET}/open")
+    assert app.hands_off(NAME) and app.store.project(NAME).title == "A screen"
+    # The file of the project does not hold it: a new project from it starts with it off.
+    assert "hands_off" not in client.get(f"{DATASET}/export").json()
+    hands_off(client, False)
+    assert client.get(DATASET).json()["hands_off"] is False
 
 
 def test_a_project_that_is_forgotten_and_made_again_has_it_off(client, app, tmp_path):
@@ -162,12 +186,46 @@ def test_an_agent_cannot_write_restore_or_run_while_it_is_on(client, app):
     with pytest.raises(HandsOff, match="Hands off"):
         app.start_run(NAME, "Claude")
     assert issubclass(HandsOff, Refused)
+    # The store refuses in the transaction of the write and of the start: a request
+    # that read the flag off just before the person set it is refused there.
+    with pytest.raises(HandsOff, match="restore a version"):
+        app.store.write_workflow(NAME, flow(), author="Claude", refused="restore a version")
+    run = RunRecord.model_validate(
+        {
+            "run": "00000000-0000-0000-0000-000000000001",
+            "dataset": NAME,
+            "request": RunRequest(dataset=NAME).model_dump(),
+            "workflow": {"steps": []},
+            "state": "active",
+            "started": datetime.now(UTC).isoformat(),
+        }
+    )
+    with pytest.raises(HandsOff, match="start a run"):
+        app.store.start_run(run, "Claude")
+    assert app.store.runs(NAME) == []
 
     # Off again: the agent writes.
     hands_off(client, False)
     again = client.put(WORKFLOW, json=flow(), headers=AS_CLAUDE | {"if-match": revision})
     assert again.status_code == 200
     assert app.last_write(NAME)["author"] == {"kind": "agent", "name": "Claude"}
+
+
+def test_a_run_that_the_person_stops_while_it_starts_is_refused(client, app, monkeypatch):
+    """The person sets "Hands off" after the application read the flag of a run
+    request of the agent, and before the run is stored: the run is refused, and the
+    dataset is free."""
+    client.put(WORKFLOW, json={"steps": []})
+    check = app.check
+
+    def check_and_set(dataset, draft=None):
+        app.set_hands_off(dataset, True)
+        return check(dataset, draft)
+
+    monkeypatch.setattr(app, "check", check_and_set)
+    with pytest.raises(HandsOff, match="start a run"):
+        app.start_run(NAME, "Claude")
+    assert app.store.runs(NAME) == [] and app.busy(NAME) is None
 
 
 def test_an_agent_still_reads_previews_and_saves_a_version(client):
