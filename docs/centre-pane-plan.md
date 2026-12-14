@@ -76,7 +76,9 @@ history, the changes between two workflows, or a comparison of two results.
   one petrol, one red, one violet, and a green and an amber for a state. No block of
   long sentences in the page. See "The look". The petrol replaced the blue of the
   boards on 2026-12-14 (the user: the blue was too sharp; of the palettes shown, the
-  softest).
+  softest). The same day the violet and the steps went softer, to the weight of the
+  petrol, and the tree took the colours of the steps at half (the user: one step
+  filled the tree with its colour).
 - As little work on the server as possible, and no new surface (2026-12-13): this
   plan is a new design of the page. A view shows what the page has today or what a
   step of the server track gives. What a board draws beyond that is not built.
@@ -201,8 +203,11 @@ Boards T1 to T10. The values below are the ones of the boards; step L puts them 
 
 - **The steps bring the colour.** A step has one colour, by its order, in every place:
   the small square and the pale band of its card (in the list and in the graph), the
-  icon of the nodes that it made in the tree, its name in a table. The colours of the
-  steps have one lightness and one strength, so none is louder than another.
+  icon of the nodes that it made in the tree (there half mixed with the grey of a scan,
+  since the tree holds many nodes of one step), its name in a table. The colours of the
+  steps have one lightness and one strength, so none is louder than another, and none
+  is louder than the petrol. Red, amber and green stay strong: they are few, and they
+  must be seen.
 - **The rest is held back.** Outside the steps the page has six colours with one
   meaning each:
 
@@ -211,7 +216,7 @@ Boards T1 to T10. The values below are the ones of the boards; step L puts them 
   | Neutrals, a blue grey | ink `#1d2432`, soft `#5c6471`, edge `#c9ced7`, line `#dde1e9`, band `#f1f3f8`, page `#f4f7fb` | nothing | text, borders, the lines of the graph, kept, queued, deleted |
   | Petrol | `#5b9ba2`, pale `#eaf4f5` | it runs next, or it runs now; and the main action | the border and the state of a card, a value that changed, a node that is made again, the Run button |
   | Red | `#b02b27` | failed | a word, a count, the line of the log |
-  | Violet | `#6040b0`, pale `#f3f1ff` | an agent | the diamond and its name, its notices, its button |
+  | Violet | `#7a69b9`, pale `#f3f1ff` | an agent | the diamond and its name, its notices, its button |
   | Green | `#2a7347`, pale `#e6f3ea` | done, it exists | the tick and the mark of a state, a notice that something worked |
   | Amber | `#8f5f00`, pale `#fbf0d6` | blocked, a warning | the mark of a state, a notice that warns |
 
@@ -242,9 +247,9 @@ Boards T1 to T10. The values below are the ones of the boards; step L puts them 
   looked wrong: it is petrol. A session that meets such a case says so under
   "Deviations".
 
-**The steps.** By their order: `#b48b40`, `#76a15e`, `#c97683`, `#ab7ebe`, `#c77d5b`,
-`#28a6a0`, `#489cc9` (the warm ones first and the blue last, far from the petrol of
-what runs: 2026-12-14); a scan is `#9ba2ae`. A band is the colour at 9% on white, its
+**The steps.** By their order: sand `#b29362`, sage `#7ba57c`, rose `#c2858c`, slate
+blue `#799bc6`, terracotta `#c08a72`, olive `#999d67`, mauve `#ba86a3` (2026-12-14: no
+teal, near the petrol, and no lilac, near the violet); a scan is `#9ba2ae`. A band is the colour at 9% on white, its
 lower line the colour at 25%. The eighth step takes the first colour again, and so
 on: the name of a step is always beside its colour. (`ui/steps.js` counts eight
 today: step L makes it seven, drops `--step-8`, and moves the two tests that say
@@ -280,8 +285,8 @@ of a plate, a well, a collection and "other" stay as they are. Two names are new
   now an agent only: `--offer` becomes the grey of a scan (`#9ba2ae`, pale the band).
   The violet has two new names, `--agent` and `--agent-soft`, which A1 uses.
 - `--type-image`, `--type-label`, `--type-table`: the kind is a shape now. The icon
-  of a node in the tree takes the colour of the step that made it, and the grey of a
-  scan where no step did. The three names keep their values until step 2: the graph
+  of a node in the tree takes the colour of the step that made it, half mixed with
+  the grey of a scan, and the grey alone where no step did. The three names keep their values until step 2: the graph
   reads them until then.
 - `--temp` becomes the soft ink.
 
@@ -752,11 +757,13 @@ stores do on a message.
 Settled on 2026-12-13: the probes of the scans are a table of the history, as on O.
 The outline is always the list. Nothing is named a trial. The contrast of the look was
 measured: every pair of text is above 4.5 to 1 (the lowest: the soft ink on a line,
-4.56, and on the pale petrol, 5.33), but one: the white words of the main action on
-the petrol, 3.2 to 1, the price of the softer look that the user chose on 2026-12-14.
-The ring of the keyboard, in the petrol, is 3.2 to 1 on white and 2.9 on the page. The
-squares of the steps are near 3 to 1 on white, which is enough for a mark that has the
-name beside it. The closest two colours of steps are the third and the fifth.
+4.56, and on the pale petrol, 5.33), but two, the price of the softer look that the
+user chose on 2026-12-14: the white words of the main action on the petrol, 3.2 to 1,
+and the name of an agent in the violet, 4.6 on white, 4.3 on the page and 4.1 on its
+pale violet. The ring of the keyboard, in the petrol, is 3.2 to 1 on white and 2.9 on
+the page. The squares of the steps are near 3 to 1 on white, which is enough for a
+mark that has the name beside it. The closest two colours of steps are the third and
+the seventh.
 
 ## Later
 
