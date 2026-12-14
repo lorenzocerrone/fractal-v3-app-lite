@@ -153,6 +153,8 @@ export const DATASET = {
 		plate: { label: 'Plate', title: 'The wells of each plate, in the colour of their state' }
 	},
 	viewsLabel: 'How the dataset is shown',
+	stepColours: 'Step colours',
+	stepColoursTitle: 'Each node in the colour of the step that made it',
 	lensesLabel: 'What the marks show',
 	lenses: {
 		next: { label: 'Next run', title: 'What the next run changes' },

@@ -13,7 +13,7 @@
 </span>
 
 <style>
-	/* The square of the step on its band: the colour at 9% on white. */
+	/* The square of the step on its band: the colour at --step-band on white. */
 	.step-chip {
 		display: inline-flex;
 		align-items: center;
@@ -24,7 +24,7 @@
 		font-size: var(--text-xs);
 		line-height: 16px;
 		color: var(--ink);
-		background: color-mix(in srgb, var(--step) 9%, var(--card));
+		background: color-mix(in srgb, var(--step) var(--step-band), var(--card));
 		white-space: nowrap;
 		overflow: hidden;
 		text-overflow: ellipsis;

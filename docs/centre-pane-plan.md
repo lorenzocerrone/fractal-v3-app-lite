@@ -196,6 +196,24 @@ the views, when the step of the server and the steps of the views are merged.
 
 ## The look
 
+**After the review of the whole plan (2026-12-14).** The user found the look too muted,
+and the colour of a step too weak on its nodes, and chose boards U2-B and U1-C
+(`LookAccents.dc.html`, `LookStepColours.dc.html`). Where the text below says
+otherwise, this wins:
+
+- The petrol is deeper, `#2c7f89`, pale `#e0f0f2`. "Runs next" is a solid petrol fill
+  with white words (on the state of a card, and on the fact "Next run"), no longer a
+  pale fill with dark words.
+- The main action is coral, `#c04e33` (`--main`), and nothing else is. The petrol is
+  no longer the main action.
+- A band of a step is its colour at 16% on white, its line at 40% (`--step-band`,
+  `--step-line`). The head of the step editor takes the band, with a line of the
+  colour under it.
+- "Step colours", a switch of the dataset pane, off at first, kept by the browser:
+  on, the icon of a node has the full colour of its step and its row takes the band.
+  Off, the icon is half mixed with grey, as before.
+- The contrasts: white on the petrol 4.7 to 1, white on the coral 4.8 to 1.
+
 Boards T1 to T10. The values below are the ones of the boards; step L puts them in
 `app.css` as the variables of the page, in place of the ones of today.
 

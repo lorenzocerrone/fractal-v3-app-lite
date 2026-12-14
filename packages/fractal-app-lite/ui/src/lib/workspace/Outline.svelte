@@ -257,7 +257,7 @@
 		color: var(--muted);
 	}
 	/* A step is a card: its square and its name on a band in its colour (the colour
-	   at 9% on white, its line at 25%), and at the right what the next run does. */
+	   at --step-band on white, its line at --step-line), and at the right what the next run does. */
 	.item {
 		--step: var(--offer);
 		--fill: var(--card);
@@ -282,8 +282,8 @@
 		align-items: center;
 		gap: 8px;
 		padding: 0 8px 0 10px;
-		background: color-mix(in srgb, var(--step) 9%, var(--fill));
-		border-right: 1px solid color-mix(in srgb, var(--step) 25%, var(--fill));
+		background: color-mix(in srgb, var(--step) var(--step-band), var(--fill));
+		border-right: 1px solid color-mix(in srgb, var(--step) var(--step-line), var(--fill));
 	}
 	/* The mark of an agent, on a line of its own under the name. */
 	.band.marked {
@@ -371,19 +371,21 @@
 		color: var(--temp);
 		font-size: var(--text-xs);
 	}
-	/* Runs next: the petrol border, and the pale petrol fill on the state with dark words. */
+	/* Runs next: the petrol border, and the petrol fill on the state with white words
+	   (board U2-B). */
 	.item.next {
 		border: 1.5px solid var(--accent);
 	}
 	.item.next .state {
-		background: var(--accent-soft);
+		background: var(--accent);
+		color: var(--card);
 	}
 	.item.next .state .progress {
-		color: var(--ink);
+		color: var(--card);
 		font-weight: var(--weight-bold);
 	}
 	.item.next .state :global([data-state='torun']) {
-		--text: var(--ink);
+		--text: var(--card);
 		font-weight: var(--weight-bold);
 	}
 	.item.next .state :global([data-state='torun'] .dot) {

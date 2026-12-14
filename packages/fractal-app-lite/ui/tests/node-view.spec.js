@@ -171,3 +171,29 @@ test('the node view says the whole path of the node, from the folder of the data
 	await expect(detail(page).getByTestId('node-path-copy')).toHaveText('Copied');
 	expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(`${folder}/${IMAGE}`);
 });
+
+test('"Step colours" gives a row of the tree the band of the step that made its node, and is off at first', async ({ page, request }) => {
+	const name = 'node-step-colours';
+	await ranDemo(request, name);
+	await openProject(page, name);
+
+	const toggle = page.getByTestId('step-colours');
+	const label = row(page, `${LABEL}|`);
+	const well = row(page, 'plate.zarr/A/1|');
+	const fill = (one) => one.evaluate((found) => getComputedStyle(found).backgroundColor);
+	await expect(toggle).not.toBeChecked();
+	await expect(label).not.toHaveClass(/tinted/);
+	const plain = await fill(label);
+
+	await toggle.check();
+	await expect(label).toHaveClass(/tinted/);
+	expect(await fill(label)).not.toBe(plain);
+	// A node that no step made keeps its row.
+	await expect(well).not.toHaveClass(/tinted/);
+
+	// The browser keeps the choice, a moment after the click.
+	await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('fractal.layout.v1') || '{}').stepColours)).toBe(true);
+	await page.reload();
+	await expect(page.getByTestId('step-colours')).toBeChecked();
+	await expect(row(page, `${LABEL}|`)).toHaveClass(/tinted/);
+});

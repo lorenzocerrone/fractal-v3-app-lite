@@ -177,14 +177,15 @@
 	.refuse {
 		color: var(--refuse);
 	}
-	/* Runs next: the pale petrol fill and the petrol line, with dark words; a link to the
+	/* Runs next: the petrol fill, with white words (board U2-B); a link to the
 	   plan of the next run. */
 	.runs,
 	.plain {
 		padding: 1px 7px;
 		border: 1px solid var(--accent);
 		border-radius: 4px;
-		background: var(--accent-soft);
+		background: var(--accent);
+		color: var(--card);
 		color: var(--ink);
 		font: inherit;
 		font-weight: var(--weight-bold);

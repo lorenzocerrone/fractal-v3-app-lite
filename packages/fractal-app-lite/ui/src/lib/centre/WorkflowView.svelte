@@ -240,12 +240,13 @@
 	.value :global(.state-chip) {
 		font-size: var(--text-md);
 	}
-	/* Runs next: the pale petrol fill and the petrol line, with dark words. */
+	/* Runs next: the petrol fill, with white words (board U2-B). */
 	.runs {
 		padding: 1px 7px;
 		border: 1px solid var(--accent);
 		border-radius: 4px;
-		background: var(--accent-soft);
+		background: var(--accent);
+		color: var(--card);
 		font-weight: var(--weight-bold);
 		white-space: nowrap;
 	}

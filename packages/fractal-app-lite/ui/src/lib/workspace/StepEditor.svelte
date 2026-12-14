@@ -548,8 +548,14 @@
 		flex-direction: column;
 		gap: 10px;
 	}
+	/* The head of a step in its colour: the band of its card, and a line of the colour
+	   under it (board U2-B). */
 	.head {
 		gap: 8px;
+		padding: 8px 10px;
+		border-radius: var(--radius) var(--radius) 0 0;
+		background: color-mix(in srgb, var(--step) var(--step-band), var(--card));
+		border-bottom: 2px solid var(--step);
 	}
 	.step.temporary .head {
 		border-left: 3px solid var(--temp);

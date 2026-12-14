@@ -11,10 +11,13 @@
 	--band: #f1f3f8;
 	--ink: #1d2432;
 	--muted: #5c6471;
-	/* Petrol, a soft one: it runs next, or it runs now; and the main action. Never a
-	   text. (The user, 2026-12-14: the blue was too sharp.) */
-	--accent: #5b9ba2;
-	--accent-soft: #eaf4f5;
+	/* Petrol, a deep one: it runs next, or it runs now. Never a text on white; white
+	   words on it. (The user, 2026-12-14: the blue was too sharp, then the soft petrol
+	   too muted: board U2-B.) */
+	--accent: #2c7f89;
+	--accent-soft: #e0f0f2;
+	/* Coral: the main action, and nothing else (board U2-B). */
+	--main: #c04e33;
 	/* Green and amber are for a state, and small: a tick, a dot, a word. */
 	--ok: #2a7347;
 	--ok-soft: #e6f3ea;
@@ -69,14 +72,14 @@
 	   tell apart the states of one colour. `lib/ui/states.js` lists them. */
 	--state-exists: #2a7347;
 	--state-exists-soft: #e6f3ea;
-	--state-new: #5b9ba2;
-	--state-new-soft: #eaf4f5;
-	--state-rerun: #5b9ba2;
-	--state-rerun-soft: #eaf4f5;
+	--state-new: #2c7f89;
+	--state-new-soft: #e0f0f2;
+	--state-rerun: #2c7f89;
+	--state-rerun-soft: #e0f0f2;
 	--state-queued: #5c6471;
 	--state-queued-soft: #f1f3f8;
-	--state-running: #5b9ba2;
-	--state-running-soft: #eaf4f5;
+	--state-running: #2c7f89;
+	--state-running-soft: #e0f0f2;
 	--state-blocked: #8f5f00;
 	--state-blocked-soft: #fbf0d6;
 	--state-failed: #b02b27;
@@ -93,7 +96,8 @@
 	/* The colours of the steps of a workflow, by their order: a step keeps its
 	   colour in the list, the tree, the graph and the editor. One lightness and one
 	   strength, so that no step is louder than another, and a soft one, so that no step
-	   is louder than the petrol of what runs. `lib/ui/steps.js` picks one. No teal, near
+	   is louder than the petrol of what runs. A band is the colour at --step-band on
+	   white, its line the colour at --step-line. `lib/ui/steps.js` picks one. No teal, near
 	   the petrol, and no lilac, near the violet of an agent (the user, 2026-12-14). */
 	--step-1: #b29362;
 	--step-2: #7ba57c;
@@ -102,6 +106,8 @@
 	--step-5: #c08a72;
 	--step-6: #999d67;
 	--step-7: #ba86a3;
+	--step-band: 16%;
+	--step-line: 40%;
 }
 * {
 	box-sizing: border-box;
@@ -146,7 +152,7 @@ textarea {
 	font: inherit;
 	color: inherit;
 }
-/* A button is white with an outline; the main action is petrol (`primary`). */
+/* A button is white with an outline; the main action is coral (`primary`). */
 button,
 a.button {
 	border: 1px solid var(--edge);
@@ -188,13 +194,13 @@ button:disabled {
 	outline-offset: 1px;
 }
 button.primary {
-	background: var(--accent);
-	border-color: var(--accent);
+	background: var(--main);
+	border-color: var(--main);
 	color: var(--card);
 	font-weight: var(--weight-bold);
 }
 button.primary:hover:not(:disabled) {
-	border-color: var(--accent);
+	border-color: var(--ink);
 }
 /* The one button of a pane that does the most: Run. */
 button.run-big {
