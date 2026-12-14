@@ -3,7 +3,8 @@ the HTTP API, and an answer that an agent reads in one go.
 
 An answer holds what the agent decides with, and not every record: the counts, the
 names, a few paths as examples, and the reasons in words. Each answer is a dict; a
-refused request is an ``AppError`` with the text of the app.
+refused request is an ``AppError`` with the text of the app, as it is: when the person
+set "Hands off" on a project, the text of a refused write or run says so.
 """
 
 import math
@@ -42,6 +43,7 @@ def list_projects(app: App) -> dict:
                 "nodes": one["nodes"]["total"],
                 "steps": one["workflow"]["steps"],
                 "busy": one["busy"],
+                "hands_off": one["hands_off"],
                 "last_run": _run_line(one["last_run"]),
             }
             for one in found
@@ -101,7 +103,8 @@ def _plates(nodes: list[dict]) -> list[dict]:
 
 def describe_dataset(app: App, dataset: str | None = None) -> dict:
     """With no dataset: the projects. With one: its nodes by type, its plate, the names
-    of its labels and tables, what each step made, and its workflow in numbers."""
+    of its labels and tables, what each step made, and its workflow in numbers.
+    ``hands_off``: the person asked that no agent write the workflow or start a run."""
     if not dataset:
         return list_projects(app)
     summary = app.get(_path(dataset)).json()
@@ -118,6 +121,7 @@ def describe_dataset(app: App, dataset: str | None = None) -> dict:
         "folder": summary["folder"],
         "ome_zarr_version": summary["ome_zarr_version"],
         "busy": summary["busy"],
+        "hands_off": summary["hands_off"],
         "nodes": {
             "total": summary["nodes"]["total"],
             "by_type": summary["nodes"]["by_type"],

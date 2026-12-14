@@ -1,8 +1,9 @@
 """The HTTP API of the application, and the UI as static files, on one port.
 
 The routes are the requests of docs/server.md. A refused request answers 422 with
-the reason as a text, and 409 when the reason is that the dataset is busy now. A
-body or a path that is not valid answers 422 too, before the application reads it.
+the reason as a text, and 409 when the reason is that the dataset is busy now, or
+that the person set "Hands off" on it. A body or a path that is not valid answers 422
+too, before the application reads it.
 
 Each request passes the guard first, see ``guard.py``: 403 for a request of another
 page, 401 for a change with no token.
@@ -10,7 +11,9 @@ page, 401 for a change with no token.
 The workflow of a dataset has a revision, which each answer of ``/workflow`` holds as
 its ``ETag``. A write with ``If-Match`` is refused with 409 when another request wrote
 the workflow since that revision. A request of an agent says its name in
-``X-Fractal-Author``, see ``authors.py``.
+``X-Fractal-Author``, see ``authors.py``. While the person set "Hands off" on a
+dataset, the writes of the workflow and the runs of an agent are refused, see
+``Application.set_hands_off``.
 
 A workflow has versions: the ones that a person or an agent saved under a name, and
 the copy that each run holds. To restore one is to write its workflow. A comparison
@@ -33,11 +36,11 @@ from fastapi.staticfiles import StaticFiles
 from fractal_engine.plan import StepJob
 from fractal_predictor import readable_names
 from fractal_spec.models.run.common import ScanRequest
-from pydantic import ValidationError
+from pydantic import StrictBool, ValidationError
 
 from fractal_app_lite import authors, demo
 from fractal_app_lite.application import Application, Busy, Refused, reasons_of
-from fractal_app_lite.errors import Stale
+from fractal_app_lite.errors import HandsOff, Stale
 from fractal_app_lite.guard import Guard, new_token
 from fractal_app_lite.requests import (
     ChoiceRequest,
@@ -123,7 +126,7 @@ def create_app(application: Application | None = None) -> FastAPI:
 
     @api.exception_handler(Refused)
     async def refused(_, error: Refused):
-        code = 409 if isinstance(error, Busy) else 422
+        code = 409 if isinstance(error, (Busy, HandsOff)) else 422
         return JSONResponse({"detail": str(error), "reasons": error.reasons}, status_code=code)
 
     @api.exception_handler(Stale)
@@ -170,12 +173,14 @@ def create_app(application: Application | None = None) -> FastAPI:
 
     def summary(record, counts: dict | None = None, registered: set | None = None) -> dict:
         """A dataset as the page lists it: its record, its project, the size of its
-        workflow and of its nodes, and its last run."""
+        workflow and of its nodes, its last run, and whether the person set "Hands
+        off" on it."""
         name = record.name
         runs = core.store.runs(name, limit=1)
         counts = core.store.node_counts(name) if counts is None else counts
         return _json(record) | {
             "busy": core.busy(name),
+            "hands_off": core.hands_off(name),
             "changes": core.events.last(name),
             "last_run": _run(runs[0], workflow=False) if runs else None,
             "project": _json(core.store.project(name)),
@@ -236,6 +241,13 @@ def create_app(application: Application | None = None) -> FastAPI:
         """A user opened the project in the page."""
         core.open_project(dataset)
         return summary(core.store.dataset(dataset))
+
+    @api.put("/api/datasets/{dataset}/hands-off")
+    def hands_off(dataset: str, request: Request, on: Annotated[StrictBool, Body(embed=True)]):
+        """Set "Hands off" on or off: the body is ``{"on": true}``. Only a person sets
+        it: the request of an agent is refused. The pages that follow the dataset hear
+        it in ``hands_off`` of the events."""
+        return {"hands_off": core.set_hands_off(dataset, on, author=author_of(request))}
 
     @api.get("/api/datasets/{dataset}/export")
     def export_project(dataset: str):
@@ -610,6 +622,9 @@ def create_app(application: Application | None = None) -> FastAPI:
         """One message of the events of a dataset: the runs and the jobs that changed,
         as records, and ``refresh`` when the page reads everything again.
 
+        ``hands_off`` says, in each message, whether the person set "Hands off" on
+        the dataset: a change of it comes as a message of its own, with no refresh.
+
         Three more keys, each empty when nothing of it changed. ``workflow``: the
         last write of the workflow, as its revision, its author and its time, or
         None; with ``resync`` it is there too, since the page reads the workflow
@@ -618,9 +633,9 @@ def create_app(application: Application | None = None) -> FastAPI:
         comparisons that were opened."""
         runs = list(dict.fromkeys(event[1] for event in events if event[0] == "run"))
         jobs = list(dict.fromkeys(event[2] for event in events if event[0] == "job"))
-        # What an agent did and a new comparison come whole in the message: the page
-        # reads nothing again for them.
-        told = ("run", "job", "activity", "comparison")
+        # What an agent did, a new comparison and "Hands off" come whole in the
+        # message: the page reads nothing again for them.
+        told = ("run", "job", "activity", "comparison", "hands_off")
         refresh = missed or any(event[0] not in told for event in events)
         wrote = missed or any(event[0] == "workflow" for event in events)
         opened = [event[1] for event in events if event[0] == "comparison"]
@@ -630,6 +645,7 @@ def create_app(application: Application | None = None) -> FastAPI:
         found_jobs = [core.store.job(job) for job in jobs]
         return {
             "busy": busy,
+            "hands_off": core.hands_off(dataset),
             "resync": missed,
             "refresh": refresh,
             "runs": [_run(one, workflow=False) for one in found_runs if one is not None],
