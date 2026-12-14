@@ -43,7 +43,7 @@
 	const progress = $derived(runProgress(history.runs, history.run));
 	const runningNow = (id) => (progress.active && progress.steps[id]?.total ? progress.steps[id] : null);
 
-	// A step runs next when the next run has jobs of it: its card has the blue border,
+	// A step runs next when the next run has jobs of it: its card has the petrol border,
 	// and the foot counts it. During a run, the steps that have jobs in it do.
 	const runsNext = (id) => (progress.active ? Boolean(runningNow(id)) : (stepState(id)?.jobs || 0) > 0);
 	const next = $derived(flow.draft.steps.filter((step) => runsNext(step.id)).length);
@@ -371,7 +371,7 @@
 		color: var(--temp);
 		font-size: var(--text-xs);
 	}
-	/* Runs next: the blue border, and the pale blue fill on the state with dark words. */
+	/* Runs next: the petrol border, and the pale petrol fill on the state with dark words. */
 	.item.next {
 		border: 1.5px solid var(--accent);
 	}

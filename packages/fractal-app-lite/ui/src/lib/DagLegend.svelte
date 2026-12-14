@@ -1,6 +1,6 @@
 <script>
 	// The legend under the graph (board T1): the states of a card, the lines, and
-	// the shapes at their ends. During a run (`active`), the blue says what runs,
+	// the shapes at their ends. During a run (`active`), the petrol says what runs,
 	// with the jobs that ended of all of them (board T4). For a run that ended
 	// (`ended`), no card runs: the first key goes. For a graph of the changes
 	// (`changes`, with the count of the steps that it does not draw: board T8), the
@@ -64,7 +64,7 @@
 		background: var(--accent-soft);
 		border: 1.5px solid var(--accent);
 	}
-	/* The marks of the changes: changed and added the pale blue, removed the grey of
+	/* The marks of the changes: changed and added the pale petrol, removed the grey of
 	   the band, the same white. */
 	.swatch {
 		flex: none;

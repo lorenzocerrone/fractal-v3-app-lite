@@ -153,7 +153,7 @@
 	.well.marked {
 		box-shadow: 0 0 0 2px var(--accent-soft);
 	}
-	/* Selected: the dark border, never blue (blue is what runs next). */
+	/* Selected: the dark border, never petrol (petrol is what runs next). */
 	.well.chosen {
 		outline: 2px solid var(--ink);
 		outline-offset: 1px;
@@ -183,7 +183,7 @@
 		--strong: var(--state-running);
 		--soft: var(--state-running-soft);
 	}
-	/* Blue is a fill and a line, never a text: the count of a blue well is dark. */
+	/* Petrol is a fill and a line, never a text: the count of a petrol well is dark. */
 	.well[data-state='new'],
 	.well[data-state='rerun'],
 	.well[data-state='running'] {

@@ -287,7 +287,7 @@
 	.pick:hover td {
 		background: var(--band);
 	}
-	/* The plan while a run goes on: the pale blue of what runs, with dark words. */
+	/* The plan while a run goes on: the pale petrol of what runs, with dark words. */
 	.during {
 		align-self: flex-start;
 		padding: 2px 8px;

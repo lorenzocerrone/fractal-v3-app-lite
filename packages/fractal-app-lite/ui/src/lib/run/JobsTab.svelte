@@ -190,7 +190,7 @@
 	.chosen td {
 		background: var(--centre);
 	}
-	/* The state of a job, a word in the colour of its state; blue is never a text. */
+	/* The state of a job, a word in the colour of its state; petrol is never a text. */
 	.state {
 		font-weight: var(--weight-bold);
 		color: var(--muted);

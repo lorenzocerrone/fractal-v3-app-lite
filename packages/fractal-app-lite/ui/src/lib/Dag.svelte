@@ -86,7 +86,7 @@
 				// is not of it.
 				const preview = scan || marks ? null : stepState(id);
 				const marked = marks?.[id] ?? null;
-				// During a run, a step of the run has the blue of what runs; else a step
+				// During a run, a step of the run has the petrol of what runs; else a step
 				// with jobs in the next run.
 				const running = Boolean(progress.active && now?.total);
 				const ended = Boolean(progress.ended) && !scan;
@@ -353,7 +353,7 @@
 	const tagWidth = $derived(Math.max(0, (direction === 'right' ? WIDTH + CHANNEL : WIDTH) * place.k - 4));
 	// A name breaks after an underscore rather than inside a word.
 	const parts = (label) => label.split(/(?<=_)/);
-	// The small map: the whole graph, the steps that run again in blue, and the window
+	// The small map: the whole graph, the steps that run again in petrol, and the window
 	// on it.
 	const map = $derived(mapOf(drawn, place, view));
 	const named = $derived(
@@ -876,8 +876,8 @@
 		color: var(--temp);
 		font-size: var(--text-xs);
 	}
-	/* Runs next, or runs now: the blue border, and the pale blue fill on the state
-	   with dark words. A mark (changed, added): the pale blue with its word. */
+	/* Runs next, or runs now: the petrol border, and the pale petrol fill on the state
+	   with dark words. A mark (changed, added): the pale petrol with its word. */
 	/* Not the colour alone: a thick edge, and a mark in the corner. */
 	.card.next {
 		border: 3px solid var(--accent);
