@@ -506,7 +506,7 @@
 	.node:hover {
 		background: var(--band);
 	}
-	.node.tinted:hover {
+	.node.tinted:hover:not(.in-centre):not(.centre-related) {
 		background: color-mix(in srgb, var(--step) var(--step-line), var(--card));
 	}
 	/* The guides of the depth: a thin line for each node above. */

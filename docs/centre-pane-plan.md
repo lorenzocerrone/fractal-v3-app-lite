@@ -203,7 +203,8 @@ otherwise, this wins:
 
 - The petrol is deeper, `#2c7f89`, pale `#e0f0f2`. "Runs next" is a solid petrol fill
   with white words (on the state of a card, and on the fact "Next run"), no longer a
-  pale fill with dark words.
+  pale fill with dark words. Every word and dot of that state is white, also a count
+  of what exists or failed: their own colours cannot be read on the petrol.
 - The main action is coral, `#c04e33` (`--main`), and nothing else is. The petrol is
   no longer the main action.
 - A band of a step is its colour at 16% on white, its line at 40% (`--step-band`,
@@ -232,7 +233,7 @@ Boards T1 to T10. The values below are the ones of the boards; step L puts them 
   | Colour | Value | Means | Where |
   |---|---|---|---|
   | Neutrals, a blue grey | ink `#1d2432`, soft `#5c6471`, edge `#c9ced7`, line `#dde1e9`, band `#f1f3f8`, page `#f4f7fb` | nothing | text, borders, the lines of the graph, kept, queued, deleted |
-  | Petrol | `#5b9ba2`, pale `#eaf4f5` | it runs next, or it runs now; and the main action | the border and the state of a card, a value that changed, a node that is made again, the Run button |
+  | Petrol | `#5b9ba2`, pale `#eaf4f5` | it runs next, or it runs now; and the main action | the border and the state of a card, a value that changed, a node that is made again, the Run button. Changed on 2026-12-14: see the note at the top of this section |
   | Red | `#b02b27` | failed | a word, a count, the line of the log |
   | Violet | `#7a69b9`, pale `#f3f1ff` | an agent | the diamond and its name, its notices, its button |
   | Green | `#2a7347`, pale `#e6f3ea` | done, it exists | the tick and the mark of a state, a notice that something worked |
@@ -247,7 +248,7 @@ Boards T1 to T10. The values below are the ones of the boards; step L puts them 
   struck through.
 - **No petrol text.** A link is dark, bold, with a thin grey underline.
 - **Selected is a dark border.** Never petrol: petrol is "runs next".
-- **"Runs next" is a pale petrol fill with dark text**, on the state of the card. Not a
+- (Changed on 2026-12-14: see the note at the top of this section.) **"Runs next" is a pale petrol fill with dark text**, on the state of the card. Not a
   solid petrol block.
 - **The kind of data is a shape**, at the end of a line of the graph: a dot for an
   image, a ring for a label, a square for a table. A dashed line is another input. The
@@ -262,12 +263,12 @@ Boards T1 to T10. The values below are the ones of the boards; step L puts them 
 - **A view starts with a strip of small facts** (last run, next run, inputs, outputs),
   each a label in small capitals and a value.
 - **The rule can be broken where it must.** The Run button was black by the rule and
-  looked wrong: it is petrol. A session that meets such a case says so under
+  looked wrong: it is petrol (coral since 2026-12-14: the note at the top). A session that meets such a case says so under
   "Deviations".
 
 **The steps.** By their order: sand `#b29362`, sage `#7ba57c`, rose `#c2858c`, slate
 blue `#799bc6`, terracotta `#c08a72`, olive `#999d67`, mauve `#ba86a3` (2026-12-14: no
-teal, near the petrol, and no lilac, near the violet); a scan is `#9ba2ae`. A band is the colour at 9% on white, its
+teal, near the petrol, and no lilac, near the violet); a scan is `#9ba2ae`. A band is the colour at 9% on white (16% since 2026-12-14: the note at the top), its
 lower line the colour at 25%. The eighth step takes the first colour again, and so
 on: the name of a step is always beside its colour. (`ui/steps.js` counts eight
 today: step L makes it seven, drops `--step-8`, and moves the two tests that say

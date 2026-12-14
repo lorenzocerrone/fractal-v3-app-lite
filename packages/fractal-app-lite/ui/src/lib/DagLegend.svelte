@@ -61,7 +61,7 @@
 		height: 9px;
 		box-sizing: border-box;
 		border-radius: 2px;
-		background: var(--accent-soft);
+		background: var(--accent);
 		border: 1.5px solid var(--accent);
 	}
 	/* The marks of the changes: changed and added the pale petrol, removed the grey of

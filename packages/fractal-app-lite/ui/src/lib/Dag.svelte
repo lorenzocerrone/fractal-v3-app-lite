@@ -876,8 +876,8 @@
 		color: var(--temp);
 		font-size: var(--text-xs);
 	}
-	/* Runs next, or runs now: the petrol border, and the pale petrol fill on the state
-	   with dark words. A mark (changed, added): the pale petrol with its word. */
+	/* Runs next, or runs now: the petrol border, and the petrol fill on the state with
+	   white words. A mark (changed, added): the pale petrol with its word. */
 	/* Not the colour alone: a thick edge, and a mark in the corner. */
 	.card.next {
 		border: 3px solid var(--accent);
@@ -904,6 +904,14 @@
 		background: var(--accent);
 		color: var(--card);
 		font-weight: var(--weight-bold);
+	}
+	/* Every word and dot of the state is white on the petrol. */
+	.card.next .state :global(.state-chip) {
+		--text: var(--card);
+		--strong: var(--card);
+	}
+	.card.next .state .temp {
+		color: var(--card);
 	}
 	.card.next .state :global([data-state='torun']) {
 		--text: var(--card);

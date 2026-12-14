@@ -384,6 +384,15 @@
 		color: var(--card);
 		font-weight: var(--weight-bold);
 	}
+	/* Every word and dot of the state is white on the petrol: the grey, the green and
+	   the red of a chip cannot be read on it. The word says the state. */
+	.item.next .state :global(.state-chip) {
+		--text: var(--card);
+		--strong: var(--card);
+	}
+	.item.next .state .temp {
+		color: var(--card);
+	}
 	.item.next .state :global([data-state='torun']) {
 		--text: var(--card);
 		font-weight: var(--weight-bold);
@@ -440,7 +449,7 @@
 		width: 12px;
 		height: 9px;
 		border-radius: 2px;
-		background: var(--accent-soft);
+		background: var(--accent);
 		border: 1.5px solid var(--accent);
 	}
 </style>

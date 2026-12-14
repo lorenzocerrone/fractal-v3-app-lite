@@ -186,7 +186,6 @@
 		border-radius: 4px;
 		background: var(--accent);
 		color: var(--card);
-		color: var(--ink);
 		font: inherit;
 		font-weight: var(--weight-bold);
 		white-space: nowrap;
@@ -195,6 +194,7 @@
 	.plain {
 		border-color: transparent;
 		background: none;
+		color: var(--ink);
 		padding: 0;
 		font-weight: var(--weight-normal);
 		text-decoration: underline;
