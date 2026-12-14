@@ -1099,3 +1099,16 @@ export const AGENT_CHANGED = {
 	run: (number) => `run ${number}`,
 	runTitle: (name, number) => `${name} started run ${number}, which made these nodes: show the run`
 };
+
+// "Hands off" (step A6 of the plan of the centre pane, boards S and T10): the switch
+// at the foot of the list of the button of the agent, and what the button says while
+// it is on. `name`: the name of the agent that the page knows, or none.
+export const HANDS_OFF = {
+	label: 'Hands off',
+	what: (name) => `${name || 'An agent'} may read, not change or run`,
+	title: 'While it is on, the server refuses the writes and the runs of an agent in this project, and tells it why. A run that goes on is not stopped.',
+	button: 'hands off',
+	buttonTitle: (name) => `Hands off: ${name || 'an agent'} may read, not change or run`,
+	on: (name) => `Hands off is on: ${name || 'an agent'} may read, not change or run`,
+	off: (name) => `Hands off is off: ${name || 'an agent'} may change and run again`
+};
