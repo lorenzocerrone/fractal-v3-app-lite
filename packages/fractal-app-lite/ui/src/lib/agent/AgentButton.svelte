@@ -38,27 +38,35 @@
 	const lines = $derived(page.name ? log() : []);
 	const last = $derived(lines[0] ?? null);
 	const name = $derived(now?.author ?? last?.author ?? null);
-	const hands = $derived(isHandsOff());
+	// Null while the page does not know it yet: it is off for the button until then.
+	const heardHands = $derived(isHandsOff());
+	const hands = $derived(heardHands === true);
 	const doing = $derived(doingOf({ now, last, handsOff: hands, when }));
+	// The focus is in the button or its list.
+	let focused = $state(false);
 	// The button is there when an agent did something, and while "Hands off" is on. A
-	// list that is open stays, so that the switch set off does not take the focus away.
-	const shown = $derived(Boolean(page.name && (name || hands || open)));
+	// list that is open stays, and so does the button while it has the focus, so that
+	// the switch set off does not take the focus away: it goes when the focus leaves.
+	const shown = $derived(Boolean(page.name && (name || hands || open || focused)));
 
 	// Another project: the list is closed.
 	$effect(() => {
 		page.name;
-		untrack(() => (open = false));
+		untrack(() => {
+			open = false;
+			focused = false;
+		});
 	});
 
-	// The status region says a change of "Hands off", not the state that the page
-	// found when it entered the project.
+	// The status region says a change of "Hands off" from a value that the page knew
+	// to another, not the state that the page found when it entered the project.
 	let said = $state('');
 	let known = { name: null, on: null };
 	$effect(() => {
-		const on = hands;
+		const on = heardHands;
 		const project = page.name;
 		untrack(() => {
-			if (known.name === project && known.on !== null && known.on !== on) said = on ? HANDS_OFF.on(name) : HANDS_OFF.off(name);
+			if (known.name === project && known.on !== null && on !== null && known.on !== on) said = on ? HANDS_OFF.on(name) : HANDS_OFF.off(name);
 			if (known.name !== project) said = '';
 			known = { name: project, on };
 		});
@@ -90,6 +98,8 @@
 	// list closes. A focus that goes nowhere (a click on the words of a line) keeps it
 	// open; a press outside closes it (`outside`).
 	function left(event) {
+		const away = !event.relatedTarget || !root?.contains(event.relatedTarget);
+		if (away) focused = false;
 		if (open && root && event.relatedTarget && !root.contains(event.relatedTarget)) open = false;
 	}
 	function escape(event) {
@@ -105,7 +115,7 @@
 	<span class="said" role="status" aria-live="polite" data-testid="hands-off-said">{said}</span>
 {/if}
 {#if shown}
-	<div class="agent" bind:this={root} onfocusout={left}>
+	<div class="agent" bind:this={root} onfocusin={() => (focused = true)} onfocusout={left}>
 		<button
 			bind:this={button}
 			class="toggle"
@@ -119,7 +129,7 @@
 			onclick={() => (open = !open)}
 		>
 			{#if name}<AgentMark {name} />{/if}
-			<span class="doing" title={doing.state === 'done' ? last?.title || null : null} data-testid="agent-doing">{name ? doing.text : HANDS_OFF.label}</span>
+			<span class="doing" class:alone={!name} title={doing.state === 'done' ? last?.title || null : null} data-testid="agent-doing">{name ? doing.text : HANDS_OFF.label}</span>
 			<span class="caret" aria-hidden="true">▾</span>
 		</button>
 		{#if open}
@@ -214,6 +224,11 @@
 		.doing {
 			display: none;
 		}
+	}
+	/* With no mark (no action of an agent, "Hands off" on) the words are what says
+	   the button: they stay in a narrow window. */
+	.doing.alone {
+		display: inline;
 	}
 	.caret {
 		flex: none;

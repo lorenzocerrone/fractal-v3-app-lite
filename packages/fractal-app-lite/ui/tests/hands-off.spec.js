@@ -35,12 +35,27 @@ const toggle = (page) => list(page).getByTestId('hands-off');
 /** The project in the page, after the first message of its events. The first frame
  * can come before a wait that starts after the socket opens: the page listens to the
  * socket from its start. */
-async function open(page, name) {
-	const first = new Promise((done) =>
-		page.on('websocket', (one) => one.url().includes(`/datasets/${name}/events`) && one.once('framereceived', done))
-	);
-	await openProject(page, name);
+async function open(page, name, go = () => openProject(page, name)) {
+	const first = new Promise((done) => {
+		const listen = (one) => {
+			if (!one.url().includes(`/datasets/${name}/events`)) return;
+			page.off('websocket', listen);
+			one.once('framereceived', done);
+		};
+		page.on('websocket', listen);
+	});
+	await go();
 	await first;
+}
+
+const said = (page) => page.getByTestId('hands-off-said');
+
+/** The status region says nothing: the page found the flag, nothing changed. */
+async function saysNothing(page) {
+	for (let time = 0; time < 5; time++) {
+		await expect(said(page)).toHaveText('');
+		await page.waitForTimeout(200);
+	}
 }
 
 test('the person sets "Hands off": the writes and the runs of the agent are refused, and every page says it', async ({ page, context, request }) => {
@@ -72,6 +87,7 @@ test('the person sets "Hands off": the writes and the runs of the agent are refu
 	const other = await context.newPage();
 	await open(other, name);
 	await expect(button(other)).toHaveAttribute('data-state', 'hands-off');
+	await saysNothing(other);
 
 	// The agent cannot set it, and its write and its run are refused with the reason;
 	// the pages do not change. It still reads and previews.
@@ -94,15 +110,25 @@ test('the person sets "Hands off": the writes and the runs of the agent are refu
 	expect((await api.get(`/datasets/${name}/workflow`)).steps.find((one) => one.id === 'segment').parameters.threshold).toBe(before);
 	expect((await api.get(`/datasets/${name}/runs`)).length).toBe(0);
 
-	// After a reload it is still on.
-	await page.reload();
+	// After a reload it is still on, and the status region says nothing: it did not
+	// change.
+	await open(page, name, () => page.reload());
 	await expect(button(page)).toHaveAttribute('data-state', 'hands-off');
+	await saysNothing(page);
 	await button(page).click();
 	await expect(toggle(page)).toHaveAttribute('data-state', 'on');
 
 	// The person sets it off from the keyboard: both pages say the last action again,
 	// and the agent writes again.
-	await toggle(page).focus();
+	// The switch is reached with Tab, and shows the ring of the keyboard.
+	await button(page).focus();
+	for (let tab = 0; tab < 10 && !(await toggle(page).evaluate((one) => one === document.activeElement)); tab++) await page.keyboard.press('Tab');
+	await expect(toggle(page)).toBeFocused();
+	const ring = await toggle(page).evaluate((one) => {
+		const style = getComputedStyle(one);
+		return { style: style.outlineStyle, colour: style.outlineColor };
+	});
+	expect(ring).toEqual({ style: 'solid', colour: 'rgb(30, 89, 205)' });
 	await page.keyboard.press('Space');
 	await expect(toggle(page)).toHaveAttribute('data-state', 'off');
 	await expect(page.getByTestId('hands-off-said')).toHaveText('Hands off is off: Claude may change and run again');
@@ -121,14 +147,27 @@ test('"Hands off" shows with no action of an agent in the page, so that the pers
 	await expect(button(page)).toHaveAttribute('data-state', 'hands-off');
 	await expect(page.getByTestId('agent-doing')).toHaveText('Hands off');
 	await expect(button(page).locator('[data-kind="agent"]')).toHaveCount(0);
+	await saysNothing(page);
+	// With no mark, the words stay in a narrow window.
+	for (const width of [950, 780]) {
+		await page.setViewportSize({ width, height: 800 });
+		await expect(page.getByTestId('agent-doing')).toBeVisible();
+		await expect(page.getByTestId('agent-doing')).toHaveText('Hands off');
+	}
+	await page.setViewportSize({ width: 1280, height: 800 });
 	await button(page).click();
 	await expect(list(page).getByTestId('agent-line')).toHaveCount(0);
 	await expect(toggle(page)).toContainText('An agent may read, not change or run');
 	await toggle(page).click();
 	await expect(toggle(page)).toHaveAttribute('data-state', 'off');
-	// The list stays open while the focus is in it; closed, the button goes.
+	// The list stays open while the focus is in it. Escape closes it and gives the
+	// focus to the button, which stays while it has it; it goes when the focus leaves.
 	await expect(toggle(page)).toBeFocused();
 	await page.keyboard.press('Escape');
+	await expect(list(page)).toHaveCount(0);
+	await expect(button(page)).toBeFocused();
+	await expect(button(page)).toHaveAttribute('data-hands-off', 'false');
+	await page.keyboard.press('Tab');
 	await expect(button(page)).toHaveCount(0);
 });
 

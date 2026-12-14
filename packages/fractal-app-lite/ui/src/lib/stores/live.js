@@ -29,7 +29,7 @@ import { flow, load, clear, flush, readPreview, skipPreview, readWhenDue, follow
 import { selection, select, inCentre } from './selection.svelte.js';
 import { shownStep } from './agentChanges.js';
 import { record, forget, readKept, lastWrite } from '../agent/activity.svelte.js';
-import { heard } from '../agent/handsOff.svelte.js';
+import { heard, forgetHandsOff } from '../agent/handsOff.svelte.js';
 import { forgetVersions, versionsChanged, readComparisons } from '../versions/store.svelte.js';
 import { history, putRun, putJob, newestRuns, noRun, readRunAgain } from './runs.svelte.js';
 import { refreshAt, readsPreview } from './refreshes.js';
@@ -73,6 +73,7 @@ export function leave() {
 	left = left.then(() => saved);
 	clear();
 	forget();
+	forgetHandsOff();
 	forgetVersions();
 	noRun();
 	history.runs = [];
