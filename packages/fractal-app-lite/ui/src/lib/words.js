@@ -864,6 +864,9 @@ export const CHANGES = {
 export const NODE_VIEW = {
 	facts: 'The facts of the node',
 	path: 'Path',
+	copyPath: 'Copy',
+	copied: 'Copied',
+	copyPathTitle: 'Copy the whole path of the node, on the machine that runs the tasks',
 	kind: 'Kind',
 	madeBy: 'Made by',
 	exists: 'exists',

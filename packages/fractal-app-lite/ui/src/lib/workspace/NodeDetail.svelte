@@ -54,6 +54,8 @@
 	import { madeBy, inputsOf } from './made.js';
 	import { reasonOf, thenAndNow } from '../run/reasons.js';
 	import { agentOfNode } from './nodeAuthors.js';
+	import { absolutePath, rootOf } from './nodePath.js';
+	import { catalog } from '../stores/catalog.svelte.js';
 	import { runsQuery, runsSignature, jobsOf, stepsOf, readDelay, runRows, renameOf } from './nodeRuns.js';
 
 	// `node`: a node record, or a node that the next run creates (`ghost`). `marks`:
@@ -65,6 +67,21 @@
 	let opened = $state(false); // napari opened this node
 
 	const where = (ref) => `${ref.path}${ref.id ? ` · ${ref.id}` : ''}`;
+	// The folder of the dataset on the machine of the runner: the path of the node is
+	// shown from it, whole, and "Copy" takes it.
+	const folder = $derived(catalog.datasets.find((one) => one.name === page.name)?.folder ?? null);
+	const root = $derived(rootOf(folder));
+	const absolute = $derived(absolutePath(folder, node.path));
+	let copied = $state(false);
+	async function copyPath() {
+		try {
+			await navigator.clipboard.writeText(absolute);
+			copied = true;
+			setTimeout(() => (copied = false), 1500);
+		} catch {
+			copied = false;
+		}
+	}
 	const when = (text) => (text ? new Date(text).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' }) : '');
 	const steps = $derived(flow.draft?.steps || []);
 	const isScan = $derived(Boolean(node.provenance?.scan) || Boolean(flow.draft?.scans.some((one) => one.id === node.owner)));
@@ -313,7 +330,14 @@
 	<section class="facts" aria-label={NODE_VIEW.facts}>
 		<div class="fact wide">
 			<span class="label">{NODE_VIEW.path}</span>
-			<span class="value mono path">{where(node)}</span>
+			<span class="value path-line">
+				<span class="mono path" data-testid="node-path" data-absolute={absolute}
+					>{#if root}<span class="root">{root}</span>{/if}{root ? absolute.slice(root.length) : node.path}{node.id ? ` · ${node.id}` : ''}</span
+				>
+				<button class="quiet copy" title={NODE_VIEW.copyPathTitle} onclick={copyPath} data-testid="node-path-copy"
+					>{copied ? NODE_VIEW.copied : NODE_VIEW.copyPath}</button
+				>
+			</span>
 		</div>
 		<div class="fact">
 			<span class="label">{NODE_VIEW.kind}</span>
@@ -711,6 +735,19 @@
 	.path {
 		font-size: var(--text-sm);
 		overflow-wrap: anywhere;
+	}
+	.path-line {
+		display: flex;
+		align-items: baseline;
+		gap: 8px;
+	}
+	.path .root {
+		color: var(--muted);
+	}
+	.copy {
+		flex: none;
+		margin-left: auto;
+		font-size: var(--text-xs);
 	}
 	.maker {
 		display: inline-flex;
