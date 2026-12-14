@@ -775,7 +775,7 @@
 		opacity: 0.2;
 	}
 	/* A step is the card of the list, turned: its square and its name on a band in
-	   its colour (the colour at 9% on white, its line at 25%), and under it what the
+	   its colour (the colour at --step-band on white, its line at --step-line), and under it what the
 	   next run does. A scan is the grey card. */
 	.card {
 		--step: var(--offer);
@@ -803,8 +803,8 @@
 		align-items: center;
 		gap: 7px;
 		padding: 0 8px;
-		background: color-mix(in srgb, var(--step) 9%, var(--card));
-		border-bottom: 1px solid color-mix(in srgb, var(--step) 25%, var(--card));
+		background: color-mix(in srgb, var(--step) var(--step-band), var(--card));
+		border-bottom: 1px solid color-mix(in srgb, var(--step) var(--step-line), var(--card));
 	}
 	.square {
 		flex: none;
@@ -876,8 +876,8 @@
 		color: var(--temp);
 		font-size: var(--text-xs);
 	}
-	/* Runs next, or runs now: the petrol border, and the pale petrol fill on the state
-	   with dark words. A mark (changed, added): the pale petrol with its word. */
+	/* Runs next, or runs now: the petrol border, and the petrol fill on the state with
+	   white words. A mark (changed, added): the pale petrol with its word. */
 	/* Not the colour alone: a thick edge, and a mark in the corner. */
 	.card.next {
 		border: 3px solid var(--accent);
@@ -894,14 +894,27 @@
 	.card.next .band {
 		padding-right: 14px;
 	}
-	.card.next .state,
 	.card.marked .state {
 		background: var(--accent-soft);
 		color: var(--ink);
 		font-weight: var(--weight-bold);
 	}
+	/* Runs next: the petrol fill with white words (board U2-B). */
+	.card.next .state {
+		background: var(--accent);
+		color: var(--card);
+		font-weight: var(--weight-bold);
+	}
+	/* Every word and dot of the state is white on the petrol. */
+	.card.next .state :global(.state-chip) {
+		--text: var(--card);
+		--strong: var(--card);
+	}
+	.card.next .state .temp {
+		color: var(--card);
+	}
 	.card.next .state :global([data-state='torun']) {
-		--text: var(--ink);
+		--text: var(--card);
 		font-weight: var(--weight-bold);
 	}
 	.card.next .state :global([data-state='torun'] .dot) {

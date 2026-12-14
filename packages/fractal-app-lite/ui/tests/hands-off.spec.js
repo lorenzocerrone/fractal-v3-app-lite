@@ -128,7 +128,7 @@ test('the person sets "Hands off": the writes and the runs of the agent are refu
 		const style = getComputedStyle(one);
 		return { style: style.outlineStyle, colour: style.outlineColor };
 	});
-	expect(ring).toEqual({ style: 'solid', colour: 'rgb(91, 155, 162)' });
+	expect(ring).toEqual({ style: 'solid', colour: 'rgb(44, 127, 137)' });
 	await page.keyboard.press('Space');
 	await expect(toggle(page)).toHaveAttribute('data-state', 'off');
 	await expect(page.getByTestId('hands-off-said')).toHaveText('Hands off is off: Claude may change and run again');

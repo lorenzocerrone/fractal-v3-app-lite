@@ -145,13 +145,13 @@
 		padding: 0 16px 0 10px;
 		border-top-left-radius: 0;
 		border-bottom-left-radius: 0;
-		border-left-color: color-mix(in srgb, var(--accent-soft) 45%, var(--accent));
+		border-left-color: color-mix(in srgb, var(--card) 45%, var(--main));
 		font-size: 14px;
 		font-weight: var(--weight-medium);
 		white-space: nowrap;
 	}
 	.count.primary {
-		color: var(--accent-soft);
+		color: color-mix(in srgb, var(--main) 12%, var(--card));
 	}
 	/* Stop: white, with the red of a run that ends now. */
 	.run.danger {
