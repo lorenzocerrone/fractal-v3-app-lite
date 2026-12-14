@@ -308,7 +308,7 @@
 		color: var(--ink-2);
 		position: relative;
 	}
-	/* A value that differs from the one of the run: the pale blue of a change, as a
+	/* A value that differs from the one of the run: the pale petrol of a change, as a
 	   band across the two cells of the row. */
 	.differs {
 		background: var(--accent-soft);

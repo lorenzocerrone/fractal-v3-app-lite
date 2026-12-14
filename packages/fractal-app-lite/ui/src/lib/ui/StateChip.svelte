@@ -19,8 +19,8 @@
 
 <style>
 	/* The chip is in the colour of its state (`--strong`), and so is its dot; its
-	   words are in the colour of a text (`--text`). Blue is never a text: the words
-	   of a state in blue are dark. Green, amber and red are short words of a state. */
+	   words are in the colour of a text (`--text`). Petrol is never a text: the words
+	   of a state in petrol are dark. Green, amber and red are short words of a state. */
 	.state-chip {
 		--strong: var(--state-queued);
 		--soft: var(--state-queued-soft);

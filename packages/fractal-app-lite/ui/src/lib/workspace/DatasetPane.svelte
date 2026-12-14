@@ -80,7 +80,7 @@
 	const show = (key) => select({ node: key, show: 'node' });
 
 	// The mark of the lens on a row: a small box in the colour of the state that it
-	// says (or of the lens: blue, and green for what a step made), and its words.
+	// says (or of the lens: petrol, and green for what a step made), and its words.
 	function markColours(mark) {
 		const scale = mark.state ? STATES[mark.state]?.scale : null;
 		const { strong, soft } = scale

@@ -223,7 +223,7 @@
 		border-bottom: none;
 		border-top: 1px solid var(--line);
 		font-variant-numeric: tabular-nums;
-		/* A value that changed: the pale blue. */
+		/* A value that changed: the pale petrol. */
 		background: var(--accent-soft);
 	}
 	.steps {

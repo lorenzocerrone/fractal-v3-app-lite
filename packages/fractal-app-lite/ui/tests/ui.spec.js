@@ -12,7 +12,7 @@ test('each state has a chip in the colour of the look', async ({ page }) => {
 	const colours = Object.fromEntries(
 		await chips.evaluateAll((all) => all.map((chip) => [chip.dataset.state, getComputedStyle(chip).color]))
 	);
-	// Green for what exists, blue for what runs next or now, amber, red, and the
+	// Green for what exists, petrol for what runs next or now, amber, red, and the
 	// neutral for queued and deleted: five colours, the shape and the word tell the rest.
 	expect(colours.rerun).toBe(colours.new);
 	expect(colours.running).toBe(colours.new);

@@ -11,9 +11,10 @@
 	--band: #f1f3f8;
 	--ink: #1d2432;
 	--muted: #5c6471;
-	/* Blue: it runs next, or it runs now; and the main action. Never a text. */
-	--accent: #1e59cd;
-	--accent-soft: #d8e9ff;
+	/* Petrol, a soft one: it runs next, or it runs now; and the main action. Never a
+	   text. (The user, 2026-12-14: the blue was too sharp.) */
+	--accent: #5b9ba2;
+	--accent-soft: #eaf4f5;
 	/* Green and amber are for a state, and small: a tick, a dot, a word. */
 	--ok: #2a7347;
 	--ok-soft: #e6f3ea;
@@ -62,19 +63,19 @@
 	/* The states of a node, a job and a step: one scale, the same in the chips, the
 	   tree, the graph and the plate. The strong colour is for a dot, a line and a
 	   word; the soft one for a fill. Five colours for eight states: green for what
-	   exists, blue for what runs next or now, amber for blocked, red for failed, and
+	   exists, petrol for what runs next or now, amber for blocked, red for failed, and
 	   the neutral for queued and deleted. The shape of the mark and the word beside it
 	   tell apart the states of one colour. `lib/ui/states.js` lists them. */
 	--state-exists: #2a7347;
 	--state-exists-soft: #e6f3ea;
-	--state-new: #1e59cd;
-	--state-new-soft: #d8e9ff;
-	--state-rerun: #1e59cd;
-	--state-rerun-soft: #d8e9ff;
+	--state-new: #5b9ba2;
+	--state-new-soft: #eaf4f5;
+	--state-rerun: #5b9ba2;
+	--state-rerun-soft: #eaf4f5;
 	--state-queued: #5c6471;
 	--state-queued-soft: #f1f3f8;
-	--state-running: #1e59cd;
-	--state-running-soft: #d8e9ff;
+	--state-running: #5b9ba2;
+	--state-running-soft: #eaf4f5;
 	--state-blocked: #8f5f00;
 	--state-blocked-soft: #fbf0d6;
 	--state-failed: #b02b27;
@@ -90,14 +91,15 @@
 
 	/* The colours of the steps of a workflow, by their order: a step keeps its
 	   colour in the list, the tree, the graph and the editor. One lightness and one
-	   strength, so that no step is louder than another. `lib/ui/steps.js` picks one. */
-	--step-1: #489cc9;
-	--step-2: #b48b40;
-	--step-3: #76a15e;
-	--step-4: #c97683;
-	--step-5: #28a6a0;
-	--step-6: #c77d5b;
-	--step-7: #ab7ebe;
+	   strength, so that no step is louder than another. `lib/ui/steps.js` picks one. The
+	   warm ones come first, and the blue last, far from the petrol of what runs. */
+	--step-1: #b48b40;
+	--step-2: #76a15e;
+	--step-3: #c97683;
+	--step-4: #ab7ebe;
+	--step-5: #c77d5b;
+	--step-6: #28a6a0;
+	--step-7: #489cc9;
 }
 * {
 	box-sizing: border-box;
@@ -142,7 +144,7 @@ textarea {
 	font: inherit;
 	color: inherit;
 }
-/* A button is white with an outline; the main action is blue (`primary`). */
+/* A button is white with an outline; the main action is petrol (`primary`). */
 button,
 a.button {
 	border: 1px solid var(--edge);
@@ -295,7 +297,7 @@ textarea {
 	color: var(--muted);
 	border-color: var(--line);
 }
-/* Blue is a fill, never a text. */
+/* Petrol is a fill, never a text. */
 .chip.accent {
 	background: var(--accent-soft);
 	color: var(--ink);
@@ -351,7 +353,7 @@ pre {
 	background: var(--ok-soft);
 	color: var(--ok);
 }
-/* A link is dark, bold, with a thin grey underline: no blue text. */
+/* A link is dark, bold, with a thin grey underline: no petrol text. */
 a {
 	color: var(--ink);
 	font-weight: var(--weight-bold);

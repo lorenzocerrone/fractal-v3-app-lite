@@ -228,7 +228,7 @@
 		letter-spacing: -0.02em;
 		line-height: 1.15;
 	}
-	/* The state of the comparison: waiting is the pale blue of "it runs next", with
+	/* The state of the comparison: waiting is the pale petrol of "it runs next", with
 	   its border; kept is the green word of a state. */
 	.waiting {
 		padding: 0 7px;

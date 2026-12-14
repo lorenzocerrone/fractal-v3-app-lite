@@ -93,7 +93,7 @@
 			>{/if}
 		{#if label.more}{label.head}{:else}{button.label}{/if}
 	</button>
-	<!-- What the run does ("60 jobs · about 2 min"), quieter, on the same blue: a click
+	<!-- What the run does ("60 jobs · about 2 min"), quieter, on the same petrol: a click
 	     shows the plan. -->
 	{#if label.more}
 		<button
@@ -133,7 +133,7 @@
 	.glyph {
 		font-size: 11px;
 	}
-	/* The count joins the button: one blue pill, a thin line between the two. */
+	/* The count joins the button: one petrol pill, a thin line between the two. */
 	.split .run {
 		min-width: 0;
 		padding-right: 10px;

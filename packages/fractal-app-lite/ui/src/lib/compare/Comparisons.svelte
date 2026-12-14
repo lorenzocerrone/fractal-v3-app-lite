@@ -255,7 +255,7 @@
 	.pick.chosen td {
 		background: var(--centre);
 	}
-	/* Waiting: the pale blue with its border; kept: the green word of a state. */
+	/* Waiting: the pale petrol with its border; kept: the green word of a state. */
 	.waiting {
 		padding: 0 7px;
 		border-radius: 4px;

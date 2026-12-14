@@ -1,7 +1,7 @@
 <script>
 	// The small picture of an image or of a label: one plane of the coarsest level, in
 	// greys. A label is drawn over its image, each object with its edge in the pale
-	// blue of the page (as the circles of board T5); "Image only" hides it. A level
+	// petrol of the page (as the circles of board T5); "Image only" hides it. A level
 	// that is too large is not read: the picture says so.
 	//
 	// `found`: `{ image, label }` of `read.js`. `label`: the node is a label. `note`:

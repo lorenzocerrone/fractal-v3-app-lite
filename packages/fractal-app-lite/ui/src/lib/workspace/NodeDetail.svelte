@@ -612,7 +612,7 @@
 		white-space: nowrap;
 	}
 	/* What the next run does: its word, dark, on the pale of its state with its line
-	   (`stateColours`): "made again" is the pale blue of what runs next. */
+	   (`stateColours`): "made again" is the pale petrol of what runs next. */
 	.fate {
 		padding: 1px 7px;
 		border-radius: 4px;
@@ -810,8 +810,8 @@
 	.facts-table td {
 		overflow-wrap: anywhere;
 	}
-	/* An input that the next run makes again: the pale blue of what runs next. A
-	   parameter that changed since the node was made: the pale blue of a value that
+	/* An input that the next run makes again: the pale petrol of what runs next. A
+	   parameter that changed since the node was made: the pale petrol of a value that
 	   changed, with its value of now bold, as T5 draws it. */
 	tr.again td,
 	tr.changed td {

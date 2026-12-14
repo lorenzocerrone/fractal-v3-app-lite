@@ -138,7 +138,7 @@ test('the graph during a run and after it: done of total, then what exists', asy
 	const before = await place('measure');
 
 	// During a run, a card of the run says the jobs that ended of all of them, in the
-	// blue of what runs, and so does the legend.
+	// petrol of what runs, and so does the legend.
 	slow(true);
 	await api.post(`/datasets/${name}/runs`);
 	const progress = box('convert').getByTestId('dag-progress');
@@ -327,7 +327,7 @@ test('the graph moves and zooms in its window: the controls, the keys, the wheel
 	await expect(controls.getByTestId('dag-zoom')).toHaveText(`${Math.round(fitted * 125)}%`);
 	await controls.getByTestId('dag-full').click();
 	expect(await zoom()).toBe(1);
-	// At 100% the map shows the whole graph, the steps that run again in blue, and the
+	// At 100% the map shows the whole graph, the steps that run again in petrol, and the
 	// window on it, a part of it; a screen reader skips it.
 	await expect(map).toHaveAttribute('aria-hidden', 'true');
 	await expect(map.locator('rect.next')).toHaveCount(runsNext);

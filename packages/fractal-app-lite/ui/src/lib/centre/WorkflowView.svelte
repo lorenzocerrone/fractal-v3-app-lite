@@ -240,7 +240,7 @@
 	.value :global(.state-chip) {
 		font-size: var(--text-md);
 	}
-	/* Runs next: the pale blue fill and the blue line, with dark words. */
+	/* Runs next: the pale petrol fill and the petrol line, with dark words. */
 	.runs {
 		padding: 1px 7px;
 		border: 1px solid var(--accent);

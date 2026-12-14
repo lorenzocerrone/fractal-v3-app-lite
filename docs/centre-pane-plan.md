@@ -73,8 +73,10 @@ history, the changes between two workflows, or a comparison of two results.
   words of today stay.
 - The look of boards T1 to T10 (2026-12-13). The steps bring the colour: a step is a
   card with a band in its own colour. The rest of the page is held to the neutrals,
-  one blue, one red, one violet, and a green and an amber for a state. No block of
-  long sentences in the page. See "The look".
+  one petrol, one red, one violet, and a green and an amber for a state. No block of
+  long sentences in the page. See "The look". The petrol replaced the blue of the
+  boards on 2026-12-14 (the user: the blue was too sharp; of the palettes shown, the
+  softest).
 - As little work on the server as possible, and no new surface (2026-12-13): this
   plan is a new design of the page. A view shows what the page has today or what a
   step of the server track gives. What a board draws beyond that is not built.
@@ -207,7 +209,7 @@ Boards T1 to T10. The values below are the ones of the boards; step L puts them 
   | Colour | Value | Means | Where |
   |---|---|---|---|
   | Neutrals, a blue grey | ink `#1d2432`, soft `#5c6471`, edge `#c9ced7`, line `#dde1e9`, band `#f1f3f8`, page `#f4f7fb` | nothing | text, borders, the lines of the graph, kept, queued, deleted |
-  | Blue | `#1e59cd`, pale `#d8e9ff` | it runs next, or it runs now; and the main action | the border and the state of a card, a value that changed, a node that is made again, the Run button |
+  | Petrol | `#5b9ba2`, pale `#eaf4f5` | it runs next, or it runs now; and the main action | the border and the state of a card, a value that changed, a node that is made again, the Run button |
   | Red | `#b02b27` | failed | a word, a count, the line of the log |
   | Violet | `#6040b0`, pale `#f3f1ff` | an agent | the diamond and its name, its notices, its button |
   | Green | `#2a7347`, pale `#e6f3ea` | done, it exists | the tick and the mark of a state, a notice that something worked |
@@ -218,12 +220,12 @@ Boards T1 to T10. The values below are the ones of the boards; step L puts them 
   the plate and in a box of the graph). They are the values of today. They are small:
   a tick, a dot, a well of the plate, a word of a state ("done", "blocked"). Never
   the fill of a card, never a text of more than a word.
-- Changed and added are the pale blue with their word; removed is grey with the name
+- Changed and added are the pale petrol with their word; removed is grey with the name
   struck through.
-- **No blue text.** A link is dark, bold, with a thin grey underline.
-- **Selected is a dark border.** Never blue: blue is "runs next".
-- **"Runs next" is a pale blue fill with dark text**, on the state of the card. Not a
-  solid blue block.
+- **No petrol text.** A link is dark, bold, with a thin grey underline.
+- **Selected is a dark border.** Never petrol: petrol is "runs next".
+- **"Runs next" is a pale petrol fill with dark text**, on the state of the card. Not a
+  solid petrol block.
 - **The kind of data is a shape**, at the end of a line of the graph: a dot for an
   image, a ring for a label, a square for a table. A dashed line is another input. The
   legend says all of it.
@@ -237,11 +239,12 @@ Boards T1 to T10. The values below are the ones of the boards; step L puts them 
 - **A view starts with a strip of small facts** (last run, next run, inputs, outputs),
   each a label in small capitals and a value.
 - **The rule can be broken where it must.** The Run button was black by the rule and
-  looked wrong: it is blue. A session that meets such a case says so under
+  looked wrong: it is petrol. A session that meets such a case says so under
   "Deviations".
 
-**The steps.** By their order: `#489cc9`, `#b48b40`, `#76a15e`, `#c97683`, `#28a6a0`,
-`#c77d5b`, `#ab7ebe`; a scan is `#9ba2ae`. A band is the colour at 9% on white, its
+**The steps.** By their order: `#b48b40`, `#76a15e`, `#c97683`, `#ab7ebe`, `#c77d5b`,
+`#28a6a0`, `#489cc9` (the warm ones first and the blue last, far from the petrol of
+what runs: 2026-12-14); a scan is `#9ba2ae`. A band is the colour at 9% on white, its
 lower line the colour at 25%. The eighth step takes the first colour again, and so
 on: the name of a step is always beside its colour. (`ui/steps.js` counts eight
 today: step L makes it seven, drops `--step-8`, and moves the two tests that say
@@ -254,7 +257,7 @@ colour each. In the look:
 | State | Colour |
 |---|---|
 | exists | green |
-| new, rerun, running | blue |
+| new, rerun, running | petrol |
 | queued | neutral |
 | blocked | amber |
 | failed | red |
@@ -267,7 +270,7 @@ is beside the mark, the word is the second mark that the review asked for.
 
 **The variables of `app.css`.** Step L keeps every name, so that no other file
 changes, and gives the values of the look: `--page`, `--line`, `--ink`, `--muted`
-(the soft ink), `--accent` and `--accent-soft` (the blue), `--refuse` (the red; its
+(the soft ink), `--accent` and `--accent-soft` (the petrol), `--refuse` (the red; its
 pale stays), `--ok` and `--warn` with their pales (as today), the eight `--state-*`
 by the table above, `--step-1` to `--step-7`. `--card`, `--ink-2` and the `--type-*`
 of a plate, a well, a collection and "other" stay as they are. Two names are new:
@@ -339,7 +342,7 @@ of today ("What the page of today has and no board draws").
 
 - The variables of `app.css`, by "The variables of `app.css`" above. The names stay:
   about 50 files read them, and none of them changes in this step.
-- The links (dark, bold, a thin grey underline), the buttons (the main action blue,
+- The links (dark, bold, a thin grey underline), the buttons (the main action petrol,
   the others white with a dark outline), the switches and the chips of `ui/*`.
 - The top bar with the logo of Fractal: the file `src/lib/assets/fractal-logo-small.png`
   of fractal-web, copied into the static files of the UI. The boards hold it only as
@@ -407,7 +410,7 @@ live update.
   until step 3 puts it in the centre.
 - The look, as T1 draws it: a step is the card of the list (the square, the band,
   the state), a scan is the grey card. Selected is the dark border, "runs next" the
-  pale blue fill. A dashed line is another input. A card says what the card of the
+  pale petrol fill. A dashed line is another input. A card says what the card of the
   list says.
 - The shape at the end of a line (a dot, a ring, a square) is the type of what goes
   through it, which the page knows from the catalogue of the tasks. It takes the
@@ -519,7 +522,7 @@ Two steps. **6a**: the first two points. **6b**: the rest.
 - Keyboard: each step takes the focus as today. The arrows go along the edges, the
   graph moves to the step in focus, and + − 0 zoom.
 - Not colour alone: a step that runs again has a thick edge and a corner mark, beside
-  the pale blue of step 2. The kind of an edge is in its shape, its label and tooltip.
+  the pale petrol of step 2. The kind of an edge is in its shape, its label and tooltip.
 - The names are never drawn under 11 px. Under that, the names go, except for the
   steps that run again, the selected step and the step under the pointer.
 - Add a rule for `prefers-reduced-motion` to `app.css`.
@@ -749,9 +752,11 @@ stores do on a message.
 Settled on 2026-12-13: the probes of the scans are a table of the history, as on O.
 The outline is always the list. Nothing is named a trial. The contrast of the look was
 measured: every pair of text is above 4.5 to 1 (the lowest: the soft ink on a line,
-4.56, and on the pale blue, 4.84); the squares of the steps are near 3 to 1 on white,
-which is enough for a mark that has the name beside it. The closest two colours of
-steps are the fourth and the sixth.
+4.56, and on the pale petrol, 5.33), but one: the white words of the main action on
+the petrol, 3.2 to 1, the price of the softer look that the user chose on 2026-12-14.
+The ring of the keyboard, in the petrol, is 3.2 to 1 on white and 2.9 on the page. The
+squares of the steps are near 3 to 1 on white, which is enough for a mark that has the
+name beside it. The closest two colours of steps are the third and the fifth.
 
 ## Later
 

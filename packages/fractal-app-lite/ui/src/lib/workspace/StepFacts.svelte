@@ -177,7 +177,7 @@
 	.refuse {
 		color: var(--refuse);
 	}
-	/* Runs next: the pale blue fill and the blue line, with dark words; a link to the
+	/* Runs next: the pale petrol fill and the petrol line, with dark words; a link to the
 	   plan of the next run. */
 	.runs,
 	.plain {
