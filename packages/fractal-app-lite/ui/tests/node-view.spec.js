@@ -154,3 +154,20 @@ test('the first rows of a table in Parquet, and no rows of another format', asyn
 	await expect(preview(page)).toHaveAttribute('data-state', 'format');
 	await expect(preview(page).getByTestId('preview-format')).toHaveAttribute('data-format', 'anndata_v1');
 });
+
+test('the node view says the whole path of the node, from the folder of the dataset, and copies it', async ({ page, request, context }) => {
+	const name = 'node-path';
+	const api = await demo(request, name);
+	const folder = (await api.get(`/datasets/${name}`)).folder;
+	await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+	await openProject(page, name);
+
+	await row(page, `${IMAGE}|`).click();
+	const path = detail(page).getByTestId('node-path');
+	await expect(path).toHaveText(`${folder}/${IMAGE}`);
+	await expect(path).toHaveAttribute('data-absolute', `${folder}/${IMAGE}`);
+
+	await detail(page).getByTestId('node-path-copy').click();
+	await expect(detail(page).getByTestId('node-path-copy')).toHaveText('Copied');
+	expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(`${folder}/${IMAGE}`);
+});
