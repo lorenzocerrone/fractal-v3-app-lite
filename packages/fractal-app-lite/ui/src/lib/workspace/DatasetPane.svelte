@@ -257,6 +257,8 @@
 				<label class="row step-colours" title={DATASET.stepColoursTitle}
 					><input
 						type="checkbox"
+						class="switch"
+						role="switch"
 						checked={layout.stepColours}
 						data-testid="step-colours"
 						onchange={(event) => set('stepColours', event.target.checked)}
@@ -291,8 +293,8 @@
 				</select>
 			{/if}
 			{#if lens.kind !== 'all' && view === 'tree'}
-				<label class="row small" title={DATASET.onlyTitle}
-					><input type="checkbox" bind:checked={lens.only} data-testid="lens-only" />{DATASET.only}</label
+				<label class="row small only" title={DATASET.onlyTitle}
+					><input type="checkbox" class="switch" role="switch" bind:checked={lens.only} data-testid="lens-only" />{DATASET.only}</label
 				>
 			{/if}
 		</div>
@@ -444,8 +446,9 @@
 		align-items: center;
 		gap: 4px;
 	}
-	.step-colours {
-		gap: 4px;
+	.step-colours,
+	.only {
+		gap: 5px;
 		cursor: pointer;
 	}
 	.lens {

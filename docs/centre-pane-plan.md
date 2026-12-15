@@ -216,6 +216,9 @@ otherwise, this wins:
   2026-12-15; before, the colour of the step half mixed with grey). (Board U1-C gave the whole row
   the band of the step: the user found it weak, the bands alike, and chose the square
   on 2026-12-15.)
+- "Step colours" and "Only these" are switches, not checkboxes (the user,
+  2026-12-15): each turns a view on or off at once. On is dark, as what is selected.
+  A value of a form stays a checkbox.
 - The contrasts: white on the petrol 4.7 to 1, white on the coral 4.8 to 1.
 
 Boards T1 to T10. The values below are the ones of the boards; step L puts them in
