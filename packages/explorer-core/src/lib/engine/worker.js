@@ -123,7 +123,8 @@ async function view(request) {
 /** The values of one row in some columns: the ones that find its object, and the features. */
 async function rowOf({ index, names }) {
 	if (!Number.isInteger(index) || index < 0 || index >= table.rows) throw new Error(`This table has no row ${index}.`);
-	const wanted = names.filter((name) => table.columns.some((one) => one.name === name));
+	// A column of the list, or what a row carries beside them (the path of its image).
+	const wanted = names.filter((name) => table.columns.some((one) => one.name === name) || table.carried?.includes(name));
 	const missing = wanted.filter((name) => !held.has(name));
 	// Read here, and not held: the next view keeps only the columns that it uses.
 	const read = missing.length ? await table.read(missing) : {};

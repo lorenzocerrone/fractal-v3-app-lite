@@ -1,9 +1,10 @@
 // From a row of a feature table to its object in an image: which image, which label,
 // and where the object is. Pure functions, tested with `node --test`.
 //
-// - The image: the image of the table, for a table of one image; else the place of
-//   the row (`row`, `column`, `path_in_well`), as in a plate table or in the image
-//   tables of one name joined.
+// - The image: the image of the table, for a table of one image; else the path of
+//   its image that a row of the image tables of one name carries (`IMAGE`, which the
+//   table reader adds: an image in no well has nothing else); else the place of the
+//   row (`row`, `column`, `path_in_well`), which is all that a plate table has.
 // - The label: the `region` of the table of the image. A plate table has no region
 //   (docs/explorer.md): its label is the region of the image tables that it was made
 //   from, which its provenance names.
@@ -15,14 +16,20 @@
 // Places are in micrometres from the origin of the image: the unit of a ROI table, of
 // the centroids that `measure_features` writes, and of the view of vizarr.
 
+import { IMAGE } from './tables/index.js';
+
 /** The columns that place a row in a plate. */
 export const PLACE = ['row', 'column', 'path_in_well'];
 const WHERE = ['centroid_x', 'centroid_y', 'centroid_z', 'area'];
 
-/** The columns of a table that the object of a row needs, of those it has. */
+/**
+ * The columns of a table that the object of a row needs, of those it has; and the path
+ * of its image, which is in no list of columns: the engine answers it for the rows
+ * that carry one.
+ */
 export function locatingColumns(columns, indexKey) {
 	const names = new Set(columns.map((column) => column.name));
-	return [indexKey, ...PLACE, ...WHERE].filter((name, at, all) => name && names.has(name) && all.indexOf(name) === at);
+	return [...[indexKey, ...PLACE, ...WHERE].filter((name, at, all) => name && names.has(name) && all.indexOf(name) === at), IMAGE];
 }
 
 /**
@@ -34,6 +41,9 @@ export function locatingColumns(columns, indexKey) {
 export function imageOf(catalogue, tableKey, values) {
 	const record = catalogue.tables.find((one) => one.path === tableKey);
 	if (record?.level === 'image') return record.parent;
+	// The path that the row carries, when it is an image of this node.
+	const carried = values[IMAGE];
+	if (carried && catalogue.images.some((image) => image.path === carried)) return carried;
 	if (values.row === null || values.row === undefined || values.column === null || values.column === undefined) return null;
 	// A plate table places its rows in its plate; the image tables of one name, in any.
 	const plate = record?.level === 'plate' ? record.parent : null;
