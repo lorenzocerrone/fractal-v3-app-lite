@@ -196,8 +196,16 @@ jobs:
           environments: app tasks
           locked: true
           cache: true
+      # The packages of npm, kept from one run to the next: the install of each part
+      # took 27 s, and the longest part is the length of the round. A change of a lock
+      # file installs them again.
+      - uses: actions/cache@v4
+        with:
+          path: packages/fractal-app-lite/ui/node_modules
+          key: npm-ui-${{ runner.os }}-${{ hashFiles('pixi.lock', 'packages/fractal-app-lite/ui/package-lock.json') }}
+      # In the last part, which is the shortest.
       - name: The pure modules of the UI
-        if: matrix.shard == 1
+        if: matrix.shard == 4
         run: pixi run -e app ui-unit
       # The runner has Google Chrome: Playwright downloads no browser.
       - name: The stories in the browser, part ${{ matrix.shard }} of 4
@@ -230,7 +238,14 @@ jobs:
           environments: explorer explorer-fixtures app tasks basic-analysis-tasks
           locked: true
           cache: true
-      - name: The pure modules of the core of the explorers
+      # The packages of npm, kept from one run to the next, as for the UI tests.
+      - uses: actions/cache@v4
+        with:
+          path: |
+            packages/explorer-core/node_modules
+            packages/fractal-explorer/node_modules
+            packages/fractal-app-lite/ui/node_modules
+          key: npm-explorer-${{ runner.os }}-${{ hashFiles('pixi.lock', 'packages/explorer-core/package-lock.json', 'packages/fractal-explorer/package-lock.json', 'packages/fractal-app-lite/ui/package-lock.json') }}
         run: pixi run -e explorer explorer-core-unit
       - name: The pure modules of the explorer
         run: pixi run -e explorer explorer-install && pixi run -e explorer explorer-unit
