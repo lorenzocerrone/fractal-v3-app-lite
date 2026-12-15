@@ -1,7 +1,8 @@
 <script>
-	// The first rows of a table in Parquet, in the look of the table of board T6: the
-	// first columns, and a menu to choose others. Only the columns in view are read.
-	// A table in another format says that it has no preview.
+	// The first rows of a table in Parquet or in CSV, in the look of the table of
+	// board T6: the first columns, and a menu to choose others. Only the columns in
+	// view are read. Of a large table in CSV the page reads the start, and says no
+	// count of rows. A table in another format says that it has no preview.
 	//
 	// `found`: the answer of `readTable` (`read.js`). `note`: what the head of the
 	// preview says, the size of the table.
@@ -11,10 +12,17 @@
 
 	let { found, note = $bindable('') } = $props();
 
-	const names = $derived(found.read ? found.columns.map((one) => one.name) : []);
+	// What tells a column: its name, or its key when the table has one, since two
+	// columns of a table in CSV can have one name.
+	const keyOf = (one) => one.key ?? one.name;
+	const names = $derived(found.read ? found.columns.map(keyOf) : []);
+	const titles = $derived(new Map(found.read ? found.columns.map((one) => [keyOf(one), one.name]) : []));
 	let chosen = $state(null); // the columns that the person chose, or the first ones
 	const shown = $derived(shownColumns(names, chosen));
-	const right = $derived(new Set(found.read ? found.columns.filter((one) => one.numeric).map((one) => one.name) : []));
+	const right = $derived(new Set(found.read ? found.columns.filter((one) => one.numeric).map(keyOf) : []));
+
+	// Whether the page knows the count of the rows: not of a table that it read in part.
+	const whole = $derived(found.rows !== null && found.rows !== undefined);
 
 	let rows = $state([]);
 	let error = $state(null);
@@ -36,14 +44,14 @@
 	});
 
 	$effect(() => {
-		note = found.read
-			? PREVIEW.tableFacts(found.rows, found.columns.length, formatWords(found.format), sizeWords(found.size))
-			: '';
+		const facts = [found.columns?.length, formatWords(found.format), sizeWords(found.size)];
+		if (!found.read) note = '';
+		else note = whole ? PREVIEW.tableFacts(found.rows, ...facts) : PREVIEW.firstFacts(found.first, ...facts);
 	});
 
 	const items = $derived(
 		names.map((name) => ({
-			label: `${shown.includes(name) ? '✓' : ' '} ${name}`,
+			label: `${shown.includes(name) ? '✓' : ' '} ${titles.get(name)}`,
 			onselect: () => (chosen = toggleColumn(names, shown, name))
 		}))
 	);
@@ -55,10 +63,10 @@
 	<p class="muted">{PREVIEW.failed(error)}</p>
 {:else}
 	<div class="rows">
-		<table data-testid="preview-table" data-rows={rows.length} data-columns={shown.length}>
+		<table data-testid="preview-table" data-rows={rows.length} data-columns={shown.length} data-whole={whole}>
 			<thead>
 				<tr>
-					{#each shown as name}<th class:num={right.has(name)}>{name}</th>{/each}
+					{#each shown as name}<th class:num={right.has(name)}>{titles.get(name)}</th>{/each}
 				</tr>
 			</thead>
 			<tbody>
@@ -72,7 +80,10 @@
 	</div>
 	<div class="foot">
 		<span class="muted"
-			>{PREVIEW.rows(rows.length, found.rows)} · {PREVIEW.columns(shown.length, found.columns.length)}</span
+			>{whole ? PREVIEW.rows(rows.length, found.rows) : PREVIEW.firstRows(rows.length)} · {PREVIEW.columns(
+				shown.length,
+				found.columns.length
+			)}</span
 		>
 		<span class="grow"></span>
 		{#if names.length > 1}

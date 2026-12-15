@@ -22,10 +22,13 @@ test('the format of a table by the attributes of its group', () => {
 	assert.equal(formatOf({ table: { version: 'example-1' } }), null);
 	assert.equal(formatOf(undefined), null);
 	assert.equal(readable('parquet'), true);
+	assert.equal(readable('csv'), true);
+	assert.equal(readable('json'), false);
 	assert.equal(readable('anndata_v1'), false);
 	assert.equal(readable(null), false);
 	assert.equal(formatWords('parquet'), 'Parquet');
 	assert.equal(formatWords('anndata_v1'), 'AnnData');
+	assert.equal(formatWords('csv'), 'CSV');
 	assert.equal(formatWords('zebra'), 'zebra');
 	assert.equal(formatWords(null), 'no known format');
 });

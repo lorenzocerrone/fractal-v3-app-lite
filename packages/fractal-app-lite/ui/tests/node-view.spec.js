@@ -1,7 +1,7 @@
 // A node in the centre (step 7 of the plan of the centre pane): a click on a node of
 // the tree, or the keys of the tree, put its record in the centre, with its preview.
 // The page reads the preview itself, through the data service: the coarsest level of
-// an image, or the first rows of a table in Parquet.
+// an image, or the first rows of a table in Parquet or in CSV.
 import { test, expect } from '@playwright/test';
 import { copyFileSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -16,10 +16,13 @@ const IMAGE = 'plate.zarr/A/1/0';
 const LABEL = `${IMAGE}/labels/nuclei`;
 const TABLE = `${IMAGE}/tables/nuclei`;
 const ROIS = `${IMAGE}/tables/nuclei_ROI_table`;
+// The table of the second image of the well, which the story writes again as a
+// condition table in CSV.
+const CONDITIONS = 'plate.zarr/A/1/1/tables/nuclei';
 
 /** A demo project after one run, and the folder of its dataset. */
-async function ranDemo(request, name) {
-	const api = await demo(request, name);
+async function ranDemo(request, name, shape = {}) {
+	const api = await demo(request, name, shape);
 	await finishRun(api, name);
 	return { api, folder: (await api.get(`/datasets/${name}`)).folder };
 }
@@ -101,9 +104,9 @@ test('no picture of a level above the limit', async ({ page, request }) => {
 	await expect(preview(page).getByTestId('preview-picture')).toHaveCount(0);
 });
 
-test('the first rows of a table in Parquet, and no rows of another format', async ({ page, request }) => {
+test('the first rows of a table in Parquet and of one in CSV, and no rows of another format', async ({ page, request }) => {
 	const name = 'node-view-table';
-	const { api, folder } = await ranDemo(request, name);
+	const { api, folder } = await ranDemo(request, name, { fields: 2 });
 	// A new threshold: the next run makes the label, and the table of it, again.
 	const workflow = await api.get(`/datasets/${name}/workflow`);
 	workflow.steps.find((step) => step.id === 'segment').parameters.threshold = 0.3;
@@ -114,6 +117,12 @@ test('the first rows of a table in Parquet, and no rows of another format', asyn
 	const attributes = { backend: 'parquet', type: 'feature_table', table_version: '1', region: { path: '../labels/nuclei' } };
 	writeFileSync(join(table, 'zarr.json'), JSON.stringify({ zarr_format: 3, node_type: 'group', attributes }));
 	copyFileSync(join(import.meta.dirname, 'fixtures/features.parquet'), join(table, 'table.parquet'));
+	// Beside it, a condition table in CSV, as a converter writes one with ngio
+	// (`tests/fixtures`: 24 rows and 9 columns, in the quotes of pyarrow).
+	const conditions = join(folder, CONDITIONS);
+	const written = { backend: 'csv', type: 'condition_table', table_version: '1' };
+	writeFileSync(join(conditions, 'zarr.json'), JSON.stringify({ zarr_format: 3, node_type: 'group', attributes: written }));
+	copyFileSync(join(import.meta.dirname, 'fixtures/conditions.csv'), join(conditions, 'table.csv'));
 
 	await openProject(page, name);
 	await row(page, `${TABLE}|`).click();
@@ -153,6 +162,56 @@ test('the first rows of a table in Parquet, and no rows of another format', asyn
 	await row(page, `${ROIS}|`).click();
 	await expect(preview(page)).toHaveAttribute('data-state', 'format');
 	await expect(preview(page).getByTestId('preview-format')).toHaveAttribute('data-format', 'anndata_v1');
+
+	// The condition table in CSV: its first rows, as the ones of the table in
+	// Parquet, and the page knows the count of its rows, since it read the whole file.
+	await row(page, `${CONDITIONS}|`).click();
+	await expect(detail(page)).toHaveAttribute('data-key', `${CONDITIONS}|`);
+	await expect(preview(page)).toHaveAttribute('data-kind', 'table');
+	await expect(preview(page)).toHaveAttribute('data-state', 'shown');
+	await expect(rows).toHaveAttribute('data-rows', '6');
+	await expect(rows).toHaveAttribute('data-columns', '7');
+	await expect(rows).toHaveAttribute('data-whole', 'true');
+	await expect(rows.locator('thead th').first()).toHaveText('row');
+	const first = rows.locator('tbody tr').first().locator('td');
+	await expect(first.first()).toHaveText('B');
+	await expect(first.nth(2)).toHaveText('DMSO');
+	// A column of numbers goes to the right, a column of texts does not.
+	await expect(rows.locator('thead th').nth(3)).toHaveClass(/num/);
+	await expect(rows.locator('thead th').nth(2)).not.toHaveClass(/num/);
+	// A column from the menu: a text with a comma and quotes.
+	await preview(page).getByTestId('preview-columns').click();
+	await page.getByRole('menuitem', { name: /note/ }).click();
+	await expect(rows).toHaveAttribute('data-columns', '8');
+	await expect(first.last()).toHaveText('control, "vehicle" only');
+
+	// The same table above 1 MB: the page reads its start, by a range, and knows no
+	// count of rows.
+	const line = (at) => `"B",${at},"${'x'.repeat(90)}",${at / 4}\n`;
+	const large = '"row","column","note","dose"\n' + Array.from({ length: 12_000 }, (_, at) => line(at)).join('');
+	writeFileSync(join(conditions, 'table.csv'), large);
+	const ranges = [];
+	page.on('request', (one) => one.url().endsWith('/table.csv') && one.method() === 'GET' && ranges.push(one.headers().range));
+	await row(page, `${ROIS}|`).click();
+	await expect(preview(page)).toHaveAttribute('data-state', 'format');
+	await row(page, `${CONDITIONS}|`).click();
+	await expect(preview(page)).toHaveAttribute('data-state', 'shown');
+	await expect(rows).toHaveAttribute('data-whole', 'false');
+	await expect(rows).toHaveAttribute('data-rows', '6');
+	await expect(rows).toHaveAttribute('data-columns', '4');
+	await expect(rows.locator('tbody tr').last().locator('td').nth(1)).toHaveText('5');
+	expect(ranges).toEqual(['bytes=0-63999']);
+
+	// A file with no column: no rows, and the page reads it one time.
+	writeFileSync(join(conditions, 'table.csv'), '');
+	const asked = [];
+	page.on('request', (one) => one.url().endsWith('/table.csv') && asked.push(one.method()));
+	await row(page, `${ROIS}|`).click();
+	await expect(preview(page)).toHaveAttribute('data-state', 'format');
+	await row(page, `${CONDITIONS}|`).click();
+	await expect(preview(page)).toHaveAttribute('data-state', 'failed');
+	await page.waitForTimeout(500);
+	expect(asked.filter((one) => one !== 'OPTIONS')).toEqual(['HEAD', 'GET']);
 });
 
 test('the node view says the whole path of the node, from the folder of the dataset, and copies it', async ({ page, request, context }) => {
