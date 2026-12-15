@@ -1,11 +1,18 @@
-# Lint, the three test suites and the build of the UI. Each suite runs in its own
+# Lint, the test suites and the build of the UI. Each suite runs in its own
 # environment, so that a package of one side that imports the other side fails here.
+#
+# One run for each push (docs/follow-ups-plan.md, section 1): a push starts CI on main
+# and on the branch of a plan only, a pull request when it opens, when it gets a push
+# and when it is marked ready. A draft runs nothing. On a pull request, the first job
+# reads the files that it changes, and only the jobs of these files run.
 name: CI
 
 on:
   push:
+    branches: [main, "plan/**"]
   pull_request:
-  # Each night, and by hand: the 100 rounds of the crash tests.
+    types: [opened, synchronize, reopened, ready_for_review]
+  # Each night, and by hand: everything, and the 100 rounds of the crash tests.
   schedule:
     - cron: "17 3 * * *"
   workflow_dispatch:
@@ -20,15 +27,102 @@ permissions:
   contents: read
 
 jobs:
-  test:
-    name: ${{ matrix.os }}
-    if: github.event_name == 'push' || github.event_name == 'pull_request'
-    runs-on: ${{ matrix.os }}
+  # The first job: which jobs run. On a pull request, the rule of .github/ci-jobs.mjs
+  # on the files that it changes; on a push, at night and by hand, everything. It
+  # always runs on a pull request that is not a draft, so there is a check to wait
+  # for. No environment: the runner has node and git.
+  changes:
+    name: What changed
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      linux: ${{ steps.rule.outputs.linux }}
+      ui: ${{ steps.rule.outputs.ui }}
+      explorer_app: ${{ steps.rule.outputs.explorer_app }}
+      explorer_plain: ${{ steps.rule.outputs.explorer_plain }}
+    steps:
+      # The commit of a pull request is its merge with the base: its first parent is
+      # the base, so two commits are enough for the diff.
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+      - name: The test of the rule of the paths
+        run: node --test .github/ci-jobs.test.mjs
+      - name: The jobs of this run
+        id: rule
+        shell: bash
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            git -c core.quotePath=false diff --no-renames --name-only HEAD^1 HEAD > "$RUNNER_TEMP/changed"
+            cat "$RUNNER_TEMP/changed"
+            node .github/ci-jobs.mjs < "$RUNNER_TEMP/changed" | tee -a "$GITHUB_OUTPUT"
+          else
+            node .github/ci-jobs.mjs --all | tee -a "$GITHUB_OUTPUT"
+          fi
+
+  # Linux, in two jobs. This one: the lint, the types, and the tests of the app, of the
+  # disk side and of the task packages.
+  packages:
+    name: Linux, the packages
+    needs: changes
+    if: needs.changes.outputs.linux == 'true'
+    runs-on: ubuntu-latest
     timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: prefix-dev/setup-pixi@v0.11.3
+        with:
+          pixi-version: v0.84.0
+          environments: app tasks dev basic-analysis-tasks cellvoyager-converter image-processing-tasks
+          locked: true
+          cache: true
+      - name: Lint
+        run: pixi run -e dev lint
+      - name: Type check
+        run: pixi run -e dev types
+      - name: "Tests of the app: hash, predictor, engine, runner, application"
+        run: pixi run -e app test
+      - name: "Tests of the disk side: disk, harness, system tasks, task library, tasks"
+        run: pixi run -e tasks test
+      # Each task package in its own environment. The tests of the converter that
+      # read an acquisition are skipped: the repository holds no raw data.
+      - name: "Tests of the task packages: the analysis on ngio, the converter, image processing"
+        run: |
+          pixi run -e basic-analysis-tasks test
+          pixi run -e cellvoyager-converter test
+          pixi run -e image-processing-tasks test
+      - name: Build the UI
+        run: pixi run -e app build-ui
+
+  # The other Linux job: the boundary test and the crash tests. The environments of
+  # the task packages are beside the one of the test, as on a machine.
+  boundary:
+    name: Linux, the boundary
+    needs: changes
+    if: needs.changes.outputs.linux == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: prefix-dev/setup-pixi@v0.11.3
+        with:
+          pixi-version: v0.84.0
+          environments: dev basic-analysis-tasks cellvoyager-converter image-processing-tasks
+          locked: true
+          cache: true
+      - name: "The boundary test, the story with real processes, the API"
+        run: pixi run -e dev test
+      - name: "The crash tests: a kill at one point of seven, and one round with SIGKILL"
+        run: pixi run -e dev crash
+
+  # macOS: everything of the two Linux jobs, in one. Not on a pull request: on each
+  # push to main and to the branch of a plan, each night, and by hand.
+  macos:
+    name: macOS
+    if: github.event_name != 'pull_request'
+    runs-on: macos-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
       - uses: prefix-dev/setup-pixi@v0.11.3
@@ -60,12 +154,19 @@ jobs:
         run: pixi run -e app build-ui
 
   # The UI tests with Playwright, on Linux only: the demo story in Google Chrome, on a real
-  # app with the environment of the tasks.
+  # app with the environment of the tasks. In four parts, each on its own machine: each
+  # has its own app and its own home folder, so a story that sets a switch for the whole
+  # app (`slow`, `fail-apply`) still runs alone in its app.
   ui:
-    name: UI tests
-    if: github.event_name == 'push' || github.event_name == 'pull_request'
+    name: UI tests ${{ matrix.shard }}/4
+    needs: changes
+    if: needs.changes.outputs.ui == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v7
       - uses: prefix-dev/setup-pixi@v0.11.3
@@ -75,28 +176,29 @@ jobs:
           locked: true
           cache: true
       - name: The pure modules of the UI
+        if: matrix.shard == 1
         run: pixi run -e app ui-unit
       # The runner has Google Chrome: Playwright downloads no browser.
-      - name: The stories in the browser
-        run: pixi run -e app ui-test
+      - name: The stories in the browser, part ${{ matrix.shard }} of 4
+        run: pixi run -e app ui-test --shard=${{ matrix.shard }}/4
       - name: The trace of a failed test
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: playwright-traces
+          name: playwright-traces-${{ matrix.shard }}
           path: packages/fractal-app-lite/ui/test-results/
           retention-days: 7
 
-  # The explorers of feature tables, on Linux only. Their shared core
-  # (packages/explorer-core); the v3 explorer: its pure modules, then the page in
-  # Google Chrome on the spike fixture (written by the environment explorer-fixtures)
-  # on the demo (written by a real app with the environment of the tasks), and on a
-  # plate that basic-analysis-tasks segments, measures and joins in a plate table; the
-  # explorer of plain OME-Zarr: its catalogue, then the page on the plain fixture in
-  # OME-Zarr 0.4 and 0.5 (docs/explorer-v2.md).
-  explorer:
-    name: Explorer
-    if: github.event_name == 'push' || github.event_name == 'pull_request'
+  # The explorers of feature tables, on Linux only, in two jobs. This one, the v3
+  # explorer: the shared core (packages/explorer-core), its pure modules, then the page
+  # in Google Chrome on the spike fixture (written by the environment
+  # explorer-fixtures), on the demo (written by a real app with the environment of the
+  # tasks), and on a plate that basic-analysis-tasks segments, measures and joins in a
+  # plate table.
+  explorer-app:
+    name: Explorer of the app
+    needs: changes
+    if: needs.changes.outputs.explorer_app == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -120,6 +222,30 @@ jobs:
         run: pixi run -e app build-ui
       - name: The page on a plate of the real tasks, its plate table, and in the app
         run: pixi run -e explorer explorer-test-tasks
+      - name: The trace of a failed test
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: explorer-traces
+          path: packages/fractal-explorer/test-results/
+          retention-days: 7
+
+  # The explorer of plain OME-Zarr: its catalogue, then the page on the plain fixture
+  # in OME-Zarr 0.4 and 0.5 (docs/explorer-v2.md).
+  explorer-plain:
+    name: Explorer of plain OME-Zarr
+    needs: changes
+    if: needs.changes.outputs.explorer_plain == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: prefix-dev/setup-pixi@v0.11.3
+        with:
+          pixi-version: v0.84.0
+          environments: explorer explorer-fixtures
+          locked: true
+          cache: true
       - name: The catalogue of the explorer of plain OME-Zarr
         run: pixi run -e explorer ome-explorer-install && pixi run -e explorer ome-explorer-unit
       - name: The explorer of plain OME-Zarr on the plain fixture, in 0.4 and 0.5
@@ -128,15 +254,13 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: explorer-traces
-          path: |
-            packages/fractal-explorer/test-results/
-            packages/ome-zarr-table-explorer/test-results/
+          name: explorer-plain-traces
+          path: packages/ome-zarr-table-explorer/test-results/
           retention-days: 7
 
   # On Linux only: the macOS runners of GitHub are not steady enough for a test
-  # that depends on the timing of real processes. The test job above covers macOS
-  # with one round on each push.
+  # that depends on the timing of real processes. The macOS job above has one round
+  # on each push.
   crash:
     name: crash tests
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
