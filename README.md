@@ -12,6 +12,9 @@ Phase 3, an app for every day, is built: its check, a person who did not write t
 app runs the real plate from this README alone, is still to do. See "Milestones" and
 "What is not here".
 
+To try it, from a clean clone and apart from any other copy of the app: "A demo in a
+sandbox".
+
 ## Packages
 
 Each boundary between two packages is a JSON document of `fractal_spec.models`.
@@ -45,7 +48,215 @@ Two sides never import each other, and `tests/test_boundaries.py` checks it:
 
 The runner starts the harness and the system tasks as commands, and imports neither.
 
+## A demo in a sandbox
+
+From a clean clone to the running app, with nothing shared with another copy of the
+app on the machine: its own clone, its own environments, its own home folder and its
+own port, all in one folder. To remove the folder is to remove the demo. The steps are
+for a person and for an agent: each block runs as it is, in this order.
+
+It needs macOS, or Linux on x86-64; [pixi](https://pixi.sh); a browser; the network;
+about 8 GB of disk; and git 2.29 or later, since the repository uses SHA-256 objects.
+An older git, such as the 2.24 at `/usr/bin/git` of macOS, stops at the clone with
+`protocol error: unexpected '… HEAD'`. `git --version` says which one a shell finds.
+`pixi global install git` installs a recent one in `~/.pixi/bin`; a shell that still
+finds the old one needs `export PATH="$HOME/.pixi/bin:$PATH"` first.
+
+Checked on 2026-12-15 on a MacBook (M3 Pro) with pixi 0.84 and git 2.56, with the
+packages already in the cache of pixi: the install took 1 minute, the two builds 1
+minute, and the first run of each environment 5 minutes.
+
+### 1. The sandbox
+
+`lsof -nP -iTCP:8790 -sTCP:LISTEN` prints nothing when port 8790 is free. When it prints
+a line, take another number for `PORT` below.
+
+```
+SANDBOX="$(cd "$(mktemp -d "${TMPDIR:-/tmp}/fractal-demo.XXXXXX")" && pwd -P)"
+PORT=8790
+git clone https://github.com/lorenzocerrone/fractal-v3-app-lite.git "$SANDBOX/fractal-v3-app-lite"
+cat > "$SANDBOX/env.sh" <<EOF
+# The sandbox of one demo of fractal-v3-app-lite. Each shell of the demo reads it.
+export SANDBOX="$SANDBOX"
+export FRACTAL_LITE_HOME="$SANDBOX/home"
+export FRACTAL_DEMO_PORT=$PORT
+export FRACTAL_MCP_URL="http://127.0.0.1:$PORT"
+export PIXI_FROZEN=true
+unset FRACTAL_LITE_TASKS_BIN FRACTAL_LITE_TASK_ENVS FRACTAL_LITE_UI FRACTAL_LITE_EXPLORER FRACTAL_LITE_VIEWER_BIN
+cd "$SANDBOX/fractal-v3-app-lite"
+EOF
+echo "source \"$SANDBOX/env.sh\""
+```
+
+The last line prints a command, `source "…/env.sh"`. Run it in this shell, and in each
+shell that you open later for the demo. An agent whose commands each start in a new
+shell puts it at the start of each command. It sets what keeps the demo apart:
+
+| line of `env.sh` | why |
+| --- | --- |
+| `FRACTAL_LITE_HOME` | The app keeps its database, its token, its work folders and the data of the demo projects there. With no variable it is `~/.fractal-v3-lite`: the home of the other copy. |
+| `FRACTAL_DEMO_PORT`, `FRACTAL_MCP_URL` | 8765 is the port of `pixi run -e app serve`, so of another copy. `FRACTAL_DEMO_PORT` is of these steps only: the app does not read it. `FRACTAL_MCP_URL` is the address of the app: the page, and where the MCP server of an agent looks for it. |
+| `PIXI_FROZEN` | pixi installs what `pixi.lock` says: it solves nothing, and the clone stays as it is. |
+| `unset …` | Five variables that point an app at the environments or at the builds of another copy. With none of them, the app takes the environments and the builds of its own clone. |
+
+The system may empty a temp folder, at a restart or after some days. For a demo that is
+prepared days before, give `SANDBOX` a folder of your own in place of the first line:
+`SANDBOX=~/fractal-demo; mkdir -p "$SANDBOX"`. The first line takes the real path of
+the folder (`pwd -P`), so that the app names its home as `env.sh` writes it.
+
+### 2. The environments
+
+```
+pixi install -e app -e tasks -e explorer -e mcp -e viewer \
+  -e cellvoyager-converter -e basic-analysis-tasks \
+  -e image-processing-tasks -e cellpose-tasks
+```
+
+| environment | what the demo uses it for |
+| --- | --- |
+| `app` | The server, with the engine and the runner, and the node that builds the UI. |
+| `tasks` | The harness and the system tasks, which every job runs through, and the example tasks of the demo project "Engine test". |
+| `cellvoyager-converter`, `basic-analysis-tasks` | The tasks of the demo project "Nuclei of cardiomyocytes". |
+| `image-processing-tasks` | More tasks for the editor: projection, registration, smoothing, quality control. |
+| `cellpose-tasks` | A segmentation with Cellpose-SAM. The largest one: torch. At its first job Cellpose downloads its model, about 1 GB, to `~/.cellpose`: outside the sandbox. |
+| `explorer` | The node that builds the explorer of feature tables. |
+| `viewer` | napari, for "Open in napari". |
+| `mcp` | The MCP server, for an agent. |
+
+`app`, `tasks` and the two packages of "Nuclei of cardiomyocytes" are enough for the
+page and that project; each other row adds what it says. `dev` and `explorer-fixtures`
+are for the tests. pixi warns that it does not run a post-link script of `pyopengl`: it
+is not an error.
+
+### 3. The two pages
+
+```
+pixi run -e app build-ui            # the UI, with vizarr
+pixi run -e explorer explorer-build # the explorer of feature tables, under /explorer/
+ls packages/fractal-app-lite/ui/build/index.html packages/fractal-explorer/dist/index.html
+```
+
+The last line lists the two pages when the builds worked. On the way npm warns of
+deprecated packages and of vulnerabilities: not errors of the build.
+
+### 4. One run of each environment
+
+The first run of a new environment is slow: Python compiles each module and, on a
+machine with an antivirus, each new file is read first. Here the first `manifest` of a
+package took close to a minute, and the second one 4 seconds. Do it now, so that the
+wait is not in the demo. It checks the install too: seven lines, each one a name and
+`ok`.
+
+```
+for package in cellvoyager-converter basic-analysis-tasks image-processing-tasks cellpose-tasks; do
+  pixi run -e "$package" "$package" manifest > /dev/null && echo "$package: ok"
+done
+pixi run -e tasks python -c "import fractal_harness.cli, fractal_system_tasks.cli, example_tasks" && echo "tasks: ok"
+pixi run -e mcp python -c "import fractal_mcp.server" && echo "mcp: ok"
+pixi run -e viewer napari --version > /dev/null && echo "viewer: ok"
+```
+
+### 5. Start the app
+
+```
+pixi run -e app uvicorn fractal_app_lite.api:app --host 127.0.0.1 --port "$FRACTAL_DEMO_PORT"
+```
+
+It stays in the shell, and Ctrl-C stops it. An agent, or a person who wants the shell
+back, starts it in the background in its place, with its log in the sandbox:
+
+```
+nohup pixi run -e app uvicorn fractal_app_lite.api:app --host 127.0.0.1 \
+  --port "$FRACTAL_DEMO_PORT" > "$SANDBOX/app.log" 2>&1 &
+```
+
+Then, from a shell of the demo, wait for its answer, 30 seconds at most:
+
+```
+for try in $(seq 30); do curl -s "$FRACTAL_MCP_URL/api/health" && break; sleep 1; done
+echo; echo "$FRACTAL_LITE_HOME"
+```
+
+The answer is `{"status":"ok","home":"…"}`, and `home` is the folder of the second
+line. Another folder means that another copy answered: stop, and read step 1 again. No
+answer means that the app did not start: its shell or `$SANDBOX/app.log` says why, and
+`address already in use` is a port that was taken.
+
+The page is at the address of `echo "$FRACTAL_MCP_URL"`: `http://127.0.0.1:8790` with
+the port of step 1. Under "Try a demo project", "Create" on "Nuclei of cardiomyocytes"
+writes a CellVoyager plate of 8 wells and its workflow under `$FRACTAL_LITE_HOME/demo`,
+and registers its two packages; one click, and some seconds. In the project: "Scan raw
+data", then the run. The page "Tasks" holds the two other packages under "Found, not
+registered", with "Register" for each. A script or an agent creates the same project
+with no page:
+
+```
+curl -s -X POST -H "X-Fractal-Token: $(cat "$FRACTAL_LITE_HOME/token")" \
+     -H 'content-type: application/json' -d '{"project": "cardiomyocytes"}' \
+     "$FRACTAL_MCP_URL/api/demo"
+```
+
+The answer is the project, in JSON: `"title":"Nuclei of cardiomyocytes"`, and
+`"registered":true` for each of its two packages.
+
+### 6. An agent
+
+In a second shell, with the app running:
+
+```
+source "<the sandbox>/env.sh"   # the command that step 1 printed
+claude
+```
+
+Claude Code started in the clone finds the MCP server `fractal` in `.mcp.json`, and
+starts it from the environment `mcp`. The server reads `FRACTAL_MCP_URL` and
+`FRACTAL_LITE_HOME` of that shell. Without them it speaks to port 8765 with the token of
+`~/.fractal-v3-lite`: the other copy. `/mcp` lists its tools, and
+`.claude/skills/fractal-workflow/SKILL.md` says how to use them.
+
+### 7. Stop, and remove
+
+A job outlives the app, so let the run end first. Ctrl-C stops the app in its shell.
+For an app in the background:
+
+```
+kill $(lsof -nP -tiTCP:"$FRACTAL_DEMO_PORT" -sTCP:LISTEN)
+```
+
+Then, to remove everything of the demo:
+
+```
+cd ~ && rm -rf "$SANDBOX"
+```
+
+Outside the sandbox, the machine keeps the packages in the cache of pixi, which every
+clone shares, `~/.cellpose` when a Cellpose task ran, and the settings of napari when
+it opened.
+
+### An agent does steps 1 to 5
+
+The prompt for an agent such as Claude Code, started in any folder. Checked on
+2026-12-15: an agent with this prompt followed the section to the running app.
+
+```
+Start fractal-v3-app-lite for a demo, in a sandbox. Follow the section "A demo in a
+sandbox" of its README, steps 1 to 5, as they are written. Read the whole section
+before the first command:
+https://raw.githubusercontent.com/lorenzocerrone/fractal-v3-app-lite/main/README.md
+
+- Use no other copy of the app: not ~/.fractal-v3-lite, not port 8765, and no clone
+  that is already on this machine. Stop or change nothing that already runs.
+- If port 8790 is taken, take another free port.
+- Start the app in the background and leave it running.
+- Create the demo project "Nuclei of cardiomyocytes". Start no run.
+- At the end, give me the address of the page, the answer of /api/health, the
+  `source …/env.sh` command, and how to stop the app.
+```
+
 ## Run
+
+The short way, in a clone that is set up already. From a clean clone, or beside another
+copy of the app, follow "A demo in a sandbox" above.
 
 ```
 pixi run -e app build-ui  # build the UI one time (SvelteKit, static files)
