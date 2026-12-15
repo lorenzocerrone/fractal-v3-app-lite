@@ -226,7 +226,12 @@ the address of the window has `table`:
   zarrita inside vizarr is 0.6, which reads no Zarr v3 `string`, and ngio writes the
   names of the rows and of the columns as such. The reader takes the ngio table
   specification (v1): `X`, the names of its columns in `var/_index`, the names of the
-  regions in the index of `obs`, each index a plain array or a nullable group.
+  regions in the index of `obs`, each index a plain array or a nullable group. That is
+  a table in AnnData, ngio's default. A table in Parquet or in CSV (the attribute
+  `backend`; the converter writes its fields of view in CSV) is one file in the group,
+  `table.parquet` or `table.csv`, with the names of the regions in the column that
+  `index_key` names: the reader reads it whole, Parquet with hyparquet, CSV with the
+  reader of the preview. A table in JSON is refused, with the formats that are read.
 - **The regions** are a `PolygonLayer` from `./deck.js`, in micrometres as the table
   has them: red, and yellow for the one chosen.
 - **A click** in the image (`onClick`) chooses the smallest region under it

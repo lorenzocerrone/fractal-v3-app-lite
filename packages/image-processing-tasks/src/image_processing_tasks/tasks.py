@@ -29,6 +29,7 @@ from fractal_task_lib import (
     add_well,
 )
 from ngio.tables import GenericTable, RoiTable, open_table, write_table
+from ngio.tables.v1._generic_table import GenericTableMeta
 from scipy.ndimage import gaussian_filter, laplace
 from skimage.registration import phase_cross_correlation
 
@@ -192,6 +193,16 @@ FIELDS = "FOV_ROI_table"
 """The ROI table of the fields of view: the registration finds one shift for each."""
 
 
+def _by_field() -> GenericTableMeta:
+    """The metadata of a table of the registration, one row for each field.
+
+    ngio writes the type of a generic table (`type`, `table_version`) only when the
+    table has its metadata: with none, the group says its backend alone, and a reader
+    that goes by the ngio table specification does not know the table.
+    """
+    return GenericTableMeta(index_key="field", index_type="str")
+
+
 def _plane(image: ngio.Image, roi, channel: int) -> np.ndarray:
     """One channel of one ROI of a 2D image (with one z plane or none), as (y, x)."""
     data = np.squeeze(np.asarray(image.get_roi(roi, channel_selection=channel)))
@@ -263,7 +274,7 @@ def calculate_registration(
         }
     frame = pd.DataFrame.from_dict(rows, orient="index")
     frame.index.name = "field"
-    write_table(table.folder, GenericTable(frame))
+    write_table(table.folder, GenericTable(frame, meta=_by_field()))
     return [table]
 
 
@@ -317,7 +328,7 @@ def registration_consensus(well: Node, tables: list[Node]):
         }
     frame = pd.DataFrame.from_dict(rows, orient="index")
     frame.index.name = "field"
-    write_table(table.folder, GenericTable(frame))
+    write_table(table.folder, GenericTable(frame, meta=_by_field()))
     return [table]
 
 

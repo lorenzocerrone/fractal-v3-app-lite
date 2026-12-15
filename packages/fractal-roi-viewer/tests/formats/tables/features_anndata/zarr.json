@@ -1,0 +1,20 @@
+{
+  "attributes": {
+    "encoding-type": "anndata",
+    "encoding-version": "0.1.0",
+    "backend": "anndata",
+    "index_key": "label",
+    "index_type": "int",
+    "table_version": "1",
+    "type": "feature_table",
+    "region": {
+      "path": "../labels/nuclei"
+    },
+    "instance_key": "label",
+    "categorical_columns": [],
+    "measurement_columns": [],
+    "metadata_columns": []
+  },
+  "zarr_format": 3,
+  "node_type": "group"
+}

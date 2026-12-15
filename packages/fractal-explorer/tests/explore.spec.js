@@ -5,7 +5,7 @@ import { expect, test } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { parquetReadObjects } from 'hyparquet';
 import { DATA } from '../playwright.config.js';
-import { SPIKE, SPIKE_DRUGS, SPIKE_EXPECTED } from './fixtures/paths.js';
+import { SPIKE, SPIKE_CSV, SPIKE_DRUGS, SPIKE_EXPECTED } from './fixtures/paths.js';
 import { clearRequests, exploreUrl, heatmap, ready, requests, sameNumbers, urlView } from './helpers.js';
 
 const source = `${DATA}/${SPIKE}`;
@@ -206,6 +206,36 @@ test('the image tables of one name, joined with their wells; the export of the k
 		['A02', 3]
 	]);
 	expect(rows[2].area).toBeCloseTo(areas[2], 6);
+});
+
+test('the image tables in CSV open as the ones in AnnData: the same rows, heatmap and filter', async ({ page, request }) => {
+	// The spike again, its image feature tables written by ngio in CSV.
+	const csv = `${DATA}/${SPIKE_CSV}`;
+	// The catalogue lists them as tables to explore, in CSV.
+	await page.goto(`/#source=${csv}`);
+	const group = page.locator('[data-testid="table-group"][data-name="nuclei_features"]');
+	await expect(group).toContainText('CSV');
+	await clearRequests(request);
+	await group.getByRole('link', { name: 'Explore' }).click();
+	await ready(page);
+	await expect(page.getByTestId('table-picker')).toHaveValue(IMAGES);
+	await expect(page.getByTestId('error')).toHaveCount(0);
+	await expect(page.getByTestId('parts-warning')).toContainText('2 image tables, one read each');
+	await expect(page.getByTestId('all-rows')).toHaveText('8');
+	// Each file is asked for its size, then read whole, one time.
+	const files = (await requests(request)).filter(({ path }) => path.endsWith('nuclei_features/table.csv'));
+	expect(files.map(({ method }) => method).sort()).toEqual(['GET', 'GET', 'HEAD', 'HEAD']);
+
+	await page.goto(exploreUrl(csv, IMAGES, { x: 'area', y: 'DAPI_intensity_mean', heat: 'area' }));
+	await ready(page);
+	await expect(page.getByTestId('scatter-note')).toHaveText('8 kept, 0 filtered out.');
+	const areas = [80 * 60, 50 * 150, 120 * 120, 40 * 40].map((pixels) => pixels * 0.65 ** 2);
+	const mean = areas.reduce((a, b) => a + b) / 4;
+	sameNumbers(await heatmap(page), { A01: mean, A02: mean });
+	await page.getByLabel('range minimum').fill('2000');
+	await page.getByRole('button', { name: 'Add' }).click();
+	await ready(page);
+	await expect(page.getByTestId('kept')).toHaveText('6');
 });
 
 test('the catalogue opens the explorer, and the picker changes the table', async ({ page }) => {

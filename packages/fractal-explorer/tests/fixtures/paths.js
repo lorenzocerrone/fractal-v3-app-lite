@@ -4,6 +4,8 @@ import { resolve } from 'node:path';
 export const DATA_FOLDER = resolve(import.meta.dirname, '../data');
 /** The spike fixture: written by tests/fixtures/make_spike_fixture.py. */
 export const SPIKE = 'spike';
+/** The spike with its image feature tables in CSV, and a small plate table. */
+export const SPIKE_CSV = 'spike-csv';
 /** What polars computes from the plate table of the spike (explorer-core/testing/expected.py). */
 export const SPIKE_EXPECTED = resolve(DATA_FOLDER, 'spike-expected.json');
 /** The home folder of the app that writes the demo, and the name of the demo. */

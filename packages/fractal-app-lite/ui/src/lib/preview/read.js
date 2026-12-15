@@ -2,7 +2,7 @@
 // asks the application where the files of the dataset are (a read-only server of
 // them, with a token), and reads them over HTTP. An image with zarrita, a table in
 // Parquet with hyparquet, by ranges of bytes, a table in CSV whole when it is small
-// and else its start. The page loads this module when it shows a preview, and not
+// and else its start, a table in AnnData with zarrita, the first rows of its arrays. The page loads this module when it shows a preview, and not
 // before: the readers stay out of the first load.
 import * as zarr from 'zarrita';
 import { asyncBufferFromUrl, parquetMetadataAsync, parquetReadObjects } from 'hyparquet';
@@ -18,7 +18,8 @@ import {
 	channelOf,
 	rangeOf
 } from './image.js';
-import { ROWS, formatOf, readable, columnsOf, numeric, sizeWords } from './table.js';
+import { ROWS, formatOf, readable, anndata, columnsOf, numeric, sizeWords } from './table.js';
+import { openAnnData } from './anndata.js';
 import { WHOLE, START, tableOf, pick } from './csv.js';
 import { PREVIEW } from '../words.js';
 
@@ -149,15 +150,17 @@ async function readCsv(url) {
  * The preview of a table: `{ format }`, and for a table that the page reads, its
  * count of rows, its columns (`{ name, numeric }`, and `key` when the name is not
  * what tells a column), the size of its file and `read(keys)`, the first rows of
- * these columns as records by their keys. Of a large table in
+ * these columns as records by their keys. A table in AnnData is not one file, and
+ * has no size. Of a large table in
  * CSV the page reads the start only: `rows` is null, and `first` the count of the
  * rows that it shows.
  */
 export function readTable(dataset, path) {
 	return withFiles(dataset, async (base) => {
-		const { group } = await groupOf(base, path);
+		const { group, open } = await groupOf(base, path);
 		const format = formatOf(group.attrs);
 		if (!readable(format)) return { format };
+		if (anndata(format)) return { format, ...(await openAnnData(group, open, group.attrs, ROWS)) };
 		if (format === 'csv') return { format, ...(await readCsv(`${base}/${pathOf(path)}/table.csv`)) };
 		const file = await asyncBufferFromUrl({ url: `${base}/${pathOf(path)}/table.parquet` });
 		const metadata = await parquetMetadataAsync(file);

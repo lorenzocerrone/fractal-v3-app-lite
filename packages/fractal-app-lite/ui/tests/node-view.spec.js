@@ -1,7 +1,7 @@
 // A node in the centre (step 7 of the plan of the centre pane): a click on a node of
 // the tree, or the keys of the tree, put its record in the centre, with its preview.
 // The page reads the preview itself, through the data service: the coarsest level of
-// an image, or the first rows of a table in Parquet or in CSV.
+// an image, or the first rows of a table in AnnData, in Parquet or in CSV.
 import { test, expect } from '@playwright/test';
 import { copyFileSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -19,6 +19,8 @@ const ROIS = `${IMAGE}/tables/nuclei_ROI_table`;
 // The table of the second image of the well, which the story writes again as a
 // condition table in CSV.
 const CONDITIONS = 'plate.zarr/A/1/1/tables/nuclei';
+// The table of regions of that image, which the story marks as a table in JSON.
+const OTHER = 'plate.zarr/A/1/1/tables/nuclei_ROI_table';
 
 /** A demo project after one run, and the folder of its dataset. */
 async function ranDemo(request, name, shape = {}) {
@@ -104,7 +106,7 @@ test('no picture of a level above the limit', async ({ page, request }) => {
 	await expect(preview(page).getByTestId('preview-picture')).toHaveCount(0);
 });
 
-test('the first rows of a table in Parquet and of one in CSV, and no rows of another format', async ({ page, request }) => {
+test('the first rows of a table in Parquet, of one in AnnData and of one in CSV, and no rows of another format', async ({ page, request }) => {
 	const name = 'node-view-table';
 	const { api, folder } = await ranDemo(request, name, { fields: 2 });
 	// A new threshold: the next run makes the label, and the table of it, again.
@@ -123,6 +125,9 @@ test('the first rows of a table in Parquet and of one in CSV, and no rows of ano
 	const written = { backend: 'csv', type: 'condition_table', table_version: '1' };
 	writeFileSync(join(conditions, 'zarr.json'), JSON.stringify({ zarr_format: 3, node_type: 'group', attributes: written }));
 	copyFileSync(join(import.meta.dirname, 'fixtures/conditions.csv'), join(conditions, 'table.csv'));
+	// And a table that says it is in JSON, which the page does not read.
+	const json = { backend: 'json', type: 'masking_roi_table', table_version: '1' };
+	writeFileSync(join(folder, OTHER, 'zarr.json'), JSON.stringify({ zarr_format: 3, node_type: 'group', attributes: json }));
 
 	await openProject(page, name);
 	await row(page, `${TABLE}|`).click();
@@ -158,10 +163,36 @@ test('the first rows of a table in Parquet and of one in CSV, and no rows of ano
 	await expect(rows).toHaveAttribute('data-columns', '8');
 	expect(reads).toEqual([]);
 
-	// A table of regions in AnnData: no rows, and the record says why.
+	// A table of regions in AnnData, as the task wrote it: its first rows too, read
+	// from the arrays of the table. The index, then the columns of `X`; the page knows
+	// the count of the rows, and reads no more than the rows it shows.
+	const arrays = [];
+	const listen = (one) => one.url().includes('/tables/nuclei_ROI_table/') && arrays.push(one.url());
+	page.on('request', listen);
 	await row(page, `${ROIS}|`).click();
+	await expect(detail(page)).toHaveAttribute('data-key', `${ROIS}|`);
+	await expect(preview(page)).toHaveAttribute('data-state', 'shown');
+	await expect(rows).toHaveAttribute('data-whole', 'true');
+	await expect(rows.locator('thead th')).toHaveText(['label', 'x_micrometer', 'y_micrometer', 'z_micrometer', 'len_x_micrometer', 'len_y_micrometer', 'len_z_micrometer']);
+	await expect(rows.locator('thead th').nth(1)).toHaveClass(/num/);
+	const regions = await rows.locator('tbody tr').count();
+	expect(regions).toBeGreaterThan(2);
+	expect(regions).toBeLessThanOrEqual(6);
+	await expect(rows.locator('tbody tr').first().locator('td').first()).toHaveText('1');
+	// Each cell of a region is a number: the place and the size of the object.
+	for (const text of await rows.locator('tbody tr').first().locator('td').allTextContents()) expect(text).toMatch(/^\d+(\.\d+)?$/);
+	await expect(preview(page).locator('.note')).toContainText('AnnData');
+	page.off('request', listen);
+	expect(arrays.some((url) => url.includes('/X/'))).toBe(true);
+	expect(arrays.every((url) => /\/(X|obs|var)\//.test(url) || url.endsWith('nuclei_ROI_table/zarr.json'))).toBe(true);
+
+	// A table in JSON: no rows, and the record says why.
+	await row(page, `${OTHER}|`).click();
 	await expect(preview(page)).toHaveAttribute('data-state', 'format');
-	await expect(preview(page).getByTestId('preview-format')).toHaveAttribute('data-format', 'anndata_v1');
+	await expect(preview(page).getByTestId('preview-format')).toHaveAttribute('data-format', 'json');
+	await expect(preview(page).getByTestId('preview-format')).toHaveText(
+		'No preview: the page reads tables in AnnData, in Parquet and in CSV, and this one is in JSON.'
+	);
 
 	// The condition table in CSV: its first rows, as the ones of the table in
 	// Parquet, and the page knows the count of its rows, since it read the whole file.
@@ -192,7 +223,7 @@ test('the first rows of a table in Parquet and of one in CSV, and no rows of ano
 	writeFileSync(join(conditions, 'table.csv'), large);
 	const ranges = [];
 	page.on('request', (one) => one.url().endsWith('/table.csv') && one.method() === 'GET' && ranges.push(one.headers().range));
-	await row(page, `${ROIS}|`).click();
+	await row(page, `${OTHER}|`).click();
 	await expect(preview(page)).toHaveAttribute('data-state', 'format');
 	await row(page, `${CONDITIONS}|`).click();
 	await expect(preview(page)).toHaveAttribute('data-state', 'shown');
@@ -206,7 +237,7 @@ test('the first rows of a table in Parquet and of one in CSV, and no rows of ano
 	writeFileSync(join(conditions, 'table.csv'), '');
 	const asked = [];
 	page.on('request', (one) => one.url().endsWith('/table.csv') && asked.push(one.method()));
-	await row(page, `${ROIS}|`).click();
+	await row(page, `${OTHER}|`).click();
 	await expect(preview(page)).toHaveAttribute('data-state', 'format');
 	await row(page, `${CONDITIONS}|`).click();
 	await expect(preview(page)).toHaveAttribute('data-state', 'failed');

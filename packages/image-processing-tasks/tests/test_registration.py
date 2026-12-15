@@ -2,6 +2,8 @@
 with one well and two acquisitions: the second is the first with each field moved by a
 known shift."""
 
+import json
+
 import ngio
 import numpy as np
 import pytest
@@ -128,12 +130,23 @@ def apply(folder, image, registration=None):
     )
 
 
+def kind(table) -> tuple:
+    """What the group of a table says it is, by the ngio table specification.
+
+    A page that lists the tables goes by `type`: with none, the table is "not an ngio
+    table" for it.
+    """
+    attributes = json.loads((table / "zarr.json").read_text())["attributes"]
+    return attributes.get("type"), attributes.get("table_version"), attributes.get("index_key")
+
+
 @pytest.mark.parametrize("level", [0, 1])
 def test_the_shift_of_each_field(plate, level):
     output = calculate(plate, level)
     assert [(one["type"], one["path"]) for one in output["changesets"]] == [
         ("add_table", f"{WELL}/1/tables/registration")
     ]
+    assert kind(plate / WELL / "1/tables/registration") == ("generic_table", "1", "field")
     shifts = open_table(plate / WELL / "1/tables/registration", mode="r").dataframe
     for name, (dy, dx) in SHIFTS.items():
         # Within one pixel of the level, in micrometres.
@@ -148,7 +161,9 @@ def test_the_consensus_and_the_registered_images(plate):
     assert [(one["type"], one["path"]) for one in output["changesets"]] == [
         ("add_table", f"{WELL}/tables/registration_consensus")
     ]
+    assert kind(plate / WELL / "tables/registration_consensus") == ("generic_table", "1", "field")
     regions = open_table(plate / WELL / "tables/registration_consensus", mode="r").dataframe
+    assert regions.index.name == "field"
     # The reference has no shift: the region is from the largest shift to the smallest.
     assert dict(regions.loc["FOV_1"]) == pytest.approx(
         {"start_y": 3 * SIZE, "start_x": 0.0, "end_y": 0.0, "end_x": -5 * SIZE}

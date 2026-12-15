@@ -938,7 +938,7 @@ export const PREVIEW = {
 		[`the first ${shown} ${shown === 1 ? 'row' : 'rows'}`, `${columns} ${columns === 1 ? 'column' : 'columns'}`, format, size]
 			.filter(Boolean)
 			.join(' · '),
-	format: (format) => `No preview: the page reads tables in Parquet and in CSV, and this one is in ${format}.`,
+	format: (format) => `No preview: the page reads tables in AnnData, in Parquet and in CSV, and this one is in ${format}.`,
 	noColumns: 'the file names no column',
 	longLine: (size) => `the first line of the file does not end in its first ${size}`,
 	longRow: (size) => `the first row of the file does not end in its first ${size}`,

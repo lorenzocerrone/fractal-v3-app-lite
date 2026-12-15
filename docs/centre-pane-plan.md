@@ -796,7 +796,8 @@ the seventh.
 - "Take it back" beside one value.
 - A log peek in the status line.
 - A note that the user writes on a run.
-- Previews of tables that are not Parquet.
+- Previews of tables that are not Parquet. (Built since, outside this plan: CSV and
+  AnnData, `ui/src/lib/preview/`. A table in JSON has none.)
 - Who set each value last, with the value of before and "take it back" beside it. It
   needs the server to compare each write with the one before and to keep the result.
 - A table of all that an agent did (each write, each preview), so that the list of

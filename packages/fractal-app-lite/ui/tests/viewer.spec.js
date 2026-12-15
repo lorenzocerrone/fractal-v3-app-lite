@@ -5,7 +5,7 @@
 // vizarr is the React component of `@biongff/vizarr`, which draws with WebGL: a
 // test looks at a picture of the window.
 import { test, expect } from '@playwright/test';
-import { existsSync, readFileSync, rmSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { onScreen } from '../src/lib/viewer/window.js';
 import { colours, demo, drawn, finishRun, openProject, projectPath, showDataset } from './helpers.js';
@@ -315,6 +315,27 @@ test('the regions of a ROI table over the image, and the clicks both ways', asyn
 	await page.reload();
 	await expect(panel.getByRole('button', { name: other.name, exact: true })).toHaveAttribute('aria-pressed', 'true');
 	await expect.poll(async () => (await read('view'))?.target.map((v) => Math.round(v * 10))).toEqual(moved.target.map((v) => Math.round(v * 10)));
+
+	// The same kind of table in the two other formats, as ngio writes them
+	// (`src/lib/testdata/formats`; a converter writes its fields of view in CSV): the
+	// window reads the same regions from the file of the table.
+	const formats = join(import.meta.dirname, '../src/lib/testdata/formats');
+	const truth = JSON.parse(readFileSync(join(formats, 'truth.json'), 'utf8'));
+	const folder = (await api.get(`/datasets/${name}`)).folder;
+	for (const table of ['fov_csv', 'fov_parquet', 'masking_csv', 'masking_parquet']) {
+		cpSync(join(formats, 'tables', table), join(folder, image, 'tables', table), { recursive: true });
+		await page.goto(windowOn(name, image, `&table=${table}`));
+		const wanted = truth[table.split('_')[0]].regions;
+		await expect.poll(() => read('regions')).toEqual(wanted);
+		expect(await panel.getByRole('button').allTextContents()).toEqual(wanted.map((one) => one.name));
+	}
+	// A ROI table in JSON: the window says which formats it reads.
+	const json = join(folder, image, 'tables', 'fov_json');
+	mkdirSync(json);
+	const attributes = { backend: 'json', type: 'roi_table', table_version: '1', index_key: 'FieldIndex' };
+	writeFileSync(join(json, 'zarr.json'), JSON.stringify({ zarr_format: 3, node_type: 'group', attributes }));
+	await page.goto(windowOn(name, image, '&table=fov_json'));
+	await expect(page.getByTestId('regions-error')).toHaveText('fov_json is in JSON: the viewer reads ROI tables in AnnData, in Parquet and in CSV');
 
 	// A table that is no ROI table: the window says so, and shows the image.
 	await page.goto(windowOn(name, image, '&table=nuclei'));

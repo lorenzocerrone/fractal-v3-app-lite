@@ -109,8 +109,12 @@ def made(dataset: Path, provenance, mark: JobMark, role: str, output: str, path:
     return Node(path=path, hash=found)
 
 
-def write_data(dataset: Path, plate_rows: int) -> None:
-    """The data of the spike, with ngio."""
+def write_data(dataset: Path, plate_rows: int, features_backend: str | None = None) -> None:
+    """The data of the spike, with ngio.
+
+    `features_backend`: the backend of the feature tables of the images (`csv`,
+    `parquet`), or None for the default of ngio, AnnData.
+    """
     out = str(dataset / PLATE)
     create_empty_plate(
         out,
@@ -148,7 +152,11 @@ def write_data(dataset: Path, plate_rows: int) -> None:
                 "DAPI_intensity_mean": [3000.0 + 500 * i for i in range(1, 5)],
             }
         ).set_index("label")
-        image.add_table("nuclei_features", FeatureTable(df, reference_label="nuclei"))
+        image.add_table(
+            "nuclei_features",
+            FeatureTable(df, reference_label="nuclei"),
+            backend=features_backend,
+        )
         image.add_table(
             "condition_table", ConditionTable(pd.DataFrame(CONDITIONS[(r, c)])), backend="csv"
         )
@@ -254,11 +262,17 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("dataset", type=Path, help="the folder of the dataset, made anew")
     parser.add_argument("--plate-rows", type=int, default=1_000_000)
+    parser.add_argument(
+        "--features-backend",
+        choices=["anndata", "parquet", "csv"],
+        default=None,
+        help="the backend of the feature tables of the images (the default of ngio: AnnData)",
+    )
     args = parser.parse_args()
     if args.dataset.exists():
         shutil.rmtree(args.dataset)
     args.dataset.mkdir(parents=True)
-    write_data(args.dataset, args.plate_rows)
+    write_data(args.dataset, args.plate_rows, args.features_backend)
     write_fractal(args.dataset)
 
 

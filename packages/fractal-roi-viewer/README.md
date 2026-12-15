@@ -1,6 +1,7 @@
 # fractal-roi-viewer
 
 The regions of an ngio ROI table over an OME-Zarr 0.5 image, in `@biongff/vizarr`.
+The table is in AnnData, in Parquet or in CSV (the attribute `backend` of the table).
 The design, and what was found while building it: `docs/roi-viewer.md`.
 
 ```
@@ -17,7 +18,9 @@ a shared link opens the same view.
 npm install
 # the fixture, with ngio 1.1.6 (in any Python environment that has it):
 python tests/make_fixture.py tests/data
-npm test              # the reader, node --test
+npm test              # the reader, node --test (tests/formats is in git: the same
+                      # tables in the three formats, written by
+                      # ../explorer-core/testing/make_tables.py)
 npm run test:page     # the page in the Chrome of the machine (Playwright)
 npm run check         # tsc
 ```

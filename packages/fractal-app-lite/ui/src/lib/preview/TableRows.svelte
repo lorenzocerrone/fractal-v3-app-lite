@@ -1,5 +1,5 @@
 <script>
-	// The first rows of a table in Parquet or in CSV, in the look of the table of
+	// The first rows of a table in AnnData, in Parquet or in CSV, in the look of the table of
 	// board T6: the first columns, and a menu to choose others. Only the columns in
 	// view are read. Of a large table in CSV the page reads the start, and says no
 	// count of rows. A table in another format says that it has no preview.
