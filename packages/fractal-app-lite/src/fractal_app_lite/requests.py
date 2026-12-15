@@ -26,7 +26,7 @@ class DemoRequest(Body):
     ``fields`` are the plate of the engine test. With no ``name``, the name of the
     entry of the catalogue."""
 
-    project: Literal["cardiomyocytes", "engine"] = "engine"
+    project: Literal["cardiomyocytes", "multiplexing", "engine"] = "engine"
     name: str | None = None
     rows: Annotated[str, Field(pattern="^[A-Z]{1,26}$")] = "ABC"
     columns: Annotated[int, Field(ge=1, le=48)] = 4
