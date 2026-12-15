@@ -71,5 +71,5 @@ the whole plan. Each shows several ways; the user chose one of each.
 
 | file | board |
 | --- | --- |
-| `LookStepColours.dc.html` | U1 · The colour of a step on its nodes, four ways. Chosen: C, the row takes the band of the card, behind a switch that is off at first. |
+| `LookStepColours.dc.html` | U1 · The colour of a step on its nodes, four ways. Chosen: C, the row takes the band of the card, behind a switch that is off at first. Changed on 2026-12-15, after the build: no switch, and a square behind the icon of the nodes that the lens picks (see "The look" of the plan). |
 | `LookAccents.dc.html` | U2 · Accents, three ways. Chosen: B, a deeper petrol, stronger bands, the head of a step in its colour, and coral for the main action alone. |

@@ -153,15 +153,13 @@ export const DATASET = {
 		plate: { label: 'Plate', title: 'The wells of each plate, in the colour of their state' }
 	},
 	viewsLabel: 'How the dataset is shown',
-	stepColours: 'Step colours',
-	stepColoursTitle: 'Each node in the colour of the step that made it',
 	lensesLabel: 'What the marks show',
 	lenses: {
-		next: { label: 'Next run', title: 'What the next run changes' },
+		next: { label: 'Next run', title: 'What the next run changes, in the colours of the steps' },
 		in: { label: 'Inputs', title: 'The nodes that the step in the editor takes' },
 		out: { label: 'Outputs', title: 'The nodes that the step in the editor made, and the ones it makes next' },
 		run: { label: 'Run', title: 'The nodes that the run on the page made' },
-		all: { label: 'None', title: 'No mark' }
+		all: { label: 'Show all', title: 'Every node in the colour of the step that made it' }
 	},
 	argument: 'Each input',
 	only: 'Only these',

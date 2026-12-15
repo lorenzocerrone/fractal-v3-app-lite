@@ -5,7 +5,7 @@
 import { test, expect } from '@playwright/test';
 import { copyFileSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { demo, finishRun, openProject, outlineRow } from './helpers.js';
+import { chooseLens, demo, expectLens, finishRun, openProject, outlineRow } from './helpers.js';
 
 const centre = (page) => page.getByTestId('centre');
 const detail = (page) => page.getByTestId('node-detail');
@@ -172,28 +172,29 @@ test('the node view says the whole path of the node, from the folder of the data
 	expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(`${folder}/${IMAGE}`);
 });
 
-test('"Step colours" gives a row of the tree the band of the step that made its node, and is off at first', async ({ page, request }) => {
+test('the lens picks the nodes that have a square in the colour of their step: "Show all" picks every node that a step made', async ({ page, request }) => {
 	const name = 'node-step-colours';
 	await ranDemo(request, name);
 	await openProject(page, name);
 
-	const toggle = page.getByTestId('step-colours');
-	const label = row(page, `${LABEL}|`);
-	const well = row(page, 'plate.zarr/A/1|');
-	const fill = (one) => one.evaluate((found) => getComputedStyle(found).backgroundColor);
-	await expect(toggle).not.toBeChecked();
-	await expect(label).not.toHaveClass(/tinted/);
-	const plain = await fill(label);
+	const square = (key) => row(page, key).locator('.dot.square');
+	const fill = (key) => square(key).evaluate((found) => getComputedStyle(found).backgroundColor);
+	// After the run, the next run changes no node: no square.
+	await expectLens(page, 'next');
+	await expect(row(page, `${LABEL}|`)).toBeVisible();
+	await expect(page.locator('[data-testid="tree-row"] .dot.square')).toHaveCount(0);
 
-	await toggle.check();
-	await expect(label).toHaveClass(/tinted/);
-	expect(await fill(label)).not.toBe(plain);
-	// A node that no step made keeps its row.
-	await expect(well).not.toHaveClass(/tinted/);
+	// "Show all": each node that a step made, in the colour of its step. A node that
+	// no step made stays grey.
+	await chooseLens(page, 'all');
+	await expect(square(`${LABEL}|`)).toHaveCount(1);
+	expect(await fill(`${LABEL}|`)).not.toBe(await fill(`${TABLE}|`));
+	await expect(square('plate.zarr/A/1|')).toHaveCount(0);
 
-	// The browser keeps the choice, a moment after the click.
-	await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('fractal.layout.v1') || '{}').stepColours)).toBe(true);
-	await page.reload();
-	await expect(page.getByTestId('step-colours')).toBeChecked();
-	await expect(row(page, `${LABEL}|`)).toHaveClass(/tinted/);
+	// "Outputs" of a step: its nodes alone, each with its mark.
+	await outlineRow(page, 'Segment nuclei').click();
+	await chooseLens(page, 'out');
+	await expect(square(`${LABEL}|`)).toHaveCount(1);
+	await expect(row(page, `${LABEL}|`)).toHaveClass(/marked/);
+	await expect(square(`${TABLE}|`)).toHaveCount(0);
 });

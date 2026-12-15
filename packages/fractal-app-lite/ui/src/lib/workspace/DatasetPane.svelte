@@ -3,9 +3,10 @@
 	// a lens that marks the nodes of one question. A node that the person chooses goes
 	// to the centre, with its record (`centre/NodeView.svelte`). The tree
 	// holds each node that exists and, with a lens, the nodes that the next run
-	// creates. The icon of a node says its type, in the colour of the step that made
-	// it: faint for a node whose data a clear removed, dashed for a node that does not
-	// exist yet. A node that a run of an agent made has the mark of the agent (A5). The
+	// creates. The icon of a node says its type: grey, and on a square in the colour of
+	// the step that made it when the lens picks the node ("Show all" picks every node
+	// that a step made). Faint for a node whose data a clear removed, dashed for a node
+	// that does not exist yet. A node that a run of an agent made has the mark of the agent (A5). The
 	// foot counts the nodes, and the ones that the next run makes again.
 	import { untrack } from 'svelte';
 	import { sync } from '../stores/actions.js';
@@ -71,6 +72,10 @@
 		const at = madeBy(node, flow.draft?.steps || []);
 		return at < 0 ? undefined : stepColour(at);
 	}
+
+	// The lens picks a row: the row has its mark. "Show all" has no mark, and picks
+	// every node that a step made.
+	const pickedRow = (row) => (lens.kind === 'all' ? Boolean(colourOf(row.node)) : Boolean(row.mark));
 
 	// The runs of an agent among the runs that the page holds: the nodes that they made
 	// have its mark.
@@ -252,17 +257,6 @@
 		</div>
 		<div class="kinds muted small">
 			{#each kinds as [type, count]}<span><NodeDot {type} />{DATASET.typeCount(count, type)}</span>{/each}
-			{#if view === 'tree'}
-				<span class="grow"></span>
-				<label class="row step-colours" title={DATASET.stepColoursTitle}
-					><input
-						type="checkbox"
-						checked={layout.stepColours}
-						data-testid="step-colours"
-						onchange={(event) => set('stepColours', event.target.checked)}
-					/>{DATASET.stepColours}</label
-				>
-			{/if}
 		</div>
 		<div class="row lens">
 			<!-- data-value: the lens, for a test. -->
@@ -291,8 +285,8 @@
 				</select>
 			{/if}
 			{#if lens.kind !== 'all' && view === 'tree'}
-				<label class="row small" title={DATASET.onlyTitle}
-					><input type="checkbox" bind:checked={lens.only} data-testid="lens-only" />{DATASET.only}</label
+				<label class="row small only" title={DATASET.onlyTitle}
+					><input type="checkbox" class="switch" role="switch" bind:checked={lens.only} data-testid="lens-only" />{DATASET.only}</label
 				>
 			{/if}
 		</div>
@@ -353,8 +347,6 @@
 					class:centre-related={near.includes(row.key)}
 					class:marked={Boolean(row.mark)}
 					class:ghost={one.ghost}
-					class:tinted={layout.stepColours && Boolean(colourOf(one))}
-					style:--step={layout.stepColours ? colourOf(one) : null}
 					id="node-{row.key}"
 					role="treeitem"
 					tabindex="-1"
@@ -375,8 +367,8 @@
 						onclick={(event) => (event.stopPropagation(), toggle(row.key))}
 						style:visibility={row.below && !only ? 'visible' : 'hidden'}>{row.closed ? '▸' : '▾'}</button
 					>
-					<!-- The step that made the node: the colour of its icon, and its name at the right. -->
-					<NodeDot type={one.type} hollow={one.state === 'no_data'} dashed={one.ghost} colour={colourOf(one)} full={layout.stepColours} />
+					<!-- The step that made the node: the colour of the square of a node that the lens picks, and its name at the right. -->
+					<NodeDot type={one.type} hollow={one.state === 'no_data'} dashed={one.ghost} colour={colourOf(one)} picked={pickedRow(row)} />
 					<span class="name" title={one.id ?? one.name} data-testid="tree-name">{one.id ?? one.name}</span>
 					<span class="muted small kind">{one.fractal?.role || one.type}</span>
 					{#if one.state === 'no_data'}<span class="chip temp" title={DATASET.noDataTitle}>{DATASET.noData}</span>{/if}
@@ -446,8 +438,8 @@
 		align-items: center;
 		gap: 4px;
 	}
-	.step-colours {
-		gap: 4px;
+	.only {
+		gap: 6px;
 		cursor: pointer;
 	}
 	.lens {
@@ -498,16 +490,8 @@
 		cursor: pointer;
 		white-space: nowrap;
 	}
-	/* With "Step colours": the row takes the band of the step that made the node, as
-	   the card of the step (board U1-C). */
-	.node.tinted {
-		background: color-mix(in srgb, var(--step) var(--step-band), var(--card));
-	}
 	.node:hover {
 		background: var(--band);
-	}
-	.node.tinted:hover:not(.in-centre):not(.centre-related) {
-		background: color-mix(in srgb, var(--step) var(--step-line), var(--card));
 	}
 	/* The guides of the depth: a thin line for each node above. */
 	.guides {
