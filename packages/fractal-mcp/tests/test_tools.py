@@ -219,6 +219,9 @@ def test_the_server_gives_the_tools_and_a_refusal_as_its_text(app, demo):
     names, found, stale = asyncio.run(story())
     assert names == [
         "describe_dataset",
+        "create_project",
+        "edit_project",
+        "delete_project",
         "list_tasks",
         "describe_task",
         "get_workflow",
@@ -401,6 +404,187 @@ def test_a_comparison_that_the_app_refuses_says_why(app, trials):
         tools.wait_for_choice(app, trials, "c9", wait=0)
 
 
+# The projects ------------------------------------------------------------------------
+
+
+def test_a_project_in_a_new_folder_starts_with_no_step(server, app, tmp_path):
+    folder = tmp_path / "plate-12"
+    made = tools.create_project(app, str(folder), "Plate 12", "DAPI and GFP")
+    assert made["created"] and made["dataset"] == "Plate-12" and made["title"] == "Plate 12"
+    assert made["description"] == "DAPI and GFP" and made["folder"] == str(folder)
+    assert made["folder_state"] == "new" and made["steps"] == 0
+    assert (folder / "fractal_dataset.json").is_file()
+    # The tools of today take the name: the project is in the list, with no step.
+    [listed] = tools.describe_dataset(app)["projects"]
+    assert (listed["dataset"], listed["title"], listed["steps"]) == ("Plate-12", "Plate 12", 0)
+    read = tools.get_workflow(app, "Plate-12")
+    assert read["workflow"] == {"steps": []}
+    assert tools.set_workflow(app, "Plate-12", {"scans": [], "steps": []}, read["revision"])[
+        "stored"
+    ]
+
+    # A name of its own, on an empty folder.
+    (tmp_path / "empty").mkdir()
+    named = tools.create_project(app, str(tmp_path / "empty"), "Plate 13", name="p13")
+    assert named["dataset"] == "p13" and named["folder_state"] == "empty"
+    assert named["description"] == ""
+    # A folder that holds a dataset: the one of the first project, once the app forgot it.
+    tools.delete_project(app, "Plate-12")
+    again = tools.create_project(app, str(folder), "Plate 12 again")
+    assert again["folder_state"] == "dataset" and again["dataset"] == "Plate-12-again"
+
+
+def test_a_folder_with_content_is_refused_with_its_reason(server, app, tmp_path):
+    used = tmp_path / "used"
+    used.mkdir()
+    (used / "notes.txt").write_text("x")
+    with pytest.raises(AppError) as refused:
+        tools.create_project(app, str(used), "Plate 12")
+    text = str(refused.value)
+    assert text.startswith("refused, nothing was created:")
+    assert f"the folder {used} holds 1 entries and no dataset" in text
+    # The tool never adopts: the person does, in the page.
+    assert "never adopts a folder" in text and "the person" in text
+    assert refused.value.status == 422
+    assert tools.describe_dataset(app)["projects"] == []
+    assert sorted(one.name for one in used.iterdir()) == ["notes.txt"]
+
+    # Each reason, in words: a name that is taken, and a path with a mistake.
+    tools.create_project(app, str(tmp_path / "one"), "One", name="one")
+    with pytest.raises(AppError) as refused:
+        tools.create_project(app, str(tmp_path / "typo" / "two"), "Two", name="one")
+    text = str(refused.value)
+    assert "- a dataset with the name one exists" in text
+    assert f"- the folder {tmp_path / 'typo'} does not exist" in text
+    assert "never adopts" not in text and not (tmp_path / "typo").exists()
+    # A title that is no title is refused by the app, with its text.
+    with pytest.raises(AppError, match="title"):
+        tools.create_project(app, str(tmp_path / "three"), " ")
+
+    # Through the server of the tools: a tool error with the same reasons.
+    async def story():
+        async with Client(create_server(app)) as client:
+            return await client.call_tool("create_project", {"folder": str(used), "title": "X"})
+
+    told = asyncio.run(story())
+    assert told.is_error and "holds 1 entries and no dataset" in told.content[0].text
+
+
+def test_check_only_says_what_the_request_would_do_and_writes_nothing(server, app, tmp_path):
+    folder = tmp_path / "plate-12"
+    found = tools.create_project(app, str(folder), "Plate 12", check_only=True)
+    assert found["check_only"] and found["would_create"] and found["reasons"] == []
+    assert (found["dataset"], found["title"]) == ("Plate-12", "Plate 12")
+    assert found["folder"] == str(folder) and found["folder_state"] == "new"
+    assert found["summary"] == (
+        f"would create the project 'Plate 12', with the dataset name Plate-12, on {folder}: "
+        "a new folder, which the app creates. Nothing was written."
+    )
+    assert not folder.exists() and tools.describe_dataset(app)["projects"] == []
+
+    # A request that would be refused is an answer, with each reason, and no error.
+    used = tmp_path / "used"
+    used.mkdir()
+    (used / "notes.txt").write_text("x")
+    refused = tools.create_project(app, str(used), "Plate 12", check_only=True)
+    assert refused["would_create"] is False and refused["folder_state"] == "content"
+    assert "holds 1 entries and no dataset" in refused["reasons"][0]
+    assert refused["summary"].startswith("would be refused: ")
+    assert "never adopts a folder" in refused["next"]
+    assert sorted(one.name for one in used.iterdir()) == ["notes.txt"]
+    assert tools.describe_dataset(app)["projects"] == []
+
+
+@pytest.mark.parametrize(
+    ("title", "description", "reason"),
+    [
+        ("two\nlines", "", "one line"),
+        ("x" * 200, "", "at most 120 characters"),
+        ("Plate 12", "x" * 20_000, "at most 10000 characters"),
+    ],
+)
+def test_check_only_gives_the_reasons_of_the_real_request(
+    server, app, tmp_path, title, description, reason
+):
+    """A title or a description that the app refuses: the check says so, with the
+    words of the refusal of the real request, which lists them too."""
+    folder = tmp_path / "plate-12"
+    found = tools.create_project(app, str(folder), title, description, name="p12", check_only=True)
+    assert found["would_create"] is False and found["folder_state"] == "new"
+    [text] = found["reasons"]
+    assert text.startswith("the project is not valid: ") and reason in text
+    with pytest.raises(AppError) as refused:
+        tools.create_project(app, str(folder), title, description, name="p12")
+    assert str(refused.value) == f"refused, nothing was created:\n- {text}"
+    # The app itself refuses the request with the same words.
+    body = {"folder": str(folder), "title": title, "description": description, "name": "p12"}
+    headers = {"x-fractal-token": app.token()}
+    real = server.post("/api/datasets", json=body | {"ome_zarr_version": "0.5"}, headers=headers)
+    assert real.status_code == 422 and real.json()["detail"] == text
+    assert not folder.exists() and tools.describe_dataset(app)["projects"] == []
+
+
+def told(server, dataset: str) -> list[dict]:
+    """What the app told the pages that follow the dataset of what an agent did."""
+    found = application(server).events.since(dataset, 0)[0]
+    return [event[1] for event in found if event[0] == "activity"]
+
+
+def test_an_edit_changes_the_title_and_the_description_and_tells_the_pages(server, app, demo):
+    edited = tools.edit_project(app, demo, title="Plate 12")
+    assert edited["dataset"] == demo and edited["title"] == "Plate 12"
+    assert edited["description"] == ""
+    both = tools.edit_project(app, demo, "Plate 13", "DAPI and GFP")
+    assert (both["title"], both["description"]) == ("Plate 13", "DAPI and GFP")
+    found = tools.describe_dataset(app, demo)
+    assert (found["title"], found["description"]) == ("Plate 13", "DAPI and GFP")
+    # The pages hear one action for each edit, with what changed and the agent.
+    actions = [one for one in told(server, demo) if one["action"] == "project"]
+    assert [one["detail"] for one in actions] == [
+        {"changed": ["title"]},
+        {"changed": ["title", "description"]},
+    ]
+    assert {one["author"]["name"] for one in actions} == {"Claude"}
+
+    # One of the two at least, and a title is one line: the text of the app.
+    with pytest.raises(AppError, match="give a title or a description"):
+        tools.edit_project(app, demo)
+    with pytest.raises(AppError, match="one line"):
+        tools.edit_project(app, demo, title="two\nlines")
+    with pytest.raises(AppError, match="nothing"):
+        tools.edit_project(app, "nothing", title="x")
+    assert tools.describe_dataset(app, demo)["title"] == "Plate 13"
+
+
+def test_a_removal_forgets_the_project_and_its_folder_stays(server, app, tmp_path):
+    folder = tmp_path / "plate-12"
+    name = tools.create_project(app, str(folder), "Plate 12")["dataset"]
+    (folder / "notes.txt").write_text("mine")
+    before = sorted(one.name for one in folder.iterdir())
+    removed = tools.delete_project(app, name)
+    assert removed["removed"] == name and removed["folder"] == str(folder)
+    # In words: the folder stays, with its path.
+    assert f"the folder {folder} stays" in removed["kept"]
+    assert "deleted no file" in removed["kept"]
+    assert tools.describe_dataset(app)["projects"] == []
+    assert sorted(one.name for one in folder.iterdir()) == before
+    assert (folder / "notes.txt").read_text() == "mine"
+    with pytest.raises(AppError, match=f"no dataset {name}") as missing:
+        tools.delete_project(app, name)
+    assert missing.value.status == 404
+
+
+def test_a_project_with_a_run_that_goes_on_is_not_removed(app, demo):
+    """As for a person: the run of the demo starts its jobs, and the request comes
+    at once."""
+    started = tools.run(app, demo)
+    with pytest.raises(AppError, match=r"a run .*the dataset demo") as refused:
+        tools.delete_project(app, demo)
+    assert refused.value.status == 409
+    assert tools.run_status(app, started["run"], wait=60)["state"] == "complete"
+    assert [one["dataset"] for one in tools.describe_dataset(app)["projects"]] == [demo]
+
+
 # "Hands off" --------------------------------------------------------------------------
 
 
@@ -459,6 +643,50 @@ def test_hands_off_refuses_a_write_a_restore_and_a_run_with_the_reason(server, a
     # Off again: the agent writes.
     server.put(path, json={"on": False}, headers=headers)
     assert tools.set_workflow(app, trials, read["workflow"], read["revision"])["stored"]
+
+
+def test_hands_off_refuses_the_edit_and_the_removal_with_the_reason(server, app, tmp_path):
+    """The project keeps its title and stays in the list: the text of the app says
+    what was refused. A person is not refused."""
+    folder = tmp_path / "plate-12"
+    name = tools.create_project(app, str(folder), "Plate 12", "DAPI")["dataset"]
+    headers = {"x-fractal-token": app.token()}
+    path = f"/api/datasets/{name}"
+    server.put(f"{path}/hands-off", json={"on": True}, headers=headers)
+
+    with pytest.raises(AppError) as edited:
+        tools.edit_project(app, name, title="Mine now", description="other")
+    text = str(edited.value)
+    assert edited.value.status == 409
+    assert text.startswith('refused, nothing was changed: the person set "Hands off"')
+    assert "not change the title or the description of the project" in text
+    assert "tell the person" in text
+    with pytest.raises(AppError) as removed:
+        tools.delete_project(app, name)
+    assert removed.value.status == 409
+    assert "not remove the project" in str(removed.value) and '"Hands off"' in str(removed.value)
+    [listed] = tools.describe_dataset(app)["projects"]
+    assert (listed["dataset"], listed["title"], listed["description"]) == (name, "Plate 12", "DAPI")
+    assert listed["hands_off"] is True
+    assert [one for one in told(server, name) if one["action"] == "project"] == []
+
+    # Through the server of the tools: a tool error with the same text.
+    async def story():
+        async with Client(create_server(app)) as client:
+            return await client.call_tool("delete_project", {"dataset": name})
+
+    refused = asyncio.run(story())
+    assert refused.is_error
+    assert refused.content[0].text == f"Error executing tool delete_project: {removed.value}"
+
+    # A person is never refused by it: the title changes in the page.
+    answer = server.patch(path, json={"title": "Plate 12, checked"}, headers=headers)
+    assert answer.status_code == 200
+    # Off again: the agent edits, and removes.
+    server.put(f"{path}/hands-off", json={"on": False}, headers=headers)
+    assert tools.edit_project(app, name, description="DAPI and GFP")["title"] == "Plate 12, checked"
+    assert tools.delete_project(app, name)["folder"] == str(folder)
+    assert folder.is_dir() and tools.describe_dataset(app)["projects"] == []
 
 
 class Clock:

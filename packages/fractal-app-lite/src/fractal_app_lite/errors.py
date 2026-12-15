@@ -16,9 +16,9 @@ class Busy(Refused):
 
 
 class HandsOff(Refused):
-    """A write of the workflow or a run of an agent, refused now because the person
-    set "Hands off" on the dataset: ``what`` says which. The text says so, for the
-    agent to stop and tell the person."""
+    """A write of the workflow, a run, or an edit or a removal of the project, of an
+    agent, refused now because the person set "Hands off" on the dataset: ``what``
+    says which. The text says so, for the agent to stop and tell the person."""
 
     def __init__(self, dataset: str, what: str):
         super().__init__(

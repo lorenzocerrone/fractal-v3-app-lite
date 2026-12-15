@@ -1,9 +1,9 @@
 // What an agent did in a project, as sentences for a person: "Claude added the step
-// Segment nuclei", "Claude previewed: 2 jobs, nothing blocked". The server tells
-// each request of an agent (`activity` in a message of the events); the words of a
-// write come from the diff of the workflow before and after it. Pure functions, with
-// tests for `node --test`.
-import { counted, AGENT } from '../words.js';
+// Segment nuclei", "Claude previewed: 2 jobs, nothing blocked", "Claude changed the
+// title of the project". The server tells each request of an agent (`activity` in a
+// message of the events); the words of a write come from the diff of the workflow
+// before and after it. Pure functions, with tests for `node --test`.
+import { counted, AGENT, AGENT_PROJECT } from '../words.js';
 import { diff, changeWords } from '../workflow/diff.js';
 
 /** Who did it: the name of an agent, or a person of another window. */
@@ -36,9 +36,19 @@ export function writeWords(before, after) {
 	return { text, title: more > 0 ? phrases.join('\n') : '' };
 }
 
+/** An edit of the project, from what the server says changed: its title, its
+ * description, or the two; null when it names neither. */
+export function projectWords(detail) {
+	const changed = detail.changed || [];
+	const [title, description] = [changed.includes('title'), changed.includes('description')];
+	if (!title && !description) return null;
+	return { text: title && description ? AGENT_PROJECT.both : title ? AGENT_PROJECT.title : AGENT_PROJECT.description, title: '' };
+}
+
 function actionWords(entry) {
 	const detail = entry.detail || {};
 	if (entry.action === 'preview') return previewWords(detail);
+	if (entry.action === 'project') return projectWords(detail);
 	if (entry.action === 'run') return { text: `started run ${detail.number ?? ''}`.trim(), title: '' };
 	if (entry.action === 'version') return { text: detail.name ? `saved the version “${detail.name}”` : 'saved a version', title: '' };
 	if (entry.action === 'comparison') {
@@ -60,7 +70,7 @@ function linkOf(entry) {
 
 /** What a line is of, for the page to tell it from the line of the same thing that
  * the server keeps (`merge`): the run, the version, the comparison, the revision of a
- * write. Null for a preview: the server keeps none. */
+ * write. Null for a preview and for an edit of the project: the server keeps none. */
 function keyOf(action, detail = {}) {
 	if (action === 'run' && detail.run) return `run:${detail.run}`;
 	if (action === 'version' && detail.id) return `version:${detail.id}`;

@@ -9,7 +9,7 @@ from datetime import datetime
 from pathlib import Path
 
 import pytest
-from fractal_app_lite.application import Application, Refused
+from fractal_app_lite.application import Application, Busy, Refused
 from fractal_app_lite.projects import ProjectRecord, name_of, unique
 from fractal_app_lite.store import Store
 from fractal_hash import DATASET_HASH
@@ -94,6 +94,66 @@ def test_a_title_and_a_description_change_and_the_name_stays(app, tmp_path):
     with pytest.raises(KeyError):
         app.change_project("nothing", title="x")
     assert [one.name for one in app.store.datasets()] == ["screen"]
+
+
+def told(app, dataset: str) -> list[dict]:
+    """What the application told the pages that follow the dataset of an agent."""
+    return [event[1] for event in app.events.since(dataset, 0)[0] if event[0] == "activity"]
+
+
+def test_an_edit_of_an_agent_tells_the_pages_what_changed(app, tmp_path):
+    app.register_dataset("screen", str(tmp_path / "screen"))
+    # The edit of a person tells no action: the person did it in a page.
+    app.change_project("screen", title="Plate 12", description="DAPI")
+    assert told(app, "screen") == []
+
+    app.change_project("screen", title="Plate 13", author="Claude")
+    app.change_project("screen", description="DAPI and GFP", author="Claude")
+    app.change_project("screen", title="Plate 14", description="", author="Claude")
+    found = told(app, "screen")
+    assert [(one["action"], one["detail"]) for one in found] == [
+        ("project", {"changed": ["title"]}),
+        ("project", {"changed": ["description"]}),
+        ("project", {"changed": ["title", "description"]}),
+    ]
+    assert all(one["author"] == {"kind": "agent", "name": "Claude"} for one in found)
+    assert all(one["time"] for one in found)
+
+    # What changed is what is not as before: the same title again is no change, and
+    # an edit that changes nothing tells nothing.
+    app.change_project("screen", title="Plate 14", description="one more", author="Claude")
+    assert told(app, "screen")[-1]["detail"] == {"changed": ["description"]}
+    app.change_project("screen", title=" Plate 14 ", author="Claude")
+    assert len(told(app, "screen")) == 4
+    # An edit that is refused tells nothing either.
+    with pytest.raises(Refused, match="one line"):
+        app.change_project("screen", title="two\nlines", author="Claude")
+    assert len(told(app, "screen")) == 4
+    project = app.store.project("screen")
+    assert (project.title, project.description) == ("Plate 14", "one more")
+
+
+def test_an_agent_removes_a_project_and_not_one_with_a_run_that_goes_on(app, tmp_path):
+    for name in ("screen", "other"):
+        app.register_dataset(name, str(tmp_path / name))
+        (tmp_path / name).mkdir()
+    # A request that changes the dataset now, as a run does: refused, for an agent
+    # as for a person.
+    app._take("screen", "a run")
+    try:
+        for author in (None, "Claude"):
+            with pytest.raises(Busy, match="a run changes the dataset screen now"):
+                app.forget_dataset("screen", author=author)
+    finally:
+        app._release("screen")
+    assert [one.name for one in app.store.datasets()] == ["other", "screen"]
+
+    app.forget_dataset("screen", author="Claude")
+    assert [one.name for one in app.store.datasets()] == ["other"]
+    # The folder stays, and the file server of the project is asked to end.
+    assert (tmp_path / "screen").is_dir() and app.runner.stopped == ["screen"]
+    with pytest.raises(KeyError):
+        app.store.project("screen")
 
 
 def test_the_times_of_a_project(app, tmp_path):

@@ -1123,3 +1123,12 @@ export const HANDS_OFF = {
 	on: (name) => `Hands off is on: ${name || 'an agent'} may read, not change or run`,
 	off: (name) => `Hands off is off: ${name || 'an agent'} may change and run again`
 };
+
+// An agent changed the title or the description of the project (step 5 of
+// docs/follow-ups-plan.md): its line in the list of the button of the agent.
+// `changed`: what the server says changed, 'title', 'description', or the two.
+export const AGENT_PROJECT = {
+	title: 'changed the title of the project',
+	description: 'changed the description of the project',
+	both: 'changed the title and the description of the project'
+};
