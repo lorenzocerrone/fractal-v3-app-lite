@@ -217,7 +217,8 @@ otherwise, this wins:
   the band of the step: the user found it weak, the bands alike, and chose the square
   on 2026-12-15.)
 - "Step colours" and "Only these" are switches, not checkboxes (the user,
-  2026-12-15): each turns a view on or off at once. On is dark, as what is selected.
+  2026-12-15): each turns a view on or off at once. On is the petrol. The two are in one line of
+  their own, under the lenses of the dataset pane.
   A value of a form stays a checkbox.
 - The contrasts: white on the petrol 4.7 to 1, white on the coral 4.8 to 1.
 

@@ -194,8 +194,8 @@ button:disabled {
 	outline-offset: 1px;
 }
 /* A switch: a checkbox that turns a view of the page on or off, at once ("Step
-   colours", "Only these"). A value of a form stays a checkbox. On is dark, as what
-   is selected: never the petrol, which is "runs next". */
+   colours", "Only these"). A value of a form stays a checkbox. On is the petrol,
+   the accent of the page: the dark of the ink was heavy (the user, 2026-12-15). */
 input.switch {
 	appearance: none;
 	flex: none;
@@ -220,7 +220,7 @@ input.switch::before {
 	transition: transform 0.12s;
 }
 input.switch:checked {
-	background: var(--ink);
+	background: var(--accent);
 }
 input.switch:checked::before {
 	transform: translateX(10px);

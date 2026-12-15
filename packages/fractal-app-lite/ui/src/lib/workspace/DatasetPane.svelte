@@ -252,19 +252,6 @@
 		</div>
 		<div class="kinds muted small">
 			{#each kinds as [type, count]}<span><NodeDot {type} />{DATASET.typeCount(count, type)}</span>{/each}
-			{#if view === 'tree'}
-				<span class="grow"></span>
-				<label class="row step-colours" title={DATASET.stepColoursTitle}
-					><input
-						type="checkbox"
-						class="switch"
-						role="switch"
-						checked={layout.stepColours}
-						data-testid="step-colours"
-						onchange={(event) => set('stepColours', event.target.checked)}
-					/>{DATASET.stepColours}</label
-				>
-			{/if}
 		</div>
 		<div class="row lens">
 			<!-- data-value: the lens, for a test. -->
@@ -292,12 +279,27 @@
 					{#each names as name}<option>{name}</option>{/each}
 				</select>
 			{/if}
-			{#if lens.kind !== 'all' && view === 'tree'}
-				<label class="row small only" title={DATASET.onlyTitle}
-					><input type="checkbox" class="switch" role="switch" bind:checked={lens.only} data-testid="lens-only" />{DATASET.only}</label
-				>
-			{/if}
 		</div>
+		{#if view === 'tree'}
+			<!-- How the tree shows: two switches, in one line of their own. -->
+			<div class="row shows small">
+				<label class="row" title={DATASET.stepColoursTitle}
+					><input
+						type="checkbox"
+						class="switch"
+						role="switch"
+						checked={layout.stepColours}
+						data-testid="step-colours"
+						onchange={(event) => set('stepColours', event.target.checked)}
+					/>{DATASET.stepColours}</label
+				>
+				{#if lens.kind !== 'all'}
+					<label class="row" title={DATASET.onlyTitle}
+						><input type="checkbox" class="switch" role="switch" bind:checked={lens.only} data-testid="lens-only" />{DATASET.only}</label
+					>
+				{/if}
+			</div>
+		{/if}
 		{#if found.words}
 			<!-- data-count: the marked nodes, for a test (the words are the lens's). -->
 			<div class="small words" class:stale={flow.stale} data-testid="lens-words" data-count={found.marks.size}
@@ -446,9 +448,11 @@
 		align-items: center;
 		gap: 4px;
 	}
-	.step-colours,
-	.only {
-		gap: 5px;
+	.shows {
+		gap: 16px;
+	}
+	.shows label {
+		gap: 6px;
 		cursor: pointer;
 	}
 	.lens {
