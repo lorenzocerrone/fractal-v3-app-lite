@@ -8,7 +8,7 @@ import { resolve } from 'node:path';
 import { DATA } from '../playwright.config.js';
 import { withApp } from './app.js';
 import { DATA_FOLDER, TASKS, TASKS_EXPECTED } from './fixtures/paths.js';
-import { catalogueRows, clickPoint, exploreUrl, fact, heatmap, ready, sameNumbers } from './helpers.js';
+import { catalogueRows, clickPoint, exploreUrl, fact, heatmap, ready, sameNumbers, scatterReady } from './helpers.js';
 
 const source = `${DATA}/${TASKS}`;
 const PLATE = 'plate.zarr/tables/nuclei_plate';
@@ -119,7 +119,7 @@ test('phase 5: a second run writes nothing, and a new segmentation makes the pla
 	});
 });
 
-test('in the Fractal app: Explore tables on a plate, the real data service, and a new address when it stops', async ({ page, request }) => {
+test('in the Fractal app: Explore tables on a plate, the real data service, a new address when it stops, and Explore tables on an image', async ({ page, request }) => {
 	test.setTimeout(900_000);
 	const built = resolve(import.meta.dirname, '../../fractal-app-lite/ui/build/index.html');
 	expect(existsSync(built), 'the page of the app is not built: pixi run -e app build-ui').toBe(true);
@@ -177,5 +177,24 @@ test('in the Fractal app: Explore tables on a plate, the real data service, and 
 		await ready(explorer);
 		expect(await explorer.getByRole('combobox', { name: 'statistic' }).inputValue()).toBe('count');
 		sameNumbers(await heatmap(explorer), counts);
+
+		// "Explore tables" on an image: the same window, on the tables of that image
+		// alone. Its feature table is the image tables of its name, of which there is
+		// one, and the image is in no well of what the explorer opened: a row names its
+		// image by its path.
+		const image = 'plate.zarr/A/1/0';
+		await page.goto(`${app.url}/projects/screen?node=${encodeURIComponent(`${image}|`)}`);
+		await expect(link).toHaveAttribute('href', `/explorer/#app=screen&node=${encodeURIComponent(image)}`);
+		await link.click();
+		await expect(explorer.getByTestId('in-app')).toContainText(`node ${image}`);
+		await explorer.locator('[data-testid="table-group"][data-name="nuclei_features"]').getByRole('link', { name: 'Explore' }).click();
+		await scatterReady(explorer);
+		expect(explorer.url()).toContain('table=images%3Anuclei_features');
+		await clickPoint(explorer, 'kept');
+		await expect(explorer.getByTestId('object-body')).toHaveAttribute('data-state', 'found');
+		await expect(viewer).toHaveAttribute('data-loaded', 'true', { timeout: 60_000 });
+		await expect(viewer).toHaveAttribute('data-image', image);
+		await expect(viewer).toHaveAttribute('data-from', 'centroid');
+		await expect(viewer).toHaveAttribute('data-label', 'on');
 	});
 });
