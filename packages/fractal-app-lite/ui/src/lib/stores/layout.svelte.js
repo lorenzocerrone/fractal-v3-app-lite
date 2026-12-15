@@ -8,7 +8,7 @@ const first = {
 	dataset: 400, // the width of the dataset pane
 	datasetFolded: false,
 	datasetView: 'tree', // 'tree' or 'plate': how the dataset pane shows the nodes
-	stepColours: false, // the rows of the tree take the band of the step that made the node
+	stepColours: false, // the icon of a node of the tree, on a square in the colour of its step
 	outlineFolded: false,
 	drawer: 300, // the height of the run drawer when it is open
 	drawerOpen: false,

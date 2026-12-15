@@ -172,28 +172,27 @@ test('the node view says the whole path of the node, from the folder of the data
 	expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(`${folder}/${IMAGE}`);
 });
 
-test('"Step colours" gives a row of the tree the band of the step that made its node, and is off at first', async ({ page, request }) => {
+test('"Step colours" puts the icon of a node of the tree on a square in the colour of the step that made it, and is off at first', async ({ page, request }) => {
 	const name = 'node-step-colours';
 	await ranDemo(request, name);
 	await openProject(page, name);
 
 	const toggle = page.getByTestId('step-colours');
-	const label = row(page, `${LABEL}|`);
-	const well = row(page, 'plate.zarr/A/1|');
-	const fill = (one) => one.evaluate((found) => getComputedStyle(found).backgroundColor);
+	const square = (key) => row(page, key).locator('.dot.square');
 	await expect(toggle).not.toBeChecked();
-	await expect(label).not.toHaveClass(/tinted/);
-	const plain = await fill(label);
+	await expect(square(`${LABEL}|`)).toHaveCount(0);
 
 	await toggle.check();
-	await expect(label).toHaveClass(/tinted/);
-	expect(await fill(label)).not.toBe(plain);
-	// A node that no step made keeps its row.
-	await expect(well).not.toHaveClass(/tinted/);
+	await expect(square(`${LABEL}|`)).toHaveCount(1);
+	const fill = await square(`${LABEL}|`).evaluate((found) => getComputedStyle(found).backgroundColor);
+	expect(fill).not.toBe('rgba(0, 0, 0, 0)');
+	// Another step, another colour. A node that no step made has no square.
+	expect(await square(`${TABLE}|`).evaluate((found) => getComputedStyle(found).backgroundColor)).not.toBe(fill);
+	await expect(square('plate.zarr/A/1|')).toHaveCount(0);
 
 	// The browser keeps the choice, a moment after the click.
 	await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('fractal.layout.v1') || '{}').stepColours)).toBe(true);
 	await page.reload();
 	await expect(page.getByTestId('step-colours')).toBeChecked();
-	await expect(row(page, `${LABEL}|`)).toHaveClass(/tinted/);
+	await expect(square(`${LABEL}|`)).toHaveCount(1);
 });

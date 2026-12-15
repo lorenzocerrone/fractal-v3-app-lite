@@ -211,10 +211,10 @@ otherwise, this wins:
   `--step-line`). The head of the step editor takes the band, with a line of the
   colour under it.
 - "Step colours", a switch of the dataset pane, off at first, kept by the browser:
-  on, the icon of a node has the full colour of its step and its row takes the band.
-  Off, the icon is half mixed with grey, as before. On, the row also has a bold
-  contour, 2 px, in the full colour of the step (2026-12-15: the user found the band
-  alone weak, and chose the contour over stronger colours for the steps).
+  on, the icon of a node is white on a small square of the full colour of its step.
+  Off, the icon is half mixed with grey, as before. (Board U1-C gave the whole row
+  the band of the step: the user found it weak, the bands alike, and chose the square
+  on 2026-12-15.)
 - The contrasts: white on the petrol 4.7 to 1, white on the coral 4.8 to 1.
 
 Boards T1 to T10. The values below are the ones of the boards; step L puts them in
