@@ -169,6 +169,93 @@ def test_a_dataset_is_a_project_and_the_list_says_how_big_it_is(client):
     assert again["name"] == name and again["project"]["title"] == "demo"
 
 
+def test_an_edit_and_a_removal_of_a_project_with_and_without_an_author(client, tmp_path):
+    """``PATCH`` and ``DELETE`` read who asks, as a write of the workflow does: the
+    pages hear the edit of an agent as the action ``project``, and "Hands off"
+    refuses the edit and the removal of an agent, never the ones of a person."""
+    folder = tmp_path / "plate-12"
+    body = {"title": "Plate 12", "folder": str(folder), "ome_zarr_version": "0.5"}
+    name = client.post("/api/datasets", json=body).json()["name"]
+    path = f"/api/datasets/{name}"
+    claude = {"x-fractal-author": "Claude"}
+
+    def title() -> str:
+        return client.get(path).json()["project"]["title"]
+
+    with client.websocket_connect(events(client, name)) as socket:
+        assert socket.receive_json()["resync"]
+
+        def heard() -> list[dict]:
+            """The actions of the messages up to the preview of an agent of the test."""
+            client.post(f"{path}/preview", json={}, headers={"x-fractal-author": "test"})
+            found, refresh = [], False
+            while not found or found[-1]["author"]["name"] != "test":
+                message = socket.receive_json()
+                found += message["activity"]
+                refresh = refresh or message["refresh"]
+            return [{"refresh": refresh}, *found[:-1]]
+
+        # Without an author, a person: the page reads again, and hears no action.
+        assert client.patch(path, json={"title": "Plate 13"}).status_code == 200
+        assert heard() == [{"refresh": True}]
+
+        # With an author: one more action, with what changed, and the page reads
+        # again as for a person, so the title in its bar changes.
+        both = {"title": "Plate 14", "description": "DAPI and GFP"}
+        changed = client.patch(path, json=both, headers=claude)
+        assert changed.status_code == 200 and changed.json()["project"]["title"] == "Plate 14"
+        refresh, action = heard()
+        assert refresh == {"refresh": True}
+        assert action["action"] == "project" and action["detail"] == {
+            "changed": ["title", "description"]
+        }
+        assert action["author"] == {"kind": "agent", "name": "Claude"} and action["time"]
+        client.patch(path, json={"title": "Plate 15"}, headers=claude)
+        assert [one["detail"] for one in heard()[1:]] == [{"changed": ["title"]}]
+
+        # "Hands off": the edit and the removal of an agent are refused with 409 and
+        # the text that says what, and the pages hear nothing.
+        client.put(f"{path}/hands-off", json={"on": True})
+        heard()
+        refused = client.patch(path, json={"title": "Mine"}, headers=claude)
+        assert refused.status_code == 409
+        assert refused.json()["detail"] == (
+            'refused, nothing was changed: the person set "Hands off" on the project '
+            f"{name}. While it is on you may read and preview, not change the title or "
+            "the description of the project. Stop, and tell the person: they set it off "
+            "in the page when you may go on"
+        )
+        removed = client.delete(path, headers=claude)
+        assert removed.status_code == 409 and "not remove the project" in removed.json()["detail"]
+        assert heard() == [{"refresh": False}]
+        assert title() == "Plate 15"
+        assert [one["name"] for one in client.get("/api/datasets").json()] == [name]
+        # A person is not refused.
+        assert client.patch(path, json={"title": "Plate 16"}).status_code == 200
+        assert title() == "Plate 16"
+
+    # The name of an author that is no name is refused, as for a write.
+    long = {"x-fractal-author": "x" * 65}
+    assert client.patch(path, json={"title": "x"}, headers=long).status_code == 422
+    assert client.delete(path, headers=long).status_code == 422
+    # A project that is not there, for an agent as for a person.
+    assert (
+        client.patch("/api/datasets/nothing", json={"title": "x"}, headers=claude).status_code
+        == 404
+    )
+    assert client.delete("/api/datasets/nothing", headers=claude).status_code == 404
+
+    # Off: the removal of an agent forgets the project, and the folder stays.
+    client.put(f"{path}/hands-off", json={"on": False})
+    assert client.delete(path, headers=claude).json() == {"forgotten": name}
+    assert client.get(path).status_code == 404 and client.get("/api/datasets").json() == []
+    assert (folder / "fractal_dataset.json").is_file()
+    # And a person removes one, with no author.
+    again = client.post("/api/datasets", json=body).json()["name"]
+    assert client.delete(f"/api/datasets/{again}").json() == {"forgotten": again}
+    assert folder.is_dir()
+
+
 def test_a_new_project_in_a_folder_that_the_user_chooses(client, tmp_path):
     place = tmp_path / "place"
     (place / "screens").mkdir(parents=True)
