@@ -1,6 +1,6 @@
 ---
 name: fractal-workflow
-description: How to build, check and run an image analysis workflow in fractal-app-lite through its MCP tools (describe_dataset, list_tasks, describe_task, get_workflow, set_workflow, preview, run, run_status). Use it before writing or changing the workflow of a project of the app, and whenever the person asks to segment, measure, or analyse the images of a plate in the app.
+description: How to build, check and run an image analysis workflow in fractal-app-lite through its MCP tools (describe_dataset, list_tasks, describe_task, get_workflow, set_workflow, preview, run, run_status), and how to create, edit and remove a project of the app (create_project, edit_project, delete_project). Use it before writing or changing the workflow of a project of the app, before creating or removing a project, and whenever the person asks to segment, measure, or analyse the images of a plate in the app.
 ---
 
 # A workflow in fractal-app-lite
@@ -51,6 +51,29 @@ check it.
 - **A run on a part** of the plate is a workflow whose steps have a `where` on their
   primary argument. There is no run of a part of the workflow.
 
+## The projects
+
+A project is one dataset in one folder, with its workflow, its versions and its runs.
+`describe_dataset` with no name lists them.
+
+- **Create a project when the person asks for one**, with `create_project`: the
+  folder, a title, and a description if they gave one. The folder is new (its parent
+  exists), empty, or holds a dataset already. With `check_only` the answer says what
+  the request would do, and nothing is written: use it when you are not sure of the
+  folder. A refusal says each reason in words. A folder with other content is refused:
+  the tool never adopts one. Choose another folder with the person, or tell them to
+  adopt it in the page, in the dialog of a new project. The answer holds the name of
+  the dataset, which every other tool takes. The project starts with no step: build
+  its workflow as below.
+- **`edit_project`** changes the title or the description. The name of the dataset
+  stays. The page of the person says that you changed it.
+- **Never remove a project that the person did not ask to remove, in words.** "Clean
+  up", "start again" or a project that looks unused is no such request: ask.
+  `delete_project` makes the app forget the project: its workflow, its versions and
+  its runs are gone for good. **A removal leaves the files**: the folder of the
+  dataset stays as it is, and the answer says its path. Say so to the person. A
+  project with a run that goes on is not removed.
+
 ## How to read a preview
 
 `preview` checks a workflow, or a draft of it, in seconds and touches no data. Read
@@ -90,11 +113,13 @@ it after every change, before you write:
    of the preview.
 7. The person can set "Hands off" on a project in the page (`hands_off` of
    `describe_dataset`): you may read and preview, and not change. Then `set_workflow`,
-   `restore_version` and `run` are refused, with a text that says the person asked for
-   it. Stop there: do not try again, and do not look for another way to make the
+   `restore_version`, `run`, `edit_project` and `delete_project` are refused, with a
+   text that says the person asked for it. Stop there: do not try again, and do not look for another way to make the
    change. Tell the person what you wanted to do, and wait until they set it off and
    say you may go on. `preview`, `save_version` and `ask_to_compare` still work. A run
    that you started before goes on: the person stops it in the page if they want to.
+8. Create a project when the person asks for one. Never remove a project that the
+   person did not ask to remove, in words; a removal leaves the files of its folder.
 
 ## The real tasks
 
