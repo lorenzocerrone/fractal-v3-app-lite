@@ -23,9 +23,12 @@ workflow. In short: describe_dataset, then list_tasks and describe_task; get_wor
 gives the workflow and its revision; preview a draft after each change, and read its
 reasons; set_workflow with the revision you read; save_version before an experiment, and
 restore_version to undo it; ask_to_compare when only the person can tell which
-result is better; never start a run that the person did not ask for. When the person
-set "Hands off" on a project, a write, a restore and a run are refused with the reason:
-stop, and tell the person."""
+result is better; never start a run that the person did not ask for. Create a project
+with create_project when the person asks for one. Never remove a project that the
+person did not ask to remove, in words; delete_project makes the app forget the
+project, and leaves the files of its folder. When the person set "Hands off" on a
+project, a write, a restore and a run are refused with the reason, and an edit and a
+removal of the project: stop, and tell the person."""
 
 Dataset = Annotated[str, Field(description="The name of the dataset (of the project).")]
 
@@ -55,8 +58,58 @@ def create_server(app: App | None = None) -> MCPServer:
         """The dataset: how many nodes of each type, the plate (rows, columns, wells,
         images per well), the names of its labels and tables, what each step made, and
         the workflow in numbers, and "hands_off" when the person asked that you do not
-        write the workflow or start a run. With no dataset: the projects of the app."""
+        write the workflow, start a run, or edit or remove the project. With no
+        dataset: the projects of the app."""
         return tools.describe_dataset(the_app, dataset)
+
+    @tool
+    def create_project(
+        folder: Annotated[
+            str,
+            Field(
+                description="The absolute path of the folder of the dataset: a new folder "
+                "(its parent exists), an empty one, or one that holds a dataset."
+            ),
+        ],
+        title: Annotated[str, Field(description="The title of the project, one line.")],
+        description: Annotated[
+            str, Field(description="A few words on the project, for the person.")
+        ] = "",
+        name: Annotated[
+            str | None,
+            Field(description="The name of the dataset; with none, the app makes it of the title."),
+        ] = None,
+        check_only: Annotated[
+            bool,
+            Field(description="Only say what the request would do: nothing is written."),
+        ] = False,
+    ) -> dict[str, Any]:
+        """Create a project on a folder, when the person asks for one. It starts with
+        no step: build its workflow with the other tools. The app makes the same
+        checks as for a person, and a refusal says each reason. A folder with other
+        content is refused: this tool never adopts one, the person does it in the
+        page. The answer holds the name of the dataset, which the other tools take."""
+        return tools.create_project(the_app, folder, title, description, name, check_only)
+
+    @tool
+    def edit_project(
+        dataset: Dataset,
+        title: Annotated[str | None, Field(description="The new title, one line.")] = None,
+        description: Annotated[str | None, Field(description="The new description.")] = None,
+    ) -> dict[str, Any]:
+        """Change the title or the description of a project: one of the two at least.
+        The name of the dataset stays. The page of the person says that you changed
+        it. Refused while the person set "Hands off": stop, and tell the person."""
+        return tools.edit_project(the_app, dataset, title, description)
+
+    @tool
+    def delete_project(dataset: Dataset) -> dict[str, Any]:
+        """Remove a project from the app: its workflow, its versions and its runs are
+        gone for good. Only when the person asked, in words, to remove this project.
+        The folder of the dataset stays, with its files: the answer says its path.
+        Refused while a run of the project goes on, and while the person set "Hands
+        off": stop, and tell the person."""
+        return tools.delete_project(the_app, dataset)
 
     @tool
     def list_tasks() -> dict[str, Any]:

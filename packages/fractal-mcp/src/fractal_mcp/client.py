@@ -7,7 +7,9 @@ Three things make a request of an agent:
   token changes at each start of the server (``guard.py`` of the app): after a 401 the
   client reads the file again and sends the request once more.
 - ``X-Fractal-Author``, with the name of the agent, on every request: the app keeps it
-  with each write and each run, and the page says what the agent did.
+  with each write and each run, and the page says what the agent did. While the person
+  set "Hands off" on a project, the app refuses what changes it to a request with
+  this header.
 - ``If-Match`` with the revision of the workflow on each write: a write on a revision
   that is not the last one is refused with 409, and nothing is stored.
 """
@@ -136,3 +138,9 @@ class App:
 
     def put(self, path: str, body, revision: str) -> httpx.Response:
         return self.send("PUT", path, body, headers={"if-match": f'"{revision}"'})
+
+    def patch(self, path: str, body) -> httpx.Response:
+        return self.send("PATCH", path, body)
+
+    def delete(self, path: str) -> httpx.Response:
+        return self.send("DELETE", path)

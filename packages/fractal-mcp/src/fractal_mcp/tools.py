@@ -4,7 +4,8 @@ the HTTP API, and an answer that an agent reads in one go.
 An answer holds what the agent decides with, and not every record: the counts, the
 names, a few paths as examples, and the reasons in words. Each answer is a dict; a
 refused request is an ``AppError`` with the text of the app, as it is: when the person
-set "Hands off" on a project, the text of a refused write or run says so.
+set "Hands off" on a project, the text of a refused write or run says so, and the one
+of a refused edit or removal of the project.
 """
 
 import math
@@ -134,6 +135,114 @@ def describe_dataset(app: App, dataset: str | None = None) -> dict:
         "made_by": dict(Counter(node["owner"] for node in nodes if node["owner"])),
         "workflow": summary["workflow"],
         "last_run": _run_line(summary["last_run"]),
+    }
+
+
+# The projects ------------------------------------------------------------------------
+
+# The app works on this version of OME-Zarr only.
+OME_ZARR = "0.5"
+# What the app finds in the folder of a new project, in words.
+FOLDERS = {
+    "new": "a new folder, which the app creates",
+    "empty": "an empty folder",
+    "dataset": "a folder that holds a dataset, which the project opens",
+    "content": "a folder with other content and no dataset",
+}
+# For a folder with other content: the app offers to adopt it, and the tool never asks.
+NO_ADOPT = (
+    "This tool never adopts a folder: choose a new folder or an empty one, or tell the "
+    "person, who can adopt this one in the page, in the dialog of a new project."
+)
+
+
+def create_project(
+    app: App,
+    folder: str,
+    title: str,
+    description: str = "",
+    name: str | None = None,
+    check_only: bool = False,
+) -> dict:
+    """A new project on ``folder``, with no step: the folder is new, empty, or holds a
+    dataset. The app makes the checks that it makes for a person, and the tool asks
+    for them first, with nothing written: a refusal holds each reason in words. With
+    ``check_only`` the answer says what the request would do, and that is all. The
+    tool never asks to adopt a folder with other content."""
+    body: dict = {"folder": folder, "title": title, "ome_zarr_version": OME_ZARR}
+    if name is not None:
+        body["name"] = name
+    plan = app.post("/api/datasets", body | {"dry": True}).json()
+    reasons = list(plan["reasons"])
+    state = plan["state"]
+    found = FOLDERS.get(state, "a folder that the app could not read")
+    if reasons and not check_only:
+        text = "refused, nothing was created:\n" + "\n".join(f"- {one}" for one in reasons)
+        raise AppError(text + (f"\n{NO_ADOPT}" if state == "content" else ""), 422, plan)
+    if check_only:
+        would = f"the project {plan['title']!r}, with the dataset name {plan['name']}, on "
+        would += f"{plan['folder']}: {found}"
+        answer = {
+            "check_only": True,
+            "would_create": not reasons,
+            "summary": f"would create {would}. Nothing was written."
+            if not reasons
+            else f"would be refused: {'; '.join(reasons)}. Nothing was written.",
+            "dataset": plan["name"],
+            "title": plan["title"],
+            "folder": plan["folder"],
+            "folder_state": state,
+            "reasons": reasons,
+        }
+        if reasons:
+            answer["next"] = NO_ADOPT if state == "content" else "fix the reasons, and check again"
+        else:
+            answer["next"] = "create_project again with no check_only creates it"
+        return answer
+    made = app.post("/api/datasets", body | {"description": description}).json()
+    return {
+        "created": True,
+        "dataset": made["name"],
+        "title": made["project"]["title"],
+        "description": made["project"]["description"],
+        "folder": made["folder"],
+        "folder_state": state,
+        "nodes": made["nodes"]["total"],
+        "steps": made["workflow"]["steps"],
+        "next": "the project has no step: describe_dataset, list_tasks, then get_workflow "
+        "and set_workflow build its workflow",
+    }
+
+
+def edit_project(
+    app: App, dataset: str, title: str | None = None, description: str | None = None
+) -> dict:
+    """A new title or a new description of a project, one of the two at least. The
+    name of the dataset stays. Refused while the person set "Hands off"."""
+    if title is None and description is None:
+        raise AppError("give a title or a description: nothing was changed")
+    change = {"title": title, "description": description}
+    body = {key: value for key, value in change.items() if value is not None}
+    found = app.patch(_path(dataset), body).json()
+    return {
+        "dataset": found["name"],
+        "title": found["project"]["title"],
+        "description": found["project"]["description"],
+        "next": "the page of the person shows the change, with your name",
+    }
+
+
+def delete_project(app: App, dataset: str) -> dict:
+    """The app forgets the project: its workflow, its versions and its runs. The
+    folder of the dataset stays, with its files. Refused while the person set "Hands
+    off", and while a run of the project goes on."""
+    folder = app.get(_path(dataset)).json()["folder"]
+    app.delete(_path(dataset))
+    return {
+        "removed": dataset,
+        "folder": folder,
+        "kept": f"the folder {folder} stays, with all its files: the app forgot the "
+        "project (its workflow, its versions and its runs) and deleted no file",
     }
 
 
