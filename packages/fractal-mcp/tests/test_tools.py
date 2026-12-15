@@ -495,6 +495,35 @@ def test_check_only_says_what_the_request_would_do_and_writes_nothing(server, ap
     assert tools.describe_dataset(app)["projects"] == []
 
 
+@pytest.mark.parametrize(
+    ("title", "description", "reason"),
+    [
+        ("two\nlines", "", "one line"),
+        ("x" * 200, "", "at most 120 characters"),
+        ("Plate 12", "x" * 20_000, "at most 10000 characters"),
+    ],
+)
+def test_check_only_gives_the_reasons_of_the_real_request(
+    server, app, tmp_path, title, description, reason
+):
+    """A title or a description that the app refuses: the check says so, with the
+    words of the refusal of the real request, which lists them too."""
+    folder = tmp_path / "plate-12"
+    found = tools.create_project(app, str(folder), title, description, name="p12", check_only=True)
+    assert found["would_create"] is False and found["folder_state"] == "new"
+    [text] = found["reasons"]
+    assert text.startswith("the project is not valid: ") and reason in text
+    with pytest.raises(AppError) as refused:
+        tools.create_project(app, str(folder), title, description, name="p12")
+    assert str(refused.value) == f"refused, nothing was created:\n- {text}"
+    # The app itself refuses the request with the same words.
+    body = {"folder": str(folder), "title": title, "description": description, "name": "p12"}
+    headers = {"x-fractal-token": app.token()}
+    real = server.post("/api/datasets", json=body | {"ome_zarr_version": "0.5"}, headers=headers)
+    assert real.status_code == 422 and real.json()["detail"] == text
+    assert not folder.exists() and tools.describe_dataset(app)["projects"] == []
+
+
 def told(server, dataset: str) -> list[dict]:
     """What the app told the pages that follow the dataset of what an agent did."""
     found = application(server).events.since(dataset, 0)[0]

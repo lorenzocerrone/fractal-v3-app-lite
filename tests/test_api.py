@@ -256,6 +256,34 @@ def test_an_edit_and_a_removal_of_a_project_with_and_without_an_author(client, t
     assert folder.is_dir()
 
 
+def test_the_dry_request_of_an_agent_checks_the_title_and_the_description(client, tmp_path):
+    """The tool of an agent sends the whole request at once: its ``dry`` holds the
+    reason that the real request is refused with. The ``dry`` of the page, sent
+    while the person types, is as it was."""
+    folder = str(tmp_path / "plate-12")
+    claude = {"x-fractal-author": "Claude"}
+    base = {"folder": folder, "ome_zarr_version": "0.5", "dry": True}
+    cases = [
+        {"title": "two\nlines", "name": "p12"},
+        {"title": "x" * 200},
+        {"title": "Plate 12", "description": "x" * 20_000},
+    ]
+    for case in cases:
+        page = client.post("/api/datasets", json=base | case).json()
+        assert page["reasons"] == [] and page["state"] == "new", case
+        agent = client.post("/api/datasets", json=base | case, headers=claude).json()
+        real = client.post("/api/datasets", json=base | case | {"dry": False})
+        assert real.status_code == 422
+        assert agent["reasons"] == [real.json()["detail"]], case
+        assert agent | {"reasons": []} == page
+    # A request that is not refused has no reason, for the two.
+    good = base | {"title": "Plate 12", "description": "DAPI"}
+    assert client.post("/api/datasets", json=good, headers=claude).json() == (
+        client.post("/api/datasets", json=good).json()
+    )
+    assert client.get("/api/datasets").json() == [] and not Path(folder).exists()
+
+
 def test_a_new_project_in_a_folder_that_the_user_chooses(client, tmp_path):
     place = tmp_path / "place"
     (place / "screens").mkdir(parents=True)

@@ -195,14 +195,22 @@ def create_app(application: Application | None = None) -> FastAPI:
         return [summary(record, counts, registered) for record in core.store.datasets()]
 
     @api.post("/api/datasets")
-    def register_dataset(body: ProjectRequest):
+    def register_dataset(body: ProjectRequest, request: Request):
         """A new dataset in a folder, and so a new project. With ``dry``, what the
-        request does and why it is refused."""
+        request does and why it is refused. The ``dry`` of an agent, which sends
+        the whole request at once, also holds the reason of a title or a description
+        that the request is refused for: see ``Application.plan_project``. The one
+        of the page, sent while the person types, is as it was."""
         title, description, workflow, warnings = body.title, body.description, None, []
         if body.project is not None:
             file, warnings = core.project_file(body.project, body.ome_zarr_version)
             title, description = title or file.title, description or file.description
             workflow = file.workflow
+        if body.dry and author_of(request) is not None:
+            plan = core.plan_project(
+                body.name, body.folder, body.ome_zarr_version, title, description, body.adopt
+            )
+            return plan | {"warnings": warnings}
         if body.dry:
             plan = core.plan_dataset(
                 body.name, body.folder, body.ome_zarr_version, title, body.adopt

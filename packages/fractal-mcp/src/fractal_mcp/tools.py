@@ -166,10 +166,12 @@ def create_project(
 ) -> dict:
     """A new project on ``folder``, with no step: the folder is new, empty, or holds a
     dataset. The app makes the checks that it makes for a person, and the tool asks
-    for them first, with nothing written: a refusal holds each reason in words. With
+    for them first, with nothing written: a refusal holds each reason in words, the
+    one of a title or a description that is none too. With
     ``check_only`` the answer says what the request would do, and that is all. The
     tool never asks to adopt a folder with other content."""
     body: dict = {"folder": folder, "title": title, "ome_zarr_version": OME_ZARR}
+    body["description"] = description
     if name is not None:
         body["name"] = name
     plan = app.post("/api/datasets", body | {"dry": True}).json()
@@ -199,7 +201,7 @@ def create_project(
         else:
             answer["next"] = "create_project again with no check_only creates it"
         return answer
-    made = app.post("/api/datasets", body | {"description": description}).json()
+    made = app.post("/api/datasets", body).json()
     return {
         "created": True,
         "dataset": made["name"],

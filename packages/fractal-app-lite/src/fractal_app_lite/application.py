@@ -363,6 +363,36 @@ class Application:
                 )
         return answer
 
+    @staticmethod
+    def _new_project(title: str, description: str) -> ProjectRecord:
+        """The record of a new project, or the refusal of a title or a description
+        that is none."""
+        try:
+            return ProjectRecord(title=title, description=description, created=datetime.now(UTC))
+        except ValidationError as error:
+            raise Refused(f"the project is not valid: {reasons_of(error)}") from error
+
+    def plan_project(
+        self,
+        name: str | None,
+        folder: str,
+        ome_zarr_version: str = "0.5",
+        title: str | None = None,
+        description: str = "",
+        adopt: bool = False,
+    ) -> dict:
+        """``plan_dataset`` for a request that sends everything at once, as the tool
+        of an agent does: its reasons, and the one of a title or a description that
+        the request for the dataset refuses, in its words. So the plan with no
+        reason is a request that is not refused. The dialog of the page asks for
+        ``plan_dataset`` while the person types, and does not get this reason."""
+        plan = self.plan_dataset(name, folder, ome_zarr_version, title, adopt)
+        try:
+            self._new_project(title or str(plan["name"]), description)
+        except Refused as reason:
+            plan["reasons"].append(str(reason))
+        return plan
+
     def register_dataset(
         self,
         name: str | None,
@@ -383,12 +413,7 @@ class Application:
         name, folder = str(plan["name"]), str(plan["folder"])
         # The plan refused every other version.
         record = DatasetRecord(name=name, folder=folder, ome_zarr_version="0.5")
-        try:
-            project = ProjectRecord(
-                title=title or name, description=description, created=datetime.now(UTC)
-            )
-        except ValidationError as error:
-            raise Refused(f"the project is not valid: {reasons_of(error)}") from error
+        project = self._new_project(title or name, description)
         self.store.add_dataset(record, project, workflow)
         try:
             self.sync(name)
