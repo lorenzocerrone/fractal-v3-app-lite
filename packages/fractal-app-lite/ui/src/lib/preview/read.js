@@ -1,8 +1,9 @@
 // The reads of the preview, through the data service, as the viewer reads: the page
 // asks the application where the files of the dataset are (a read-only server of
 // them, with a token), and reads them over HTTP. An image with zarrita, a table in
-// Parquet with hyparquet, by ranges of bytes. The page loads this module when it
-// shows a preview, and not before: the two readers stay out of the first load.
+// Parquet with hyparquet, by ranges of bytes, a table in CSV whole when it is small
+// and else its start. The page loads this module when it shows a preview, and not
+// before: the readers stay out of the first load.
 import * as zarr from 'zarrita';
 import { asyncBufferFromUrl, parquetMetadataAsync, parquetReadObjects } from 'hyparquet';
 import { api } from '../api.js';
@@ -17,7 +18,9 @@ import {
 	channelOf,
 	rangeOf
 } from './image.js';
-import { ROWS, formatOf, readable, columnsOf, numeric } from './table.js';
+import { ROWS, formatOf, readable, columnsOf, numeric, sizeWords } from './table.js';
+import { WHOLE, START, tableOf, pick } from './csv.js';
+import { PREVIEW } from '../words.js';
 
 // The address of the files of each dataset. The server of the files ends after a
 // while with no request: a read that fails asks for a new address, one time.
@@ -100,15 +103,44 @@ export function readPicture(dataset, path, image = null) {
 }
 
 /**
+ * A table in CSV: the whole file up to `WHOLE` bytes, and then `rows` is its count
+ * of rows. Of a larger file the first `START` bytes, by a range: the rows before
+ * the line that the range cuts, and `rows` is null, since the page does not know
+ * the count.
+ */
+async function readCsv(url) {
+	const ask = async (options) => {
+		const answer = await fetch(url, options);
+		// The path of the file with no token of the data service.
+		if (!answer.ok) throw new Error(`${answer.status} for ${new URL(url).pathname.split('/').slice(2).join('/')}`);
+		return answer;
+	};
+	const asked = await ask({ method: 'HEAD' });
+	const size = Number(asked.headers.get('Content-Length'));
+	const whole = size <= WHOLE;
+	const answer = await ask(whole ? {} : { headers: { Range: `bytes=0-${START - 1}` } });
+	const bytes = new Uint8Array(await answer.arrayBuffer());
+	// A server that does not know ranges answers the whole file: its start is enough.
+	const text = new TextDecoder().decode(whole ? bytes : bytes.subarray(0, START));
+	const { columns, rows } = tableOf(text, !whole);
+	if (!columns.length) throw new Error(whole ? PREVIEW.noColumns : PREVIEW.longLine(sizeWords(START)));
+	const first = rows.slice(0, ROWS);
+	return { rows: whole ? rows.length : null, first: first.length, columns, size, read: async (names) => pick(first, names) };
+}
+
+/**
  * The preview of a table: `{ format }`, and for a table that the page reads, its
- * rows, its columns (`{ name, numeric }`), the size of its file and `read(names)`,
- * the first rows of these columns as records.
+ * count of rows, its columns (`{ name, numeric }`), the size of its file and
+ * `read(names)`, the first rows of these columns as records. Of a large table in
+ * CSV the page reads the start only: `rows` is null, and `first` the count of the
+ * rows that it shows.
  */
 export function readTable(dataset, path) {
 	return withFiles(dataset, async (base) => {
 		const { group } = await groupOf(base, path);
 		const format = formatOf(group.attrs);
 		if (!readable(format)) return { format };
+		if (format === 'csv') return { format, ...(await readCsv(`${base}/${pathOf(path)}/table.csv`)) };
 		const file = await asyncBufferFromUrl({ url: `${base}/${pathOf(path)}/table.parquet` });
 		const metadata = await parquetMetadataAsync(file);
 		const rows = Number(metadata.num_rows);
