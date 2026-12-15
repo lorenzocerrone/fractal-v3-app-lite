@@ -25,6 +25,7 @@ AS_CLAUDE = {"x-fractal-author": "Claude"}
 KEYS = {
     "busy",
     "hands_off",
+    "colours",
     "resync",
     "refresh",
     "runs",

@@ -37,7 +37,7 @@
 	import LinkButton from '../run/LinkButton.svelte';
 	import AgentMark from '../agent/AgentMark.svelte';
 	import Preview, { hasPreview } from '../preview/Preview.svelte';
-	import { StateChip, stepColour, stateColours } from '../ui/index.js';
+	import { StateChip, scanColour, stepColour, stateColours } from '../ui/index.js';
 	import { TONE } from '../run/words.js';
 	import {
 		NODE_RECORD as WORDS,
@@ -89,7 +89,7 @@
 
 	// The step that made the node: its colour and its name. A scan has the grey of a scan.
 	const place = $derived(isScan ? -1 : madeBy(node, steps));
-	const colour = $derived(place >= 0 ? stepColour(place) : 'var(--offer)');
+	const colour = $derived(place >= 0 ? stepColour(place, steps[place].id) : scanColour(isScan ? node.owner : null));
 	const maker = $derived(place >= 0 ? steps[place] : null);
 	const makerName = $derived(maker ? maker.name || maker.id : (node.owner ?? null));
 	const makerId = $derived(maker?.id ?? (node.owner && inWorkflow(node.owner) ? node.owner : null));

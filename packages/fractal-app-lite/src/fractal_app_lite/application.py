@@ -6,6 +6,7 @@ runner reaches the disk: the application opens no file of a dataset.
 
 import json
 import os
+import re
 import shlex
 import threading
 import time
@@ -60,6 +61,7 @@ ATTEND_EVERY = 0.5  # seconds between two questions to the runner about a job
 # What "Hands off" refuses to an agent, in the words of its reason.
 WRITE = "write the workflow or restore a version"
 RUN = "start a run"
+COLOUR = re.compile(r"[a-z0-9-]{1,32}")  # a name of the palette of the page
 REFUSED = 2  # the exit code of a system task that refuses its input before a write
 
 
@@ -793,6 +795,31 @@ class Application:
             raise Refused('"Hands off" is a person\'s: an agent cannot set it, on or off')
         self.store.set_hands_off(dataset, on)
         return on
+
+    # The colours of the steps ------------------------------------------------------
+
+    def colours(self, dataset: str) -> dict[str, str]:
+        """The colour that a person picked for a step or a scan, by its id: see
+        ``set_colour``."""
+        return self.store.colours(dataset)
+
+    def set_colour(self, dataset: str, id: str, colour: str | None) -> dict[str, str]:
+        """Pick the colour of a step or of a scan of the workflow, or none again
+        (``None``: the page then gives it a colour by its order), and return the
+        colours of the dataset. ``colour`` is a name of the palette of the page; the
+        application keeps the name and knows no palette. The colours are of the
+        project, in the database, and not of the workflow: a write of the workflow, a
+        version, a restore and the file of an export do not hold them. The colour of
+        an id that the workflow no longer has is dropped here. The pages that follow
+        the dataset hear the change."""
+        self.store.dataset(dataset)
+        workflow = self.store.workflow(dataset)
+        known = {one["id"] for kind in ("scans", "steps") for one in workflow.get(kind, [])}
+        if id not in known:
+            raise Refused(f"the workflow has no step and no scan {id}")
+        if colour is not None and not COLOUR.fullmatch(colour):
+            raise Refused("a colour is a name of the palette: small letters, digits and -")
+        return self.store.set_colour(dataset, id, colour, known)
 
     # The versions of the workflow --------------------------------------------------
 

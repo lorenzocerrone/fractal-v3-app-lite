@@ -16,7 +16,7 @@
 	import { when } from '../versions/versions.js';
 	import { newStep, newScan } from '../workflow/newStep.js';
 	import { runProgress } from '../workflow/graph.js';
-	import { StateChip, stepColour, stateColours } from '../ui/index.js';
+	import { StateChip, scanColour, stepColour, stateColours } from '../ui/index.js';
 	import { STATES, STEP_COUNTS, SCAN, TEMPORARY, OUTLINE, FOOT, WORKFLOW_VIEW, GRAPH_LOOK, RUN_VIEW, AGENT_CHANGED } from '../words.js';
 
 	// The `data-state` of a count is the key that the tests read ("jobs", "refused"),
@@ -117,6 +117,7 @@
 	{#each flow.draft.scans as one (one.id)}
 		<button
 			class="item scan"
+			style:--step={scanColour(one.id)}
 			class:on={isOn(one.id)}
 			class:in-centre={isCentre(one.id)}
 			class:centre-related={near.includes(one.id)}
@@ -155,7 +156,7 @@
 			class:centre-related={near.includes(step.id)}
 			class:temporary={step.temporary}
 			class:next={runsNext(step.id)}
-			style:--step={stepColour(index)}
+			style:--step={stepColour(index, step.id)}
 			aria-current={isOn(step.id) ? 'true' : undefined}
 			data-testid="outline-row"
 			data-step={step.id}

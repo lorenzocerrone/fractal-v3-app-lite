@@ -9,6 +9,8 @@
 	import { select } from '../stores/selection.svelte.js';
 	import { flow, edited } from '../stores/workflow.svelte.js';
 	import RenameId from '../RenameId.svelte';
+	import ColourPick from './ColourPick.svelte';
+	import { scanColour } from '../ui/index.js';
 	import ParameterForm from '../ParameterForm.svelte';
 	import TaskDoc from '../tasks/TaskDoc.svelte';
 	import { address } from '../tasks/packages.js';
@@ -44,7 +46,7 @@
 
 <section class="scan" data-testid="scan-editor">
 	<div class="row head">
-		<span class="mark" title={STEP.scanMark}>⟳</span>
+		<span class="mark" title={STEP.scanMark} style:--step={scanColour(scan.id)}>⟳</span>
 		<h3 class="text-title">{scan.id}</h3>
 		<span class="chip offer">Scan of raw data</span>
 		<span class="grow"></span>
@@ -59,6 +61,7 @@
 	</div>
 	<div class="row meta">
 		<RenameId kind="scan" id={scan.id} onrenamed={(id) => select({ step: id }, { replace: true })} />
+		<ColourPick id={scan.id} shown={scanColour(scan.id)} />
 		<span class="grow"></span>
 		<button class="quiet danger" onclick={remove}>{ACTIONS.remove}</button>
 	</div>
@@ -141,8 +144,9 @@
 		width: 20px;
 		height: 20px;
 		border-radius: 50%;
-		background: var(--offer-soft);
-		color: var(--offer);
+		--step: var(--offer);
+		background: color-mix(in srgb, var(--step) var(--step-band), var(--card));
+		color: var(--step);
 		font-size: 12px;
 		display: flex;
 		align-items: center;

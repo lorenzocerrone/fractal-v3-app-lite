@@ -8,7 +8,7 @@
 	let { id, name = id, index, title = undefined, ...rest } = $props();
 </script>
 
-<span class="step-chip" style:--step={stepColour(index)} {title} data-step={id} {...rest}>
+<span class="step-chip" style:--step={stepColour(index, id)} {title} data-step={id} {...rest}>
 	<span class="swatch" aria-hidden="true"></span>{name}
 </span>
 

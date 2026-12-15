@@ -106,6 +106,24 @@
 	--step-5: #c08a72;
 	--step-6: #999d67;
 	--step-7: #ba86a3;
+	/* The palette that a person picks the colour of a step or a scan from
+	   (`lib/ui/steps.js`, `workspace/ColourPick.svelte`): the seven of the order, then
+	   stronger ones, then the grey of a scan. */
+	--palette-sand: var(--step-1);
+	--palette-sage: var(--step-2);
+	--palette-rose: var(--step-3);
+	--palette-slate: var(--step-4);
+	--palette-terracotta: var(--step-5);
+	--palette-olive: var(--step-6);
+	--palette-mauve: var(--step-7);
+	--palette-ochre: #cd9c34;
+	--palette-green: #5aa75e;
+	--palette-pink: #d87495;
+	--palette-blue: #4682cc;
+	--palette-moss: #848e38;
+	--palette-plum: #954886;
+	--palette-brown: #8c5c3a;
+	--palette-grey: var(--offer);
 	--step-band: 16%;
 	--step-line: 40%;
 }

@@ -28,6 +28,7 @@
 	import AgentChanged from './AgentChanged.svelte';
 	import { refusesMove } from '../workflow/refs.js';
 	import RenameId from '../RenameId.svelte';
+	import ColourPick from './ColourPick.svelte';
 	import Entries from '../Entries.svelte';
 	import Where from '../Where.svelte';
 	import Glyph from '../Glyph.svelte';
@@ -213,7 +214,7 @@
 	});
 </script>
 
-<section class="step" class:temporary={step.temporary} data-testid="step-editor" style:--step={stepColour(index)}>
+<section class="step" class:temporary={step.temporary} data-testid="step-editor" style:--step={stepColour(index, step.id)}>
 	<header class="row head">
 		<span class="number" aria-hidden="true">{index + 1}</span>
 		<h3 class="text-title" tabindex="-1" bind:this={title}>{step.name || step.id}</h3>
@@ -234,6 +235,7 @@
 	<div class="row meta text-secondary">
 		<label class="row">Name <input bind:value={step.name} oninput={edited} /></label>
 		<RenameId kind="step" id={step.id} onrenamed={(id) => select({ step: id }, { replace: true })} />
+		<ColourPick id={step.id} shown={stepColour(index, step.id)} />
 		<span class="grow"></span>
 		<button class="quiet" disabled={Boolean(refused(-1))} onclick={() => move(-1)} title={refused(-1) || 'move up'}
 			>↑</button
