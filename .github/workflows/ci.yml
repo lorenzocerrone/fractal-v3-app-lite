@@ -246,6 +246,7 @@ jobs:
             packages/fractal-explorer/node_modules
             packages/fractal-app-lite/ui/node_modules
           key: npm-explorer-${{ runner.os }}-${{ hashFiles('pixi.lock', 'packages/explorer-core/package-lock.json', 'packages/fractal-explorer/package-lock.json', 'packages/fractal-app-lite/ui/package-lock.json') }}
+      - name: The pure modules of the core of the explorers
         run: pixi run -e explorer explorer-core-unit
       - name: The pure modules of the explorer
         run: pixi run -e explorer explorer-install && pixi run -e explorer explorer-unit
