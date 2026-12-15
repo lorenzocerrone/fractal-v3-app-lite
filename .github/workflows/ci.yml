@@ -175,11 +175,14 @@ jobs:
         run: pixi run -e app build-ui
 
   # The UI tests with Playwright, on Linux only: the demo story in Google Chrome, on a real
-  # app with the environment of the tasks. In four parts, each on its own machine: each
+  # app with the environment of the tasks. In five parts, each on its own machine: each
   # has its own app and its own home folder, so a story that sets a switch for the whole
   # app (`slow`, `fail-apply`) still runs alone in its app.
+  # Five and not four: Playwright cuts by the count of the tests, and the first of four
+  # parts held 315 s of stories of 870 (run 49549052113), so a round took more than 6
+  # minutes. The longest of five holds about 255 s.
   ui:
-    name: UI tests ${{ matrix.shard }}/4
+    name: UI tests ${{ matrix.shard }}/5
     needs: changes
     if: needs.changes.outputs.ui == 'true'
     runs-on: ubuntu-latest
@@ -187,7 +190,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
+        shard: [1, 2, 3, 4, 5]
     steps:
       - uses: actions/checkout@v7
       - uses: prefix-dev/setup-pixi@v0.11.3
@@ -203,13 +206,13 @@ jobs:
         with:
           path: packages/fractal-app-lite/ui/node_modules
           key: npm-ui-${{ runner.os }}-${{ hashFiles('pixi.lock', 'packages/fractal-app-lite/ui/package-lock.json') }}
-      # In the last part, which is the shortest.
+      # In the fourth part, which is the shortest.
       - name: The pure modules of the UI
         if: matrix.shard == 4
         run: pixi run -e app ui-unit
       # The runner has Google Chrome: Playwright downloads no browser.
-      - name: The stories in the browser, part ${{ matrix.shard }} of 4
-        run: pixi run -e app ui-test --shard=${{ matrix.shard }}/4
+      - name: The stories in the browser, part ${{ matrix.shard }} of 5
+        run: pixi run -e app ui-test --shard=${{ matrix.shard }}/5
       - name: The trace of a failed test
         if: failure()
         uses: actions/upload-artifact@v4

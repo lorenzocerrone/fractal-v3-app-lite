@@ -6,7 +6,7 @@
 //
 // It prints one line `<job>=true` or `<job>=false` for each name of JOBS, in the shape
 // of $GITHUB_OUTPUT. A job of the workflow may be several: `linux` is the Linux
-// jobs, `ui` the four parts of the UI tests. macOS is not here: it never runs on a
+// jobs, `ui` the five parts of the UI tests. macOS is not here: it never runs on a
 // pull request, and always on a push.
 //
 // Its test is ci-jobs.test.mjs: `pixi run -e dev ci-rule`.
