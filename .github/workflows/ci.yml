@@ -61,7 +61,7 @@ jobs:
             node .github/ci-jobs.mjs --all | tee -a "$GITHUB_OUTPUT"
           fi
 
-  # Linux, in two jobs. This one: the lint, the types, and the tests of the app, of the
+  # Linux, in three jobs. This one: the lint, the types, and the tests of the app, of the
   # disk side and of the task packages.
   packages:
     name: Linux, the packages
@@ -95,8 +95,29 @@ jobs:
       - name: Build the UI
         run: pixi run -e app build-ui
 
-  # The other Linux job: the boundary test and the crash tests. The environments of
-  # the task packages are beside the one of the test, as on a machine.
+  # The boundary test and the crash tests took more than 5 minutes in one job (413 s
+  # in run 49544513773), so tests/ is cut in two by its files. This job: the API, the
+  # story with real processes, and the demo projects. The environments of the task
+  # packages are beside the one of the test, as on a machine.
+  boundary-api:
+    name: Linux, the API and the story
+    needs: changes
+    if: needs.changes.outputs.linux == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: prefix-dev/setup-pixi@v0.11.3
+        with:
+          pixi-version: v0.84.0
+          environments: dev basic-analysis-tasks cellvoyager-converter image-processing-tasks
+          locked: true
+          cache: true
+      - name: "The API, the story with real processes, the demo projects"
+        run: pixi run -e dev pytest -q tests/test_api.py tests/test_story.py tests/test_demos.py
+
+  # The other files of tests/, the MCP server, and the crash tests. The three files of
+  # the job above are named here too: a new file of tests/ runs in this job.
   boundary:
     name: Linux, the boundary
     needs: changes
@@ -111,12 +132,12 @@ jobs:
           environments: dev basic-analysis-tasks cellvoyager-converter image-processing-tasks
           locked: true
           cache: true
-      - name: "The boundary test, the story with real processes, the API"
-        run: pixi run -e dev test
+      - name: "The boundary test, the restart, the MCP server"
+        run: pixi run -e dev test --ignore=tests/test_api.py --ignore=tests/test_story.py --ignore=tests/test_demos.py
       - name: "The crash tests: a kill at one point of seven, and one round with SIGKILL"
         run: pixi run -e dev crash
 
-  # macOS: everything of the two Linux jobs, in one. Not on a pull request: on each
+  # macOS: everything of the Linux jobs, in one. Not on a pull request: on each
   # push to main and to the branch of a plan, each night, and by hand.
   macos:
     name: macOS

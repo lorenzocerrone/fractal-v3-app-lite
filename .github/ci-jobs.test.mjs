@@ -31,7 +31,7 @@ test('the UI of the app runs the UI tests and the explorer of the app', () => {
 	assert.deepEqual(jobsFor(['packages/fractal-app-lite/ui/package-lock.json']), ['ui', 'explorer_app']);
 });
 
-test('the MCP server runs the two Linux jobs', () => {
+test('the MCP server runs the Linux jobs', () => {
 	assert.deepEqual(jobsFor(['packages/fractal-mcp/src/fractal_mcp/server.py']), ['linux']);
 	assert.deepEqual(jobsFor(['packages/fractal-mcp/tests/test_tools.py']), ['linux']);
 });
