@@ -499,9 +499,12 @@
 		white-space: nowrap;
 	}
 	/* With "Step colours": the row takes the band of the step that made the node, as
-	   the card of the step (board U1-C). */
+	   the card of the step (board U1-C), and a bold contour in the colour of the step:
+	   the band alone was weak, and two bands looked alike (the user, 2026-12-15). The
+	   dark outline of the row that is chosen draws over it. */
 	.node.tinted {
 		background: color-mix(in srgb, var(--step) var(--step-band), var(--card));
+		box-shadow: inset 0 0 0 2px var(--step);
 	}
 	.node:hover {
 		background: var(--band);

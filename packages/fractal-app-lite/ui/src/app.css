@@ -94,21 +94,20 @@
 	--type-collection: #1f2328;
 
 	/* The colours of the steps of a workflow, by their order: a step keeps its
-	   colour in the list, the tree, the graph and the editor. Hues far apart, and two
-	   steps that follow each other never near: the soft ones of before blended together
-	   (the user, 2026-12-15). As strong as the violet of an agent, weaker than the coral
-	   of the main action. A band is the colour at --step-band on white, its line the
-	   colour at --step-line. `lib/ui/steps.js` picks one. No teal, near the petrol, and
-	   no lilac, near the violet of an agent (the user, 2026-12-14). */
-	--step-1: #cd9c34;
-	--step-2: #4682cc;
-	--step-3: #5aa75e;
-	--step-4: #d87495;
-	--step-5: #848e38;
-	--step-6: #954886;
-	--step-7: #8c5c3a;
-	--step-band: 22%;
-	--step-line: 45%;
+	   colour in the list, the tree, the graph and the editor. One lightness and one
+	   strength, so that no step is louder than another, and a soft one, so that no step
+	   is louder than the petrol of what runs. A band is the colour at --step-band on
+	   white, its line the colour at --step-line. `lib/ui/steps.js` picks one. No teal, near
+	   the petrol, and no lilac, near the violet of an agent (the user, 2026-12-14). */
+	--step-1: #b29362;
+	--step-2: #7ba57c;
+	--step-3: #c2858c;
+	--step-4: #799bc6;
+	--step-5: #c08a72;
+	--step-6: #999d67;
+	--step-7: #ba86a3;
+	--step-band: 16%;
+	--step-line: 40%;
 }
 * {
 	box-sizing: border-box;

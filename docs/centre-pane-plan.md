@@ -207,17 +207,14 @@ otherwise, this wins:
   of what exists or failed: their own colours cannot be read on the petrol.
 - The main action is coral, `#c04e33` (`--main`), and nothing else is. The petrol is
   no longer the main action.
-- A band of a step is its colour at 22% on white, its line at 45% (`--step-band`,
+- A band of a step is its colour at 16% on white, its line at 40% (`--step-band`,
   `--step-line`). The head of the step editor takes the band, with a line of the
   colour under it.
-- The colours of the steps are stronger and further apart (2026-12-15: the user found
-  the soft ones muted, and blending together, with "Step colours" on). By their
-  order: ochre `#cd9c34`, blue `#4682cc`, green `#5aa75e`, pink `#d87495`, olive
-  `#848e38`, plum `#954886`, brown `#8c5c3a`. Two steps that follow each other are
-  never near in hue. Still no teal and no lilac.
 - "Step colours", a switch of the dataset pane, off at first, kept by the browser:
   on, the icon of a node has the full colour of its step and its row takes the band.
-  Off, the icon is half mixed with grey, as before.
+  Off, the icon is half mixed with grey, as before. On, the row also has a bold
+  contour, 2 px, in the full colour of the step (2026-12-15: the user found the band
+  alone weak, and chose the contour over stronger colours for the steps).
 - The contrasts: white on the petrol 4.7 to 1, white on the coral 4.8 to 1.
 
 Boards T1 to T10. The values below are the ones of the boards; step L puts them in
@@ -271,7 +268,7 @@ Boards T1 to T10. The values below are the ones of the boards; step L puts them 
   looked wrong: it is petrol (coral since 2026-12-14: the note at the top). A session that meets such a case says so under
   "Deviations".
 
-**The steps.** (The values changed on 2026-12-15: see the note at the top of this section.) By their order: sand `#b29362`, sage `#7ba57c`, rose `#c2858c`, slate
+**The steps.** By their order: sand `#b29362`, sage `#7ba57c`, rose `#c2858c`, slate
 blue `#799bc6`, terracotta `#c08a72`, olive `#999d67`, mauve `#ba86a3` (2026-12-14: no
 teal, near the petrol, and no lilac, near the violet); a scan is `#9ba2ae`. A band is the colour at 9% on white (16% since 2026-12-14: the note at the top), its
 lower line the colour at 25%. The eighth step takes the first colour again, and so
