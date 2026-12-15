@@ -201,6 +201,17 @@ test('the first rows of a table in Parquet and of one in CSV, and no rows of ano
 	await expect(rows).toHaveAttribute('data-columns', '4');
 	await expect(rows.locator('tbody tr').last().locator('td').nth(1)).toHaveText('5');
 	expect(ranges).toEqual(['bytes=0-63999']);
+
+	// A file with no column: no rows, and the page reads it one time.
+	writeFileSync(join(conditions, 'table.csv'), '');
+	const asked = [];
+	page.on('request', (one) => one.url().endsWith('/table.csv') && asked.push(one.method()));
+	await row(page, `${ROIS}|`).click();
+	await expect(preview(page)).toHaveAttribute('data-state', 'format');
+	await row(page, `${CONDITIONS}|`).click();
+	await expect(preview(page)).toHaveAttribute('data-state', 'failed');
+	await page.waitForTimeout(500);
+	expect(asked.filter((one) => one !== 'OPTIONS')).toEqual(['HEAD', 'GET']);
 });
 
 test('the node view says the whole path of the node, from the folder of the dataset, and copies it', async ({ page, request, context }) => {

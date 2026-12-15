@@ -60,21 +60,26 @@ export const numberText = (text) =>
 	/^[+-]?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?$/i.test(text) || /^[+-]?(nan|inf|infinity)$/i.test(text);
 
 /**
- * A table from a text in CSV: `{ columns, rows }`. `columns`: `{ name, numeric }`, in
- * the order of the first line; a column holds numbers, and goes to the right, when
- * none of its cells has quotes and each is a number or empty. `rows`: one record of
- * texts for each line below the first, by the names of the columns. A line with
- * fewer cells has empty ones, and its cells after the last column are left out.
+ * A table from a text in CSV: `{ columns, rows }`. `columns`: `{ key, name, numeric }`,
+ * in the order of the first line. `key` is the place of the column, since two
+ * columns can have one name. A column holds numbers, and goes to the right, when the
+ * table has a row, none of its cells has quotes and each is a number or empty.
+ * `rows`: for each line below the first, the texts of its cells by the place of
+ * their column. A line with fewer cells has empty ones, and its cells after the last
+ * column are left out.
  */
 export function tableOf(text, cut = false) {
 	const [head = [], ...lines] = linesOf(text, cut);
 	const columns = head.map((one, at) => ({
+		key: at,
 		name: one.text,
-		numeric: lines.every((line) => !line[at] || (!line[at].quoted && (!line[at].text || numberText(line[at].text))))
+		numeric:
+			lines.length > 0 &&
+			lines.every((line) => !line[at] || (!line[at].quoted && (!line[at].text || numberText(line[at].text))))
 	}));
-	const rows = lines.map((line) => Object.fromEntries(head.map((one, at) => [one.text, line[at]?.text ?? ''])));
+	const rows = lines.map((line) => head.map((_, at) => line[at]?.text ?? ''));
 	return { columns, rows };
 }
 
-/** The records of some rows with the columns `names` only. */
-export const pick = (rows, names) => rows.map((row) => Object.fromEntries(names.map((name) => [name, row[name]])));
+/** The records of some rows with the columns of the places `keys` only. */
+export const pick = (rows, keys) => rows.map((row) => Object.fromEntries(keys.map((key) => [key, row[key]])));

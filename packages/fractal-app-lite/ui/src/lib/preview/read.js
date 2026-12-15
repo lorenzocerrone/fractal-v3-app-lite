@@ -40,7 +40,9 @@ async function withFiles(dataset, read) {
 	try {
 		return await read(await filesOf(dataset));
 	} catch (error) {
-		if (error?.status) throw error; // the application refused: no new address helps
+		// The application refused, or the page read the file and does not show it: no
+		// new address helps.
+		if (error?.status || error?.refused) throw error;
 		return read(await filesOf(dataset, true));
 	}
 }
@@ -102,36 +104,52 @@ export function readPicture(dataset, path, image = null) {
 	});
 }
 
+/** An error of a file that the page read and does not show: no other read helps. */
+const refused = (words) => Object.assign(new Error(words), { refused: true });
+
 /**
  * A table in CSV: the whole file up to `WHOLE` bytes, and then `rows` is its count
  * of rows. Of a larger file the first `START` bytes, by a range: the rows before
  * the line that the range cuts, and `rows` is null, since the page does not know
- * the count.
+ * the count. Of a file whose size the answer does not say, the start too.
  */
 async function readCsv(url) {
 	const ask = async (options) => {
 		const answer = await fetch(url, options);
 		// The path of the file with no token of the data service.
-		if (!answer.ok) throw new Error(`${answer.status} for ${new URL(url).pathname.split('/').slice(2).join('/')}`);
+		const file = decodeURIComponent(new URL(url).pathname.split('/').slice(2).join('/'));
+		if (!answer.ok) throw new Error(PREVIEW.answered(answer.status, file));
 		return answer;
 	};
-	const asked = await ask({ method: 'HEAD' });
-	const size = Number(asked.headers.get('Content-Length'));
-	const whole = size <= WHOLE;
-	const answer = await ask(whole ? {} : { headers: { Range: `bytes=0-${START - 1}` } });
+	const said = (await ask({ method: 'HEAD' })).headers.get('Content-Length');
+	const length = said === null || said === '' ? NaN : Number(said);
+	// An empty file is read whole: no range of bytes is in it.
+	const known = Number.isInteger(length) && length >= 0;
+	const answer = await ask(known && length <= WHOLE ? {} : { headers: { Range: `bytes=0-${START - 1}` } });
 	const bytes = new Uint8Array(await answer.arrayBuffer());
-	// A server that does not know ranges answers the whole file: its start is enough.
+	// What was read is the whole file: a small one, or one that ends before the end
+	// of the range. A server that does not know ranges answers the whole of a large
+	// file: its start is enough.
+	const whole = known ? length <= WHOLE : bytes.length < START;
 	const text = new TextDecoder().decode(whole ? bytes : bytes.subarray(0, START));
 	const { columns, rows } = tableOf(text, !whole);
-	if (!columns.length) throw new Error(whole ? PREVIEW.noColumns : PREVIEW.longLine(sizeWords(START)));
+	if (!columns.length) throw refused(whole ? PREVIEW.noColumns : PREVIEW.longLine(sizeWords(START)));
+	if (!whole && !rows.length) throw refused(PREVIEW.longRow(sizeWords(START)));
 	const first = rows.slice(0, ROWS);
-	return { rows: whole ? rows.length : null, first: first.length, columns, size, read: async (names) => pick(first, names) };
+	return {
+		rows: whole ? rows.length : null,
+		first: first.length,
+		columns,
+		size: known ? length : whole ? bytes.length : NaN,
+		read: async (keys) => pick(first, keys)
+	};
 }
 
 /**
  * The preview of a table: `{ format }`, and for a table that the page reads, its
- * count of rows, its columns (`{ name, numeric }`), the size of its file and
- * `read(names)`, the first rows of these columns as records. Of a large table in
+ * count of rows, its columns (`{ name, numeric }`, and `key` when the name is not
+ * what tells a column), the size of its file and `read(keys)`, the first rows of
+ * these columns as records by their keys. Of a large table in
  * CSV the page reads the start only: `rows` is null, and `first` the count of the
  * rows that it shows.
  */

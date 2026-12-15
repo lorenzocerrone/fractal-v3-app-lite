@@ -941,6 +941,8 @@ export const PREVIEW = {
 	format: (format) => `No preview: the page reads tables in Parquet and in CSV, and this one is in ${format}.`,
 	noColumns: 'the file names no column',
 	longLine: (size) => `the first line of the file does not end in its first ${size}`,
+	longRow: (size) => `the first row of the file does not end in its first ${size}`,
+	answered: (status, file) => `the data service answered ${status} for ${file}`,
 	formats: { parquet: 'Parquet', anndata: 'AnnData', anndata_v1: 'AnnData', csv: 'CSV', json: 'JSON' },
 	noFormat: 'no known format',
 	pictureLabel: 'One plane of the coarsest level of the image',

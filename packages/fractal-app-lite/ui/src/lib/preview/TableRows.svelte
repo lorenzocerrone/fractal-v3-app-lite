@@ -12,10 +12,14 @@
 
 	let { found, note = $bindable('') } = $props();
 
-	const names = $derived(found.read ? found.columns.map((one) => one.name) : []);
+	// What tells a column: its name, or its key when the table has one, since two
+	// columns of a table in CSV can have one name.
+	const keyOf = (one) => one.key ?? one.name;
+	const names = $derived(found.read ? found.columns.map(keyOf) : []);
+	const titles = $derived(new Map(found.read ? found.columns.map((one) => [keyOf(one), one.name]) : []));
 	let chosen = $state(null); // the columns that the person chose, or the first ones
 	const shown = $derived(shownColumns(names, chosen));
-	const right = $derived(new Set(found.read ? found.columns.filter((one) => one.numeric).map((one) => one.name) : []));
+	const right = $derived(new Set(found.read ? found.columns.filter((one) => one.numeric).map(keyOf) : []));
 
 	// Whether the page knows the count of the rows: not of a table that it read in part.
 	const whole = $derived(found.rows !== null && found.rows !== undefined);
@@ -47,7 +51,7 @@
 
 	const items = $derived(
 		names.map((name) => ({
-			label: `${shown.includes(name) ? '✓' : ' '} ${name}`,
+			label: `${shown.includes(name) ? '✓' : ' '} ${titles.get(name)}`,
 			onselect: () => (chosen = toggleColumn(names, shown, name))
 		}))
 	);
@@ -62,7 +66,7 @@
 		<table data-testid="preview-table" data-rows={rows.length} data-columns={shown.length} data-whole={whole}>
 			<thead>
 				<tr>
-					{#each shown as name}<th class:num={right.has(name)}>{name}</th>{/each}
+					{#each shown as name}<th class:num={right.has(name)}>{titles.get(name)}</th>{/each}
 				</tr>
 			</thead>
 			<tbody>
