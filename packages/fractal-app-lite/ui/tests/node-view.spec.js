@@ -175,9 +175,9 @@ test('the first rows of a table in Parquet, of one in AnnData and of one in CSV,
 	await expect(rows).toHaveAttribute('data-whole', 'true');
 	await expect(rows.locator('thead th')).toHaveText(['label', 'x_micrometer', 'y_micrometer', 'z_micrometer', 'len_x_micrometer', 'len_y_micrometer', 'len_z_micrometer']);
 	await expect(rows.locator('thead th').nth(1)).toHaveClass(/num/);
-	const regions = await rows.locator('tbody tr').count();
-	expect(regions).toBeGreaterThan(2);
-	expect(regions).toBeLessThanOrEqual(6);
+	// The rows come after the names of the columns: the page reads them then.
+	await expect.poll(() => rows.locator('tbody tr').count()).toBeGreaterThan(2);
+	expect(await rows.locator('tbody tr').count()).toBeLessThanOrEqual(6);
 	await expect(rows.locator('tbody tr').first().locator('td').first()).toHaveText('1');
 	// Each cell of a region is a number: the place and the size of the object.
 	for (const text of await rows.locator('tbody tr').first().locator('td').allTextContents()) expect(text).toMatch(/^\d+(\.\d+)?$/);
