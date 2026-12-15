@@ -212,7 +212,8 @@ otherwise, this wins:
   colour under it.
 - "Step colours", a switch of the dataset pane, off at first, kept by the browser:
   on, the icon of a node is white on a small square of the full colour of its step.
-  Off, the icon is half mixed with grey, as before. (Board U1-C gave the whole row
+  Off, every icon is the grey of a plate, with no colour of a step (the user,
+  2026-12-15; before, the colour of the step half mixed with grey). (Board U1-C gave the whole row
   the band of the step: the user found it weak, the bands alike, and chose the square
   on 2026-12-15.)
 - The contrasts: white on the petrol 4.7 to 1, white on the coral 4.8 to 1.
@@ -224,8 +225,8 @@ Boards T1 to T10. The values below are the ones of the boards; step L puts them 
 
 - **The steps bring the colour.** A step has one colour, by its order, in every place:
   the small square and the pale band of its card (in the list and in the graph), the
-  icon of the nodes that it made in the tree (there half mixed with the grey of a scan,
-  since the tree holds many nodes of one step), its name in a table. The colours of the
+  icon of the nodes that it made in the tree (there only with "Step colours" on, since 2026-12-15:
+  the note at the top), its name in a table. The colours of the
   steps have one lightness and one strength, so none is louder than another, and none
   is louder than the petrol. Red, amber and green stay strong: they are few, and they
   must be seen.
@@ -307,7 +308,7 @@ of a plate, a well, a collection and "other" stay as they are. Two names are new
   The violet has two new names, `--agent` and `--agent-soft`, which A1 uses.
 - `--type-image`, `--type-label`, `--type-table`: the kind is a shape now. The icon
   of a node in the tree takes the colour of the step that made it, half mixed with
-  the grey of a scan, and the grey alone where no step did. The three names keep their values until step 2: the graph
+  the grey of a scan, and the grey alone where no step did (changed on 2026-12-15: the note at the top of "The look"). The three names keep their values until step 2: the graph
   reads them until then.
 - `--temp` becomes the soft ink.
 
