@@ -8,12 +8,30 @@ import { ICON_TYPES, iconOf, iconType } from './icons.js';
 
 const css = readFileSync(new URL('../../app.css', import.meta.url), 'utf8');
 const defined = (name) => new RegExp(`--${name}:\\s*#[0-9a-f]{6};`).test(css);
+const value = (name) => css.match(new RegExp(`--${name}:\\s*(#[0-9a-f]{6});`))?.[1];
 
 test('every state has its two colours in app.css', () => {
 	for (const state of STATES) {
 		assert.ok(defined(`state-${state}`), state);
 		assert.ok(defined(`state-${state}-soft`), `${state}-soft`);
 	}
+});
+
+test('the states take the colours of the look: one colour may say several states', () => {
+	assert.equal(value('state-exists'), value('ok'));
+	for (const state of ['new', 'rerun', 'running']) {
+		assert.equal(value(`state-${state}`), value('accent'), state);
+		assert.equal(value(`state-${state}-soft`), value('accent-soft'), `${state}-soft`);
+	}
+	assert.equal(value('state-queued'), value('muted'));
+	assert.equal(value('state-deleted'), value('muted'));
+	assert.equal(value('state-blocked'), value('warn'));
+	assert.equal(value('state-failed'), value('refuse'));
+});
+
+test('the look has its new names, and violet is the agent only', () => {
+	for (const name of ['edge', 'band', 'agent', 'agent-soft', 'guide', 'centre']) assert.ok(defined(name), name);
+	assert.notEqual(value('offer'), value('agent'));
 });
 
 test('the colours of a state, and grey for a name that is not one', () => {
@@ -23,11 +41,13 @@ test('the colours of a state, and grey for a name that is not one', () => {
 	assert.deepEqual(stateColours('closed'), { strong: 'var(--muted)', soft: 'var(--page)' });
 });
 
-test('a step has the colour of its place, again after the eighth', () => {
+test('a step has the colour of its place, again after the seventh', () => {
+	assert.equal(STEP_COLOURS, 7);
 	for (let at = 1; at <= STEP_COLOURS; at++) assert.ok(defined(`step-${at}`), `step-${at}`);
+	assert.ok(!css.includes('--step-8'));
 	assert.equal(stepColour(0), 'var(--step-1)');
-	assert.equal(stepColour(7), 'var(--step-8)');
-	assert.equal(stepColour(8), 'var(--step-1)');
+	assert.equal(stepColour(6), 'var(--step-7)');
+	assert.equal(stepColour(7), 'var(--step-1)');
 	assert.equal(stepColour(-1), 'var(--step-1)');
 	const workflow = { steps: [{ id: 'convert' }, { id: 'nuclei' }] };
 	assert.equal(stepColourOf(workflow, 'nuclei'), 'var(--step-2)');
@@ -35,10 +55,9 @@ test('a step has the colour of its place, again after the eighth', () => {
 	assert.equal(stepColourOf(null, 'nuclei'), 'var(--muted)');
 });
 
-test('each type of node has an icon and a colour; any other type, the diamond', () => {
+test('each type of node has an icon; any other type, the diamond', () => {
 	for (const type of ['plate', 'well', 'image', 'label', 'table']) {
 		assert.ok(ICON_TYPES.includes(type), type);
-		assert.ok(defined(`type-${type}`), `type-${type}`);
 		assert.ok(iconOf(type).length > 0);
 	}
 	assert.equal(iconType('roi_table'), 'other');

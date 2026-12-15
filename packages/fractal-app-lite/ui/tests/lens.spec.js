@@ -39,22 +39,25 @@ test('the tree shows what the next run does, and a node leads to its step and it
 	await expect(words(page)).toHaveAttribute('data-count', '0');
 	await expect(tree(page).locator('.node.ghost')).toHaveCount(0);
 	await expect(image).not.toHaveAttribute('data-mark');
+	await image.click();
 	await expect(detail(page).getByTestId('node-coming')).toHaveCount(0);
 	await expect(detail(page).getByTestId('node-takers')).toBeVisible();
 
 	// The record of a node of a job: its step, its run with the log of its job, and
 	// the node that it was made from.
 	await row(page, 'plate.zarr/A/1/0/labels/nuclei|').click();
-	await expect(detail(page).getByTestId('node-step')).toHaveText('segment');
+	await expect(detail(page).getByTestId('node-step')).toHaveAttribute('data-step', 'segment');
 	await expect(detail(page).getByTestId('node-from')).toBeVisible();
+	// The node went to the centre above: a push of the address within 400 ms of it
+	// would take its place (`historyMode`), and Back would skip the node.
+	await page.waitForTimeout(400);
 	await detail(page).getByRole('button', { name: 'plate.zarr/A/1/0', exact: true }).click();
 	await expect(page).toHaveURL(/node=plate\.zarr\/A\/1\/0%7C/);
 	await page.goBack();
-	await expect(detail(page).getByTestId('node-step')).toHaveText('segment');
+	await expect(detail(page).getByTestId('node-step')).toHaveAttribute('data-step', 'segment');
 	await detail(page).getByTestId('node-run').click();
 	await expect(page).toHaveURL(/run=[0-9a-f-]+&job=[0-9a-f-]+/);
-	await expect(page.getByTestId('drawer')).toHaveAttribute('data-open', 'true');
-	await expect(page.getByTestId('drawer')).toHaveAttribute('data-tab', 'log');
+	await expect(page.getByTestId('centre')).toHaveAttribute('data-show', 'run');
 	await expect(page.getByTestId('log')).toBeVisible();
 
 	// What the step made: its nodes, each with its output. The owner of a node comes
@@ -72,7 +75,7 @@ test('the tree shows what the next run does, and a node leads to its step and it
 	await editor.locator('#p-threshold').blur();
 	await expect(words(page)).toHaveAttribute('data-count', '8');
 	await expect(tree(page).locator('[data-mark="rerun"]')).toHaveCount(8);
-	await expect(detail(page).getByTestId('node-mark')).toHaveAttribute('data-state', 'rerun');
+	await expect(row(page, 'plate.zarr/A/1/0/labels/nuclei|')).toHaveAttribute('data-mark', 'rerun');
 
 	// A count of the editor shows its nodes in the tree: the inputs of the step.
 	await expect(editor.getByTestId('primary-count')).toHaveAttribute('data-count', '2');

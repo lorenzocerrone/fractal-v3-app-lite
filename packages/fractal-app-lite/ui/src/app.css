@@ -1,24 +1,48 @@
 :root {
-	--page: #f7f7f8;
+	/* The look (docs/centre-pane-plan.md, "The look"): the steps bring the colour, and
+	   the rest of the page is held to the neutrals, a blue grey, and five colours with
+	   one meaning each. The neutrals: the text (--ink), the soft text (--muted), the
+	   border of a control (--edge), the line between parts (--line), the fill of a band
+	   (--band) and the page. */
+	--page: #f4f7fb;
 	--card: #fff;
-	--line: #e3e5e8;
-	--ink: #1f2328;
-	--muted: #6b7280;
-	--accent: #3b6fb6;
-	--accent-soft: #e8eff8;
-	--ok: #2f7d4f;
+	--line: #dde1e9;
+	--edge: #c9ced7;
+	--band: #f1f3f8;
+	--ink: #1d2432;
+	--muted: #5c6471;
+	/* Petrol, a deep one: it runs next, or it runs now. Never a text on white; white
+	   words on it. (The user, 2026-12-14: the blue was too sharp, then the soft petrol
+	   too muted: board U2-B.) */
+	--accent: #2c7f89;
+	--accent-soft: #e0f0f2;
+	/* Coral: the main action, and nothing else (board U2-B). */
+	--main: #c04e33;
+	/* Green and amber are for a state, and small: a tick, a dot, a word. */
+	--ok: #2a7347;
 	--ok-soft: #e6f3ea;
-	--warn: #9a6700;
-	--warn-soft: #fbf1d8;
-	--refuse: #b3372f;
+	--warn: #8f5f00;
+	--warn-soft: #fbf0d6;
+	/* Red: it failed. */
+	--refuse: #b02b27;
 	--refuse-soft: #fbe9e7;
-	--offer: #6d4fb3;
-	--offer-soft: #efeaf9;
-	--temp: #b08d57;
-	/* The types of the outputs, on the edges of the graph of a workflow. */
-	--type-image: #3b6fb6;
-	--type-label: #c0621d;
-	--type-table: #13806f;
+	/* The grey of a scan, and of the filters. */
+	--offer: #9ba2ae;
+	--offer-soft: #f1f3f8;
+	/* Violet: an agent, and nothing else. A soft one, of the weight of the petrol
+	   (the user, 2026-12-14). */
+	--agent: #7a69b9;
+	--agent-soft: #f3f1ff;
+	/* What a run cleans up: the soft text. */
+	--temp: #5c6471;
+	/* The thin underline of a link: the soft ink, lighter. */
+	--underline: color-mix(in srgb, var(--muted) 60%, var(--card));
+	/* The guides of the depth in the tree, and the fill of the row in the centre. */
+	--guide: #d2d8e1;
+	--centre: #e7ebf2;
+	/* The type "other", of before the look: the graph says the type of an output
+	   with a shape, in the soft ink, and the colours of an image, a label and a
+	   table went with it. */
 	--type-other: #8b909a;
 	--mono: ui-monospace, SFMono-Regular, Menlo, monospace;
 
@@ -33,51 +57,57 @@
 	--weight-normal: 400;
 	--weight-medium: 500;
 	--weight-bold: 600;
+	/* The titles of the bar and of the panes: the name of the app, of the project,
+	   of a pane. */
+	--weight-title: 700;
 	--radius-sm: 5px;
 	--radius: 6px;
 	--radius-lg: 8px;
 
 	/* The states of a node, a job and a step: one scale, the same in the chips, the
 	   tree, the graph and the plate. The strong colour is for a dot, a line and a
-	   text; the soft one for a fill. Each strong colour reads at 4.5:1 on its soft
-	   one, on the card and on the page; failed and deleted differ in hue, not only in
-	   the dot, since a well of the plate or a box of the graph has no dot.
-	   `lib/ui/states.js` lists them. */
+	   word; the soft one for a fill. Five colours for eight states: green for what
+	   exists, petrol for what runs next or now, amber for blocked, red for failed, and
+	   the neutral for queued and deleted. The shape of the mark and the word beside it
+	   tell apart the states of one colour. `lib/ui/states.js` lists them. */
 	--state-exists: #2a7347;
 	--state-exists-soft: #e6f3ea;
-	--state-new: #2f64b0;
-	--state-new-soft: #e7eef9;
-	--state-rerun: #8f5f00;
-	--state-rerun-soft: #fbf0d6;
-	--state-queued: #5c6573;
-	--state-queued-soft: #eef0f3;
-	--state-running: #0f7490;
-	--state-running-soft: #e2f3f7;
-	--state-blocked: #8a3f9e;
-	--state-blocked-soft: #f4e9f7;
-	--state-failed: #b3372f;
+	--state-new: #2c7f89;
+	--state-new-soft: #e0f0f2;
+	--state-rerun: #2c7f89;
+	--state-rerun-soft: #e0f0f2;
+	--state-queued: #5c6471;
+	--state-queued-soft: #f1f3f8;
+	--state-running: #2c7f89;
+	--state-running-soft: #e0f0f2;
+	--state-blocked: #8f5f00;
+	--state-blocked-soft: #fbf0d6;
+	--state-failed: #b02b27;
 	--state-failed-soft: #fbe9e7;
-	--state-deleted: #a8235f;
-	--state-deleted-soft: #fbe8f1;
+	--state-deleted: #5c6471;
+	--state-deleted-soft: #f1f3f8;
 
-	/* The types of the nodes, for their icons: plate and well are the frame, the
-	   other three keep the colours of the edges of the graph. The well is brown, not
-	   the grey of a queued state. */
+	/* The types of the nodes, of before the look: the icon of a node now takes the
+	   colour of the step that made it (`lib/ui/NodeIcon`). */
 	--type-plate: #1f2328;
 	--type-well: #7a6248;
 	--type-collection: #1f2328;
 
 	/* The colours of the steps of a workflow, by their order: a step keeps its
-	   colour in the tree, the graph and the editor. Quiet, so that the states stay
-	   the loud colours of the page. `lib/ui/steps.js` picks one. */
-	--step-1: #4e79a7;
-	--step-2: #e08a3c;
-	--step-3: #59a14f;
-	--step-4: #b6577a;
-	--step-5: #4a9a95;
-	--step-6: #9c755f;
-	--step-7: #8a6fb3;
-	--step-8: #b8a03a;
+	   colour in the list, the tree, the graph and the editor. One lightness and one
+	   strength, so that no step is louder than another, and a soft one, so that no step
+	   is louder than the petrol of what runs. A band is the colour at --step-band on
+	   white, its line the colour at --step-line. `lib/ui/steps.js` picks one. No teal, near
+	   the petrol, and no lilac, near the violet of an agent (the user, 2026-12-14). */
+	--step-1: #b29362;
+	--step-2: #7ba57c;
+	--step-3: #c2858c;
+	--step-4: #799bc6;
+	--step-5: #c08a72;
+	--step-6: #999d67;
+	--step-7: #ba86a3;
+	--step-band: 16%;
+	--step-line: 40%;
 }
 * {
 	box-sizing: border-box;
@@ -122,10 +152,12 @@ textarea {
 	font: inherit;
 	color: inherit;
 }
+/* A button is white with an outline; the main action is coral (`primary`). */
 button,
 a.button {
-	border: 1px solid var(--line);
+	border: 1px solid var(--edge);
 	background: var(--card);
+	color: var(--ink);
 	border-radius: 6px;
 	padding: 3px 10px;
 	cursor: pointer;
@@ -133,11 +165,21 @@ a.button {
 /* A link that opens a window looks like the button beside it. */
 a.button {
 	color: inherit;
+	font-weight: inherit;
 	text-decoration: none;
+}
+/* A link that is a whole row, a head or a chip keeps the weight of its text: only a
+   link in a text is bold. */
+a.item,
+a.head,
+a.line,
+a.chip,
+a.quiet {
+	font-weight: inherit;
 }
 button:hover:not(:disabled),
 a.button:hover {
-	border-color: var(--accent);
+	border-color: var(--ink);
 }
 button:disabled {
 	opacity: 0.5;
@@ -151,10 +193,56 @@ button:disabled {
 	outline: 2px solid var(--accent);
 	outline-offset: 1px;
 }
-button.primary {
+/* A switch: a checkbox that turns a view of the page on or off, at once ("Step
+   colours", "Only these"). A value of a form stays a checkbox. On is the petrol,
+   the accent of the page: the dark of the ink was heavy (the user, 2026-12-15). */
+input.switch {
+	appearance: none;
+	flex: none;
+	position: relative;
+	width: 24px;
+	height: 14px;
+	margin: 0;
+	border-radius: 7px;
+	background: var(--edge);
+	cursor: pointer;
+	transition: background 0.12s;
+}
+input.switch::before {
+	content: '';
+	position: absolute;
+	top: 2px;
+	left: 2px;
+	width: 10px;
+	height: 10px;
+	border-radius: 50%;
+	background: var(--card);
+	transition: transform 0.12s;
+}
+input.switch:checked {
 	background: var(--accent);
-	border-color: var(--accent);
-	color: #fff;
+}
+input.switch:checked::before {
+	transform: translateX(10px);
+}
+input.switch:focus-visible {
+	outline: 2px solid var(--accent);
+	outline-offset: 1px;
+}
+@media (prefers-reduced-motion: reduce) {
+	input.switch,
+	input.switch::before {
+		transition: none;
+	}
+}
+button.primary {
+	background: var(--main);
+	border-color: var(--main);
+	color: var(--card);
+	font-weight: var(--weight-bold);
+}
+button.primary:hover:not(:disabled) {
+	border-color: var(--ink);
 }
 /* The one button of a pane that does the most: Run. */
 button.run-big {
@@ -179,7 +267,7 @@ button.quiet:hover:not(:disabled) {
 input,
 select,
 textarea {
-	border: 1px solid var(--line);
+	border: 1px solid var(--edge);
 	border-radius: 5px;
 	padding: 2px 6px;
 	background: var(--card);
@@ -256,12 +344,13 @@ textarea {
 }
 .chip.offer {
 	background: var(--offer-soft);
-	color: var(--offer);
-	border-color: transparent;
+	color: var(--muted);
+	border-color: var(--line);
 }
+/* Petrol is a fill, never a text. */
 .chip.accent {
 	background: var(--accent-soft);
-	color: var(--accent);
+	color: var(--ink);
 	border-color: transparent;
 }
 .chip.temp {
@@ -314,8 +403,17 @@ pre {
 	background: var(--ok-soft);
 	color: var(--ok);
 }
+/* A link is dark, bold, with a thin grey underline: no petrol text. */
 a {
-	color: var(--accent);
+	color: var(--ink);
+	font-weight: var(--weight-bold);
+	text-decoration: underline;
+	text-decoration-color: var(--underline);
+	text-decoration-thickness: 1px;
+	text-underline-offset: 3px;
+}
+a:hover {
+	text-decoration-color: var(--ink);
 }
 /* A page that scrolls as a whole: the projects, the tasks. */
 .sheet {
@@ -327,4 +425,12 @@ a {
 	width: 100%;
 	max-width: 1500px;
 	margin: 0 auto;
+}
+/* Reduced motion: the graph of the centre (`Dag.svelte`) does not glide when it moves
+   or zooms, and its cards and edges do not fade. */
+@media (prefers-reduced-motion: reduce) {
+	.dag-window,
+	.dag-window * {
+		transition-duration: 0.01ms !important;
+	}
 }

@@ -2,12 +2,30 @@
 	// One step of the workflow, in one scroll: where each node argument takes its
 	// node, its parameters, what it creates, and what the task package says about
 	// it. The counts beside each part come from the engine, on the draft.
+	//
+	// The step says its runs (step 8 of the plan of the centre pane, boards M, Q, T2
+	// and T3): a strip of facts under the title, beside a parameter the value of the
+	// last run of the step where the draft differs ("Run 13 used 1200"), or of the run
+	// that goes on ("Run 14 · uses 1000"), a time beside the count of jobs, and an
+	// example output, folded by default. The descriptions are tooltips.
+	//
+	// A step that an agent changed says so under its facts (step A2, boards S and T10):
+	// what changed, "See the changes", "Take it back" and "Seen". An output that a run
+	// of an agent made has the mark of the agent and the run.
+	import { setContext } from 'svelte';
+	import { lastRun } from '../run/lastRun.svelte.js';
+	import { timeOf, roughly } from '../run/times.js';
+	import { history } from '../stores/runs.svelte.js';
 	import { taskOf } from '../stores/catalog.svelte.js';
 	import { data } from '../stores/data.svelte.js';
 	import { look } from '../stores/lens.svelte.js';
 	import { nodeKey } from '../stores/query.js';
-	import { select } from '../stores/selection.svelte.js';
-	import { flow, stepState, stepCounts, edited } from '../stores/workflow.svelte.js';
+	import { flow, stepState, stepCounts, edited, agentWrites, agentMark, takeBackStep, seenStep } from '../stores/workflow.svelte.js';
+	import { runOfOutput } from '../stores/agentChanges.js';
+	import { select, openRun } from '../stores/selection.svelte.js';
+	import AgentMark from '../agent/AgentMark.svelte';
+	import LinkButton from '../run/LinkButton.svelte';
+	import AgentChanged from './AgentChanged.svelte';
 	import { refusesMove } from '../workflow/refs.js';
 	import RenameId from '../RenameId.svelte';
 	import Entries from '../Entries.svelte';
@@ -17,9 +35,15 @@
 	import TaskDoc from '../tasks/TaskDoc.svelte';
 	import { address } from '../tasks/packages.js';
 	import Section from './Section.svelte';
+	import StepFacts from './StepFacts.svelte';
+	import ExampleOutput from './ExampleOutput.svelte';
+	import About from '../params/About.svelte';
+	import { RUN_NOTES } from '../params/notes.js';
 	import { NodeIcon, stepColour } from '../ui/index.js';
-	import { STATES, countsOf, TEMPORARY, RELATIONS, BINDING_MODES, INTERMEDIATE_TOGGLE, BINDING, ACTIONS, STEP } from '../words.js';
+	import { STATES, countsOf, TEMPORARY, RELATIONS, BINDING_MODES, INTERMEDIATE_TOGGLE, BINDING, ACTIONS, STEP, STEP_RUNS, AGENT_CHANGED } from '../words.js';
 	import { autoText, noDefaultText, noun, plural, examplePair, firstCandidate, refText } from './bindings.js';
+	import { lastRunOf, activeRun, parametersIn, notes } from './stepRuns.js';
+	import { runForStep } from './runCopy.js';
 
 	let { step, index } = $props();
 
@@ -111,12 +135,48 @@
 		return first ? { primary: first, secondary: [], ran: false } : null;
 	});
 	const per = $derived(task ? noun(task.primary) : 'input');
-	// The first sentence of what the task does, for its card.
-	const about = $derived.by(() => {
-		const text = (task?.description || '').split(/\n\s*\n/)[0].replace(/\s+/g, ' ').replace(/`+/g, '').trim();
-		const end = text.search(/\.(\s|$)/);
-		return end < 0 ? text : text.slice(0, end + 1);
+	// The first paragraph of what the task does, for the tooltip of its card.
+	const about = $derived((task?.description || '').split(/\n\s*\n/)[0].replace(/\s+/g, ' ').replace(/`+/g, '').trim());
+	// The time of the jobs of the step, from the times of its jobs in the last run.
+	const primarySeconds = $derived(counts?.primary ? timeOf({ [step.id]: counts.primary }, lastRun.times) : null);
+
+	// The last run of the step and the run that goes on, with the values of the step
+	// in their copies of the workflow: the page reads each copy once.
+	const last = $derived(lastRunOf(history.runs, step.id));
+	const active = $derived(activeRun(history.runs));
+	// A read that fails is asked again a few seconds later, a few times.
+	let copies = $state({}); // the parameters of the step by the id of a run; null for a run with no such step
+	let retry = $state(0); // a change asks the effect again
+	const failed = {}; // the failed reads of each run
+	const reading = new Set(); // the runs whose copy is on its way
+	$effect(() => {
+		void retry;
+		for (const run of [last?.run, active?.run]) {
+			if (!run || run in copies || reading.has(run)) continue;
+			reading.add(run);
+			runForStep(run, step.id).then(
+				(record) => {
+					reading.delete(run);
+					copies = { ...copies, [run]: parametersIn(record.workflow, step.id) };
+				},
+				() => {
+					reading.delete(run);
+					failed[run] = (failed[run] || 0) + 1;
+					if (failed[run] <= 3) setTimeout(() => retry++, 3000);
+				}
+			);
+		}
 	});
+	const names = $derived(Object.keys(task?.parameters?.properties || {}));
+	const runNotes = $derived(
+		notes(
+			step.parameters,
+			names,
+			last && copies[last.run] !== undefined ? { number: last.number, parameters: copies[last.run] } : null,
+			active ? { number: active.number, parameters: copies[active.run] ?? null } : null
+		)
+	);
+	setContext(RUN_NOTES, (name) => runNotes[name] ?? null);
 
 	// The nodes of each output that are there: the ones of the step, and the ones
 	// that the next run creates again. After a change of a parameter the engine no
@@ -134,12 +194,29 @@
 
 	const values = $derived(Object.keys(step.parameters || {}).length);
 	const outputs = $derived(Object.entries(task?.outputs || {}));
+
+	// What an agent changed in the step, until the person says "Seen". When its notice
+	// goes, the title of the step takes the focus.
+	const mark = $derived(agentMark(step.id));
+	let title = $state(null);
+	// The run that made the nodes of each output that are there (as `there` counts
+	// them), when an agent started it.
+	const agentRuns = $derived.by(() => {
+		const remade = new Set((flow.preview?.new || []).filter((one) => one.step === step.id).map((one) => `${one.output}|${nodeKey(one)}`));
+		const runs = {};
+		for (const [name] of outputs) {
+			const nodes = data.nodes.filter((node) => (node.owner === step.id && node.output === name) || remade.has(`${name}|${nodeKey(node)}`));
+			const run = runOfOutput(nodes, history.runs);
+			if (run?.author?.kind === 'agent') runs[name] = run;
+		}
+		return runs;
+	});
 </script>
 
 <section class="step" class:temporary={step.temporary} data-testid="step-editor" style:--step={stepColour(index)}>
 	<header class="row head">
 		<span class="number" aria-hidden="true">{index + 1}</span>
-		<h3 class="text-title">{step.name || step.id}</h3>
+		<h3 class="text-title" tabindex="-1" bind:this={title}>{step.name || step.id}</h3>
 		{#if step.temporary}<span class="chip temp" data-testid="intermediate" title={TEMPORARY.title}>{TEMPORARY.label}</span>{/if}
 		<span class="grow"></span>
 		{#if !task}
@@ -167,6 +244,23 @@
 		<button class="quiet danger" onclick={remove}>{ACTIONS.remove}</button>
 	</div>
 
+	<StepFacts {step} {task} {last} {active} outputs={outputs.filter(([name]) => there[name]).map(([name]) => [name, there[name]])} />
+
+	{#if mark}
+		<AgentChanged
+			name={mark.author}
+			time={mark.time}
+			text={mark.words.text}
+			title={mark.words.title}
+			kind="step"
+			side={mark.side}
+			back={() => takeBackStep(step.id)}
+			refused={agentWrites.refused[step.id] ?? null}
+			seen={() => seenStep(step.id)}
+			away={() => title?.focus()}
+		/>
+	{/if}
+
 	{#if task}
 		<Section name="inputs" title="Inputs" summary={counts ? `${counts.final ? '' : '≈ '}${counts.primary} ${counts.primary === 1 ? 'job' : 'jobs'}` : ''}>
 			<!-- The primary argument first: it says how many jobs the step has. -->
@@ -190,6 +284,12 @@
 								title="Not final: a step that this one selects from has not run, so the count can change.">≈</span
 							>{/if}<b>{counts?.primary ?? '…'}</b> {counts?.primary === 1 ? 'job' : 'jobs'}</button
 					>
+					{#if primarySeconds !== null}<span
+							class="muted time"
+							data-testid="primary-time"
+							data-seconds={Math.round(primarySeconds)}
+							title={STEP_RUNS.timeTitle}>{roughly(primarySeconds)}</span
+						>{/if}
 				</div>
 				<Where holder={step.primary} advanced />
 			</div>
@@ -322,13 +422,13 @@
 						: 'The first input of the next run: no job that ran matches the workflow as it is now.'}
 				>
 					<span class="muted">{example.ran ? BINDING.example : BINDING.firstInput}</span>
-					<button class="node" onclick={() => select({ node: nodeKey(example.primary) }, { link: true })}
+					<button class="node" onclick={() => select({ node: nodeKey(example.primary), step: step.id }, { link: true })}
 						><NodeIcon type={task.primary.accepts.type} />{refText(example.primary)}</button
 					>
 					{#each example.secondary as one}
 						{#each one.refs as ref}
 							<span class="muted">+</span>
-							<button class="node" title={one.name} onclick={() => select({ node: nodeKey(ref) }, { link: true })}
+							<button class="node" title={one.name} onclick={() => select({ node: nodeKey(ref), step: step.id }, { link: true })}
 								><NodeIcon type={task.secondary?.[one.name]?.accepts?.type} />{refText(ref, example.primary.path)}</button
 							>
 						{/each}
@@ -342,7 +442,7 @@
 					<button
 						class="link mono"
 						title={STEP.showNode}
-						onclick={() => select({ node: nodeKey(reason.primary) }, { link: true })}
+						onclick={() => select({ node: nodeKey(reason.primary), step: step.id }, { link: true })}
 						>{reason.primary.path}{reason.primary.id ? ` · ${reason.primary.id}` : ''}</button
 					>{reason.count > 1 ? ', …' : ''}
 				</div>
@@ -352,9 +452,9 @@
 		<div class="task card" data-testid="task-card">
 			<div class="row">
 				<b class="task-name">{task.name}</b>
+				{#if about}<About text={about} label={STEP_RUNS.about(task.name)} name={task.name} />{/if}
 				<span class="muted small">{step.task.package} {step.task.version}</span>
 			</div>
-			{#if about}<div class="text-secondary small">{about}</div>{/if}
 			<Section name="docs" title="Docs" summary="what the task package says" folded>
 				<TaskDoc {task} reference={step.task} link />
 			</Section>
@@ -387,17 +487,29 @@
 						<span class="num">· {there[name] || 0}</span>{#if coming[name]}<span class="more" title={STATES.new.title}> · +{coming[name]} next run</span
 						>{/if}{#if again[name]}<span class="again" title={STATES.rerun.title}> · {again[name]} {STATES.rerun.word}</span>{/if}</button
 					>
-					{#if output.promise === 'exact' && output.path}
-						<span
-							class="mono muted path"
-							title="The path of the node of each job, inside the {output.in || 'node'} of the job. A part in braces reads a parameter or the name of an input: {'{unit.name}'}, {'{label_name}'}."
-							>{output.path}</span
-						>
-					{:else if output.promise === 'exact'}
-						<span class="muted small path">{STEP.perJob}</span>
-					{:else}
-						<span class="muted small path">{STEP.maybe}</span>
-					{/if}
+					<span class="row path-cell">
+						{#if output.promise === 'exact' && output.path}
+							<span
+								class="mono muted path"
+								title="The path of the node of each job, inside the {output.in || 'node'} of the job. A part in braces reads a parameter or the name of an input: {'{unit.name}'}, {'{label_name}'}."
+								>{output.path}</span
+							>
+						{:else if output.promise === 'exact'}
+							<span class="muted small path">{STEP.perJob}</span>
+						{:else}
+							<span class="muted small path">{STEP.maybe}</span>
+						{/if}
+						{#if agentRuns[name]}
+							{@const run = agentRuns[name]}
+							<span class="grow"></span>
+							<span class="by" data-testid="output-agent" data-output={name} data-run={run.run}
+								><AgentMark name={run.author.name} /><span class="muted">·</span><LinkButton
+									title={AGENT_CHANGED.runTitle(run.author.name, run.number)}
+									onclick={() => openRun(run.run, { link: true })}>{AGENT_CHANGED.run(run.number)}</LinkButton
+								></span
+							>
+						{/if}
+					</span>
 				{/each}
 			</div>
 			{#if task.other_outputs}
@@ -416,6 +528,10 @@
 				/>{INTERMEDIATE_TOGGLE.label}</label
 			>
 		</Section>
+
+		<Section name="example" title={STEP_RUNS.example} folded>
+			<ExampleOutput {step} outputs={outputs.map(([name]) => name)} near={example?.primary?.path ?? null} names={Object.keys(runNotes)} />
+		</Section>
 	{:else}
 		<div class="notice">
 			No registered manifest has the task {step.task.package}
@@ -432,8 +548,14 @@
 		flex-direction: column;
 		gap: 10px;
 	}
+	/* The head of a step in its colour: the band of its card, and a line of the colour
+	   under it (board U2-B). */
 	.head {
 		gap: 8px;
+		padding: 8px 10px;
+		border-radius: var(--radius) var(--radius) 0 0;
+		background: color-mix(in srgb, var(--step) var(--step-band), var(--card));
+		border-bottom: 2px solid var(--step);
 	}
 	.step.temporary .head {
 		border-left: 3px solid var(--temp);
@@ -501,6 +623,10 @@
 	.jobs b {
 		font-variant-numeric: tabular-nums;
 	}
+	.time {
+		font-variant-numeric: tabular-nums;
+		white-space: nowrap;
+	}
 	.auto {
 		color: var(--ink-2);
 	}
@@ -558,16 +684,25 @@
 		color: var(--ink-2);
 	}
 	.more {
-		color: var(--state-new);
-		font-weight: var(--weight-medium);
+		color: var(--ink);
+		font-weight: var(--weight-bold);
 	}
 	.again {
-		color: var(--state-rerun);
-		font-weight: var(--weight-medium);
+		color: var(--ink);
+		font-weight: var(--weight-bold);
 	}
 	.path {
 		min-width: 0;
 		overflow-wrap: anywhere;
+	}
+	.path-cell {
+		min-width: 0;
+	}
+	.by {
+		flex: none;
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
 	}
 	.toggle {
 		color: var(--ink-2);
@@ -576,11 +711,15 @@
 		border: none;
 		background: none;
 		padding: 0;
-		color: var(--accent);
+		color: var(--ink);
+		font-weight: var(--weight-bold);
+		text-decoration: underline;
+		text-decoration-color: var(--underline);
+		text-underline-offset: 3px;
 		cursor: pointer;
 	}
 	.link:hover {
-		text-decoration: underline;
+		text-decoration-color: var(--ink);
 	}
 	.notice .link {
 		color: inherit;

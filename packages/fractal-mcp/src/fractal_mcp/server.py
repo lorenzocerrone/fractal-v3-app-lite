@@ -23,7 +23,9 @@ workflow. In short: describe_dataset, then list_tasks and describe_task; get_wor
 gives the workflow and its revision; preview a draft after each change, and read its
 reasons; set_workflow with the revision you read; save_version before an experiment, and
 restore_version to undo it; ask_to_compare when only the person can tell which
-result is better; never start a run that the person did not ask for."""
+result is better; never start a run that the person did not ask for. When the person
+set "Hands off" on a project, a write, a restore and a run are refused with the reason:
+stop, and tell the person."""
 
 Dataset = Annotated[str, Field(description="The name of the dataset (of the project).")]
 
@@ -52,7 +54,8 @@ def create_server(app: App | None = None) -> MCPServer:
     ) -> dict[str, Any]:
         """The dataset: how many nodes of each type, the plate (rows, columns, wells,
         images per well), the names of its labels and tables, what each step made, and
-        the workflow in numbers. With no dataset: the projects of the app."""
+        the workflow in numbers, and "hands_off" when the person asked that you do not
+        write the workflow or start a run. With no dataset: the projects of the app."""
         return tools.describe_dataset(the_app, dataset)
 
     @tool
@@ -94,7 +97,8 @@ def create_server(app: App | None = None) -> MCPServer:
         """Store the whole workflow. Refused, and nothing stored, when someone else
         wrote it since the revision: read it again, and make the change on it. The
         answer holds the new revision, and the check of the workflow. Preview the
-        draft before: a write changes what the next run does."""
+        draft before: a write changes what the next run does. Refused while the person
+        set "Hands off": stop, and tell the person."""
         return tools.set_workflow(the_app, dataset, workflow, revision)
 
     @tool
@@ -115,7 +119,8 @@ def create_server(app: App | None = None) -> MCPServer:
     def run(dataset: Dataset) -> dict[str, Any]:
         """Start a run of the stored workflow, on the whole dataset. Only when the
         person asked for it. A run of a part is a workflow with a "where" on the
-        primary argument of its steps: there is no run of a part."""
+        primary argument of its steps: there is no run of a part. Refused while the
+        person set "Hands off": stop, and tell the person."""
         return tools.run(the_app, dataset)
 
     @tool
@@ -163,7 +168,8 @@ def create_server(app: App | None = None) -> MCPServer:
     ) -> dict[str, Any]:
         """Write the workflow of a version back. A restore is a write: it needs the
         revision you read, it is refused when someone wrote the workflow since, and it
-        changes what the next run does. Preview after it."""
+        changes what the next run does. Preview after it. Refused while the person set
+        "Hands off": stop, and tell the person."""
         return tools.restore_version(the_app, dataset, version, revision)
 
     @tool

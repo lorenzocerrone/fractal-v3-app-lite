@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Accents in the workspace</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0;font:13.5px/1.45 system-ui,-apple-system,'Segoe UI',sans-serif;color:#1d2432;background:#f4f7fb}
+h1,h2,p{margin:0}
+button{font:inherit}
+</style>
+</helmet>
+<div style="width: 1480px; height: 1090px; box-sizing: border-box; padding: 28px 32px; display: flex; flex-direction: column; gap: 18px">
+<div style="display: flex; flex-direction: column; gap: 4px">
+<h1 style="font-size: 20px">Accents</h1>
+<p style="color: #5c6471">The same part of the workspace, three ways: the top bar, the steps, a step in the centre, the dataset.</p>
+</div>
+<sc-for list="{{variants}}" as="v" hint-placeholder-count="3">
+<section style="display: flex; flex-direction: column; gap: 8px">
+<div style="display: flex; align-items: baseline; gap: 12px">
+<h2 style="font-size: 14.5px">{{v.title}}</h2>
+<p style="color: #5c6471; font-size: 12.5px">{{v.note}}</p>
+</div>
+<div style="border: 1px solid #dde1e9; border-radius: 10px; overflow: hidden; background: #f4f7fb">
+<div style="display: flex; align-items: center; gap: 14px; height: 46px; padding: 0 16px; background: #fff; border-bottom: 1px solid #dde1e9">
+<strong style="font-size: 15px">Fractal</strong>
+<span style="color: #5c6471">Screen of March</span>
+<span style="{{v.tabOn}}">Workflow</span>
+<span style="padding: 12px 2px; color: #5c6471">Tasks</span>
+<span style="flex: 1"></span>
+<span style="{{v.agent}}">Claude · 3 changes</span>
+<button style="{{v.run}}">Run · 8 jobs</button>
+</div>
+<div style="display: grid; grid-template-columns: 290px minmax(0, 1fr) 300px; gap: 12px; padding: 12px">
+<div style="display: flex; flex-direction: column; gap: 6px">
+<sc-for list="{{v.steps}}" as="s" hint-placeholder-count="3">
+<div style="{{s.card}}">
+<span style="{{s.square}}"></span>
+<strong style="flex: 1">{{s.name}}</strong>
+<span style="{{s.chip}}">{{s.count}}</span>
+</div>
+</sc-for>
+<div style="color: #5c6471; font-size: 12px; padding: 4px 2px">3 steps · runs next · 1</div>
+</div>
+<div style="background: #fff; border: 1px solid #dde1e9; border-radius: 8px; overflow: hidden; display: flex; flex-direction: column">
+<div style="{{v.head}}">
+<span style="flex: none; width: 12px; height: 12px; border-radius: 3px; background: #c2858c"></span>
+<strong style="font-size: 15px; flex: 1">Measure</strong>
+<span style="{{v.next}}">Runs next</span>
+</div>
+<div style="display: flex; gap: 1px; background: #dde1e9; border-bottom: 1px solid #dde1e9">
+<sc-for list="{{v.facts}}" as="f" hint-placeholder-count="4">
+<div style="flex: 1; background: #fff; padding: 8px 14px; display: flex; flex-direction: column; gap: 2px">
+<span style="font-size: 11px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: #5c6471">{{f.label}}</span>
+<span style="{{f.value}}">{{f.text}}</span>
+</div>
+</sc-for>
+</div>
+<div style="display: flex; align-items: center; gap: 12px; padding: 12px 16px">
+<span style="width: 150px; color: #5c6471">Minimum area</span>
+<span style="border: 1px solid #c9ced7; border-radius: 6px; padding: 4px 10px; width: 110px">1200</span>
+<span style="{{v.changed}}">changed</span>
+<span style="color: #5c6471; font-size: 12.5px">Run 13 used 900</span>
+</div>
+</div>
+<div style="background: #fff; border: 1px solid #dde1e9; border-radius: 8px; padding: 8px; display: flex; flex-direction: column">
+<sc-for list="{{v.rows}}" as="r" hint-placeholder-count="5">
+<div style="{{r.row}}">
+<span style="{{r.pad}}"></span>
+<span style="{{r.icon}}"></span>
+<span style="flex: 1; font-family: ui-monospace, Menlo, monospace; font-size: 12.5px">{{r.name}}</span>
+<span style="{{r.state}}">{{r.word}}</span>
+</div>
+</sc-for>
+<div style="color: #5c6471; font-size: 12px; padding: 6px 4px 0">110 nodes · made again · 4</div>
+</div>
+</div>
+</div>
+</section>
+</sc-for>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1480,"height":1090}}'>
+class Component extends DCLogic {
+renderVals() {
+const hex = (colour, alpha) => colour + Math.round(alpha * 255).toString(16).padStart(2, '0');
+const steps = [
+  { name: 'Convert', colour: '#b29362', mixed: '#a79b88', count: '4 exist', state: 'ok' },
+  { name: 'Segment nuclei', colour: '#7ba57c', mixed: '#8ba495', count: '4 exist', state: 'ok' },
+  { name: 'Measure', colour: '#c2858c', mixed: '#af949d', count: '4 to run', state: 'next' }
+];
+const nodes = [['A / 1 / 0', 0, 0, 'exists'], ['labels/nuclei', 1, 1, 'exists'], ['tables/nuclei', 1, 2, 'made again'], ['A / 2 / 0', 0, 0, 'exists'], ['labels/nuclei', 1, 1, 'exists'], ['tables/nuclei', 1, 2, 'made again']];
+const make = (o) => ({
+  title: o.title, note: o.note,
+  tabOn: `padding: 12px 2px; font-weight: 700; border-bottom: 2px solid ${o.tab}`,
+  agent: `padding: 3px 10px; border-radius: 999px; font-size: 12.5px; font-weight: 600; color: ${o.agentInk}; background: ${o.agentFill}`,
+  run: `border: 1px solid ${o.main}; background: ${o.main}; color: #fff; font-weight: 700; padding: 6px 16px; border-radius: 8px`,
+  head: `display: flex; align-items: center; gap: 10px; padding: 11px 16px; background: ${o.strong ? hex('#c2858c', 0.14) : '#fff'}; border-bottom: ${o.strong ? '2px solid #c2858c' : '1px solid #dde1e9'}`,
+  next: `padding: 2px 10px; border-radius: 999px; font-size: 12.5px; font-weight: 600; color: ${o.nextInk}; background: ${o.nextFill}`,
+  changed: `padding: 1px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; color: ${o.nextInk}; background: ${o.nextFill}`,
+  facts: [['Last run', 'Run 13 · done', '#2a7347'], ['Next run', '4 jobs', o.strong ? o.petrolInk : '#1d2432'], ['Inputs', '4 labels', '#1d2432'], ['Outputs', '4 tables', '#1d2432']]
+    .map(([label, text, colour]) => ({ label, text, value: `font-weight: 600; color: ${colour}` })),
+  steps: steps.map((s) => ({
+    name: s.name, count: s.count,
+    card: `display: flex; align-items: center; gap: 9px; padding: 9px 11px; border-radius: 8px; border: ${s.state === 'next' ? '1.5px solid #1d2432' : '1px solid #dde1e9'}; background: ${hex(s.colour, o.band)}; border-bottom-color: ${s.state === 'next' ? '#1d2432' : hex(s.colour, o.band * 2.6)}`,
+    square: `flex: none; width: ${o.strong ? 13 : 11}px; height: ${o.strong ? 13 : 11}px; border-radius: 3px; background: ${s.colour}`,
+    chip: s.state === 'next'
+      ? `padding: 1px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; color: ${o.nextInk}; background: ${o.nextFill}`
+      : `font-size: 12px; font-weight: 600; color: ${o.strong ? '#2a7347' : '#5c6471'}`
+  })),
+  rows: nodes.map(([name, depth, by, word]) => {
+    const s = steps[by];
+    const again = word === 'made again';
+    return {
+      name, word,
+      row: `display: flex; align-items: center; height: 27px; padding: 0 6px; border-radius: 4px`,
+      pad: `flex: none; width: ${depth * 16}px`,
+      icon: `flex: none; width: 10px; height: 10px; margin-right: 8px; border-radius: ${by === 2 ? '2px' : '50%'}; background: ${o.strong ? s.colour : s.mixed}`,
+      state: `font-size: 12px; font-weight: 600; color: ${again ? o.nextInk : '#2a7347'}; background: ${again ? o.nextFill : 'transparent'}; padding: 0 7px; border-radius: 999px`
+    };
+  })
+});
+return { variants: [
+  make({ title: 'Today', note: 'The soft petrol, bands at 9%, white heads.', main: '#5b9ba2', tab: '#1d2432', band: 0.09, strong: false, nextInk: '#1d2432', nextFill: '#eaf4f5', petrolInk: '#1d2432', agentInk: '#5d4ea3', agentFill: '#f3f1ff' }),
+  make({ title: 'A · A deeper petrol, and the steps say more', note: 'Petrol #2c7f89 for the main action, the active tab and "runs next"; bands at 16%; the head of a step in its colour; green words for what exists.', main: '#2c7f89', tab: '#2c7f89', band: 0.16, strong: true, nextInk: '#fff', nextFill: '#2c7f89', petrolInk: '#1f6570', agentInk: '#fff', agentFill: '#7a69b9' }),
+  make({ title: 'B · As A, with one warm accent', note: 'The main action alone is a warm coral #c04e33; petrol stays for "runs next".', main: '#c04e33', tab: '#1d2432', band: 0.16, strong: true, nextInk: '#fff', nextFill: '#2c7f89', petrolInk: '#1f6570', agentInk: '#fff', agentFill: '#7a69b9' })
+] };
+}
+}
+</script>
+</body>
+</html>

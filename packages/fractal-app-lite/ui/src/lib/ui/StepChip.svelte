@@ -13,24 +13,25 @@
 </span>
 
 <style>
+	/* The square of the step on its band: the colour at --step-band on white. */
 	.step-chip {
 		display: inline-flex;
 		align-items: center;
-		gap: 4px;
+		gap: 5px;
 		max-width: 100%;
 		border-radius: var(--radius-sm);
-		padding: 0 6px 0 4px;
+		padding: 0 6px 0 5px;
 		font-size: var(--text-xs);
 		line-height: 16px;
-		color: var(--ink-2);
-		background: color-mix(in srgb, var(--step) 12%, var(--card));
+		color: var(--ink);
+		background: color-mix(in srgb, var(--step) var(--step-band), var(--card));
 		white-space: nowrap;
 		overflow: hidden;
 		text-overflow: ellipsis;
 	}
 	.swatch {
-		width: 3px;
-		height: 10px;
+		width: 8px;
+		height: 8px;
 		border-radius: 2px;
 		background: var(--step);
 		flex: none;

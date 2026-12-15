@@ -401,6 +401,66 @@ def test_a_comparison_that_the_app_refuses_says_why(app, trials):
         tools.wait_for_choice(app, trials, "c9", wait=0)
 
 
+# "Hands off" --------------------------------------------------------------------------
+
+
+def test_hands_off_refuses_a_write_a_restore_and_a_run_with_the_reason(server, app, trials):
+    """The person sets "Hands off" in the page: the tools that change are refused with
+    the text of the app as it is; the others work."""
+    read = tools.get_workflow(app, trials)
+    before = tools.save_version(app, trials, "before")["version"]["id"]
+    headers = {"x-fractal-token": app.token()}
+    path = f"/api/datasets/{trials}/hands-off"
+    assert server.put(path, json={"on": True}, headers=headers).json() == {"hands_off": True}
+    # The agent cannot set it off.
+    with pytest.raises(AppError, match="a person's"):
+        app.send("PUT", path, {"on": False})
+    assert tools.describe_dataset(app, trials)["hands_off"] is True
+    assert [one["hands_off"] for one in tools.describe_dataset(app)["projects"]] == [True]
+
+    # The text of the app, as it is: the same as a request of an agent gets.
+    def reason(method: str, url: str, body=None) -> str:
+        sent = {**headers, "x-fractal-author": "Claude"}
+        answer = server.request(method, url, json=body, headers=sent)
+        assert answer.status_code == 409
+        return answer.json()["detail"]
+
+    workflow = f"/api/datasets/{trials}/workflow"
+    with pytest.raises(AppError) as written:
+        tools.set_workflow(app, trials, read["workflow"], read["revision"])
+    assert str(written.value) == reason("PUT", workflow, read["workflow"])
+    assert '"Hands off"' in str(written.value) and "tell the person" in str(written.value)
+    with pytest.raises(AppError) as restored:
+        tools.restore_version(app, trials, before, read["revision"])
+    assert str(restored.value) == str(written.value)
+    with pytest.raises(AppError) as started:
+        tools.run(app, trials)
+    assert str(started.value) == reason("POST", f"/api/datasets/{trials}/runs")
+    assert "start a run" in str(started.value)
+    assert tools.get_workflow(app, trials)["revision"] == read["revision"]
+    assert tools.run_status(app, dataset=trials)["number"] == 1  # the run of the fixture
+
+    # Reads, previews, a version and a comparison still work.
+    assert tools.preview(app, trials)["totals"]["jobs"] == 0
+    assert tools.save_version(app, trials, "a draft")["version"]["id"] == "v2"
+    assert tools.list_versions(app, trials)["versions"][0]["name"] == "a draft"
+    asked = tools.ask_to_compare(app, trials, "Which one?", IMAGE, NUCLEI, TRIAL)
+    assert tools.wait_for_choice(app, trials, asked["comparison"], wait=0)["state"] == "open"
+
+    # Through the server of the tools: a tool error with the same text.
+    async def story():
+        async with Client(create_server(app)) as client:
+            return await client.call_tool("run", {"dataset": trials})
+
+    refused = asyncio.run(story())
+    assert refused.is_error
+    assert refused.content[0].text == f"Error executing tool run: {started.value}"
+
+    # Off again: the agent writes.
+    server.put(path, json={"on": False}, headers=headers)
+    assert tools.set_workflow(app, trials, read["workflow"], read["revision"])["stored"]
+
+
 class Clock:
     """The clock of the tools in these tests: a sleep moves it and takes no time, so
     the requests of a wait do not depend on how fast the machine is."""

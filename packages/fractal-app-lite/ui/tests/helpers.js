@@ -133,23 +133,32 @@ export async function openProject(page, name) {
 }
 
 // The workspace of a project holds the workflow, the dataset and the runs in one
-// page. The runs are in a drawer that folds.
-async function drawer(page, open) {
-	const now = (await page.getByTestId('drawer').getAttribute('data-open')) === 'true';
-	if (now !== open) await page.getByTestId('drawer-toggle').click();
-	await expect(page.getByTestId('drawer')).toHaveAttribute('data-open', String(open));
+// page. The centre shows one thing at a time; the status line of the runs is at the
+// bottom, always on the page.
+
+/**
+ * Show a part of the workspace in the centre: 'workflow' and 'plan' the workflow
+ * with the plan of the next run; 'run' and 'log' the run of the page with its jobs
+ * and the log of its job (the run of the status line, when the centre shows no run);
+ * 'history' every run. A test says what it wants to see, and this helper knows where
+ * the page has it.
+ */
+export async function show(page, kind) {
+	const centre = page.getByTestId('centre');
+	if (kind === 'workflow' || kind === 'plan') {
+		await openWorkflow(page);
+		return;
+	}
+	if (kind === 'history') {
+		await page.getByTestId('status-history').click();
+		await expect(centre).toHaveAttribute('data-show', 'history');
+		return;
+	}
+	if ((await centre.getAttribute('data-show')) !== 'run') await page.getByTestId('status-run').click();
+	await expect(centre).toHaveAttribute('data-show', 'run');
 }
 
-/** A tab of the runs: 'plan', 'run', 'log' or 'history'. The drawer opens on it. */
-export async function drawerTab(page, name) {
-	await page.getByTestId(`tab-${name}`).click();
-	await expect(page.getByTestId('drawer')).toHaveAttribute('data-open', 'true');
-	await expect(page.getByTestId('drawer')).toHaveAttribute('data-tab', name);
-}
-
-export const showWorkflow = (page) => drawer(page, false);
 export const showDataset = (page) => expect(page.getByTestId('dataset')).toBeVisible();
-export const showRuns = (page) => drawer(page, true);
 export const showTasks = (page) => page.goto('/tasks');
 
 /** No field holds the keyboard: the next key is for the page, as after a click beside the fields. */
@@ -220,3 +229,11 @@ export const expectLens = (page, kind) => expect(page.getByTestId('lens')).toHav
 
 /** The view of the dataset pane: 'tree' or 'plate'. */
 export const datasetView = (page, view) => page.getByTestId('dataset-view').locator(`[data-value="${view}"]`).click();
+
+/** The workflow in the centre, by the title of the outline: its strip of facts, its
+ * graph and the plan of the next run. */
+export async function openWorkflow(page) {
+	await page.getByTestId('outline-workflow').click();
+	await expect(page.getByTestId('centre')).toHaveAttribute('data-show', 'workflow');
+	return page.getByTestId('workflow-view');
+}

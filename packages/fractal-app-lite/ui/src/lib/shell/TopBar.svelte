@@ -1,5 +1,6 @@
 <script>
-	// The bar of every page: the places of the application, and the project on the page.
+	// The bar of every page: the places of the application, and the project on the page,
+	// with the button of an agent that did something in it.
 	import { page as route } from '$app/state';
 	import { catalog } from '$lib/stores/catalog.svelte.js';
 	import { page } from '$lib/stores/page.svelte.js';
@@ -7,6 +8,7 @@
 	import EditProject from '$lib/projects/EditProject.svelte';
 	import RunButton from '$lib/run/RunButton.svelte';
 	import Activity from './Activity.svelte';
+	import AgentButton from '../agent/AgentButton.svelte';
 	import { BAR } from '../words.js';
 
 	const at = (place) => route.url.pathname === place || route.url.pathname.startsWith(`${place}/`);
@@ -18,13 +20,17 @@
 </script>
 
 <header class="bar">
-	<a class="brand" href="/projects">Fractal <span class="muted">v3 lite</span></a>
+	<!-- The logo of Fractal is the file of fractal-web (`src/lib/assets/fractal-logo-small.png`). -->
+	<a class="brand" href="/projects"
+		><img src="/fractal-logo-small.png" alt="" width="23" height="30" /><span class="word">Fractal</span>
+		<span class="version">v3 lite</span></a
+	>
 	<nav class="row">
-		<a class="tab" class:on={at('/projects')} href="/projects">Projects</a>
-		<a class="tab" class:on={at('/tasks')} href="/tasks">Tasks</a>
+		<a class="tab" class:on={at('/projects')} aria-current={at('/projects') ? 'page' : undefined} href="/projects">Projects</a>
+		<a class="tab" class:on={at('/tasks')} aria-current={at('/tasks') ? 'page' : undefined} href="/tasks">Tasks</a>
 	</nav>
 	{#if page.name}
-		<span class="muted">▸</span>
+		<span class="crumb" aria-hidden="true">›</span>
 		<button class="project" title={BAR.projectTitle} disabled={!record} onclick={() => (editing = true)}>
 			{#if title !== page.name}<span class="name" data-testid="project-title">{title}</span>{/if}
 			<span class={title !== page.name ? 'mono muted' : 'name'} data-testid="project-name">{page.name}</span>
@@ -40,6 +46,7 @@
 		{/if}
 	{/if}
 	<span class="grow"></span>
+	<AgentButton />
 	<Activity />
 	{#if page.name && flow.draft}
 		{#if page.busy}<span class="chip accent" data-testid="busy">{page.busy}…</span>{/if}
@@ -54,49 +61,83 @@
 	.bar {
 		display: flex;
 		align-items: center;
-		gap: 10px;
-		padding: 0 16px;
-		height: 42px;
+		gap: 12px;
+		padding: 0 20px;
+		height: 52px;
 		flex: none;
 		background: var(--card);
 		border-bottom: 1px solid var(--line);
+	}
+	/* In a narrow window the name of the project and the button of an agent give
+	   way; the places of the application stay whole while there is room for them,
+	   and under 800 px they wrap, so that the Run button stays whole. */
+	@media (min-width: 800px) {
+		.brand,
+		nav {
+			flex: none;
+		}
+	}
+	/* Under 800 px the places come closer, so that the bar holds in the fonts of
+	   another system too, which are wider. */
+	@media (max-width: 799px) {
+		.bar {
+			gap: 6px;
+			padding: 0 12px;
+		}
 	}
 	.history {
 		display: flex;
 		gap: 0;
 	}
 	.history button {
-		padding: 2px 6px;
-		font-size: 15px;
+		padding: 2px 5px;
+		font-size: 16px;
 		line-height: 1;
 	}
 	.brand {
-		font-size: var(--text-lg);
-		font-weight: var(--weight-bold);
+		display: flex;
+		align-items: center;
+		gap: 9px;
 		color: var(--ink);
 		text-decoration: none;
-		margin-right: 6px;
+		margin-right: 8px;
+	}
+	.brand img {
+		display: block;
+		height: 30px;
+		width: auto;
+	}
+	.word {
+		font-size: 17px;
+		font-weight: var(--weight-title);
+		letter-spacing: -0.01em;
+	}
+	.version {
+		font-size: var(--text-xs);
+		font-weight: var(--weight-normal);
+		color: var(--muted);
 	}
 	nav {
-		gap: 2px;
+		gap: 12px;
 	}
+	/* The places: soft links; the place of the page is dark. */
 	.tab {
-		padding: 4px 10px;
-		border-radius: 6px;
 		color: var(--muted);
-		text-decoration: none;
+		font-weight: var(--weight-medium);
 	}
 	.tab:hover {
 		color: var(--ink);
 	}
 	.tab.on {
-		background: var(--accent-soft);
-		color: var(--accent);
+		color: var(--ink);
 		font-weight: var(--weight-bold);
+	}
+	.crumb {
+		color: var(--edge);
 	}
 	.name {
 		font-size: var(--text-lg);
-		font-weight: var(--weight-bold);
+		font-weight: var(--weight-title);
 	}
 	.project {
 		display: flex;
@@ -108,6 +149,9 @@
 		max-width: 46vw;
 		overflow: hidden;
 		white-space: nowrap;
+	}
+	.project:hover:not(:disabled) {
+		border-color: var(--edge);
 	}
 	.project:disabled {
 		opacity: 1;

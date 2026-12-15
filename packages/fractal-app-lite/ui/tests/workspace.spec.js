@@ -63,13 +63,13 @@ test('one page for a project: the selection in the address, and a run button tha
 	// A run opens the runs, and the page follows it to its end. The page stays as high
 	// as the window: the tree of the dataset scrolls in its pane.
 	await runButton(page).click();
-	await expect(page.getByTestId('drawer')).toHaveAttribute('data-open', 'true');
+	await expect(page.getByTestId('centre')).toHaveAttribute('data-show', 'run');
 	await expect(page.getByTestId('run-state')).toHaveAttribute('data-state', 'complete');
 	await expectRun(page, 'nothing');
 	await expect(runButton(page)).toBeDisabled();
 	await expectCount(outlineRow(page, 'Measure'), 'exists', 8);
 	await expect(page.getByTestId('run-status')).toBeInViewport();
-	await expect(page.getByTestId('node-detail')).toBeInViewport();
+	await expect(tree(page)).toBeInViewport();
 
 	// A node of the tree goes in the address too.
 	await tree(page).locator('.node', { hasText: 'nuclei' }).first().click();
@@ -77,7 +77,7 @@ test('one page for a project: the selection in the address, and a run button tha
 	await expect(page.getByTestId('node-detail')).toContainText('nuclei');
 	await page.reload();
 	await expect(page.getByTestId('node-detail')).toContainText('nuclei');
-	await expect(editorOf(page, 'Segment nuclei')).toBeVisible();
+	await expect(page.getByTestId('centre')).toHaveAttribute('data-show', 'node');
 
 	// A workflow without its last step no longer requires the tables of the wells. The
 	// button says that the run deletes them, the tree marks them, and the run asks

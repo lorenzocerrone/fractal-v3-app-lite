@@ -1,7 +1,7 @@
 <script>
 	// One of the two viewers of a comparison: the image, with the label of one side
 	// over it. vizarr is a React component of `@biongff/vizarr`: it loads here, on
-	// the page of a comparison, and in the window of the viewer, and in no other page.
+	// a comparison in the centre, and in the window of the viewer, and nowhere else.
 	//
 	// `side`: the key of the side (`a`, `b`). `source`: the address of the image on
 	// the server of the files, and `files` the address of the dataset there. `label`:

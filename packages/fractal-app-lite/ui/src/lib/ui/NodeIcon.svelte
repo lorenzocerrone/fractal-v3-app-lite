@@ -1,11 +1,12 @@
 <script>
 	// The icon of a type of node (plate, well, image, label, table, and a diamond for
-	// any other), in the colour of the type: the same in the tree, the graph and the
-	// editor. A `ghost` is a node that does not exist yet: a dashed line. `title`
-	// names it for a person; with no title the icon is only decoration.
+	// any other): the same in the tree, the graph and the editor. Its colour is the
+	// one of the step that made the node (`colour`, from `steps.js`), and the grey of
+	// a scan where no step did. A `ghost` is a node that does not exist yet: a dashed
+	// line. `title` names it for a person; with no title the icon is only decoration.
 	import { iconOf, iconType } from './icons.js';
 
-	let { type, size = 14, ghost = false, title = undefined, ...rest } = $props();
+	let { type, size = 14, ghost = false, colour = undefined, title = undefined, ...rest } = $props();
 
 	const shown = $derived(iconType(type));
 </script>
@@ -17,6 +18,7 @@
 	height={size}
 	viewBox="0 0 16 16"
 	data-type={type}
+	style:color={colour}
 	role={title ? 'img' : undefined}
 	aria-hidden={title ? undefined : 'true'}
 	aria-label={title}
@@ -31,7 +33,7 @@
 <style>
 	.node-icon {
 		flex: none;
-		color: var(--type-other);
+		color: var(--offer);
 		vertical-align: -2px;
 	}
 	.node-icon :global(*) {
@@ -50,23 +52,5 @@
 	}
 	.ghost :global(.fill) {
 		opacity: 0.4;
-	}
-	.plate {
-		color: var(--type-plate);
-	}
-	.well {
-		color: var(--type-well);
-	}
-	.image {
-		color: var(--type-image);
-	}
-	.label {
-		color: var(--type-label);
-	}
-	.table {
-		color: var(--type-table);
-	}
-	.collection {
-		color: var(--type-collection);
 	}
 </style>

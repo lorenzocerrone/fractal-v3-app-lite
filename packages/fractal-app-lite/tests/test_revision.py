@@ -22,7 +22,17 @@ PERSON = {"kind": "person"}
 CLAUDE = {"kind": "agent", "name": "Claude"}
 AS_CLAUDE = {"x-fractal-author": "Claude"}
 # Every message of the websocket holds every key: the three new ones never come alone.
-KEYS = {"busy", "resync", "refresh", "runs", "jobs", "workflow", "activity", "comparisons"}
+KEYS = {
+    "busy",
+    "hands_off",
+    "resync",
+    "refresh",
+    "runs",
+    "jobs",
+    "workflow",
+    "activity",
+    "comparisons",
+}
 
 
 class Runner:

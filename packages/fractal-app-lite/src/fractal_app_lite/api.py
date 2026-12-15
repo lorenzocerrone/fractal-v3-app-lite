@@ -1,8 +1,9 @@
 """The HTTP API of the application, and the UI as static files, on one port.
 
 The routes are the requests of docs/server.md. A refused request answers 422 with
-the reason as a text, and 409 when the reason is that the dataset is busy now. A
-body or a path that is not valid answers 422 too, before the application reads it.
+the reason as a text, and 409 when the reason is that the dataset is busy now, or
+that the person set "Hands off" on it. A body or a path that is not valid answers 422
+too, before the application reads it.
 
 Each request passes the guard first, see ``guard.py``: 403 for a request of another
 page, 401 for a change with no token.
@@ -10,7 +11,9 @@ page, 401 for a change with no token.
 The workflow of a dataset has a revision, which each answer of ``/workflow`` holds as
 its ``ETag``. A write with ``If-Match`` is refused with 409 when another request wrote
 the workflow since that revision. A request of an agent says its name in
-``X-Fractal-Author``, see ``authors.py``.
+``X-Fractal-Author``, see ``authors.py``. While the person set "Hands off" on a
+dataset, the writes of the workflow and the runs of an agent are refused, see
+``Application.set_hands_off``.
 
 A workflow has versions: the ones that a person or an agent saved under a name, and
 the copy that each run holds. To restore one is to write its workflow. A comparison
@@ -30,13 +33,14 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
+from fractal_engine.plan import StepJob
 from fractal_predictor import readable_names
 from fractal_spec.models.run.common import ScanRequest
-from pydantic import ValidationError
+from pydantic import StrictBool, ValidationError
 
 from fractal_app_lite import authors, demo
 from fractal_app_lite.application import Application, Busy, Refused, reasons_of
-from fractal_app_lite.errors import Stale
+from fractal_app_lite.errors import HandsOff, Stale
 from fractal_app_lite.guard import Guard, new_token
 from fractal_app_lite.requests import (
     ChoiceRequest,
@@ -67,6 +71,13 @@ CHOICE_EVERY = 0.2
 
 def _json(model, **options):
     return model.model_dump(mode="json", by_alias=True, **options)
+
+
+def _step_job(job: StepJob) -> dict:
+    """What the next run does with one primary node of a step: a node, its outcome,
+    and for ``blocked`` and ``refused`` the text of why."""
+    found = {"primary": {"path": job.primary.path, "id": job.primary.id}, "outcome": job.outcome}
+    return found | ({"text": job.text} if job.text is not None else {})
 
 
 def etag(revision: int | str) -> str:
@@ -115,7 +126,7 @@ def create_app(application: Application | None = None) -> FastAPI:
 
     @api.exception_handler(Refused)
     async def refused(_, error: Refused):
-        code = 409 if isinstance(error, Busy) else 422
+        code = 409 if isinstance(error, (Busy, HandsOff)) else 422
         return JSONResponse({"detail": str(error), "reasons": error.reasons}, status_code=code)
 
     @api.exception_handler(Stale)
@@ -162,12 +173,14 @@ def create_app(application: Application | None = None) -> FastAPI:
 
     def summary(record, counts: dict | None = None, registered: set | None = None) -> dict:
         """A dataset as the page lists it: its record, its project, the size of its
-        workflow and of its nodes, and its last run."""
+        workflow and of its nodes, its last run, and whether the person set "Hands
+        off" on it."""
         name = record.name
         runs = core.store.runs(name, limit=1)
         counts = core.store.node_counts(name) if counts is None else counts
         return _json(record) | {
             "busy": core.busy(name),
+            "hands_off": core.hands_off(name),
             "changes": core.events.last(name),
             "last_run": _run(runs[0], workflow=False) if runs else None,
             "project": _json(core.store.project(name)),
@@ -229,6 +242,13 @@ def create_app(application: Application | None = None) -> FastAPI:
         core.open_project(dataset)
         return summary(core.store.dataset(dataset))
 
+    @api.put("/api/datasets/{dataset}/hands-off")
+    def hands_off(dataset: str, request: Request, on: Annotated[StrictBool, Body(embed=True)]):
+        """Set "Hands off" on or off: the body is ``{"on": true}``. Only a person sets
+        it: the request of an agent is refused. The pages that follow the dataset hear
+        it in ``hands_off`` of the events."""
+        return {"hands_off": core.set_hands_off(dataset, on, author=author_of(request))}
+
     @api.get("/api/datasets/{dataset}/export")
     def export_project(dataset: str):
         """The project as a file, to keep or to start another project from."""
@@ -262,6 +282,35 @@ def create_app(application: Application | None = None) -> FastAPI:
             _json(record) | {"owner": owners.get((record.path, record.id))}
             for record in core.store.node_records(dataset)
         ]
+
+    @api.get("/api/datasets/{dataset}/nodes/runs")
+    def node_runs(dataset: str, path: str, id: str | None = None):
+        """The runs that made a node, the newest first, each with its jobs of the step
+        that made the node on the same primary node: see ``Store.node_runs``.
+        ``in_workflow`` says whether the workflow now has a step of the id ``step``:
+        when not, the step was renamed or removed after the run. It is None when
+        ``step`` is: a node that no step made. ``other_ids`` names
+        the runs that most likely ran the step under another id, which ``runs`` does
+        not hold."""
+        core.store.dataset(dataset)
+        found = core.store.node_runs(dataset, path, id)
+        steps = core.store.workflow(dataset).get("steps", [])
+        runs = [
+            one
+            | {
+                "author": authors.author(one["author"]),
+                "jobs": [_json(job, exclude={"to_apply"}) for job in one["jobs"]],
+            }
+            for one in found["runs"]
+        ]
+        in_workflow = any(
+            isinstance(step, dict) and step.get("id") == found["step"] for step in steps
+        )
+        return found | {
+            "node": {"path": path, "id": id or None},
+            "in_workflow": in_workflow if found["step"] is not None else None,
+            "runs": runs,
+        }
 
     @api.post("/api/datasets/{dataset}/view")
     def view(dataset: str, body: ViewRequest):
@@ -357,7 +406,11 @@ def create_app(application: Application | None = None) -> FastAPI:
     @api.post("/api/datasets/{dataset}/preview")
     def preview(dataset: str, request: Request, body: PreviewRequest | None = None):
         """The preview and the selection counts of the workflow, or of a draft that the
-        body holds. It changes nothing."""
+        body holds. With ``new``, what the next run does to the nodes and the reason
+        of each of its jobs, see ``Application.effect``; with ``reasons_of``, the
+        reason of the job that replaces one node; with ``jobs_of``, what the next run
+        does with each primary node of one step, see ``StepJob`` of the engine. It
+        changes nothing."""
         record = core.store.dataset(dataset)
         author = author_of(request)
         draft = body.workflow if body else None
@@ -375,6 +428,12 @@ def create_app(application: Application | None = None) -> FastAPI:
             task = definitions.get((step.task.package, step.task.name, step.task.version))
             readable[step.id] = readable_names(task) if task else []
         effect = core.effect(analysis, record.ome_zarr_version) if body and body.new else {}
+        if body and body.reasons_of is not None:
+            effect = effect | {"reasons_of": core.reasons_of_node(analysis, body.reasons_of)}
+        if body and body.jobs_of is not None:
+            effect = effect | {
+                "jobs_of": [_step_job(one) for one in analysis.jobs_of(body.jobs_of)]
+            }
         return effect | {
             "check": core.check(dataset, draft),
             "preview": _json(found),
@@ -493,11 +552,12 @@ def create_app(application: Application | None = None) -> FastAPI:
         return [_run(one, workflow=False) for one in found]
 
     @api.get("/api/runs/{run}")
-    def run(run: uuid.UUID):
+    def run(run: uuid.UUID, step: str | None = None):
+        """A run with its jobs; with ``step``, the jobs of that step only."""
         found = core.store.run(run)
         if found is None:
             raise HTTPException(404, f"no run {run}")
-        jobs = [_json(job, exclude={"to_apply"}) for job in core.store.job_records(run)]
+        jobs = [_json(job, exclude={"to_apply"}) for job in core.store.job_records(run, step)]
         return _run(found) | {"jobs": jobs}
 
     @api.post("/api/runs/{run}/stop")
@@ -562,6 +622,9 @@ def create_app(application: Application | None = None) -> FastAPI:
         """One message of the events of a dataset: the runs and the jobs that changed,
         as records, and ``refresh`` when the page reads everything again.
 
+        ``hands_off`` says, in each message, whether the person set "Hands off" on
+        the dataset: a change of it comes as a message of its own, with no refresh.
+
         Three more keys, each empty when nothing of it changed. ``workflow``: the
         last write of the workflow, as its revision, its author and its time, or
         None; with ``resync`` it is there too, since the page reads the workflow
@@ -570,9 +633,9 @@ def create_app(application: Application | None = None) -> FastAPI:
         comparisons that were opened."""
         runs = list(dict.fromkeys(event[1] for event in events if event[0] == "run"))
         jobs = list(dict.fromkeys(event[2] for event in events if event[0] == "job"))
-        # What an agent did and a new comparison come whole in the message: the page
-        # reads nothing again for them.
-        told = ("run", "job", "activity", "comparison")
+        # What an agent did, a new comparison and "Hands off" come whole in the
+        # message: the page reads nothing again for them.
+        told = ("run", "job", "activity", "comparison", "hands_off")
         refresh = missed or any(event[0] not in told for event in events)
         wrote = missed or any(event[0] == "workflow" for event in events)
         opened = [event[1] for event in events if event[0] == "comparison"]
@@ -582,6 +645,7 @@ def create_app(application: Application | None = None) -> FastAPI:
         found_jobs = [core.store.job(job) for job in jobs]
         return {
             "busy": busy,
+            "hands_off": core.hands_off(dataset),
             "resync": missed,
             "refresh": refresh,
             "runs": [_run(one, workflow=False) for one in found_runs if one is not None],

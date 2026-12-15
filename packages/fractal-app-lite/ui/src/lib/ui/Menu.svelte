@@ -126,7 +126,7 @@
 		flex-direction: column;
 		padding: 4px;
 		background: var(--card);
-		border: 1px solid var(--line);
+		border: 1px solid var(--edge);
 		border-radius: var(--radius-lg);
 		box-shadow: 0 6px 20px rgb(0 0 0 / 0.1);
 	}
@@ -149,7 +149,7 @@
 	}
 	[role='menuitem']:hover:not(:disabled),
 	[role='menuitem']:focus-visible {
-		background: var(--page);
+		background: var(--band);
 		outline: none;
 	}
 	[role='menuitem'].danger {

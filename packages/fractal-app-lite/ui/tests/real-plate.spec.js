@@ -9,7 +9,7 @@ import { test, expect } from '@playwright/test';
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { drawerTab, drawn, newProject, openProject, outlineRow, projectPath, runButton, showDataset, showRuns, showTasks } from './helpers.js';
+import { show, drawn, newProject, openProject, outlineRow, projectPath, runButton, showDataset, showTasks } from './helpers.js';
 
 const RAW = process.env.FRACTAL_REAL_DATA;
 const CONVERTER = { package: 'cellvoyager-converter', version: '0.1.0' };
@@ -84,21 +84,20 @@ test('a real plate from raw files to a table of measurements, in the page', asyn
 	await expect.poll(async () => (await (await request.get(`/api/datasets/${name}/workflow`)).json()).steps?.length).toBe(3);
 
 	// The scan finds the wells, and the run converts, segments and measures each image.
-	await showRuns(page);
 	await page.getByTestId('scan-now').click();
 	await expect(runButton(page)).toBeEnabled({ timeout: 5 * 60_000 });
 	const nodes = await (await request.get(`/api/datasets/${name}/nodes`)).json();
 	const wells = nodes.filter((node) => node.type === 'well').length;
 	expect(wells).toBeGreaterThan(0);
 	await runButton(page).click();
-	await drawerTab(page, 'history');
+	await show(page, 'history');
 	const runs = page.getByTestId('runs');
 	const last = runs.locator('tbody tr').first();
 	await expect(last.locator('[data-state="complete"]')).toBeVisible({ timeout: 25 * 60_000 });
 	await expect(last.locator('td').nth(5)).toHaveText(String(3 * wells)); // done: one job a step and image
 	await expect(last.locator('td').nth(6)).toHaveText(''); // failed: none
-	await drawerTab(page, 'plan');
-	await expect(page.getByTestId('tab-plan')).toHaveAttribute('data-kind', 'nothing');
+	await show(page, 'plan');
+	await expect(page.getByTestId('run-status')).toHaveAttribute('data-kind', 'nothing');
 
 	// The table of measurements is a node of the dataset.
 	await showDataset(page);

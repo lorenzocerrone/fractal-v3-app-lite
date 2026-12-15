@@ -6,11 +6,18 @@ test.beforeEach(async ({ page }) => {
 	await expect(page.getByTestId('ui-sheet')).toBeVisible();
 });
 
-test('each state has a chip in its own colour', async ({ page }) => {
+test('each state has a chip in the colour of the look', async ({ page }) => {
 	const chips = page.getByTestId('ui-states').locator('[data-state]');
 	await expect(chips).toHaveCount(8);
-	const colours = await chips.evaluateAll((all) => all.map((chip) => getComputedStyle(chip).color));
-	expect(new Set(colours).size).toBe(8);
+	const colours = Object.fromEntries(
+		await chips.evaluateAll((all) => all.map((chip) => [chip.dataset.state, getComputedStyle(chip).color]))
+	);
+	// Green for what exists, petrol for what runs next or now, amber, red, and the
+	// neutral for queued and deleted: five colours, the shape and the word tell the rest.
+	expect(colours.rerun).toBe(colours.new);
+	expect(colours.running).toBe(colours.new);
+	expect(colours.deleted).toBe(colours.queued);
+	expect(new Set(Object.values(colours)).size).toBe(5);
 	await expect(chips.and(page.locator('[data-state="failed"]'))).toContainText('1');
 });
 
@@ -19,14 +26,27 @@ test('each type of node has an icon, and an unknown type the diamond', async ({ 
 	await expect(icons).toHaveCount(7);
 	await expect(page.getByRole('img', { name: 'plate' })).toBeVisible();
 	await expect(page.locator('svg[data-type="roi_table"]')).toHaveClass(/other/);
+	// With no step that made it, an icon has the grey of a scan, whatever its type.
 	const colours = await icons.evaluateAll((all) => all.slice(0, 3).map((icon) => getComputedStyle(icon).color));
-	expect(new Set(colours).size).toBe(3);
+	expect(new Set(colours).size).toBe(1);
 });
 
-test('a step keeps its colour by its place, again after the eighth', async ({ page }) => {
+test('the icon of a node takes the colour of the step that made it', async ({ page }) => {
+	const colour = (locator) => locator.evaluate((one) => getComputedStyle(one).color);
 	const swatch = (name) =>
 		page.locator(`[data-step="${name}"]`).evaluate((chip) => getComputedStyle(chip.firstElementChild).backgroundColor);
-	expect(await swatch('convert')).toBe(await swatch('qc'));
+	const made = page.getByTestId('ui-icons-made').locator('svg[data-type]');
+	await expect(made).toHaveCount(2);
+	expect(await colour(made.first())).toBe(await swatch('convert'));
+	expect(await colour(made.last())).toBe(await swatch('nuclei'));
+	expect(await colour(made.first())).not.toBe(await colour(page.getByRole('img', { name: 'image' })));
+});
+
+test('a step keeps its colour by its place, again after the seventh', async ({ page }) => {
+	const swatch = (name) =>
+		page.locator(`[data-step="${name}"]`).evaluate((chip) => getComputedStyle(chip.firstElementChild).backgroundColor);
+	expect(await swatch('convert')).toBe(await swatch('classify'));
+	expect(await swatch('nuclei')).toBe(await swatch('qc'));
 	expect(await swatch('convert')).not.toBe(await swatch('measure'));
 	await expect(page.locator('[data-step="nuclei"]')).toHaveText('Segment nuclei');
 });

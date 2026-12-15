@@ -21,7 +21,7 @@ from fractal_spec.models.run.db import JobRecord, ProbeRecord, RunRecord, Stored
 from fractal_spec.models.sync.common import ScanList, SyncResult
 from fractal_spec.models.task.common import Manifest
 
-from fractal_app_lite.errors import Stale
+from fractal_app_lite.errors import HandsOff, Stale
 from fractal_app_lite.projects import ProjectRecord
 
 SCHEMA = """
@@ -89,6 +89,7 @@ class Store:
         self.observer: Callable[[str, tuple], None] | None = None
         self._pending: list[tuple[str, tuple]] = []
         self._job_columns()
+        self._step_columns()
 
     def _workflow_columns(self) -> None:
         """The revision of each workflow, and the author and the time of its last
@@ -123,6 +124,32 @@ class Store:
                     (record.state, int(record.applied), job),
                 )
             db.execute("create index if not exists jobs_waiting on jobs (dataset, state, applied)")
+
+    def _step_columns(self) -> None:
+        """The step and the primary node of a job, as columns beside its document:
+        the jobs of one node in every run, and the jobs of one step of a run, are a
+        query (docs/centre-pane-plan.md, S3). A probe has none. A database of an
+        older version gets them from the documents, one time."""
+        columns = {row[1] for row in self.db.execute("pragma table_info(jobs)")}
+        if "step" in columns:
+            return
+        with self._write() as db:
+            db.execute("alter table jobs add column step text")
+            # The node reference of the primary node, as the nodes table holds it:
+            # its path, and its id or an empty text.
+            db.execute("alter table jobs add column primary_path text")
+            db.execute("alter table jobs add column primary_id text")
+            db.execute(
+                "update jobs set step = json_extract(document, '$.step'),"
+                " primary_path = json_extract(document, '$.primary.path'),"
+                " primary_id = coalesce(json_extract(document, '$.primary.id'), '')"
+                " where kind = 'job'"
+            )
+            db.execute(
+                "create index if not exists jobs_of_node"
+                " on jobs (dataset, primary_path, primary_id, step)"
+            )
+            db.execute("create index if not exists jobs_of_step on jobs (run, step)")
 
     def _emit(self, dataset: str | None, *event) -> None:
         """An event of the write that runs: told when it commits."""
@@ -233,6 +260,7 @@ class Store:
         time: datetime | None = None,
         author: str | None = None,
         expect: Collection[str] | None = None,
+        refused: str = "write the workflow",
     ) -> tuple[int, bool]:
         """Store the workflow. Returns its revision after the write, and whether the
         write changed the workflow. A write that changes it makes the next revision,
@@ -247,9 +275,13 @@ class Store:
         With ``expect``, the write is refused as ``Stale`` when the last revision is
         none of them, and nothing is stored: the check and the write are one
         transaction. With ``time``, a write that changes the workflow is the last
-        edit of the project."""
+        edit of the project. The write of an agent while the person set "Hands
+        off" is refused as ``HandsOff``, ``refused`` being what it may not do, in the
+        same transaction."""
         text = json.dumps(workflow)
         with self._write() as db:
+            if author is not None and self._hands_off(db, dataset):
+                raise HandsOff(dataset, refused)
             before = db.execute(
                 "select document, revision from workflows where dataset = ?", (dataset,)
             ).fetchone()
@@ -420,17 +452,56 @@ class Store:
 
     # The projects ------------------------------------------------------------------
 
+    # The document of a project holds one key beside the ``ProjectRecord``:
+    # ``hands_off``, true while the person asks that no agent change the dataset
+    # (docs/centre-pane-plan.md, S6). A record is read without it, and written with
+    # the one that the document has.
+
     def project(self, dataset: str) -> ProjectRecord:
-        rows = self._rows("select document from projects where dataset = ?", dataset)
+        rows = self._rows(
+            "select json_remove(document, '$.hands_off') from projects where dataset = ?",
+            dataset,
+        )
         if not rows:
             raise KeyError(f"no dataset {dataset}")
         return ProjectRecord.model_validate_json(rows[0][0])
 
     def write_project(self, dataset: str, project: ProjectRecord) -> None:
         with self._write() as db:
+            on = self._hands_off(db, dataset)
+            document = json.loads(_text(project)) | ({"hands_off": True} if on else {})
             db.execute(
-                "update projects set document = ? where dataset = ?", (_text(project), dataset)
+                "update projects set document = ? where dataset = ?",
+                (json.dumps(document), dataset),
             )
+
+    @staticmethod
+    def _hands_off(db, dataset: str) -> bool:
+        row = db.execute(
+            "select json_extract(document, '$.hands_off') from projects where dataset = ?",
+            (dataset,),
+        ).fetchone()
+        return bool(row and row[0])
+
+    def hands_off(self, dataset: str) -> bool:
+        """Whether the person set "Hands off" on the dataset; False for a dataset that
+        the store does not have."""
+        with self.lock:
+            return self._hands_off(self.db, dataset)
+
+    def set_hands_off(self, dataset: str, on: bool) -> bool:
+        """Set "Hands off" on or off, and return whether it changed: a change tells
+        the event ``hands_off``."""
+        with self._write() as db:
+            if self._hands_off(db, dataset) == on:
+                return False
+            db.execute(
+                "update projects set document = json_set(document, '$.hands_off', json(?))"
+                " where dataset = ?",
+                ("true" if on else "false", dataset),
+            )
+            self._emit(dataset, "hands_off", on)
+            return True
 
     @staticmethod
     def _set_time(db, dataset: str, name: str, time: datetime) -> None:
@@ -562,10 +633,14 @@ class Store:
         rows = self._rows("select document from deletes where dataset = ? order by number", dataset)
         return [StoredDelete.model_validate_json(row[0]) for row in rows]
 
-    def job_records(self, run: uuid.UUID) -> list[JobRecord]:
-        rows = self._rows(
-            "select document from jobs where run = ? and kind = 'job' order by number", str(run)
-        )
+    def job_records(self, run: uuid.UUID, step: str | None = None) -> list[JobRecord]:
+        """The job records of a run, in their order; with ``step``, the ones of that
+        step only."""
+        sql, values = "select document from jobs where run = ? and kind = 'job'", [str(run)]
+        if step is not None:
+            sql += " and step = ?"
+            values.append(step)
+        rows = self._rows(sql + " order by number", *values)
         return [JobRecord.model_validate_json(row[0]) for row in rows]
 
     def unapplied(self, dataset: str) -> list[JobRecord]:
@@ -583,10 +658,16 @@ class Store:
 
     # What the loop writes ---------------------------------------------------------
 
-    def start_run(self, record: RunRecord, author: str | None = None) -> int:
+    def start_run(
+        self, record: RunRecord, author: str | None = None, refused: str = "start a run"
+    ) -> int:
         """Store a new run, and return its number in its dataset. ``author``: the
-        name of the agent that started the run, or None for a person."""
+        name of the agent that started the run, or None for a person. The run of an
+        agent while the person set "Hands off" is refused as ``HandsOff``, in the
+        transaction that stores it."""
         with self._write() as db:
+            if author is not None and self._hands_off(db, record.dataset):
+                raise HandsOff(record.dataset, refused)
             number = db.execute(
                 "select count(*) from runs where dataset = ?", (record.dataset,)
             ).fetchone()[0]
@@ -677,6 +758,9 @@ class Store:
 
     def _put_job(self, db, record, dataset: str | None = None) -> None:
         kind = "probe" if isinstance(record, ProbeRecord) else "job"
+        step, primary = (
+            (record.step, record.primary) if isinstance(record, JobRecord) else (None, None)
+        )
         row = db.execute(
             "select number, dataset from jobs where job = ?", (str(record.job),)
         ).fetchone()
@@ -685,9 +769,8 @@ class Store:
         else:
             number, dataset = row
         db.execute(
-            "insert or replace into jobs"
-            " (job, run, dataset, kind, number, document, state, applied)"
-            " values (?, ?, ?, ?, ?, ?, ?, ?)",
+            "insert or replace into jobs (job, run, dataset, kind, number, document, state,"
+            " applied, step, primary_path, primary_id) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (
                 str(record.job),
                 str(record.run),
@@ -697,6 +780,9 @@ class Store:
                 _text(record),
                 record.state,
                 int(record.applied),
+                step,
+                primary.path if primary is not None else None,
+                (primary.id or "") if primary is not None else None,
             ),
         )
         if kind == "probe":
@@ -861,6 +947,102 @@ class Store:
             dataset,
         )
         return [ProbeRecord.model_validate_json(row[0]) for row in rows]
+
+    # The jobs of a step on a primary node, in every run of a dataset, with what the
+    # page shows of their run, the newest run first.
+    NODE_JOBS = (
+        "select r.run, r.number, r.state, json_extract(r.document, '$.started'),"
+        " json_extract(r.document, '$.ended'), r.author, j.document"
+        " from jobs j join runs r on r.run = j.run"
+        " where j.dataset = ? and j.kind = 'job' and j.primary_path = ? and j.primary_id = ?"
+        " and j.step = ? order by r.number desc, j.number"
+    )
+    # The steps of the other runs that ran the same task on the same primary node, in
+    # a workflow with no step of the id, and that the run that made the node has not.
+    OTHER_IDS = (
+        "select r.run, r.number, j.step from jobs j join runs r on r.run = j.run"
+        " where j.dataset = ?1 and j.kind = 'job' and j.primary_path = ?2"
+        " and j.primary_id = ?3 and j.step != ?4"
+        " and not exists (select 1 from json_each(r.document, '$.workflow.steps')"
+        " where json_extract(value, '$.id') = ?4)"
+        " and exists (select 1 from json_each(r.document, '$.workflow.steps')"
+        " where json_extract(value, '$.id') = j.step"
+        " and json_extract(value, '$.task.package') = ?5"
+        " and json_extract(value, '$.task.name') = ?6)"
+        " and not exists (select 1 from runs m, json_each(m.document, '$.workflow.steps')"
+        " where m.run = ?7 and json_extract(value, '$.id') = j.step)"
+        " group by r.run, j.step order by r.number desc"
+    )
+
+    def node_runs(self, dataset: str, path: str, id: str | None = None) -> dict:
+        """The runs that made a node (docs/centre-pane-plan.md, S3). The job of the
+        job mark of the node gives a step and a primary node; ``runs`` holds each run
+        of the dataset with a job of that step on that primary node, the newest
+        first, with those jobs in their order: the run that made the node, the ones
+        before it that made it too, and the ones after it whose job failed. Each run
+        has its number, its state, its start and end, and its author (the name of an
+        agent, or None for a person).
+
+        The match is by the id of the step: the runs of the step under another id
+        are not in ``runs``. ``other_ids`` names them as well as the store can tell:
+        each run whose workflow had no step of this id and that ran the same task
+        (package and name) on the same primary node under another id, the newest
+        first, as its run, its number and that id, when the run that made the node
+        has no step of that id. Most likely the step before a rename.
+
+        ``step`` and ``primary`` are None, with no run, for a node of a scan, and
+        for a node whose job the store does not hold. KeyError when the dataset has
+        no such node."""
+        none = {"step": None, "primary": None, "runs": [], "other_ids": []}
+        with self.lock:
+            row = self.db.execute(
+                "select json_extract(document, '$.job_mark.job') from nodes"
+                " where dataset = ? and path = ? and id = ?",
+                (dataset, path, id or ""),
+            ).fetchone()
+            if row is None:
+                raise KeyError(f"no node {path} in {dataset}")
+            made = self.db.execute(
+                "select step, primary_path, primary_id, run from jobs"
+                " where job = ? and dataset = ? and kind = 'job'",
+                (row[0], dataset),
+            ).fetchone()
+            if made is None:
+                return none
+            step, primary_path, primary_id, run = made
+            node = (dataset, primary_path, primary_id, step)
+            rows = self.db.execute(self.NODE_JOBS, node).fetchall()
+            task = self.db.execute(
+                "select json_extract(value, '$.task.package'), json_extract(value, '$.task.name')"
+                " from runs, json_each(runs.document, '$.workflow.steps')"
+                " where runs.run = ? and json_extract(value, '$.id') = ?",
+                (run, step),
+            ).fetchone()
+            other = self.db.execute(self.OTHER_IDS, (*node, *task, run)).fetchall() if task else []
+        runs: dict[str, dict] = {}
+        for run, number, state, started, ended, author, document in rows:
+            found = runs.setdefault(
+                run,
+                {
+                    "run": run,
+                    "number": number,
+                    "state": state,
+                    "started": started,
+                    "ended": ended,
+                    "author": author,
+                    "jobs": [],
+                },
+            )
+            found["jobs"].append(JobRecord.model_validate_json(document))
+        return {
+            "step": step,
+            "primary": {"path": primary_path, "id": primary_id or None},
+            "runs": list(runs.values()),
+            "other_ids": [
+                {"run": run, "number": number, "step": other_step}
+                for run, number, other_step in other
+            ],
+        }
 
     def job(self, job) -> JobRecord | ProbeRecord | None:
         with self.lock:

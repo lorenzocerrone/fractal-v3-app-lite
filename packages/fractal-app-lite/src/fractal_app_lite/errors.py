@@ -15,6 +15,19 @@ class Busy(Refused):
     dataset, or a run or a probe of it has not ended."""
 
 
+class HandsOff(Refused):
+    """A write of the workflow or a run of an agent, refused now because the person
+    set "Hands off" on the dataset: ``what`` says which. The text says so, for the
+    agent to stop and tell the person."""
+
+    def __init__(self, dataset: str, what: str):
+        super().__init__(
+            f'refused, nothing was changed: the person set "Hands off" on the project '
+            f"{dataset}. While it is on you may read and preview, not {what}. Stop, "
+            "and tell the person: they set it off in the page when you may go on"
+        )
+
+
 class Stale(Refused):
     """A write of the workflow names a revision that is not the last one: another
     request wrote the workflow since the sender read it. ``revision`` is the last

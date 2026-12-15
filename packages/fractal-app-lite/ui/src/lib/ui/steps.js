@@ -1,8 +1,8 @@
-// The colour of a step: by its place in the workflow, one of the eight of `app.css`
-// (`--step-1` … `--step-8`), again from the first after the eighth. Pure, with tests
-// for `node --test`.
+// The colour of a step: by its place in the workflow, one of the seven of `app.css`
+// (`--step-1` … `--step-7`), again from the first after the seventh: the name of a
+// step is always beside its colour. Pure, with tests for `node --test`.
 
-export const STEP_COLOURS = 8;
+export const STEP_COLOURS = 7;
 
 /** The colour of the step at `index` (0 for the first step), as a CSS value. */
 export function stepColour(index) {

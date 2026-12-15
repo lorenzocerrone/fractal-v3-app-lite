@@ -155,11 +155,11 @@ export const DATASET = {
 	viewsLabel: 'How the dataset is shown',
 	lensesLabel: 'What the marks show',
 	lenses: {
-		next: { label: 'Next run', title: 'What the next run changes' },
+		next: { label: 'Next run', title: 'What the next run changes, in the colours of the steps' },
 		in: { label: 'Inputs', title: 'The nodes that the step in the editor takes' },
 		out: { label: 'Outputs', title: 'The nodes that the step in the editor made, and the ones it makes next' },
 		run: { label: 'Run', title: 'The nodes that the run on the page made' },
-		all: { label: 'None', title: 'No mark' }
+		all: { label: 'Show all', title: 'Every node in the colour of the step that made it' }
 	},
 	argument: 'Each input',
 	only: 'Only these',
@@ -198,10 +198,8 @@ export const PLATE = {
 // The words of the comparison: two results that no number tells apart, side by
 // side, and the choice of a person.
 
-/** The page of the comparisons of a project, and of one comparison. */
+/** A comparison in the centre, and the form of a new one (`COMPARISON` has the rest). */
 export const COMPARE = {
-	title: 'Compare',
-	back: 'Back to the project',
 	all: 'All comparisons',
 	asks: (name) => `${name} asks`,
 	image: 'Image',
@@ -211,13 +209,10 @@ export const COMPARE = {
 	withLabelsTitle: 'The image, with the label of each side over it.',
 	imageOnly: 'Image only',
 	imageOnlyTitle: 'The image alone, with no label over it.',
-	together: 'Drag to move, wheel to zoom: the two views move together.',
 	keep: (letter) => `Keep ${letter}`,
 	keepTitle: (letter) => `Choose ${letter} as the better result. The choice is final.`,
 	kept: 'Kept',
 	notKept: 'Not kept',
-	open: 'Waiting for your choice',
-	chosen: (letter) => `You kept ${letter}`,
 	alreadyChosen: 'This comparison already had its choice: it stands.',
 	labelMissing: 'The viewer did not find this label on the image.',
 	labelElsewhere: 'The viewer cannot draw this label over the image: it shows the image alone.',
@@ -225,18 +220,6 @@ export const COMPARE = {
 	cannotOpen: 'The viewer cannot open this image',
 	loadAgain: 'Load again',
 	loadAgainTitle: 'Ask where the files are again, and load the two viewers again.',
-	loading: 'Loading…',
-	noProject: (name) => `No project ${name}`,
-	noProjectHelp: 'The application knows no project with this name.',
-	toProjects: 'Go to the projects',
-	none: (id) => `No comparison ${id}`,
-	noneHelp: 'This project has no comparison with this name.',
-	openOnes: 'Waiting for a choice',
-	noneOpen: 'No comparison waits for a choice.',
-	chosenOnes: 'Chosen',
-	openIt: 'Open',
-	fresh: 'New comparison',
-	freshHelp: 'Two labels of one image, side by side. You keep the better one.',
 	nothingToCompare: 'No image has two labels yet: a comparison needs two labels of one image.',
 	labelOf: (letter) => `Label ${letter}`,
 	choose: 'Choose…',
@@ -258,8 +241,6 @@ export const VERSIONS = {
 	saveIt: 'Save',
 	cancel: 'Cancel',
 	empty: 'No version yet. Save one before an experiment: to restore it is the way back.',
-	person: 'Person',
-	personTitle: 'A person saved it.',
 	agent: 'Agent',
 	agentTitle: (name) => `${name}, an agent, saved it.`,
 	run: 'Run',
@@ -275,8 +256,6 @@ export const VERSIONS = {
 
 /** The words of the offer to open a comparison that waits for the person. */
 export const ASKS = {
-	one: (agent) => (agent ? `${agent} asks you to compare two results` : 'A comparison waits for your choice'),
-	many: (count) => `${count} comparisons wait for your choice`,
 	open: 'Open',
 	later: 'Later',
 	laterTitle: 'Hide this until another comparison is opened'
@@ -326,6 +305,38 @@ export const GRAPH = {
 	open: (argument) => `Click to open ${argument}`,
 	progress: (done, total) => `${done} of ${total} jobs done`,
 	failed: (count) => `${count} ${count === 1 ? 'job' : 'jobs'} failed`
+};
+
+/** The graph in the look: what a card says beside the words of the outline, and
+ * the legend under the graph (board T1; during a run, T4). */
+export const GRAPH_LOOK = {
+	done: (done, total) => `${done} / ${total}`,
+	label: 'the steps as a graph',
+	waiting: '…',
+	marks: { changed: 'changed', added: 'added' },
+	legend: 'What the graph says',
+	runsNext: 'runs next',
+	running: 'running · done / total',
+	exists: 'exists',
+	kinds: { primary: 'main input', secondary: 'another input', indirect: 'condition or filter' },
+	types: { image: 'images', label: 'labels', table: 'tables' }
+};
+
+/** The window of the graph, which moves and zooms (board N). */
+export const GRAPH_ZOOM = {
+	window: 'The graph: drag or two fingers to move it, a wheel or a pinch to zoom; the arrows go along the edges, + − 0 zoom',
+	controls: 'Zoom',
+	zoomOut: 'Zoom out',
+	zoomIn: 'Zoom in',
+	zoom: (percent) => `${percent}%`,
+	fit: 'Fit all',
+	fitTitle: 'The whole graph in the window',
+	fitNext: 'Fit what runs',
+	fitNextTitle: 'The steps that the next run runs again, in the window',
+	full: '100%',
+	fullTitle: 'At 100%',
+	again: (count, total) => `${count} of ${total} ${total === 1 ? 'step runs' : 'steps run'} again`,
+	dropped: (percent) => `Names are dropped below ${percent}%`
 };
 
 /** The workflow as a whole, above the editor. */
@@ -692,4 +703,415 @@ export const VIEW = {
 	hint: 'Drag to move · wheel to zoom',
 	again: 'Load again',
 	againTitle: 'Ask where the files are again, and load the viewer again'
+};
+
+/** The foot of the two side panes: a count, and what the mark of the next run means
+ * ("7 steps · runs next · 3", "110 nodes · made again · 47"). */
+export const FOOT = {
+	steps: (count) => `${count} ${count === 1 ? 'step' : 'steps'}`,
+	runsNext: 'runs next',
+	runsNextTitle: 'The steps that have jobs in the next run',
+	madeAgain: 'made again',
+	madeAgainTitle: 'The nodes that the next run deletes and creates again'
+};
+
+/** The workflow in the centre (board T1): the title of the outline that opens it, its
+ * strip of facts, and the plan of the next run with the time of its jobs, which the
+ * Run button says too. */
+export const WORKFLOW_VIEW = {
+	open: 'Show the workflow: its graph and the plan of the next run',
+	facts: 'The workflow in a few facts',
+	lastRun: 'Last run',
+	jobs: (count) => `${count} ${count === 1 ? 'job' : 'jobs'}`,
+	since: (number) => `Since run ${number}`,
+	changes: (count) => `${count} ${count === 1 ? 'change' : 'changes'}`,
+	sinceTitle: 'Show the run, with what changed in the workflow since',
+	plan: 'Plan of the next run',
+	about: (time) => `about ${time}`,
+	timeTitle: 'From the times of the jobs of the last run',
+	countTitle: 'Show the plan of the next run',
+	during: (number) => `Run ${number} is active: the plan is of the run after it.`,
+	duringTitle: 'The server computes this plan on records that the run still changes.'
+};
+
+/** A run in the centre (boards G and T4): its strip of counts, its graph, its jobs and
+ * the log of one job; and the status line of the runs at the bottom of the workspace,
+ * which takes the place of the drawer. */
+export const RUN_VIEW = {
+	facts: 'The run in a few facts',
+	since: (count, number) => `${count} ${count === 1 ? 'change' : 'changes'} since run ${number}`,
+	sinceTitle: 'What changed in the workflow between the run before and this one',
+	graph: 'The progress of the run on the steps',
+	steps: 'Steps',
+	workflow: 'Workflow',
+	openStep: 'Open the step',
+	showInput: 'Show the input node',
+	status: 'The runs of the project',
+	of: (done, total) => `${done} of ${total}`,
+	ofTitle: 'The jobs of the run that ended, of all its jobs',
+	showRun: 'Show the run in the centre',
+	historyTitle: 'Every run of the project, and the scans of the raw data',
+	lastRunTitle: 'The last run that ended',
+	running: 'running',
+	runningTitle: 'The steps that have jobs in the run that goes on',
+	noJobs: 'The run started no job.',
+	moreJobs: (count) => `… and ${count} more jobs.`,
+	showStepTitle: 'show the step in the editor',
+	showNodeTitle: 'show the node in the dataset',
+	noLog: 'No job is selected. A job of a run, or the run of a node, shows its log here.',
+	unreadable: (reason) => `The log of this job cannot be read: ${reason}`,
+	cut: (bytes) => `… the first ${bytes} bytes are not shown.`,
+	silent: 'The task printed nothing.',
+	deleted: (count) => `${count} nodes deleted`,
+	frameworkFailed: 'A system task or the runner failed: no job of the run is to blame, and a new run goes on from here.',
+	applicationFailed: 'The application failed or stopped during the run.',
+	stopped: 'Stopped by the user. The next run applies the jobs that ended, and goes on.',
+	incomplete: 'A second run of the same workflow can change the dataset: it creates the failed jobs again.'
+};
+
+/** The status line of the runs (step 4b): a run that another started, and what the
+ * polite status region says. */
+export const RUN_STATUS = {
+	otherTitle: (number) => `Show run ${number} in the centre`,
+	startedBy: (name) => `${name}, an agent, started this run`,
+	started: (number, name) => (name ? `${name} started run ${number}` : `Run ${number} started`)
+};
+
+/** The failed jobs of a run in groups by their error message (step 4b). */
+export const FAILURES = {
+	count: (count) => `${count} ${STATES.failed.word}`,
+	noMessage: 'No error message'
+};
+
+/** The history in the centre (boards O and T7): the runs and the saved versions of
+ * the workflow in one list, each against the workflow of now, and the scans of the
+ * raw data under it. */
+export const HISTORY = {
+	runs: (count) => `${count} ${count === 1 ? 'run' : 'runs'}`,
+	versions: (count) => `${count} ${count === 1 ? 'version' : 'versions'}`,
+	list: 'Runs and versions',
+	filter: 'Show the runs, the versions, or both',
+	filters: { all: 'All', runs: 'Runs', versions: 'Versions' },
+	what: 'What',
+	by: 'By',
+	against: 'Against now',
+	againstTitle: 'The changes between the workflow of this row and the workflow of now',
+	run: 'Run',
+	version: 'Version',
+	same: 'same',
+	changes: (count) => `${count} ${count === 1 ? 'change' : 'changes'}`,
+	openRun: 'Show the run in the centre',
+	openVersion: 'Show what changed since this version',
+	openChanges: 'Show the changes between this row and the workflow of now',
+	more: 'More runs',
+	empty: 'No run and no saved version yet. The Run button on the bar starts a run.',
+	scans: 'Scans',
+	workflow: 'Workflow',
+	workflowTitle: 'Show the workflow: its graph and the plan of the next run',
+	today: 'today',
+	yesterday: 'yesterday',
+	showScan: 'Show the scan in the editor',
+	probeStates: { submitted: 'submitted', running: 'running', done: 'done', failed: 'failed' }
+};
+
+/** The changes between two workflows in the centre (boards P and T8): the two sides,
+ * the graph with its marks, the list of what changed, and the cost of a restore. */
+export const CHANGES = {
+	title: 'Changes',
+	count: (count) => (count ? `${count} ${count === 1 ? 'change' : 'changes'}` : 'the same'),
+	from: 'From',
+	to: 'To',
+	now: 'Now',
+	nowLong: 'the workflow of now',
+	export: 'Export',
+	exportTitle: 'The workflow of this side as a file',
+	history: 'History',
+	historyTitle: 'Every run and every saved version',
+	graph: 'Where the changes are, on the steps',
+	marks: { changed: 'changed', added: 'added', same: 'same', removed: 'removed' },
+	changedCount: (count) => `changed · ${count}`,
+	legendMarked: 'changed · added',
+	legendRemoved: (count) => `removed · ${count}`,
+	removedTitle: 'Steps of the first side that the second one does not hold: the graph does not draw them',
+	what: 'What changed',
+	step: 'Step',
+	part: 'What',
+	kinds: { scan: 'scan', step: 'step', filter: 'filter', source: 'source' },
+	none: '–',
+	after: (name) => `after ${name}`,
+	first: 'first',
+	same: 'The two workflows say the same.',
+	unknown: 'This side is not a run or a version of the project.',
+	reading: 'Reading…',
+	restoreOf: (side) => `Restore ${side}`,
+	restore: (side) => `Restore the workflow of ${side}`,
+	restoreTitle: 'This workflow takes the place of the workflow of now, as one change that undo takes back.',
+	restoreHeld: 'Take theirs or keep yours first.',
+	back: (name) => `${name} back`,
+	again: (count) => `${count} made again`,
+	deletes: (count) => `deletes ${count}`,
+	nothing: 'nothing to run',
+	showPlan: 'Show the plan',
+	hidePlan: 'Hide the plan',
+	planTitle: 'What the next run does after the restore, for each step',
+	refused: (who) =>
+		`${who ?? 'Someone else'} wrote the workflow just before: nothing was restored. The page shows the workflow of now.`,
+	restored: 'Restored. Undo brings the workflow of before back.'
+};
+
+// A node in the centre (boards H, L, T5 and T6): the strip of its facts, its
+// preview, what made it and its runs.
+export const NODE_VIEW = {
+	facts: 'The facts of the node',
+	path: 'Path',
+	copyPath: 'Copy',
+	copied: 'Copied',
+	copyPathTitle: 'Copy the whole path of the node, on the machine that runs the tasks',
+	kind: 'Kind',
+	madeBy: 'Made by',
+	exists: 'exists',
+	existsTitle: 'The node exists, with its data.',
+	kindOf: (type, parent) => (parent ? `${type} of ${/^[aeiou]/.test(parent) ? 'an' : 'a'} ${parent}` : type),
+	nobody: 'nothing in the workflow',
+	openStep: 'Open the step',
+	openScan: 'Open the scan',
+	log: 'Log',
+	logTitle: 'The run, and the log of the job that made the node',
+	parameter: 'Parameter',
+	input: 'Input',
+	nextRun: 'Next run',
+	notStarted: 'not started',
+	runs: 'Runs',
+	run: 'Run',
+	when: 'When',
+	state: 'State',
+	viewer: 'Open in the viewer',
+	viewerTitle: 'A viewer in a small window of the browser: one plane, with pan and zoom',
+	viewerTableTitle: 'The image of the table in a small window of the browser, with the regions of a ROI table over it',
+	napari: 'Open in napari',
+	napariTitle: 'napari, as a program on this machine',
+	napariOpened: 'napari opens on this machine: it can take a few seconds.',
+	exploreTable: 'Explore the table',
+	exploreTables: 'Explore the tables',
+	more: 'More of the record',
+	coming: (ready) =>
+		`This node does not exist yet. The next run creates it${ready ? '' : ', after the job that its job waits for'}.`,
+	noNode: 'Select a node of the dataset: its record shows here.'
+};
+
+// The small picture of a node, and the first rows of a table: the preview of a node
+// in the centre, and of an output in the step editor.
+export const PREVIEW = {
+	title: 'Preview',
+	reading: 'Reading…',
+	coarsest: 'coarsest level',
+	channel: (name) => name || 'channel 1',
+	size: (plane, full) =>
+		plane.width === full.width && plane.height === full.height
+			? `${plane.width} × ${plane.height} px`
+			: `${plane.width} × ${plane.height} of ${full.width} × ${full.height} px`,
+	large: (plane) =>
+		`No preview: the coarsest level of this image is ${plane.width} × ${plane.height} px, too large to read in the page. The viewer shows it.`,
+	failed: (reason) => `No preview: ${reason}`,
+	views: 'What the picture shows',
+	labels: 'Labels',
+	imageOnly: 'Image only',
+	alone: 'The label alone: the page did not find its image.',
+	rows: (shown, rows) => `${shown} of ${rows} ${rows === 1 ? 'row' : 'rows'}`,
+	columns: (shown, columns) => `${shown} of ${columns} ${columns === 1 ? 'column' : 'columns'}`,
+	tableFacts: (rows, columns, format, size) =>
+		[`${rows} ${rows === 1 ? 'row' : 'rows'}`, `${columns} ${columns === 1 ? 'column' : 'columns'}`, format, size]
+			.filter(Boolean)
+			.join(' · '),
+	chooseColumns: 'Columns',
+	chooseColumnsLabel: 'The columns in view',
+	format: (format) => `No preview: the page reads tables in Parquet, and this one is in ${format}.`,
+	formats: { parquet: 'Parquet', anndata: 'AnnData', anndata_v1: 'AnnData', csv: 'CSV', json: 'JSON' },
+	noFormat: 'no known format',
+	pictureLabel: 'One plane of the coarsest level of the image',
+	objectsLabel: 'The objects of the label, over the image'
+};
+
+// Why the next run has the jobs of a step (the column "Why" of the plan, boards F and
+// T1), and the parameters of a node then and now (boards H and T5), from the reasons
+// of the server: each job of the next run against the job that made its nodes.
+export const REASONS = {
+	why: 'Why',
+	whyTitle: 'Why the next run has the jobs of the step: what differs from the jobs that made their nodes',
+	changed: (name) => `${name} changed`,
+	task: 'task',
+	values: (before, now) => `${before} → ${now}`,
+	none: '–',
+	after: (names) => `after ${names.join(', ')}`,
+	afterTitle: (input) => `The steps named make the input ${input} again in this run`,
+	other: (input) => `The input ${input} is another node`,
+	newTitle: 'No node of the task on this input exists: the job never ran, or its nodes were deleted.',
+	again: 'its data is needed again',
+	againTitle: 'Its job ran, and removed the data of an intermediate node that a later job needs.',
+	hash: 'changed',
+	hashTitle: 'Its job differs from the job that made its nodes only in how the hash of a job is computed.',
+	jobs: (count) => `${count} ${count === 1 ? 'job' : 'jobs'}`,
+	more: (count) => `+ ${count} more`,
+	moreTitle: 'Show every reason of the step',
+	less: 'fewer',
+	lessTitle: 'Show the first reasons only',
+	left: (count) => `${count} more that the server does not list`,
+	changedRow: 'changed',
+	now: 'Now',
+	nowTitle: 'The parameters of the job of this node as the workflow has them now, with the defaults of the task'
+};
+
+// The step editor says its runs (boards M, Q, T2 and T3): the strip of its facts, the
+// value that a run used beside a parameter that differs, the description of a
+// parameter and of the task as a tooltip, and an example output.
+export const STEP_RUNS = {
+	facts: 'The step in a few facts',
+	lastRun: 'Last run',
+	nextRun: 'Next run',
+	now: 'Now',
+	edits: 'Edits',
+	inputs: 'Inputs',
+	outputs: 'Outputs',
+	jobs: (count) => `${count} ${count === 1 ? 'job' : 'jobs'}`,
+	of: (done, total) => `${done} of ${total}`,
+	failed: (count) => `${count} failed`,
+	nothing: 'nothing to run',
+	lastTitle: 'Show the run, with the jobs of this step',
+	before: (number) => `before run ${number}`,
+	beforeTitle: 'The page holds the newest runs only: the last run of this step is older.',
+	nextTitle: 'Show the workflow, with the plan of the next run',
+	timeTitle: 'From the times of the jobs of this step in the last run',
+	nextRunWord: 'next run',
+	editsTitle: (number) => `Your edits apply to the next run. Run ${number} keeps the values it started with.`,
+	used: (number, value) => `Run ${number} used ${value}`,
+	uses: (number, value) => `Run ${number} · uses ${value}`,
+	theDefault: 'the default',
+	usedTitle: 'The value in the workflow of the run, as written',
+	about: (name) => `About ${name}`,
+	example: 'Example output',
+	exampleNone: 'No output of this step exists yet: a run makes one.',
+	another: (type) => `Another ${type === 'table' ? 'table' : 'image'}`,
+	showNode: 'Show the node in the centre'
+};
+
+// A comparison of two results in the centre (boards R and T9), the line of the ones
+// that wait in the status line, and the table of the comparisons in the history
+// (boards O and T7).
+export const COMPARISON = {
+	title: 'Comparisons',
+	allTitle: 'Every comparison of the project, in the history',
+	waiting: 'waiting',
+	waitingTitle: 'Waiting for the choice of a person',
+	kept: (letter) => `${letter} kept`,
+	keptTitle: (letter) => `A person kept ${letter}: the choice is final`,
+	together: 'views move together',
+	togetherTitle: 'Drag to move, wheel to zoom: the two views move together.',
+	differs: 'Differs',
+	differsTitle: 'The parameters that differ between the workflows of the runs that made A and B',
+	step: 'Step',
+	parameter: 'Parameter',
+	nothingElse: 'nothing else',
+	more: (count) => `${count} more ${count === 1 ? 'change' : 'changes'}`,
+	same: 'The same parameters',
+	sameRun: (run) => `Both made in ${run}`,
+	noRun: (letters) => `${letters.join(' and ')}: made by no run`,
+	noRunTitle: 'A label that no run of the workflow made, as one that a person brought: no parameter to compare',
+	reading: 'Reading the runs…',
+	unread: (letters) => `${letters.join(' and ')}: the page could not read the workflow of its run`,
+	changes: 'Changes',
+	changesTitle: 'Show the changes between the workflows of the two runs',
+	runTitle: 'Show the run that made this side',
+	sideTitle: (letter) => `${letter} of the comparison in the centre`,
+	missing: (id) => `No comparison ${id}`,
+	loading: 'Loading the comparison…',
+	// The status line.
+	waits: 'waiting for your choice',
+	waitsMany: (count) => `${count} comparisons waiting for your choice`,
+	openTitle: 'Show the comparison in the centre',
+	openManyTitle: 'Show the comparisons in the history',
+	asks: (agent, question) => (agent ? `${agent} asks: ${question}` : `A comparison waits: ${question}`),
+	newMany: (count) => `${count} new comparisons wait for your choice`,
+	// The table of the history.
+	comparison: 'Comparison',
+	by: 'By',
+	state: 'State',
+	none: 'No comparison yet.',
+	fresh: 'New comparison',
+	freshTitle: 'Two labels of one image side by side: you keep the better one',
+	cancel: 'Cancel',
+	openRow: 'Show the comparison in the centre'
+};
+
+// All the runs of a node in the centre (boards H, L, T5 and T6): the run of each job
+// of its step on its primary node, and a step that was renamed since.
+export const NODE_RUNS = {
+	runTitle: 'Show the run in the centre',
+	madeTitle: 'The run whose job made the node',
+	stateTitle: 'The state of the job of this node in the run',
+	done: '✓',
+	gone: (step) => `Step ${step} · not in the workflow now`,
+	goneTitle: 'The workflow has no step of this id now: it was renamed or removed. Its runs under a new id are not listed.',
+	before: (step) => `Earlier, as ${step}:`,
+	between: ' · ',
+	beforeTitle: 'The runs of the same task on the same node under another id, most likely the step before a rename'
+};
+
+/** An agent in the page (step A1 of the plan of the centre pane, boards S and T10):
+ * its mark, and the button of the top bar with what it does now and what it did. */
+export const AGENT = {
+	// Who made a thing: an agent has its mark; a person is "you".
+	you: 'you',
+	youTitle: 'You, or a person in another window, made it.',
+	// The button, and the list that it opens.
+	buttonTitle: (name) => `What ${name} does now, and what it did in this project`,
+	waits: 'waits for your choice',
+	goesOn: (number) => `run ${number} goes on`,
+	now: 'now',
+	actions: (count) => `${count} ${count === 1 ? 'action' : 'actions'}`,
+	listLabel: (name) => `What ${name} did`,
+	historyTitle: 'Show the history: the runs, the versions and the comparisons',
+	runTitle: 'Show the run in the centre',
+	changesTitle: 'Show the changes from this version to the workflow of now',
+	comparisonTitle: 'Show the comparison in the centre'
+};
+
+/** A node that a run of an agent made (step A5 of the plan of the centre pane, boards
+ * S and T10): the mark of the agent beside it in the tree, and the run in its view. */
+export const NODE_AUTHOR = {
+	startedBy: 'started by',
+	madeByRunOf: 'made by a run of',
+	madeTitle: (name) => `${name}, an agent, started the run that made this node`
+};
+
+// A step that an agent changed (step A2 of the plan of the centre pane, boards S and
+// T10): its mark in the list of the steps, the notice of the step editor and of the
+// workflow view, and the mark of an output that a run of an agent made.
+export const AGENT_CHANGED = {
+	changedIt: (name) => `${name} changed it`,
+	addedIt: (name) => `${name} added it`,
+	workflow: (time) => (time ? `changed the workflow at ${time}` : 'changed the workflow'),
+	see: 'See the changes',
+	seeTitle: 'Show the changes from the workflow before the write to the workflow of now',
+	back: 'Take it back',
+	backTitle: 'The values of before for this step, as one change that undo takes back',
+	backHeld: 'Take theirs or keep yours first.',
+	seen: 'Seen',
+	seenTitle: 'Remove this notice and the mark',
+	refused: (who) => `${who ?? 'Someone else'} wrote the workflow just before: nothing was taken back.`,
+	side: (name, time) => `the workflow before ${name}${time ? ` · ${time}` : ''}`,
+	run: (number) => `run ${number}`,
+	runTitle: (name, number) => `${name} started run ${number}, which made these nodes: show the run`
+};
+
+// "Hands off" (step A6 of the plan of the centre pane, boards S and T10): the switch
+// at the foot of the list of the button of the agent, and what the button says while
+// it is on. `name`: the name of the agent that the page knows, or none.
+export const HANDS_OFF = {
+	label: 'Hands off',
+	what: (name) => `${name || 'An agent'} may read, not change or run`,
+	title: 'While it is on, the server refuses the writes and the runs of an agent in this project, and tells it why. A run that goes on is not stopped.',
+	button: 'hands off',
+	buttonTitle: (name) => `Hands off: ${name || 'an agent'} may read, not change or run`,
+	on: (name) => `Hands off is on: ${name || 'an agent'} may read, not change or run`,
+	off: (name) => `Hands off is off: ${name || 'an agent'} may change and run again`
 };

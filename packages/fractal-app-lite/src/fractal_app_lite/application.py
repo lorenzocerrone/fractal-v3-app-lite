@@ -4,6 +4,7 @@ The application holds no logic of a run. The engine decides which jobs run, and 
 runner reaches the disk: the application opens no file of a dataset.
 """
 
+import json
 import os
 import shlex
 import threading
@@ -49,13 +50,16 @@ from pydantic import ValidationError
 from fractal_app_lite import authors
 from fractal_app_lite.desktop import Desktop
 from fractal_app_lite.environments import LocalEnvironments
-from fractal_app_lite.errors import Busy, Refused
+from fractal_app_lite.errors import Busy, HandsOff, Refused
 from fractal_app_lite.events import Events
 from fractal_app_lite.files import LocalFiles
 from fractal_app_lite.projects import FORMAT, ProjectFile, ProjectRecord, name_of, unique
 from fractal_app_lite.store import Store
 
 ATTEND_EVERY = 0.5  # seconds between two questions to the runner about a job
+# What "Hands off" refuses to an agent, in the words of its reason.
+WRITE = "write the workflow or restore a version"
+RUN = "start a run"
 REFUSED = 2  # the exit code of a system task that refuses its input before a write
 
 
@@ -729,10 +733,11 @@ class Application:
         ``expect``: the revisions that the sender wrote from; when the last revision
         is none of them, another request wrote the workflow since, and the write is
         refused as ``Stale`` with nothing stored. With None the write is on any
-        revision."""
+        revision. While "Hands off" is on, the write of an agent is refused as
+        ``HandsOff``, in the transaction of the write."""
         self.store.dataset(dataset)
         revision, changed = self.store.write_workflow(
-            dataset, workflow, datetime.now(UTC), author, expect
+            dataset, workflow, datetime.now(UTC), author, expect, WRITE
         )
         self._changed(dataset)
         self.tell(dataset, author, "write", {"revision": str(revision), "changed": changed})
@@ -766,6 +771,28 @@ class Application:
             "detail": detail,
         }
         self.events.add(dataset, ("activity", entry))
+
+    # "Hands off" -------------------------------------------------------------------
+
+    def hands_off(self, dataset: str) -> bool:
+        """Whether the person asked that no agent change the dataset: see
+        ``set_hands_off``. False for a dataset that the application does not have."""
+        return self.store.hands_off(dataset)
+
+    def set_hands_off(self, dataset: str, on: bool, *, author: str | None = None) -> bool:
+        """Set "Hands off" on a dataset, or off again: while it is on, an agent reads and
+        previews, saves a version and opens a comparison, and the application refuses
+        its writes of the workflow, its restores (a restore is a write) and its runs,
+        see ``Store.write_workflow`` and ``Store.start_run``. A run that goes on is
+        not stopped. Only a person sets it: ``author``, the name of an agent, is
+        refused. The pages that follow the dataset hear the change. The flag is in
+        the project, in the database: a reload, a second window and a new start of
+        the server show it."""
+        self.store.dataset(dataset)
+        if author is not None:
+            raise Refused('"Hands off" is a person\'s: an agent cannot set it, on or off')
+        self.store.set_hands_off(dataset, on)
+        return on
 
     # The versions of the workflow --------------------------------------------------
 
@@ -1067,7 +1094,13 @@ class Application:
         A node comes back when the workflow requires its job: the run deletes each
         node of the job, and the job runs again. It comes back too when another job
         that the workflow requires names its place as an exact output. When the plan
-        cannot name the place, the answer is by the step: see ``_can_come``."""
+        cannot name the place, the answer is by the step: see ``_can_come``.
+
+        ``reasons``: why the run has each job, or each job that waits, see
+        ``JobReason`` of the engine; ``reasons_more``: how many the answer leaves
+        out. ``step_reasons``: the same in groups, for each step with jobs. The page
+        cannot compute them: a record holds the parameters with the defaults filled
+        in, and the workflow holds them as they are written."""
         starts = {job.hash for job in analysis.jobs}
         there = {(record.path, record.id) for record in analysis.index.all}
         new = []
@@ -1121,13 +1154,84 @@ class Application:
             if not self._can_come(analysis, definitions, record, known):
                 gone.append(ref)
         gone.sort(key=lambda ref: (ref[0], ref[1] or ""))
+        reasons = [self._reason(one) for one in analysis.reasons()]
         return {
             "new": new[: self.MAX_NEW],
             "new_more": max(0, len(new) - self.MAX_NEW),
             "unpredicted": unpredicted,
             "cleared": [{"path": path, "id": node_id} for path, node_id in analysis.clears],
             "gone": [{"path": path, "id": node_id} for path, node_id in gone],
+            "reasons": reasons[: self.MAX_NEW],
+            "reasons_more": max(0, len(reasons) - self.MAX_NEW),
+            "step_reasons": self._step_reasons(analysis, reasons),
         }
+
+    @staticmethod
+    def _reason(reason) -> dict:
+        """The reason of one job of the next run, see ``JobReason``."""
+        task = reason.task
+        return {
+            "step": reason.step,
+            "primary": {"path": reason.primary.path, "id": reason.primary.id},
+            "kind": reason.kind,
+            "nodes": [{"path": one.path, "id": one.id} for one in reason.nodes],
+            "task": {"before": task[0], "now": task[1]} if task else None,
+            "parameters": reason.parameters,
+            "inputs": [{"name": name, "after": after} for name, after in reason.inputs.items()],
+        }
+
+    def reasons_of_node(self, analysis, node: NodeRef) -> list[dict]:
+        """The reason whose job of before made the node, in a list, with no limit
+        of the answer: a job of before answers for one job. An empty list for a node
+        that is current, or that no job of the run replaces."""
+        ref = (node.path, node.id)
+        return [
+            self._reason(one)
+            for one in analysis.reasons()
+            if any((made.path, made.id) == ref for made in one.nodes)
+        ]
+
+    MAX_GROUPS = 20  # the most groups of one kind for a step
+
+    def _step_reasons(self, analysis, reasons: list[dict]) -> list[dict]:
+        """The reasons of the jobs of each step, in groups, for a step with jobs: how
+        many jobs are ``new``, ``changed`` or ``again``; each change of the version of
+        the task, each change of a parameter with its two values, and each node
+        argument with the steps after which it runs, with the count of its jobs. The
+        groups with the most jobs come first; ``more`` counts the ones left out.
+
+        A job that waits blind (a selection of the step waits for another step, and
+        the plan does not know the job yet) has no reason: a step whose jobs all
+        wait blind has no entry, while the preview counts them as waiting."""
+        steps: dict[str, dict] = {}
+        for reason in reasons:
+            step = steps.setdefault(
+                reason["step"],
+                {"kinds": {}, "task": {}, "parameters": {}, "inputs": {}},
+            )
+            step["kinds"][reason["kind"]] = step["kinds"].get(reason["kind"], 0) + 1
+            groups = [("task", reason["task"])] if reason["task"] else []
+            groups += [("parameters", one) for one in reason["parameters"]]
+            groups += [("inputs", one) for one in reason["inputs"]]
+            for kind, group in groups:
+                key = json.dumps(group, sort_keys=True)
+                step[kind][key] = step[kind].get(key, 0) + 1
+        found = []
+        for step_id in analysis.steps:
+            if step_id not in steps:
+                continue
+            step = steps[step_id]
+            one = {"step": step_id} | {
+                kind: step["kinds"].get(kind, 0) for kind in ("new", "changed", "again")
+            }
+            more = 0
+            for kind in ("task", "parameters", "inputs"):
+                groups = sorted(step[kind].items(), key=lambda item: -item[1])
+                one[kind] = [json.loads(key) | {"jobs": jobs} for key, jobs in groups]
+                more += max(0, len(groups) - self.MAX_GROUPS)
+                one[kind] = one[kind][: self.MAX_GROUPS]
+            found.append(one | {"more": more})
+        return found
 
     def _can_come(self, analysis, definitions: dict, record, known: dict[str, bool]) -> bool:
         """Whether a step of the workflow can create the node of a job again, at a
@@ -1403,8 +1507,12 @@ class Application:
 
     def start_run(self, dataset: str, author: str | None = None) -> RunRecord:
         """``author``: the name of the agent that starts the run, or None for a
-        person."""
+        person. While "Hands off" is on, the run of an agent is refused as
+        ``HandsOff``: first, so that the agent reads this reason and not another, and
+        again in the transaction that stores the run."""
         self.store.dataset(dataset)
+        if author is not None and self.hands_off(dataset):
+            raise HandsOff(dataset, RUN)
         reasons = self.check(dataset)
         if reasons:
             raise Refused(reasons[0], reasons)
@@ -1424,7 +1532,7 @@ class Application:
                 state="active",
                 started=datetime.now(UTC),
             )
-            number = self.store.start_run(record, author)
+            number = self.store.start_run(record, author, RUN)
         except BaseException:
             self._release(dataset)
             raise

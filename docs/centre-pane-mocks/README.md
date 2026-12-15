@@ -62,3 +62,14 @@ turned by a quarter, so its edges are an approximation. The sentences that start
 
 Not copied: the three static scale sheets (I, J, K), the board of the card styles
 (U), and the page "Data-first", a direction that the user set aside.
+
+## After the review (2026-12-14)
+
+Two boards of the canvas "Workspace look: step colour and accents"
+(https://claude.ai/artifact/XRNn3xa8tTfa3bGmfmf1Hf), drawn after the user's review of
+the whole plan. Each shows several ways; the user chose one of each.
+
+| file | board |
+| --- | --- |
+| `LookStepColours.dc.html` | U1 · The colour of a step on its nodes, four ways. Chosen: C, the row takes the band of the card, behind a switch that is off at first. Changed on 2026-12-15, after the build: no switch, and a square behind the icon of the nodes that the lens picks (see "The look" of the plan). |
+| `LookAccents.dc.html` | U2 · Accents, three ways. Chosen: B, a deeper petrol, stronger bands, the head of a step in its colour, and coral for the main action alone. |

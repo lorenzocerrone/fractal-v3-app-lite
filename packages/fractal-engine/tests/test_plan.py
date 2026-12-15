@@ -141,6 +141,52 @@ def test_a_refused_candidate():
     assert states(plans[-1])["measure"][3] == 1  # blocked: the image has no label
 
 
+def test_the_jobs_of_one_step_in_the_next_run():
+    # docs/centre-pane-plan.md, S2: the outcome of each primary node of a step, in
+    # the order of its candidates, as the counts of the step say it.
+    world = World(rows="A", columns=[1, 2], fields=1)
+    analysis = world.analysis(workflow())
+    jobs = analysis.jobs_of("convert")
+    assert [(one.primary.path, one.outcome, one.text) for one in jobs] == [
+        ("plate.zarr/A/1", "jobs", None),
+        ("plate.zarr/A/2", "jobs", None),
+    ]
+    assert {one.outcome for one in analysis.jobs_of("segment")} == {"waiting"}
+    assert analysis.jobs_of("nowhere") == []
+
+    # Segment leaves A/2 out: its image exists, its job is applied; measure has no
+    # label for it.
+    where = {"not": {"type": "equals", "attribute": "path", "value": "plate.zarr/A/2/0"}}
+    world.run(workflow(segment_where=where))
+    analysis = world.analysis(workflow(threshold=0.2, segment_where=where))
+    assert [(one.primary.path, one.outcome) for one in analysis.jobs_of("convert")] == [
+        ("plate.zarr/A/1", "exist"),
+        ("plate.zarr/A/2", "exist"),
+    ]
+    assert [(one.primary.path, one.outcome) for one in analysis.jobs_of("segment")] == [
+        ("plate.zarr/A/1/0", "jobs"),
+    ]
+    measure = analysis.jobs_of("measure")
+    assert [(one.primary.path, one.outcome, one.text) for one in measure] == [
+        ("plate.zarr/A/1/0", "waiting", None),
+        ("plate.zarr/A/2/0", "blocked", "label gets no node"),
+    ]
+    preview = analysis.preview()
+    for state in preview.steps:
+        outcomes = [one.outcome for one in analysis.jobs_of(state.step)]
+        for name in ("jobs", "exist", "waiting", "blocked", "refused"):
+            assert outcomes.count(name) == getattr(state, name)
+
+
+def test_the_jobs_of_a_step_with_a_refused_candidate():
+    world = World(rows="A", columns=[1], fields=1)
+    flow = workflow().model_dump(mode="json", by_alias=True)
+    flow["steps"][1]["parameters"] = {"threshold": 0.5}  # label_name is required
+    world.run(Workflow.model_validate(flow))
+    (job,) = world.analysis(Workflow.model_validate(flow)).jobs_of("segment")
+    assert job.outcome == "refused" and job.text is not None and "label_name" in job.text
+
+
 def test_a_temporary_step():
     # docs/clear.md: the clear removes the data of the tables of measure when
     # well_table is closed. A new parameter of well_table makes the data again.

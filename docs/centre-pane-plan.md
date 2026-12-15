@@ -73,8 +73,12 @@ history, the changes between two workflows, or a comparison of two results.
   words of today stay.
 - The look of boards T1 to T10 (2026-12-13). The steps bring the colour: a step is a
   card with a band in its own colour. The rest of the page is held to the neutrals,
-  one blue, one red, one violet, and a green and an amber for a state. No block of
-  long sentences in the page. See "The look".
+  one petrol, one red, one violet, and a green and an amber for a state. No block of
+  long sentences in the page. See "The look". The petrol replaced the blue of the
+  boards on 2026-12-14 (the user: the blue was too sharp; of the palettes shown, the
+  softest). The same day the violet and the steps went softer, to the weight of the
+  petrol, and the tree took the colours of the steps at half (the user: one step
+  filled the tree with its colour).
 - As little work on the server as possible, and no new surface (2026-12-13): this
   plan is a new design of the page. A view shows what the page has today or what a
   step of the server track gives. What a board draws beyond that is not built.
@@ -192,6 +196,32 @@ the views, when the step of the server and the steps of the views are merged.
 
 ## The look
 
+**After the review of the whole plan (2026-12-14).** The user found the look too muted,
+and the colour of a step too weak on its nodes, and chose boards U2-B and U1-C
+(`LookAccents.dc.html`, `LookStepColours.dc.html`). Where the text below says
+otherwise, this wins:
+
+- The petrol is deeper, `#2c7f89`, pale `#e0f0f2`. "Runs next" is a solid petrol fill
+  with white words (on the state of a card, and on the fact "Next run"), no longer a
+  pale fill with dark words. Every word and dot of that state is white, also a count
+  of what exists or failed: their own colours cannot be read on the petrol.
+- The main action is coral, `#c04e33` (`--main`), and nothing else is. The petrol is
+  no longer the main action.
+- A band of a step is its colour at 16% on white, its line at 40% (`--step-band`,
+  `--step-line`). The head of the step editor takes the band, with a line of the
+  colour under it.
+- The lens of the dataset pane picks the nodes that have colour (the user,
+  2026-12-15). A node that the lens picks has its icon white on a small square of the
+  full colour of the step that made it, or of the grey of a scan where no step did.
+  Every other icon is the grey of a plate. The lens "None" is "Show all": it picks
+  every node that a step made. There is no switch "Step colours" (the board U1-C and
+  a first build had one, with the band of the step on the whole row: the user found
+  the band weak and the bands alike). The mark of the lens at the right of a row
+  stays.
+- "Only these" is a switch, not a checkbox: it turns a view on or off at once. On is
+  the petrol. A value of a form stays a checkbox.
+- The contrasts: white on the petrol 4.7 to 1, white on the coral 4.8 to 1.
+
 Boards T1 to T10. The values below are the ones of the boards; step L puts them in
 `app.css` as the variables of the page, in place of the ones of today.
 
@@ -199,17 +229,20 @@ Boards T1 to T10. The values below are the ones of the boards; step L puts them 
 
 - **The steps bring the colour.** A step has one colour, by its order, in every place:
   the small square and the pale band of its card (in the list and in the graph), the
-  icon of the nodes that it made in the tree, its name in a table. The colours of the
-  steps have one lightness and one strength, so none is louder than another.
+  icon of the nodes that it made in the tree (there on the nodes that the lens picks, since 2026-12-15:
+  the note at the top), its name in a table. The colours of the
+  steps have one lightness and one strength, so none is louder than another, and none
+  is louder than the petrol. Red, amber and green stay strong: they are few, and they
+  must be seen.
 - **The rest is held back.** Outside the steps the page has six colours with one
   meaning each:
 
   | Colour | Value | Means | Where |
   |---|---|---|---|
   | Neutrals, a blue grey | ink `#1d2432`, soft `#5c6471`, edge `#c9ced7`, line `#dde1e9`, band `#f1f3f8`, page `#f4f7fb` | nothing | text, borders, the lines of the graph, kept, queued, deleted |
-  | Blue | `#1e59cd`, pale `#d8e9ff` | it runs next, or it runs now; and the main action | the border and the state of a card, a value that changed, a node that is made again, the Run button |
+  | Petrol | `#5b9ba2`, pale `#eaf4f5` | it runs next, or it runs now; and the main action | the border and the state of a card, a value that changed, a node that is made again, the Run button. Changed on 2026-12-14: see the note at the top of this section |
   | Red | `#b02b27` | failed | a word, a count, the line of the log |
-  | Violet | `#6040b0`, pale `#f3f1ff` | an agent | the diamond and its name, its notices, its button |
+  | Violet | `#7a69b9`, pale `#f3f1ff` | an agent | the diamond and its name, its notices, its button |
   | Green | `#2a7347`, pale `#e6f3ea` | done, it exists | the tick and the mark of a state, a notice that something worked |
   | Amber | `#8f5f00`, pale `#fbf0d6` | blocked, a warning | the mark of a state, a notice that warns |
 
@@ -218,12 +251,12 @@ Boards T1 to T10. The values below are the ones of the boards; step L puts them 
   the plate and in a box of the graph). They are the values of today. They are small:
   a tick, a dot, a well of the plate, a word of a state ("done", "blocked"). Never
   the fill of a card, never a text of more than a word.
-- Changed and added are the pale blue with their word; removed is grey with the name
+- Changed and added are the pale petrol with their word; removed is grey with the name
   struck through.
-- **No blue text.** A link is dark, bold, with a thin grey underline.
-- **Selected is a dark border.** Never blue: blue is "runs next".
-- **"Runs next" is a pale blue fill with dark text**, on the state of the card. Not a
-  solid blue block.
+- **No petrol text.** A link is dark, bold, with a thin grey underline.
+- **Selected is a dark border.** Never petrol: petrol is "runs next".
+- (Changed on 2026-12-14: see the note at the top of this section.) **"Runs next" is a pale petrol fill with dark text**, on the state of the card. Not a
+  solid petrol block.
 - **The kind of data is a shape**, at the end of a line of the graph: a dot for an
   image, a ring for a label, a square for a table. A dashed line is another input. The
   legend says all of it.
@@ -237,11 +270,12 @@ Boards T1 to T10. The values below are the ones of the boards; step L puts them 
 - **A view starts with a strip of small facts** (last run, next run, inputs, outputs),
   each a label in small capitals and a value.
 - **The rule can be broken where it must.** The Run button was black by the rule and
-  looked wrong: it is blue. A session that meets such a case says so under
+  looked wrong: it is petrol (coral since 2026-12-14: the note at the top). A session that meets such a case says so under
   "Deviations".
 
-**The steps.** By their order: `#489cc9`, `#b48b40`, `#76a15e`, `#c97683`, `#28a6a0`,
-`#c77d5b`, `#ab7ebe`; a scan is `#9ba2ae`. A band is the colour at 9% on white, its
+**The steps.** By their order: sand `#b29362`, sage `#7ba57c`, rose `#c2858c`, slate
+blue `#799bc6`, terracotta `#c08a72`, olive `#999d67`, mauve `#ba86a3` (2026-12-14: no
+teal, near the petrol, and no lilac, near the violet); a scan is `#9ba2ae`. A band is the colour at 9% on white (16% since 2026-12-14: the note at the top), its
 lower line the colour at 25%. The eighth step takes the first colour again, and so
 on: the name of a step is always beside its colour. (`ui/steps.js` counts eight
 today: step L makes it seven, drops `--step-8`, and moves the two tests that say
@@ -254,7 +288,7 @@ colour each. In the look:
 | State | Colour |
 |---|---|
 | exists | green |
-| new, rerun, running | blue |
+| new, rerun, running | petrol |
 | queued | neutral |
 | blocked | amber |
 | failed | red |
@@ -267,7 +301,7 @@ is beside the mark, the word is the second mark that the review asked for.
 
 **The variables of `app.css`.** Step L keeps every name, so that no other file
 changes, and gives the values of the look: `--page`, `--line`, `--ink`, `--muted`
-(the soft ink), `--accent` and `--accent-soft` (the blue), `--refuse` (the red; its
+(the soft ink), `--accent` and `--accent-soft` (the petrol), `--refuse` (the red; its
 pale stays), `--ok` and `--warn` with their pales (as today), the eight `--state-*`
 by the table above, `--step-1` to `--step-7`. `--card`, `--ink-2` and the `--type-*`
 of a plate, a well, a collection and "other" stay as they are. Two names are new:
@@ -277,8 +311,8 @@ of a plate, a well, a collection and "other" stay as they are. Two names are new
   now an agent only: `--offer` becomes the grey of a scan (`#9ba2ae`, pale the band).
   The violet has two new names, `--agent` and `--agent-soft`, which A1 uses.
 - `--type-image`, `--type-label`, `--type-table`: the kind is a shape now. The icon
-  of a node in the tree takes the colour of the step that made it, and the grey of a
-  scan where no step did. The three names keep their values until step 2: the graph
+  of a node in the tree takes the colour of the step that made it, half mixed with
+  the grey of a scan, and the grey alone where no step did (changed on 2026-12-15: the note at the top of "The look"). The three names keep their values until step 2: the graph
   reads them until then.
 - `--temp` becomes the soft ink.
 
@@ -339,7 +373,7 @@ of today ("What the page of today has and no board draws").
 
 - The variables of `app.css`, by "The variables of `app.css`" above. The names stay:
   about 50 files read them, and none of them changes in this step.
-- The links (dark, bold, a thin grey underline), the buttons (the main action blue,
+- The links (dark, bold, a thin grey underline), the buttons (the main action petrol,
   the others white with a dark outline), the switches and the chips of `ui/*`.
 - The top bar with the logo of Fractal: the file `src/lib/assets/fractal-logo-small.png`
   of fractal-web, copied into the static files of the UI. The boards hold it only as
@@ -407,7 +441,7 @@ live update.
   until step 3 puts it in the centre.
 - The look, as T1 draws it: a step is the card of the list (the square, the band,
   the state), a scan is the grey card. Selected is the dark border, "runs next" the
-  pale blue fill. A dashed line is another input. A card says what the card of the
+  pale petrol fill. A dashed line is another input. A card says what the card of the
   list says.
 - The shape at the end of a line (a dot, a ring, a square) is the type of what goes
   through it, which the page knows from the catalogue of the tasks. It takes the
@@ -519,7 +553,7 @@ Two steps. **6a**: the first two points. **6b**: the rest.
 - Keyboard: each step takes the focus as today. The arrows go along the edges, the
   graph moves to the step in focus, and + − 0 zoom.
 - Not colour alone: a step that runs again has a thick edge and a corner mark, beside
-  the pale blue of step 2. The kind of an edge is in its shape, its label and tooltip.
+  the pale petrol of step 2. The kind of an edge is in its shape, its label and tooltip.
 - The names are never drawn under 11 px. Under that, the names go, except for the
   steps that run again, the selected step and the step under the pointer.
 - Add a rule for `prefers-reduced-motion` to `app.css`.
@@ -749,9 +783,13 @@ stores do on a message.
 Settled on 2026-12-13: the probes of the scans are a table of the history, as on O.
 The outline is always the list. Nothing is named a trial. The contrast of the look was
 measured: every pair of text is above 4.5 to 1 (the lowest: the soft ink on a line,
-4.56, and on the pale blue, 4.84); the squares of the steps are near 3 to 1 on white,
-which is enough for a mark that has the name beside it. The closest two colours of
-steps are the fourth and the sixth.
+4.56, and on the pale petrol, 5.33), but two, the price of the softer look that the
+user chose on 2026-12-14: the white words of the main action on the petrol, 3.2 to 1,
+and the name of an agent in the violet, 4.6 on white, 4.3 on the page and 4.1 on its
+pale violet. The ring of the keyboard, in the petrol, is 3.2 to 1 on white and 2.9 on
+the page. The squares of the steps are near 3 to 1 on white, which is enough for a
+mark that has the name beside it. The closest two colours of steps are the third and
+the seventh.
 
 ## Later
 
