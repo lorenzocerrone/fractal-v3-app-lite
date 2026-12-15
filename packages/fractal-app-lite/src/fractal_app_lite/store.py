@@ -215,9 +215,15 @@ class Store:
             raise KeyError(f"no dataset {name}")
         return DatasetRecord.model_validate_json(rows[0][0])
 
-    def remove_dataset(self, name: str) -> None:
-        """Forget a dataset. Its folder stays as it is."""
+    def remove_dataset(
+        self, name: str, author: str | None = None, refused: str = "remove the project"
+    ) -> None:
+        """Forget a dataset. Its folder stays as it is. The removal of an agent
+        (``author``) while the person set "Hands off" is refused as ``HandsOff``,
+        ``refused`` being what it may not do, in the same transaction."""
         with self._write() as db:
+            if author is not None and self._hands_off(db, name):
+                raise HandsOff(name, refused)
             for table, column in [
                 ("datasets", "name"),
                 ("projects", "dataset"),
@@ -468,9 +474,20 @@ class Store:
             raise KeyError(f"no dataset {dataset}")
         return ProjectRecord.model_validate_json(rows[0][0])
 
-    def write_project(self, dataset: str, project: ProjectRecord) -> None:
+    def write_project(
+        self,
+        dataset: str,
+        project: ProjectRecord,
+        author: str | None = None,
+        refused: str = "change the project",
+    ) -> None:
+        """Store the record of a project. The write of an agent (``author``) while the
+        person set "Hands off" is refused as ``HandsOff``, ``refused`` being what it
+        may not do, in the same transaction."""
         with self._write() as db:
             on, colours = self._hands_off(db, dataset), self._colours(db, dataset)
+            if author is not None and on:
+                raise HandsOff(dataset, refused)
             document = json.loads(_text(project)) | ({"hands_off": True} if on else {})
             document |= {"colours": colours} if colours else {}
             db.execute(

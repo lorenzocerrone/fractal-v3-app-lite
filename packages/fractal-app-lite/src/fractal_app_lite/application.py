@@ -61,6 +61,8 @@ ATTEND_EVERY = 0.5  # seconds between two questions to the runner about a job
 # What "Hands off" refuses to an agent, in the words of its reason.
 WRITE = "write the workflow or restore a version"
 RUN = "start a run"
+EDIT = "change the title or the description of the project"
+REMOVE = "remove the project"
 COLOUR = re.compile(r"[a-z0-9-]{1,32}")  # a name of the palette of the page
 REFUSED = 2  # the exit code of a system task that refuses its input before a write
 
@@ -361,6 +363,36 @@ class Application:
                 )
         return answer
 
+    @staticmethod
+    def _new_project(title: str, description: str) -> ProjectRecord:
+        """The record of a new project, or the refusal of a title or a description
+        that is none."""
+        try:
+            return ProjectRecord(title=title, description=description, created=datetime.now(UTC))
+        except ValidationError as error:
+            raise Refused(f"the project is not valid: {reasons_of(error)}") from error
+
+    def plan_project(
+        self,
+        name: str | None,
+        folder: str,
+        ome_zarr_version: str = "0.5",
+        title: str | None = None,
+        description: str = "",
+        adopt: bool = False,
+    ) -> dict:
+        """``plan_dataset`` for a request that sends everything at once, as the tool
+        of an agent does: its reasons, and the one of a title or a description that
+        the request for the dataset refuses, in its words. So the plan with no
+        reason is a request that is not refused. The dialog of the page asks for
+        ``plan_dataset`` while the person types, and does not get this reason."""
+        plan = self.plan_dataset(name, folder, ome_zarr_version, title, adopt)
+        try:
+            self._new_project(title or str(plan["name"]), description)
+        except Refused as reason:
+            plan["reasons"].append(str(reason))
+        return plan
+
     def register_dataset(
         self,
         name: str | None,
@@ -381,12 +413,7 @@ class Application:
         name, folder = str(plan["name"]), str(plan["folder"])
         # The plan refused every other version.
         record = DatasetRecord(name=name, folder=folder, ome_zarr_version="0.5")
-        try:
-            project = ProjectRecord(
-                title=title or name, description=description, created=datetime.now(UTC)
-            )
-        except ValidationError as error:
-            raise Refused(f"the project is not valid: {reasons_of(error)}") from error
+        project = self._new_project(title or name, description)
         self.store.add_dataset(record, project, workflow)
         try:
             self.sync(name)
@@ -398,11 +425,26 @@ class Application:
     # The projects -----------------------------------------------------------------
 
     def change_project(
-        self, dataset: str, title: str | None = None, description: str | None = None
+        self,
+        dataset: str,
+        title: str | None = None,
+        description: str | None = None,
+        *,
+        author: str | None = None,
     ) -> ProjectRecord:
         """A new title or a new description. The name of the dataset does not change:
-        it is the name of its work folder, and each record holds it."""
+        it is the name of its work folder, and each record holds it.
+
+        ``author``: the name of the agent that asks, or None for a person. While
+        "Hands off" is on, the edit of an agent is refused as ``HandsOff``: first, so
+        that the agent reads this reason and not another, and again in the
+        transaction of the write. An edit of an agent tells the pages that follow
+        the dataset the action ``project``, with what changed in ``changed``:
+        ``title``, ``description``, or the two. An edit that changes neither tells
+        nothing."""
         project = self.store.project(dataset)
+        if author is not None and self.hands_off(dataset):
+            raise HandsOff(dataset, EDIT)
         change = {"title": title, "description": description}
         try:
             changed = ProjectRecord.model_validate(
@@ -411,8 +453,11 @@ class Application:
             )
         except ValidationError as error:
             raise Refused(f"the project is not valid: {reasons_of(error)}") from error
-        self.store.write_project(dataset, changed)
+        self.store.write_project(dataset, changed, author, EDIT)
         self._changed(dataset)
+        what = [name for name in change if getattr(changed, name) != getattr(project, name)]
+        if what:
+            self.tell(dataset, author, "project", {"changed": what})
         return changed
 
     def open_project(self, dataset: str) -> None:
@@ -532,10 +577,20 @@ class Application:
         finally:
             self._release(dataset)
 
-    def forget_dataset(self, dataset: str) -> None:
+    def forget_dataset(self, dataset: str, *, author: str | None = None) -> None:
+        """Forget a dataset, and so remove its project: its workflow, its versions and
+        its runs. Its folder stays as it is. A dataset with a run that goes on is
+        refused as ``Busy``, for a person and for an agent.
+
+        ``author``: the name of the agent that asks, or None for a person. While
+        "Hands off" is on, the removal of an agent is refused as ``HandsOff``: first,
+        so that the agent reads this reason and not another, and again in the
+        transaction of the removal."""
+        if author is not None and self.hands_off(dataset):
+            raise HandsOff(dataset, REMOVE)
         self._take(dataset, "a request")
         try:
-            self.store.remove_dataset(dataset)
+            self.store.remove_dataset(dataset, author, REMOVE)
             # No page looks at a project that is gone.
             if self.data is not None:
                 self.data.stop(dataset)
@@ -761,8 +816,8 @@ class Application:
 
     def tell(self, dataset: str, author: str | None, action: str, detail: dict) -> None:
         """Tell the pages that follow a dataset what an agent did there: ``action``
-        is ``write``, ``preview``, ``version``, ``run`` or ``comparison``, and
-        ``detail`` holds its numbers. The request of a person tells nothing: the
+        is ``write``, ``preview``, ``version``, ``run``, ``comparison`` or
+        ``project``, and ``detail`` holds its numbers. The request of a person tells nothing: the
         person did it in a page."""
         if author is None:
             return
@@ -785,7 +840,8 @@ class Application:
         """Set "Hands off" on a dataset, or off again: while it is on, an agent reads and
         previews, saves a version and opens a comparison, and the application refuses
         its writes of the workflow, its restores (a restore is a write) and its runs,
-        see ``Store.write_workflow`` and ``Store.start_run``. A run that goes on is
+        see ``Store.write_workflow`` and ``Store.start_run``, and its edit and its
+        removal of the project, see ``change_project`` and ``forget_dataset``. A run that goes on is
         not stopped. Only a person sets it: ``author``, the name of an agent, is
         refused. The pages that follow the dataset hear the change. The flag is in
         the project, in the database: a reload, a second window and a new start of

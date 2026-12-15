@@ -124,6 +124,38 @@ for (const version of VERSIONS) {
 				.toBe(true);
 		});
 
+		test('an image opened by itself: a click on a point of its table opens its object, with no well to place it', async ({ page }) => {
+			// The image, and not its plate: the catalogue has no well, and the page reads
+			// the table as the image tables of its name, of which there is one.
+			await page.goto(`/#${new URLSearchParams({ source, node: 'plate.zarr/A/02/0' })}`);
+			await expect(fact(page, 'images')).toHaveText('1');
+			await page.locator('[data-testid="table-group"][data-name="nuclei_features"]').getByRole('link', { name: 'Explore' }).click();
+			await scatterReady(page);
+			expect(new URLSearchParams(new URL(page.url()).hash.slice(1)).get('table')).toBe(IMAGES);
+			await expect(page.getByTestId('all-rows')).toHaveText('4');
+			// Label 3 has the largest area: 120 × 120 pixels.
+			await clickPoint(page, 'kept', 120 * 120 * PIX * PIX);
+			await expect.poll(() => urlView(page).object).toBe(2);
+			await expect(page.getByTestId('object-body')).toHaveAttribute('data-state', 'found');
+			await expect(page.getByTestId('object-name')).toHaveText('nuclei 3 in plate.zarr/A/02/0');
+			const viewer = page.getByTestId('viewer');
+			await expect(viewer).toHaveAttribute('data-loaded', 'true', { timeout: 60_000 });
+			await expect(viewer).toHaveAttribute('data-image', 'plate.zarr/A/02/0');
+			await expect(viewer).toHaveAttribute('data-from', 'masking');
+			await expect(viewer).toHaveAttribute('data-label', 'on');
+			await expect.poll(async () => near(JSON.parse((await viewer.getAttribute('data-box')) || '{}'), boxOf(3))).toBe(true);
+		});
+
+		test('a row of the plate table in a well that the plate does not hold names no image, and the page says so', async ({ page }) => {
+			// The plate table has rows in 384 wells, and the plate two of them.
+			await page.goto(explore(PLATE, { x: 'feat_0', y: 'feat_1', filters: [{ kind: 'values', column: 'well', values: ['B01'] }] }));
+			await ready(page);
+			await clickPoint(page, 'kept');
+			await expect(page.getByTestId('object-body')).toHaveAttribute('data-state', 'no image');
+			await expect(page.getByTestId('object-no-image')).toBeVisible();
+			await expect(page.getByTestId('viewer')).toHaveCount(0);
+		});
+
 		test('the tree: a label shows over its image; its record has no Fractal block, and does not ask for one', async ({ page }) => {
 			await page.goto(`/#${new URLSearchParams({ source, node: 'plate.zarr', tree: 'plate.zarr/A/01/0/labels/nuclei' })}`);
 			const details = page.getByTestId('tree-details');

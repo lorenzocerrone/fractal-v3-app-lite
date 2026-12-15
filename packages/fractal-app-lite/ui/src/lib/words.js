@@ -933,7 +933,16 @@ export const PREVIEW = {
 			.join(' · '),
 	chooseColumns: 'Columns',
 	chooseColumnsLabel: 'The columns in view',
-	format: (format) => `No preview: the page reads tables in Parquet, and this one is in ${format}.`,
+	firstRows: (shown) => `the first ${shown} ${shown === 1 ? 'row' : 'rows'}`,
+	firstFacts: (shown, columns, format, size) =>
+		[`the first ${shown} ${shown === 1 ? 'row' : 'rows'}`, `${columns} ${columns === 1 ? 'column' : 'columns'}`, format, size]
+			.filter(Boolean)
+			.join(' · '),
+	format: (format) => `No preview: the page reads tables in Parquet and in CSV, and this one is in ${format}.`,
+	noColumns: 'the file names no column',
+	longLine: (size) => `the first line of the file does not end in its first ${size}`,
+	longRow: (size) => `the first row of the file does not end in its first ${size}`,
+	answered: (status, file) => `the data service answered ${status} for ${file}`,
 	formats: { parquet: 'Parquet', anndata: 'AnnData', anndata_v1: 'AnnData', csv: 'CSV', json: 'JSON' },
 	noFormat: 'no known format',
 	pictureLabel: 'One plane of the coarsest level of the image',
@@ -1122,4 +1131,13 @@ export const HANDS_OFF = {
 	buttonTitle: (name) => `Hands off: ${name || 'an agent'} may read, not change or run`,
 	on: (name) => `Hands off is on: ${name || 'an agent'} may read, not change or run`,
 	off: (name) => `Hands off is off: ${name || 'an agent'} may change and run again`
+};
+
+// An agent changed the title or the description of the project (step 5 of
+// docs/follow-ups-plan.md): its line in the list of the button of the agent.
+// `changed`: what the server says changed, 'title', 'description', or the two.
+export const AGENT_PROJECT = {
+	title: 'changed the title of the project',
+	description: 'changed the description of the project',
+	both: 'changed the title and the description of the project'
 };

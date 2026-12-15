@@ -1,7 +1,8 @@
 """The "Hands off" of a dataset: a person asks that no agent change it. While it is
 on, the application refuses the writes of the workflow, the restores and the runs of
-an agent, with the reason; the agent still reads, previews, saves a version and opens
-a comparison. Step S6 of docs/centre-pane-plan.md. The runner is of the test: it
+an agent, and its edit and its removal of the project, with the reason; the agent
+still reads, previews, saves a version and opens a comparison. Step S6 of
+docs/centre-pane-plan.md, and step 5 of docs/follow-ups-plan.md. The runner is of the test: it
 starts no process. The home folder is below ``tmp_path``."""
 
 import threading
@@ -209,6 +210,57 @@ def test_an_agent_cannot_write_restore_or_run_while_it_is_on(client, app):
     again = client.put(WORKFLOW, json=flow(), headers=AS_CLAUDE | {"if-match": revision})
     assert again.status_code == 200
     assert app.last_write(NAME)["author"] == {"kind": "agent", "name": "Claude"}
+
+
+def test_an_agent_cannot_edit_or_remove_the_project_while_it_is_on(client, app, tmp_path):
+    client.patch(DATASET, json={"title": "Plate 12", "description": "DAPI"})
+    before = client.get(DATASET).json()["project"]
+    hands_off(client, True)
+    last = app.events.last(NAME)
+
+    edit = "change the title or the description of the project"
+    is_the_reason(client.patch(DATASET, json={"title": "Mine"}, headers=AS_CLAUDE), edit)
+    is_the_reason(client.patch(DATASET, json={"description": ""}, headers=AS_CLAUDE), edit)
+    # An edit that the application would refuse for another reason too.
+    is_the_reason(client.patch(DATASET, json={"title": "two\nlines"}, headers=AS_CLAUDE), edit)
+    is_the_reason(client.delete(DATASET, headers=AS_CLAUDE), "remove the project")
+
+    # Nothing changed, and no page heard of it: the project keeps its title and stays
+    # in the list, and no request holds it.
+    assert client.get(DATASET).json()["project"] == before
+    assert [one["name"] for one in client.get("/api/datasets").json()] == [NAME]
+    assert app.events.last(NAME) == last and app.busy(NAME) is None
+
+    # In the application, the same refusal.
+    with pytest.raises(HandsOff, match=edit):
+        app.change_project(NAME, title="Mine", author="Claude")
+    with pytest.raises(HandsOff, match="remove the project"):
+        app.forget_dataset(NAME, author="Claude")
+    # The store refuses in the transaction of the write and of the removal: a request
+    # that read the flag off just before the person set it is refused there.
+    with pytest.raises(HandsOff, match="change the project"):
+        app.store.write_project(NAME, app.store.project(NAME), "Claude")
+    with pytest.raises(HandsOff, match="remove the project"):
+        app.store.remove_dataset(NAME, "Claude")
+    assert [one.name for one in app.store.datasets()] == [NAME]
+
+    # A person is never refused by it, and the edit of a person keeps it on.
+    changed = client.patch(DATASET, json={"title": "Plate 13"})
+    assert changed.status_code == 200 and changed.json()["project"]["title"] == "Plate 13"
+    assert changed.json()["hands_off"] is True
+
+    # Off again: the agent edits, and removes.
+    hands_off(client, False)
+    again = client.patch(DATASET, json={"description": "DAPI and GFP"}, headers=AS_CLAUDE)
+    assert again.status_code == 200 and again.json()["project"]["title"] == "Plate 13"
+    assert client.delete(DATASET, headers=AS_CLAUDE).json() == {"forgotten": NAME}
+    assert client.get("/api/datasets").json() == []
+
+
+def test_a_person_removes_a_project_while_it_is_on(client, app):
+    hands_off(client, True)
+    assert client.delete(DATASET).json() == {"forgotten": NAME}
+    assert client.get(DATASET).status_code == 404
 
 
 def test_a_run_that_the_person_stops_while_it_starts_is_refused(client, app, monkeypatch):

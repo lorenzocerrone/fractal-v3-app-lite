@@ -1,7 +1,7 @@
 // Run with `node --test` (pixi run -e app ui-unit).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { lines, previewWords, writeWords, authorName, nowOf, pastLines, merge } from './words.js';
+import { lines, previewWords, projectWords, writeWords, authorName, nowOf, pastLines, merge } from './words.js';
 
 const claude = { kind: 'agent', name: 'Claude' };
 const step = (id, name, parameters = {}) => ({
@@ -26,6 +26,21 @@ test('the numbers of a preview are the numbers of the Run button', () => {
 	const refused = previewWords({ draft: true, error: 'the workflow is not valid: steps.0.task: Field required' });
 	assert.equal(refused.text, 'previewed a draft: the workflow is not valid');
 	assert.match(refused.title, /Field required/);
+});
+
+test('an edit of the project says what changed: the title, the description, or the two', () => {
+	assert.deepEqual(projectWords({ changed: ['title'] }), { text: 'changed the title of the project', title: '' });
+	assert.deepEqual(projectWords({ changed: ['description'] }), { text: 'changed the description of the project', title: '' });
+	assert.equal(projectWords({ changed: ['title', 'description'] }).text, 'changed the title and the description of the project');
+	assert.equal(projectWords({ changed: ['description', 'title'] }).text, 'changed the title and the description of the project');
+	// An entry that names neither is no line.
+	assert.equal(projectWords({ changed: [] }), null);
+	assert.equal(projectWords({}), null);
+
+	// A line as the one of a preview: it opens nothing, and the server keeps none of
+	// it, so it has no key and is there until a reload.
+	const found = lines([entry('project', { changed: ['title'] }), entry('project', { changed: [] }), entry('project', { changed: ['title'] }, { kind: 'person' })]);
+	assert.deepEqual(found, [{ action: 'project', author: 'Claude', time: '2026-12-11T10:00:00+00:00', text: 'changed the title of the project', title: '', link: null, key: null }]);
 });
 
 test('a write says what changed, and the changes past the second are in its title', () => {

@@ -12,8 +12,8 @@ The workflow of a dataset has a revision, which each answer of ``/workflow`` hol
 its ``ETag``. A write with ``If-Match`` is refused with 409 when another request wrote
 the workflow since that revision. A request of an agent says its name in
 ``X-Fractal-Author``, see ``authors.py``. While the person set "Hands off" on a
-dataset, the writes of the workflow and the runs of an agent are refused, see
-``Application.set_hands_off``.
+dataset, the writes of the workflow and the runs of an agent are refused, and its
+edit and its removal of the project, see ``Application.set_hands_off``.
 
 A workflow has versions: the ones that a person or an agent saved under a name, and
 the copy that each run holds. To restore one is to write its workflow. A comparison
@@ -195,14 +195,22 @@ def create_app(application: Application | None = None) -> FastAPI:
         return [summary(record, counts, registered) for record in core.store.datasets()]
 
     @api.post("/api/datasets")
-    def register_dataset(body: ProjectRequest):
+    def register_dataset(body: ProjectRequest, request: Request):
         """A new dataset in a folder, and so a new project. With ``dry``, what the
-        request does and why it is refused."""
+        request does and why it is refused. The ``dry`` of an agent, which sends
+        the whole request at once, also holds the reason of a title or a description
+        that the request is refused for: see ``Application.plan_project``. The one
+        of the page, sent while the person types, is as it was."""
         title, description, workflow, warnings = body.title, body.description, None, []
         if body.project is not None:
             file, warnings = core.project_file(body.project, body.ome_zarr_version)
             title, description = title or file.title, description or file.description
             workflow = file.workflow
+        if body.dry and author_of(request) is not None:
+            plan = core.plan_project(
+                body.name, body.folder, body.ome_zarr_version, title, description, body.adopt
+            )
+            return plan | {"warnings": warnings}
         if body.dry:
             plan = core.plan_dataset(
                 body.name, body.folder, body.ome_zarr_version, title, body.adopt
@@ -231,10 +239,12 @@ def create_app(application: Application | None = None) -> FastAPI:
         return summary(core.store.dataset(dataset))
 
     @api.patch("/api/datasets/{dataset}")
-    def change_project(dataset: str, body: ProjectChange):
-        """A new title or a new description of the project. The name stays."""
+    def change_project(dataset: str, request: Request, body: ProjectChange):
+        """A new title or a new description of the project. The name stays. The edit
+        of an agent is refused with 409 while the person set "Hands off"; otherwise
+        the pages that follow the dataset hear it as the action ``project``."""
         record = core.store.dataset(dataset)
-        core.change_project(dataset, body.title, body.description)
+        core.change_project(dataset, body.title, body.description, author=author_of(request))
         return summary(record)
 
     @api.post("/api/datasets/{dataset}/open")
@@ -270,9 +280,11 @@ def create_app(application: Application | None = None) -> FastAPI:
         return JSONResponse(core.export_project(dataset), headers=headers)
 
     @api.delete("/api/datasets/{dataset}")
-    def forget(dataset: str):
+    def forget(dataset: str, request: Request):
+        """Forget the dataset, and so remove its project. Its folder stays. The
+        removal of an agent is refused with 409 while the person set "Hands off"."""
         core.store.dataset(dataset)
-        core.forget_dataset(dataset)
+        core.forget_dataset(dataset, author=author_of(request))
         return {"forgotten": dataset}
 
     @api.post("/api/datasets/{dataset}/sync")
@@ -644,7 +656,9 @@ def create_app(application: Application | None = None) -> FastAPI:
         last write of the workflow, as its revision, its author and its time, or
         None; with ``resync`` it is there too, since the page reads the workflow
         again. ``activity``: what an agent did, in order, each as its author, its
-        action, its time and its detail. ``comparisons``: the ids of the
+        action (``write``, ``preview``, ``version``, ``run``, ``comparison``, or
+        ``project`` for an edit of the title or the description), its time and its
+        detail. ``comparisons``: the ids of the
         comparisons that were opened."""
         runs = list(dict.fromkeys(event[1] for event in events if event[0] == "run"))
         jobs = list(dict.fromkeys(event[2] for event in events if event[0] == "job"))
