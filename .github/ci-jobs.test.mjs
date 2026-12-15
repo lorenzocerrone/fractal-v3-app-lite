@@ -26,6 +26,14 @@ test('the three packages of the explorers run the two explorer jobs', () => {
 	assert.deepEqual(jobsFor(['packages/ome-zarr-table-explorer/src/lib/catalogue.js']), EXPLORERS);
 });
 
+test('a Python file of an explorer runs the Linux jobs too, for the lint and the types', () => {
+	assert.deepEqual(jobsFor(['packages/fractal-explorer/tests/fixtures/make_spike_fixture.py']), [
+		'linux',
+		...EXPLORERS
+	]);
+	assert.deepEqual(jobsFor(['packages/explorer-core/testing/expected.py']), ['linux', ...EXPLORERS]);
+});
+
 test('the UI of the app runs the UI tests and the explorer of the app', () => {
 	assert.deepEqual(jobsFor(['packages/fractal-app-lite/ui/src/lib/words.js']), ['ui', 'explorer_app']);
 	assert.deepEqual(jobsFor(['packages/fractal-app-lite/ui/package-lock.json']), ['ui', 'explorer_app']);

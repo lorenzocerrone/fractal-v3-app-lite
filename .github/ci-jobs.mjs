@@ -21,6 +21,11 @@ const RULES = [
 	// `*.md` is a file at the root, as in the paths of a workflow: the README of a
 	// package follows the rule of its package.
 	[/^(docs\/|\.claude\/|[^/]+\.md$)/, []],
+	// A Python file of an explorer is read by the lint and the type check of Linux too.
+	[
+		/^packages\/(explorer-core|fractal-explorer|ome-zarr-table-explorer)\/.*\.py$/,
+		['linux', 'explorer_app', 'explorer_plain']
+	],
 	[/^packages\/(explorer-core|fractal-explorer|ome-zarr-table-explorer)\//, ['explorer_app', 'explorer_plain']],
 	[/^packages\/fractal-app-lite\/ui\//, ['ui', 'explorer_app']],
 	[/^packages\/fractal-mcp\//, ['linux']]
