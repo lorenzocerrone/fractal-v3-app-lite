@@ -117,7 +117,7 @@ pixi install -e app -e tasks -e explorer -e mcp -e viewer \
 | `app` | The server, with the engine and the runner, and the node that builds the UI. |
 | `tasks` | The harness and the system tasks, which every job runs through, and the example tasks of the demo project "Engine test". |
 | `cellvoyager-converter`, `basic-analysis-tasks` | The tasks of the demo project "Nuclei of cardiomyocytes". |
-| `image-processing-tasks` | More tasks for the editor: projection, registration, smoothing, quality control. |
+| `image-processing-tasks` | The registration of the demo project "Two cycles of one plate", and more tasks for the editor: projection, smoothing, quality control. |
 | `cellpose-tasks` | A segmentation with Cellpose-SAM. The largest one: torch. At its first job Cellpose downloads its model, about 1 GB, to `~/.cellpose`: outside the sandbox. |
 | `explorer` | The node that builds the explorer of feature tables. |
 | `viewer` | napari, for "Open in napari". |
@@ -269,7 +269,13 @@ projects. "Nuclei of cardiomyocytes" writes a CellVoyager plate of 8 wells made 
 the sample image of ngio and a workflow that converts, segments and measures it with
 the real tasks: it needs the environments `cellvoyager-converter` and
 `basic-analysis-tasks` (`pixi install -e cellvoyager-converter -e
-basic-analysis-tasks`), and the page says so when they are missing. "Engine test"
+basic-analysis-tasks`), and the page says so when they are missing. "Two cycles of one
+plate" writes the same plate imaged two times, the second cycle moved by a known shift
+and with a marker that follows the dose, and a workflow that converts both cycles into
+one plate, registers them, segments the nuclei on the first and measures both in the
+same nuclei: it needs the environment `image-processing-tasks` too. Before its first
+run, the plan counts no job for its last three steps on the images (`docs/bugs.md`,
+E11); the run does them. "Engine test"
 writes synthetic blobs with the example task package, for a test of the engine. "New
 project" asks for a title and for the folder of the dataset, which you choose in a
 browser of the folders: a new folder, or a folder that holds a dataset already. Its

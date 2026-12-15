@@ -4,6 +4,9 @@ registers the task packages it needs, and starts a project with its workflow.
 - ``cardiomyocytes``: a small plate made from a real image of nuclei, converted,
   segmented and measured by the real tasks (cellvoyager-converter and
   basic-analysis-tasks).
+- ``multiplexing``: the same plate imaged in two cycles, the second moved by a known
+  shift: converted into one plate, registered, segmented on the first cycle and
+  measured in both (with image-processing-tasks too).
 - ``engine``: synthetic blobs and the example task package, the running example of
   the specification: for a test of the engine, not for people. The default of the
   API, so a test or an agent that asks for "the demo" gets the small and quick one.
@@ -157,6 +160,150 @@ def cardiomyocytes_workflow(acquisition: str, conditions: str) -> dict:
     }
 
 
+PROCESSING = {"package": "image-processing-tasks", "version": "0.1.0"}
+
+
+def _named(name: str) -> dict:
+    """The condition "the image with this name". A step selects a cycle by the name of
+    its image, and not by ``values.acquisition``: the manifests promise the names (``0``
+    and ``1``, then ``0_registered`` and ``1_registered``), and a free value of a node to
+    come is not known before the run (``docs/bugs.md``, E10)."""
+    return {"type": "equals", "attribute": "name", "value": name}
+
+
+def multiplexing_workflow(raw: str) -> dict:
+    """Convert the two cycles into one plate, find the shift of the second against the
+    first, register both, segment the nuclei on the first, measure both in those nuclei,
+    and join the tables of the plate. The image ``0`` of a well is the reference."""
+
+    def scan(cycle: int) -> dict:
+        return {
+            "id": f"cycle{cycle}_init",
+            "task": {**CONVERTER, "name": "convert_cellvoyager_init"},
+            "parameters": {
+                "acquisition_path": f"{raw}/cycle{cycle}",
+                "plate_name": "plate",
+                "acquisition_id": cycle,
+                "condition_table_path": f"{raw}/conditions.csv",
+            },
+        }
+
+    def scanned(output: str) -> list[dict]:
+        return [{"scan": f"cycle{cycle}_init", "output": output} for cycle in (0, 1)]
+
+    converted = [{"step": "convert", "output": "image"}]
+    registered = [{"step": "apply", "output": "image"}]
+    shifts = [{"step": "shift", "output": "table"}]
+    nuclei = [{"step": "segment", "output": "label"}]
+    return {
+        "scans": [scan(0), scan(1)],
+        "steps": [
+            {
+                "id": "convert",
+                "name": "Convert",
+                "task": {**CONVERTER, "name": "convert_cellvoyager_compute"},
+                "parameters": {"levels": 3},
+                "primary": {"from": scanned("unit")},
+            },
+            {
+                "id": "shift",
+                "name": "Find the shift",
+                "task": {**PROCESSING, "name": "calculate_registration"},
+                "parameters": {"channel": "DAPI", "level": 1},
+                "primary": {"from": converted, "where": _named("1")},
+                "secondary": {
+                    "reference": {
+                        "related": [{"type": "sibling_of", "from": converted, "where": _named("0")}]
+                    }
+                },
+            },
+            {
+                "id": "consensus",
+                "name": "Common region",
+                "task": {**PROCESSING, "name": "registration_consensus"},
+                "parameters": {},
+                "primary": {"from": scanned("well")},
+                "secondary": {"tables": {"related": [{"type": "descendant_of", "from": shifts}]}},
+            },
+            {
+                "id": "apply",
+                "name": "Register",
+                "task": {**PROCESSING, "name": "apply_registration"},
+                "parameters": {},
+                "primary": {"from": converted},
+                "secondary": {
+                    "consensus": {
+                        "related": [
+                            {
+                                "type": "sibling_of",
+                                "from": [{"step": "consensus", "output": "table"}],
+                            }
+                        ]
+                    },
+                    # The table of the image itself: none for the reference.
+                    "registration": {"related": [{"type": "descendant_of", "from": shifts}]},
+                },
+            },
+            {
+                "id": "segment",
+                "name": "Segment nuclei",
+                "task": {**ANALYSIS, "name": "threshold_segmentation"},
+                "parameters": {"label_name": "nuclei", "channel": {"label": "DAPI"}},
+                "primary": {"from": registered, "where": _named("0_registered")},
+            },
+            {
+                "id": "measure_cycle0",
+                "name": "Measure cycle 0",
+                "task": {**ANALYSIS, "name": "measure_features"},
+                "parameters": {"table_name": "nuclei_features"},
+                "primary": {"from": registered, "where": _named("0_registered")},
+                "secondary": {"label": {"related": [{"type": "derived_from", "from": nuclei}]}},
+            },
+            {
+                "id": "measure_cycle1",
+                "name": "Measure cycle 1",
+                "task": {**ANALYSIS, "name": "measure_features"},
+                "parameters": {"table_name": "nuclei_features"},
+                "primary": {"from": registered, "where": _named("1_registered")},
+                "secondary": {
+                    # The nuclei of the other image of the well: the registered first
+                    # cycle, then its label.
+                    "label": {
+                        "related": [
+                            {
+                                "type": "sibling_of",
+                                "from": registered,
+                                "where": _named("0_registered"),
+                            },
+                            {"type": "descendant_of", "from": nuclei},
+                        ]
+                    }
+                },
+            },
+            {
+                "id": "plate_table",
+                "name": "Plate table",
+                "task": {**ANALYSIS, "name": "plate_table"},
+                "parameters": {"table_name": "nuclei_plate"},
+                "primary": {"from": scanned("plate")},
+                "secondary": {
+                    "tables": {
+                        "related": [
+                            {
+                                "type": "descendant_of",
+                                "from": [
+                                    {"step": "measure_cycle0", "output": "table"},
+                                    {"step": "measure_cycle1", "output": "table"},
+                                ],
+                            }
+                        ]
+                    }
+                },
+            },
+        ],
+    }
+
+
 # What the page offers, in its order. ``name`` is the name of the dataset it creates.
 CATALOGUE = [
     {
@@ -168,6 +315,18 @@ CATALOGUE = [
         "The workflow converts the CellVoyager acquisition, segments the nuclei, measures "
         "them, and joins the tables of the plate.",
         "packages": [CONVERTER["package"], ANALYSIS["package"]],
+    },
+    {
+        "id": "multiplexing",
+        "name": "multiplexing",
+        "title": "Two cycles of one plate",
+        "description": "A plate of 8 wells, 2 fields each, imaged in two cycles, with a "
+        "shift of the stage between them. Both cycles have DAPI; the second also has a "
+        "marker that gets brighter as the dose of the compound grows. The workflow "
+        "converts both cycles into one plate, finds the shift of the second cycle, "
+        "registers both, segments the nuclei on the first, measures both cycles in the "
+        "same nuclei, and joins the tables of the plate.",
+        "packages": [CONVERTER["package"], ANALYSIS["package"], PROCESSING["package"]],
     },
     {
         "id": "engine",
@@ -219,7 +378,7 @@ def create(
 ) -> str:
     """Create a demo project, and return the name of its dataset. The name is checked
     before the first write: the folder of the demo holds it. ``rows``, ``columns`` and
-    ``fields`` are the plate of the engine test; the cardiomyocytes have their own."""
+    ``fields`` are the plate of the engine test; the other projects have their own."""
     absent = missing(application, project)
     if absent:
         raise Refused(
@@ -227,7 +386,23 @@ def create(
             f"their environments with pixi install {' '.join(f'-e {a}' for a in absent)}"
         )
     if project == "cardiomyocytes":
-        return _cardiomyocytes(application, name)
+        return _sampled(
+            application,
+            name,
+            project,
+            ["make-sample", "BC", "4", "4"],
+            lambda raw: cardiomyocytes_workflow(
+                str(raw / "acquisition"), str(raw / "conditions.csv")
+            ),
+        )
+    if project == "multiplexing":
+        return _sampled(
+            application,
+            name,
+            project,
+            ["make-cycles", "BC", "4", "2"],
+            lambda raw: multiplexing_workflow(str(raw)),
+        )
     unique = _unique(application, name)
     folder = Path(application.home) / "demo" / unique
     raw = folder / "raw"
@@ -238,17 +413,19 @@ def create(
     return unique
 
 
-def _cardiomyocytes(application, name: str) -> str:
-    found = entry("cardiomyocytes")
+def _sampled(application, name: str, project: str, sample: list[str], flow) -> str:
+    """A project on a sample of the converter: ``sample`` is the command of the
+    converter that writes the raw data and its arguments after the folder, and
+    ``flow`` gives the workflow from the folder of the raw data."""
+    found = entry(project)
     unique = _unique(application, name)
     folder = Path(application.home) / "demo" / unique
     raw = folder / "raw"
     # The packages first: a package that does not register leaves no raw data behind.
     for package in found["packages"]:
         application.register_command(package)
-    command = CONVERTER["package"]
     try:
-        application.runner.command([command, "make-sample", str(raw), "BC", "4", "4"])
+        application.runner.command([CONVERTER["package"], sample[0], str(raw), *sample[1:]])
     except Exception as error:
         raise Refused(f"the sample plate could not be written: {error}") from error
     application.register_dataset(
@@ -257,8 +434,5 @@ def _cardiomyocytes(application, name: str) -> str:
         title=found["title"] if unique == found["name"] else f"{found['title']} ({unique})",
         description=found["description"],
     )
-    application.write_workflow(
-        unique,
-        cardiomyocytes_workflow(str(raw / "acquisition"), str(raw / "conditions.csv")),
-    )
+    application.write_workflow(unique, flow(raw))
     return unique
