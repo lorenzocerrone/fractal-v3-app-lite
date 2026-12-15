@@ -22,8 +22,11 @@ function block(css, selector) {
 	return css.slice(open + 1, css.indexOf('}', open));
 }
 
-/** The declarations of a block: `[property, value]`, the value with single spaces. */
-const declarations = (text) => [...text.matchAll(/([\w-]+)\s*:\s*([^;{}]+);/g)].map(([, name, value]) => [name, value.trim().replace(/\s+/g, ' ')]);
+/**
+ * The declarations of a text: `[property, value]`, the value with single spaces. A value
+ * ends at `;` or at the `}` of its block: the last one of a block may have no `;`.
+ */
+const declarations = (text) => [...text.matchAll(/([\w-]+)\s*:\s*([^;{}]+)(?=[;}])/g)].map(([, name, value]) => [name, value.trim().replace(/\s+/g, ' ')]);
 
 /** The variables of a block: `{ '--ink': '#1d2432' }`. */
 const variables = (text) => Object.fromEntries(declarations(text).filter(([name]) => name.startsWith('--')));
@@ -32,11 +35,29 @@ const app = variables(block(APP, ':root'));
 const explorer = variables(block(EXPLORER, ':root'));
 
 const HEX = /#[0-9a-f]{3,8}\b/gi;
-const FUNCTION = /\b(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch)\([^)]*\)/gi;
-// The names of colours that a style sheet is likely to hold. `transparent` is no colour.
-const NAMED = /\b(?:white|black|red|green|blue|yellow|orange|purple|pink|brown|grey|gray|silver|navy|teal|aqua|cyan|magenta|maroon|olive|lime|fuchsia|gold|coral|crimson|indigo|violet|tomato|salmon|khaki|beige|ivory|tan)\b/gi;
-/** The colours that a text holds: in hex, as a function, by name. */
-const colours = (text) => [...(text.match(HEX) ?? []), ...(text.match(FUNCTION) ?? []), ...(text.match(NAMED) ?? [])];
+const FUNCTION = /\b(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)\([^)]*\)/gi;
+// The names of the colours of CSS, all of them: `steelblue` is no `blue` with a word
+// before it. `transparent` and `currentcolor` are no colour of a palette.
+const NAMES =
+	'aliceblue antiquewhite aqua aquamarine azure beige bisque black blanchedalmond blue blueviolet brown burlywood cadetblue ' +
+	'chartreuse chocolate coral cornflowerblue cornsilk crimson cyan darkblue darkcyan darkgoldenrod darkgray darkgreen darkgrey ' +
+	'darkkhaki darkmagenta darkolivegreen darkorange darkorchid darkred darksalmon darkseagreen darkslateblue darkslategray ' +
+	'darkslategrey darkturquoise darkviolet deeppink deepskyblue dimgray dimgrey dodgerblue firebrick floralwhite forestgreen ' +
+	'fuchsia gainsboro ghostwhite gold goldenrod gray green greenyellow grey honeydew hotpink indianred indigo ivory khaki ' +
+	'lavender lavenderblush lawngreen lemonchiffon lightblue lightcoral lightcyan lightgoldenrodyellow lightgray lightgreen ' +
+	'lightgrey lightpink lightsalmon lightseagreen lightskyblue lightslategray lightslategrey lightsteelblue lightyellow lime ' +
+	'limegreen linen magenta maroon mediumaquamarine mediumblue mediumorchid mediumpurple mediumseagreen mediumslateblue ' +
+	'mediumspringgreen mediumturquoise mediumvioletred midnightblue mintcream mistyrose moccasin navajowhite navy oldlace olive ' +
+	'olivedrab orange orangered orchid palegoldenrod palegreen paleturquoise palevioletred papayawhip peachpuff peru pink plum ' +
+	'powderblue purple rebeccapurple red rosybrown royalblue saddlebrown salmon sandybrown seagreen seashell sienna silver skyblue ' +
+	'slateblue slategray slategrey snow springgreen steelblue tan teal thistle tomato turquoise violet wheat white whitesmoke ' +
+	'yellow yellowgreen';
+const NAMED = new RegExp(`\\b(?:${NAMES.split(' ').join('|')})\\b`, 'gi');
+/** The colours that a text holds: in hex, as a function, by name. The name of a variable is no colour. */
+function colours(text) {
+	const plain = text.replace(/var\(--[\w-]+/g, 'var(');
+	return [...(plain.match(HEX) ?? []), ...(plain.match(FUNCTION) ?? []), ...(plain.match(NAMED) ?? [])];
+}
 
 test('a variable of the explorers has the value it has in the app', () => {
 	for (const [name, value] of Object.entries(explorer)) {
@@ -65,9 +86,10 @@ test('the type of the explorers is the one of the body of the app', () => {
 });
 
 test('the style sheet holds no colour but the variables', () => {
-	const root = block(EXPLORER, ':root');
-	const rules = EXPLORER.replace(root, '');
-	const found = declarations(rules).flatMap(([name, value]) => colours(value).map((colour) => `${name}: ${colour}`));
+	// Every declaration of the file, the ones of `:root` too, but the variables themselves.
+	const found = declarations(EXPLORER)
+		.filter(([name]) => !name.startsWith('--'))
+		.flatMap(([name, value]) => colours(value).map((colour) => `${name}: ${colour}`));
 	assert.deepEqual(found, []);
 	// And each variable that a rule uses is one of the file.
 	for (const [, name] of EXPLORER.matchAll(/var\((--[\w-]+)/g)) assert.ok(name in explorer, `${name} is used and not set`);

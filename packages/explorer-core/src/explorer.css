@@ -50,6 +50,8 @@ a { color: var(--ink); font-weight: var(--weight-bold); text-decoration: underli
 a:hover { text-decoration-color: var(--ink); }
 /* The keyboard is on this control: one ring in the petrol, as in the app. */
 :where(button, a):focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+/* A field that the keyboard is in: the petrol on its border, and its soft fill around, as in the app. */
+.open input:focus, .explore-head select:focus, .select select:focus, .export-row select:focus, .add-range input:focus, .tree-search:focus, #root select[multiple]:focus { outline: 2px solid var(--accent-soft); border-color: var(--accent); }
 code { font-family: var(--mono); font-size: var(--text-sm); }
 h2 { font-size: var(--text-lg); margin: 0 0 10px; }
 
