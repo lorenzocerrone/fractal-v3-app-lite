@@ -115,6 +115,24 @@ test('the image tables of one name joined: the row names its image, by its place
 	await expect.poll(async () => near(JSON.parse((await viewer.getAttribute('data-box')) || '{}'), boxOf(1))).toBe(true);
 });
 
+test('an image opened below its plate: the row of its table names its image by its path, with no well to place it', async ({ page }) => {
+	// The node is the image: the catalogue has no well, and the list of its tables opens
+	// the table as the image tables of its name, of which there is one.
+	const image = 'plate.zarr/A/02/0';
+	await page.goto(`/#${new URLSearchParams({ source: `${DATA}/spike`, node: image })}`);
+	await page.locator('[data-testid="table-group"][data-name="nuclei_features"]').getByRole('link', { name: 'Explore' }).click();
+	await ready(page, false);
+	expect(new URLSearchParams(new URL(page.url()).hash.slice(1)).get('table')).toBe('images:nuclei_features');
+	// Label 3 has the largest area: 120 × 120 pixels.
+	await clickPoint(page, 'kept', 120 * 120 * PIX * PIX);
+	await expect(page.getByTestId('object-body')).toHaveAttribute('data-state', 'found');
+	await expect(page.getByTestId('object-name')).toHaveText(`nuclei 3 in ${image}`);
+	const viewer = page.getByTestId('viewer');
+	await expect(viewer).toHaveAttribute('data-loaded', 'true', { timeout: 60_000 });
+	await expect(viewer).toHaveAttribute('data-image', image);
+	await expect.poll(async () => near(JSON.parse((await viewer.getAttribute('data-box')) || '{}'), boxOf(3))).toBe(true);
+});
+
 test('a plate table of 10^6 rows draws a density: no point to click, and the page says so', async ({ page }) => {
 	await page.goto(exploreUrl(`${DATA}/spike`, 'plate.zarr/tables/big_features'));
 	await ready(page);

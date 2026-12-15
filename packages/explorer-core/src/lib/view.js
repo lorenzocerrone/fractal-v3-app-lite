@@ -36,7 +36,8 @@ const tableRef = (table) => ({
 
 /**
  * The spec of the table reader for a key of `explorable`: the source and the tables,
- * each image table with the place of its image (row, column, path in the well).
+ * each image table with the path of its image and, for an image of a well of the
+ * catalogue, its place (row, column, path in the well).
  */
 export function tableSpec(catalogue, key) {
 	const wells = new Map(catalogue.wells.map((well) => [well.path, well]));
@@ -49,6 +50,7 @@ export function tableSpec(catalogue, key) {
 				const well = wells.get(image.split('/').slice(0, -1).join('/'));
 				return {
 					...tableRef(table),
+					image,
 					place: well ? { row: well.row, column: well.column, path_in_well: image.split('/').at(-1) } : undefined
 				};
 			});

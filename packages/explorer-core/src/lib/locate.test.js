@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { around, cameraOn, centroidBox, imageOf, labelOf, levelZero, locatingColumns, maskingTable, planeOf, roiBox } from './locate.js';
+import { IMAGE, columnNumber } from './tables/index.js';
+import { tableSpec } from './view.js';
 
 // One plate, two wells, an image in each with the label nuclei; per image a feature
 // table and a masking ROI table; a plate table made from the two feature tables.
@@ -28,9 +30,9 @@ const catalogue = {
 	]
 };
 
-test('the columns that find an object, of those the table has', () => {
+test('the columns that find an object, of those the table has, and the path of the image that a row carries', () => {
 	const columns = ['label', 'row', 'column', 'area', 'centroid_x', 'centroid_y', 'feat'].map((name) => ({ name }));
-	assert.deepEqual(locatingColumns(columns, 'label'), ['label', 'row', 'column', 'centroid_x', 'centroid_y', 'area']);
+	assert.deepEqual(locatingColumns(columns, 'label'), ['label', 'row', 'column', 'centroid_x', 'centroid_y', 'area', IMAGE]);
 });
 
 test('the image of a row: of its table, or of its place in the plate; a number of a column is a column', () => {
@@ -39,6 +41,44 @@ test('the image of a row: of its table, or of its place in the plate; a number o
 	assert.equal(imageOf(catalogue, 'images:nuclei_features', { row: 'C', column: 2, path_in_well: '0' }), 'plate.zarr/C/02/0');
 	assert.equal(imageOf(catalogue, 'plate.zarr/tables/nuclei_plate', { row: 'D', column: 3, path_in_well: '0' }), null);
 	assert.equal(imageOf(catalogue, 'plate.zarr/tables/nuclei_plate', { row: 'C', column: 3, path_in_well: '9' }), null);
+});
+
+// What a row of table `at` of a spec carries, as the table reader joins it
+// (tables/index.js): the path of its image, and its place, empty with none.
+const carried = (spec, at) => {
+	const { image, place } = spec.tables[at];
+	return { [IMAGE]: image, row: place?.row ?? '', column: columnNumber(place?.column ?? ''), path_in_well: place?.path_in_well ?? '' };
+};
+const explorable = (parent) => table(parent, 'nuclei_features', { type: 'feature_table', explorable: true, format: 'AnnData' });
+/** A catalogue of images that are in no well: plain images, or a node opened below its plate. */
+const noWell = (...paths) => ({ source: 'http://h/t', wells: [], images: paths.map(image), tables: paths.map(explorable) });
+
+test('the image tables of an image in no well: the row names its image by its path, with no place', () => {
+	const one = noWell('plate.zarr/C/02/0');
+	const spec = tableSpec(one, 'images:nuclei_features');
+	assert.equal(spec.tables[0].place, undefined);
+	assert.equal(imageOf(one, 'images:nuclei_features', carried(spec, 0)), 'plate.zarr/C/02/0');
+	assert.equal(labelOf(one, 'images:nuclei_features', 'plate.zarr/C/02/0'), 'nuclei');
+});
+
+test('the image tables of two images in no well: each row names its own image', () => {
+	const two = noWell('first.zarr', 'folder/second.zarr');
+	const spec = tableSpec(two, 'images:nuclei_features');
+	assert.equal(imageOf(two, 'images:nuclei_features', carried(spec, 0)), 'first.zarr');
+	assert.equal(imageOf(two, 'images:nuclei_features', carried(spec, 1)), 'folder/second.zarr');
+});
+
+test('the path of the image comes first, then the place; a row that names no image of the node has none', () => {
+	const inWells = { ...catalogue, source: 'http://h/t', tables: catalogue.tables.map((one) => (one.type === 'feature_table' && one.level === 'image' ? { ...one, explorable: true, format: 'AnnData' } : one)) };
+	const spec = tableSpec(inWells, 'images:nuclei_features');
+	assert.deepEqual(carried(spec, 1), { [IMAGE]: 'plate.zarr/C/03/0', row: 'C', column: 3, path_in_well: '0' });
+	assert.equal(imageOf(inWells, 'images:nuclei_features', carried(spec, 1)), 'plate.zarr/C/03/0');
+	// A plate table has the place only.
+	assert.equal(imageOf(inWells, 'plate.zarr/tables/nuclei_plate', { row: 'C', column: 2, path_in_well: '0' }), 'plate.zarr/C/02/0');
+	// A path that is no image of the catalogue: the place, when the row has one.
+	assert.equal(imageOf(inWells, 'images:nuclei_features', { [IMAGE]: 'gone.zarr', row: 'C', column: 2, path_in_well: '0' }), 'plate.zarr/C/02/0');
+	assert.equal(imageOf(inWells, 'images:nuclei_features', { [IMAGE]: 'gone.zarr', row: '', column: null, path_in_well: '' }), null);
+	assert.equal(imageOf(noWell('first.zarr'), 'images:nuclei_features', { row: '', column: null, path_in_well: '' }), null);
 });
 
 test('the label: the region of the image table; for a plate table, of the tables it was made from', () => {
