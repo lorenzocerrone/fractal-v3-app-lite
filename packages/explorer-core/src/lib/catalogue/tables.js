@@ -16,6 +16,9 @@ export const NGIO_KINDS = {
 
 const FORMATS = { anndata: 'AnnData', anndata_v1: 'AnnData', parquet: 'Parquet', csv: 'CSV', json: 'JSON' };
 
+/** The formats of a feature table that the explorer reads (`tables/one.js`). */
+const READ = ['AnnData', 'Parquet', 'CSV'];
+
 /** The kind of a table that is not an ngio table. */
 export const NOT_NGIO = 'not an ngio table';
 
@@ -66,7 +69,7 @@ export function describeTable(attributes, level) {
 			region,
 			indexKey: typeof attributes.index_key === 'string' ? attributes.index_key : null,
 			roi,
-			explorable: type === 'feature_table' && (format === 'Parquet' || format === 'AnnData'),
+			explorable: type === 'feature_table' && READ.includes(format),
 			note
 		};
 	}

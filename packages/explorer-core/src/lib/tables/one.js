@@ -1,9 +1,9 @@
 // One table file, opened by its format: Parquet (`<table>/table.parquet`), AnnData
-// (the group of the table, in Zarr v2 or v3) or CSV (`<table>/table.csv`, read whole:
-// for small tables such as the conditions).
+// (the group of the table, in Zarr v2 or v3) or CSV (`<table>/table.csv`, read whole,
+// up to a limit: `csv.js`).
 import { fileUrl } from '../catalogue/http.js';
 import { openAnnData } from './anndata.js';
-import { readCsv } from './csv.js';
+import { openCsv, readCsv } from './csv.js';
 import { openParquet } from './parquet.js';
 
 /**
@@ -20,7 +20,12 @@ import { openParquet } from './parquet.js';
 export async function openOne(source, table, fetch) {
 	if (table.format === 'Parquet') return openParquet(fileUrl(source, `${table.path}/table.parquet`), { fetch });
 	if (table.format === 'AnnData') return openAnnData(fileUrl(source, table.path), { fetch, attributes: table.attributes, zarrFormat: table.zarrFormat });
-	throw new Error(`${table.path}: the explorer reads tables in Parquet or AnnData, not ${table.format}.`);
+	if (table.format === 'CSV') {
+		return openCsv(fileUrl(source, `${table.path}/table.csv`), { fetch }).catch((error) => {
+			throw new Error(`${table.path}: ${error.message}`);
+		});
+	}
+	throw new Error(`${table.path}: the explorer reads tables in AnnData, in Parquet and in CSV, not in ${table.format}.`);
 }
 
 /**

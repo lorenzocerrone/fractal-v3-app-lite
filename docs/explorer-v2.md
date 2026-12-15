@@ -225,7 +225,9 @@ the tests may be made with ngio.
   zarrita 0.7 reads Blosc, LZ4 and `vlen-utf8`), and reads an empty array as empty
   (zarrita throws on one: a condition table has no feature). `fractal_table_version`
   makes a table an ngio table, in AnnData. Conditions are read from a
-  `condition_table` in CSV, AnnData or Parquet (`tables/one.js`, `readRecords`). With no
+  `condition_table` in CSV, AnnData or Parquet (`tables/one.js`, `readRecords`). A
+  feature table opens in the three formats too (`openOne`; a file in CSV is read
+  whole, up to 50 MB). With no
   provenance, the list of tables has no "Written by" column and the tree no Fractal
   record. The tests of both apps share `explorer-core/testing/` (the data server,
   polars, the page helpers).

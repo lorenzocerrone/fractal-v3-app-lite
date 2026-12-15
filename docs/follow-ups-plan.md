@@ -334,4 +334,5 @@ keeps its title and stays in the list.
 - A project that an agent starts from a file or from another project.
 - The stories in the browser on several workers of one machine: it needs a switch
   `slow` and `fail-apply` for one project, and not for the whole app.
-- A preview of a table in AnnData.
+- A preview of a table in AnnData. (Built since, outside this plan:
+  `ui/src/lib/preview/anndata.js`.)

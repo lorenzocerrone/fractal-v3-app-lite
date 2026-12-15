@@ -96,7 +96,12 @@ through vizarr's existing props.
 - ngio's ROI table: `X` is a float32 2D array, column names in `var/_index`, region
   names in the `obs` index; both indexes are groups (`values` + `mask`), not arrays. The
   index is `label` for a masking ROI table and `FieldIndex` for a ROI table; `type` and
-  `region` are in the table's attributes.
+  `region` are in the table's attributes. That is the backend `anndata`, ngio's default.
+  A ROI table in the backend `parquet` or `csv` is one file in the group of the table
+  (`table.parquet`, `table.csv`), with the index as a column named by `index_key`: a
+  converter writes its fields of view in CSV. The reader takes the three, by the
+  attribute `backend` (a table with none is in AnnData), and reads the file whole,
+  Parquet with hyparquet. A table in JSON is refused, with the formats that are read.
 - `@biongff/roi-selector` and `@biongff/anndata-zarr` pin zarrita 0.5.0, which fails on
   Zarr v3 `string` and on those groups: unusable on ngio tables.
 - `@biongff/vizarr` 1.5.0 depends on deck.gl ~9.0 (not a peer): a layer must come from
@@ -259,9 +264,9 @@ As built (see "Where it stands" for why it differs from the first design):
 ```
 packages/fractal-roi-viewer/
   package.json        react 18, @biongff/vizarr 1.5.0, its peers (MUI 7, emotion),
-                      zarrita 0.7.7; no deck.gl
+                      zarrita 0.7.7, hyparquet; no deck.gl
   src/rois.ts         the ROI tables of an image, and the regions of one: ngio AnnData,
-                      with the nullable encoding
+                      with the nullable encoding, Parquet (hyparquet) and CSV
   src/geometry.ts     a region in the view (micrometres), the view on the canvas, the
                       camera on a region
   src/Regions.tsx     the regions as SVG over vizarr's canvas

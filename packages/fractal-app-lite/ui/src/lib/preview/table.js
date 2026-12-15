@@ -3,7 +3,9 @@
 // is read in the page with hyparquet, by ranges of bytes: the footer, then the first
 // rows of the columns in view, and nothing else. A table in CSV (the backend `csv`,
 // the file `<table>/table.csv`) is read whole when it is small, and else its start:
-// `csv.js`. Other formats have no preview yet.
+// `csv.js`. A table in AnnData (the backend `anndata`, ngio's default: the group of the
+// table holds `X`, `obs` and `var`) is read with zarrita, the first rows of each array:
+// `anndata.js`. A table in JSON has no preview.
 // Pure functions, with tests for `node --test`; the reads are in `read.js`.
 import { PREVIEW } from '../words.js';
 
@@ -18,7 +20,10 @@ export function formatOf(attrs) {
 }
 
 /** Whether the page reads a table of this format. */
-export const readable = (format) => format === 'parquet' || format === 'csv';
+export const readable = (format) => format === 'parquet' || format === 'csv' || anndata(format);
+
+/** Whether a format is AnnData: `anndata`, and `anndata_v1`, the name ngio writes. */
+export const anndata = (format) => format === 'anndata' || format === 'anndata_v1';
 
 /** The words of a format: `Parquet`, `AnnData`. */
 export function formatWords(format) {

@@ -264,10 +264,13 @@ heatmap (Plotly.js)     (@biongff/vizarr)
   wells, images, their labels and tables, and the attributes and the Fractal block of
   each. It reads only what a view needs: the list of a plate's tables does not need
   the labels of every image.
-- **The table reader** has one interface, "these columns of this table", with two
-  readers behind it: Parquet (hyparquet) and AnnData in Zarr (zarrita). The feature
+- **The table reader** has one interface, "these columns of this table", with three
+  readers behind it: Parquet (hyparquet), AnnData in Zarr (zarrita) and CSV. The feature
   list of a table comes from its metadata alone: the Parquet footer, or `var/_index`
-  and `obs`. The AnnData reader is our own, on zarrita 0.7.7 or later, and reads the
+  and `obs`. A table in CSV has no such metadata and no columns to read apart: its
+  file is read whole when the table opens, up to 50 MB, and a larger one is refused
+  with a message that says its size and the limit (`tables/csv.js`, `CSV_LIMIT`).
+  Above that size a table belongs in Parquet. The AnnData reader is our own, on zarrita 0.7.7 or later, and reads the
   nullable encodings that ngio writes (`nullable-string-array`, nullable integers: a
   group with `values` and `mask`). `@biongff/anndata-zarr` reads neither those nor the
   data type `string` of Zarr v3 (`docs/roi-viewer.md`, "Why not the ROI selector").
@@ -360,7 +363,7 @@ app imports nothing of it.
 packages/fractal-explorer/
   package.json            react, zarrita, hyparquet, plotly.js (a custom bundle)
   src/lib/catalogue/      0.5: fractal_dataset.json, the lists, the Fractal blocks
-  src/lib/tables/         one interface; parquet.js, anndata.js
+  src/lib/tables/         one interface; parquet.js, anndata.js, csv.js
   src/lib/engine/         the worker: columns, masks, groups, filters
   src/lib/plots/          one interface; Plotly: scatter, histogram, heatmap, density
   src/routes/             one page; the state of a view is in its URL
@@ -558,7 +561,7 @@ On the spike fixture, in Chrome: `tests/explore.spec.js`, run by `explorer-test`
 - **The table reader** (`src/lib/tables/`): `openTable({source, tables})` then
   `read(names)`. A column is a typed array of floats (NaN for missing) or a dictionary
   of text (`codes` and `labels`). Parquet goes through hyparquet; AnnData through our
-  reader on zarrita. Image tables of one name are read 8 at a time and joined, with
+  reader on zarrita; CSV through our reader, the file read whole (up to 50 MB). Image tables of one name are read 8 at a time and joined, with
   `row`, `column` and `path_in_well` from the place of each image.
 - **What ngio writes in AnnData**, found on the way: `X` is float64 here; the index
   `obs/label` is a `nullable-string-array` even for an integer index (the explorer
