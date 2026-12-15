@@ -6,7 +6,7 @@
 	import LinkButton from '../run/LinkButton.svelte';
 	import { select } from '../stores/selection.svelte.js';
 	import { flow } from '../stores/workflow.svelte.js';
-	import { stepColourOf } from '../ui/index.js';
+	import { scanColour, stepColourOf } from '../ui/index.js';
 	import { CHANGES, RUN_WORKFLOW } from '../words.js';
 	import { changeRows } from './versions.js';
 
@@ -16,7 +16,7 @@
 	const rows = $derived(changeRows(changes, before, after));
 	const inDraft = (row) =>
 		(row.kind === 'step' || row.kind === 'scan') && [...(flow.draft?.steps || []), ...(flow.draft?.scans || [])].some((one) => one.id === row.id);
-	const colour = (row) => (row.kind !== 'step' ? 'var(--offer)' : stepColourOf(row.change === 'removed' ? before : after, row.id));
+	const colour = (row) => (row.kind !== 'step' ? scanColour(row.id) : stepColourOf(row.change === 'removed' ? before : after, row.id));
 	const TONES = { changed: 'accent', added: 'accent', removed: 'offer' };
 </script>
 

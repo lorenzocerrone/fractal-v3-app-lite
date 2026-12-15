@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { STATES, isState, stateColours } from './states.js';
-import { STEP_COLOURS, stepColour, stepColourOf } from './steps.js';
+import { PALETTE, STEP_COLOURS, pickVariable, picksStyle, scanColour, stepColour, stepColourOf } from './steps.js';
 import { ICON_TYPES, iconOf, iconType } from './icons.js';
 
 const css = readFileSync(new URL('../../app.css', import.meta.url), 'utf8');
@@ -50,9 +50,24 @@ test('a step has the colour of its place, again after the seventh', () => {
 	assert.equal(stepColour(7), 'var(--step-1)');
 	assert.equal(stepColour(-1), 'var(--step-1)');
 	const workflow = { steps: [{ id: 'convert' }, { id: 'nuclei' }] };
-	assert.equal(stepColourOf(workflow, 'nuclei'), 'var(--step-2)');
+	assert.equal(stepColourOf(workflow, 'nuclei'), 'var(--pick-nuclei, var(--step-2))');
 	assert.equal(stepColourOf(workflow, 'gone'), 'var(--muted)');
 	assert.equal(stepColourOf(null, 'nuclei'), 'var(--muted)');
+});
+
+test('a pick of a person comes before the colour by the order, for a step and for a scan', () => {
+	assert.equal(stepColour(1, 'nuclei'), 'var(--pick-nuclei, var(--step-2))');
+	const workflow = { steps: [{ id: 'convert' }, { id: 'nuclei' }] };
+	assert.equal(stepColourOf(workflow, 'nuclei'), 'var(--pick-nuclei, var(--step-2))');
+	assert.equal(scanColour('convert_init'), 'var(--pick-convert_5finit, var(--offer))');
+	assert.equal(scanColour(), 'var(--offer)');
+	// A letter that a name of CSS cannot have is its code: two ids never share a name.
+	assert.equal(pickVariable('a b'), '--pick-a_20b');
+	assert.notEqual(pickVariable('a_b'), pickVariable('a b'));
+	// The style of the document: one variable for each pick of the palette.
+	for (const name of PALETTE) assert.ok(css.includes(`--palette-${name}:`), name);
+	assert.equal(picksStyle({ nuclei: 'ochre', convert: 'no-such' }), ':root { --pick-nuclei: var(--palette-ochre); }');
+	assert.equal(picksStyle({}), '');
 });
 
 test('each type of node has an icon; any other type, the diamond', () => {

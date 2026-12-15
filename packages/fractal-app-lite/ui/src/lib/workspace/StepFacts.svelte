@@ -10,7 +10,7 @@
 	import { history } from '../stores/runs.svelte.js';
 	import { select, openRun } from '../stores/selection.svelte.js';
 	import { flow, stepState, stepCounts } from '../stores/workflow.svelte.js';
-	import { stepColourOf } from '../ui/index.js';
+	import { scanColour, stepColourOf } from '../ui/index.js';
 	import { runProgress } from '../workflow/graph.js';
 	import { RUNS, STEP_RUNS } from '../words.js';
 	import { entryText, counted, noun } from './bindings.js';
@@ -48,7 +48,7 @@
 		(step.primary?.from || []).map((entry) => ({
 			text: entryText(entry, flow.draft.steps),
 			name: entry.step !== undefined ? (flow.draft.steps.find((one) => one.id === entry.step)?.name ?? entry.step) : null,
-			colour: entry.step !== undefined ? stepColourOf(flow.draft, entry.step) : entry.scan !== undefined ? 'var(--offer)' : null
+			colour: entry.step !== undefined ? stepColourOf(flow.draft, entry.step) : entry.scan !== undefined ? scanColour(entry.scan) : null
 		}))
 	);
 </script>

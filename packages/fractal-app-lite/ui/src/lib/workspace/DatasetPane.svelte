@@ -23,7 +23,8 @@
 	import NodeDot from './NodeDot.svelte';
 	import PlateView from '../plate/PlateView.svelte';
 	import { planTotals } from '../run/runButton.js';
-	import { Segmented, stepColour, stateColours } from '../ui/index.js';
+	import { Segmented, scanColour, stepColour, stateColours } from '../ui/index.js';
+	import { colours } from '../stores/colours.svelte.js';
 	import { madeBy } from './made.js';
 	import { agentRuns, agentOf } from './nodeAuthors.js';
 	import AgentMark from '../agent/AgentMark.svelte';
@@ -66,16 +67,21 @@
 	// A long tree draws the rows of its window only.
 	const shown = $derived(windowOf(rows.length, { top, height, row: ROW }));
 
-	// The colour of the step that made a node (`made.js`). A scan, or no step: the
-	// grey of a scan, the colour of the icon.
+	// The colour of the step that made a node (`made.js`), or of the scan that owns
+	// it. No step and no scan: the grey of a scan, the colour of the icon.
 	function colourOf(node) {
-		const at = madeBy(node, flow.draft?.steps || []);
-		return at < 0 ? undefined : stepColour(at);
+		const steps = flow.draft?.steps || [];
+		const at = madeBy(node, steps);
+		if (at >= 0) return stepColour(at, steps[at].id);
+		return flow.draft?.scans.some((one) => one.id === node?.owner) ? scanColour(node.owner) : undefined;
 	}
 
 	// The lens picks a row: the row has its mark. "Show all" has no mark, and picks
-	// every node that a step made.
-	const pickedRow = (row) => (lens.kind === 'all' ? Boolean(colourOf(row.node)) : Boolean(row.mark));
+	// every node that a step made, and the nodes of a scan that has a colour of its own.
+	function pickedRow(row) {
+		if (lens.kind !== 'all') return Boolean(row.mark);
+		return madeBy(row.node, flow.draft?.steps || []) >= 0 || Boolean(colours.map[row.node?.owner]);
+	}
 
 	// The runs of an agent among the runs that the page holds: the nodes that they made
 	// have its mark.

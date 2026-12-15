@@ -181,6 +181,7 @@ def create_app(application: Application | None = None) -> FastAPI:
         return _json(record) | {
             "busy": core.busy(name),
             "hands_off": core.hands_off(name),
+            "colours": core.colours(name),
             "changes": core.events.last(name),
             "last_run": _run(runs[0], workflow=False) if runs else None,
             "project": _json(core.store.project(name)),
@@ -248,6 +249,18 @@ def create_app(application: Application | None = None) -> FastAPI:
         it: the request of an agent is refused. The pages that follow the dataset hear
         it in ``hands_off`` of the events."""
         return {"hands_off": core.set_hands_off(dataset, on, author=author_of(request))}
+
+    @api.put("/api/datasets/{dataset}/colours")
+    def colour(
+        dataset: str,
+        id: Annotated[str, Body(embed=True)],
+        colour: Annotated[str | None, Body(embed=True)] = None,
+    ):
+        """Pick the colour of a step or a scan: the body is ``{"id": "segment",
+        "colour": "ochre"}``, and ``"colour": null`` for no colour of its own. The
+        answer is the colours of the dataset, by id. The pages that follow the
+        dataset hear it in ``colours`` of the events."""
+        return {"colours": core.set_colour(dataset, id, colour)}
 
     @api.get("/api/datasets/{dataset}/export")
     def export_project(dataset: str):
@@ -624,6 +637,8 @@ def create_app(application: Application | None = None) -> FastAPI:
 
         ``hands_off`` says, in each message, whether the person set "Hands off" on
         the dataset: a change of it comes as a message of its own, with no refresh.
+        ``colours`` says, in each message, the colours that a person picked for the
+        steps and the scans, in the same way.
 
         Three more keys, each empty when nothing of it changed. ``workflow``: the
         last write of the workflow, as its revision, its author and its time, or
@@ -635,7 +650,7 @@ def create_app(application: Application | None = None) -> FastAPI:
         jobs = list(dict.fromkeys(event[2] for event in events if event[0] == "job"))
         # What an agent did, a new comparison and "Hands off" come whole in the
         # message: the page reads nothing again for them.
-        told = ("run", "job", "activity", "comparison", "hands_off")
+        told = ("run", "job", "activity", "comparison", "hands_off", "colours")
         refresh = missed or any(event[0] not in told for event in events)
         wrote = missed or any(event[0] == "workflow" for event in events)
         opened = [event[1] for event in events if event[0] == "comparison"]
@@ -646,6 +661,7 @@ def create_app(application: Application | None = None) -> FastAPI:
         return {
             "busy": busy,
             "hands_off": core.hands_off(dataset),
+            "colours": core.colours(dataset),
             "resync": missed,
             "refresh": refresh,
             "runs": [_run(one, workflow=False) for one in found_runs if one is not None],

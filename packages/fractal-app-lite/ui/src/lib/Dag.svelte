@@ -28,7 +28,7 @@
 	import { flow, stepState, stepCounts } from './stores/workflow.svelte.js';
 	import { STATES, STEP_COUNTS, GRAPH, GRAPH_LOOK, GRAPH_ZOOM, SCAN, TEMPORARY, OUTLINE, CHANGES } from './words.js';
 	import { page } from './stores/page.svelte.js';
-	import { StateChip, stateColours, stepColour } from './ui/index.js';
+	import { StateChip, scanColour, stateColours, stepColour } from './ui/index.js';
 	import { graphShape, drawShape, endShape, cardState, cardLines, cardHeight } from './workflow/graph.js';
 	import { graphEdges, edgeKind, mainLink, linkProblem, worst, linkWords, lineage } from './workflow/edges.js';
 	import { ZOOM, fitAll, frame, boxOf, opening, zoomTo, wheel, intoView, names, along, mapOf } from './workflow/zoom.js';
@@ -92,7 +92,7 @@
 				const ended = Boolean(progress.ended) && !scan;
 				const card = {
 					label: labelOf(id),
-					colour: scan ? null : stepColour(steps.get(id).index),
+					colour: scan ? scanColour(id) : stepColour(steps.get(id).index, id),
 					temporary: Boolean(steps.get(id)?.step.temporary),
 					task: nodeTask(id),
 					preview: ended ? null : preview,

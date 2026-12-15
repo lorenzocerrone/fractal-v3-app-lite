@@ -27,7 +27,7 @@
 	import { data } from '../stores/data.svelte.js';
 	import { selection, select } from '../stores/selection.svelte.js';
 	import { flow, heldSide } from '../stores/workflow.svelte.js';
-	import { stepColourOf } from '../ui/index.js';
+	import { scanColour, stepColourOf } from '../ui/index.js';
 	import ChangeList from '../versions/ChangeList.svelte';
 	import { versions, followVersions, readWorkflowOf, restoreVersion } from '../versions/store.svelte.js';
 	import { NOW, sideOf, dayTime, changesOf, marksOf, removedOf } from '../versions/versions.js';
@@ -182,7 +182,7 @@
 					{#each removed as one (one.id)}
 						<li data-id={one.id}
 							><span class="chip offer">{CHANGES.marks.removed}</span>
-							<span class="square" style:--step={one.kind === 'step' ? stepColourOf(before, one.id) : 'var(--offer)'} aria-hidden="true"
+							<span class="square" style:--step={one.kind === 'step' ? stepColourOf(before, one.id) : scanColour(one.id)} aria-hidden="true"
 							></span><s>{one.name}</s></li
 						>
 					{/each}

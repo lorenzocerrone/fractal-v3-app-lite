@@ -728,6 +728,7 @@ def test_a2_the_websocket_is_guarded(client):
             "activity": [],
             "comparisons": [],
             "hands_off": False,
+            "colours": {},
         }
     refused = [
         (good.split("?")[0], {}),

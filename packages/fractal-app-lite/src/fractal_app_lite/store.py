@@ -452,14 +452,16 @@ class Store:
 
     # The projects ------------------------------------------------------------------
 
-    # The document of a project holds one key beside the ``ProjectRecord``:
-    # ``hands_off``, true while the person asks that no agent change the dataset
-    # (docs/centre-pane-plan.md, S6). A record is read without it, and written with
-    # the one that the document has.
+    # The document of a project holds two keys beside the ``ProjectRecord``.
+    # ``hands_off``: true while the person asks that no agent change the dataset
+    # (docs/centre-pane-plan.md, S6). ``colours``: the colour that a person picked
+    # for a step or a scan, by its id, see ``set_colour``. A record is read without
+    # them, and written with the ones that the document has.
 
     def project(self, dataset: str) -> ProjectRecord:
         rows = self._rows(
-            "select json_remove(document, '$.hands_off') from projects where dataset = ?",
+            "select json_remove(document, '$.hands_off', '$.colours') from projects"
+            " where dataset = ?",
             dataset,
         )
         if not rows:
@@ -468,8 +470,9 @@ class Store:
 
     def write_project(self, dataset: str, project: ProjectRecord) -> None:
         with self._write() as db:
-            on = self._hands_off(db, dataset)
+            on, colours = self._hands_off(db, dataset), self._colours(db, dataset)
             document = json.loads(_text(project)) | ({"hands_off": True} if on else {})
+            document |= {"colours": colours} if colours else {}
             db.execute(
                 "update projects set document = ? where dataset = ?",
                 (json.dumps(document), dataset),
@@ -502,6 +505,40 @@ class Store:
             )
             self._emit(dataset, "hands_off", on)
             return True
+
+    @staticmethod
+    def _colours(db, dataset: str) -> dict[str, str]:
+        row = db.execute(
+            "select json_extract(document, '$.colours') from projects where dataset = ?",
+            (dataset,),
+        ).fetchone()
+        return json.loads(row[0]) if row and row[0] else {}
+
+    def colours(self, dataset: str) -> dict[str, str]:
+        """The colour that a person picked for a step or a scan of the dataset, by
+        its id; empty for a dataset that the store does not have."""
+        with self.lock:
+            return self._colours(self.db, dataset)
+
+    def set_colour(
+        self, dataset: str, id: str, colour: str | None, known: Collection[str]
+    ) -> dict[str, str]:
+        """Pick the colour of a step or a scan, or none again, and return the colours
+        of the dataset. ``known``: the ids of the workflow now; the colour of an id
+        that is gone is dropped. A change tells the event ``colours``."""
+        with self._write() as db:
+            before = self._colours(db, dataset)
+            after = {one: found for one, found in before.items() if one in known and one != id}
+            if colour is not None:
+                after[id] = colour
+            if after != before:
+                db.execute(
+                    "update projects set document = json_set(document, '$.colours', json(?))"
+                    " where dataset = ?",
+                    (json.dumps(after), dataset),
+                )
+                self._emit(dataset, "colours")
+            return after
 
     @staticmethod
     def _set_time(db, dataset: str, name: str, time: datetime) -> None:

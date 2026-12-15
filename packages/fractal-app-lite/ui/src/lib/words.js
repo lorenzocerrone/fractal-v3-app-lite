@@ -144,6 +144,14 @@ export const BINDING = {
  * of a scan. */
 export const SCAN_ACTION = { label: 'Scan raw data', working: 'Scanning…' };
 
+/** The pick of the colour of a step or a scan (`workspace/ColourPick.svelte`). */
+export const COLOUR_PICK = {
+	label: 'Colour',
+	title: 'The colour of this step in the page, for this project',
+	automatic: 'Automatic',
+	automaticTitle: 'The colour by the order of the steps; grey for a scan'
+};
+
 /** The words of the dataset pane: its views, its lenses, and its empty states. */
 export const DATASET = {
 	title: 'Dataset',

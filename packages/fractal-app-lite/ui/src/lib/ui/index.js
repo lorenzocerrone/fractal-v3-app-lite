@@ -5,5 +5,5 @@ export { default as StepChip } from './StepChip.svelte';
 export { default as Segmented } from './Segmented.svelte';
 export { default as Menu } from './Menu.svelte';
 export { STATES, isState, stateColours } from './states.js';
-export { stepColour, stepColourOf } from './steps.js';
+export { PALETTE, scanColour, stepColour, stepColourOf } from './steps.js';
 export { ICON_TYPES, iconType } from './icons.js';

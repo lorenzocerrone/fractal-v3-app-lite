@@ -132,7 +132,7 @@
 									<tr data-testid="compare-differ" data-parameter={row.parameter}>
 										<td class="steps"
 											>{#each row.steps as step, place (step.id)}{#if place}<span class="muted or">/</span>{/if}<span class="step"
-													><span class="square" style:background={stepColour(step.index)} aria-hidden="true"></span>{step.name}</span
+													><span class="square" style:background={stepColour(step.index, step.id)} aria-hidden="true"></span>{step.name}</span
 												>{/each}</td
 										>
 										<td class="mono">{row.parameter}</td>
