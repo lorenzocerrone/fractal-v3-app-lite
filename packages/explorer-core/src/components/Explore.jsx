@@ -272,7 +272,7 @@ export default function Explore({ catalogue, tableKey, view: wanted, onView, onT
 							<Select label="statistic" value={view.stat} options={['mean', 'median', 'count']} onChange={(stat) => change({ stat })} />
 							{view.well ? (
 								<span className="small" data-testid="selected-well">
-									Well <strong>{view.well}</strong>: {wellCount(plate, view.well)} rows kept, in orange in the scatter ·{' '}
+									Well <strong>{view.well}</strong>: {wellCount(plate, view.well)} rows kept, in coral in the scatter ·{' '}
 									<button type="button" className="link" onClick={() => change({ well: null })}>
 										clear
 									</button>

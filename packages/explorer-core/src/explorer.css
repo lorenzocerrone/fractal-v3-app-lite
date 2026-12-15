@@ -1,78 +1,133 @@
-/* After the mocks in docs/explorer-mocks: Inter, a light grey page, white cards. */
+/* The look of the app: its variables, with the names and the values of
+   fractal-app-lite/ui/src/app.css, and no other colour in this file. `look.test.js`
+   fails when a variable has another value there, or when a rule brings its own colour. */
 :root {
-	font-family: Inter, system-ui, sans-serif;
-	color: #191919;
-	background: #f4f5f7;
-	font-size: 14px;
+	/* The neutrals: the text (--ink, --ink-2, --muted), the border of a control (--edge),
+	   the line between parts (--line), the fill of a band (--band), the page. */
+	--page: #f4f7fb;
+	--card: #fff;
+	--line: #dde1e9;
+	--edge: #c9ced7;
+	--band: #f1f3f8;
+	--ink: #1d2432;
+	--ink-2: #424a53;
+	--muted: #5c6471;
+	/* Petrol: what is on or chosen, and the kept points of a plot. Never a text. */
+	--accent: #2c7f89;
+	--accent-soft: #e0f0f2;
+	/* Coral: the main action of the page, and the selected points of a plot. */
+	--main: #c04e33;
+	/* Green, amber and red: a state, a warning, an error. */
+	--ok: #2a7347;
+	--ok-soft: #e6f3ea;
+	--warn: #8f5f00;
+	--warn-soft: #fbf0d6;
+	--refuse: #b02b27;
+	--refuse-soft: #fbe9e7;
+	/* The thin underline of a link: the soft ink, lighter. */
+	--underline: color-mix(in srgb, var(--muted) 60%, var(--card));
+	--mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+	--text-xs: 11px;
+	--text-sm: 12px;
+	--text-md: 13px;
+	--text-lg: 15px;
+	--weight-bold: 600;
+	--radius-sm: 5px;
+	--radius: 6px;
+	--radius-lg: 8px;
+
+	/* The type of the app: the fonts of its body. The plots read it from here. */
+	font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
+	color: var(--ink);
+	background: var(--page);
+	font-size: var(--text-md);
 	line-height: 1.45;
+	accent-color: var(--accent);
 }
 body { margin: 0; }
-a { color: #1757ac; }
-a:hover { color: #0e3d7e; }
-code { font-family: 'JetBrains Mono', 'SF Mono', Menlo, Consolas, monospace; font-size: 12px; }
-h2 { font-size: 16px; margin: 0 0 10px; }
+/* A link is dark, bold, with a thin grey underline: no petrol text. */
+a { color: var(--ink); font-weight: var(--weight-bold); text-decoration: underline; text-decoration-color: var(--underline); text-decoration-thickness: 1px; text-underline-offset: 3px; }
+a:hover { text-decoration-color: var(--ink); }
+/* The keyboard is on this control: one ring in the petrol, as in the app. */
+:where(button, a):focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+/* A field that the keyboard is in: the petrol on its border, and its soft fill around, as in the app. */
+.open input:focus, .explore-head select:focus, .select select:focus, .export-row select:focus, .add-range input:focus, .tree-search:focus, #root select[multiple]:focus { outline: 2px solid var(--accent-soft); border-color: var(--accent); }
+code { font-family: var(--mono); font-size: var(--text-sm); }
+h2 { font-size: var(--text-lg); margin: 0 0 10px; }
 
-.top { display: flex; gap: 12px; align-items: baseline; padding: 14px 24px; background: #fff; border-bottom: 1px solid #d9dde3; }
+.top { display: flex; gap: 12px; align-items: baseline; padding: 14px 24px; background: var(--card); border-bottom: 1px solid var(--line); }
 main { padding: 20px 24px; display: grid; gap: 16px; max-width: 1280px; }
-.card { background: #fff; border: 1px solid #d9dde3; border-radius: 8px; padding: 16px; overflow-x: auto; }
-.muted { color: #5f6570; }
-.small { font-size: 12px; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius-lg); padding: 16px; overflow-x: auto; }
+.muted { color: var(--muted); }
+.small { font-size: var(--text-sm); }
 
 .open { display: flex; gap: 12px; align-items: end; flex-wrap: wrap; }
-.open label { display: grid; gap: 4px; flex: 3 1 360px; font-size: 12px; font-weight: 600; color: #4d535c; }
+.open label { display: grid; gap: 4px; flex: 3 1 360px; font-size: var(--text-sm); font-weight: var(--weight-bold); color: var(--ink-2); }
 .open label.node { flex: 1 1 200px; }
-.open input { font: inherit; font-weight: 400; color: #191919; padding: 7px 9px; border: 1px solid #cfd4db; border-radius: 6px; }
-.open button { font: inherit; padding: 7px 18px; border-radius: 6px; border: 1px solid #1757ac; background: #1757ac; color: #fff; cursor: pointer; }
-.open button:disabled { opacity: 0.6; cursor: default; }
+.open input { font: inherit; font-weight: 400; color: var(--ink); padding: 7px 9px; border: 1px solid var(--edge); border-radius: var(--radius); }
+/* "Open" is the main action of the page that opens a dataset: coral. */
+.open button { font: inherit; font-weight: var(--weight-bold); padding: 7px 18px; border-radius: var(--radius); border: 1px solid var(--main); background: var(--main); color: var(--card); cursor: pointer; }
+.open button:hover:not(:disabled) { border-color: var(--ink); }
+.open button:disabled { opacity: 0.5; cursor: default; }
 
-.status { color: #4d535c; }
-.error { background: #fdf0ef; border: 1px solid #e8b4ae; color: #7a1d12; border-radius: 8px; padding: 12px 16px; margin: 0; }
+.status { color: var(--ink-2); }
+.error { background: var(--refuse-soft); border: 1px solid var(--refuse-soft); color: var(--refuse); border-radius: var(--radius-lg); padding: 12px 16px; margin: 0; }
 
 .facts { display: flex; flex-wrap: wrap; gap: 8px 28px; margin: 0 0 8px; }
-.facts dt { font-size: 12px; color: #5f6570; }
-.facts dd { margin: 0; font-weight: 600; }
+.facts dt { font-size: var(--text-sm); color: var(--muted); }
+.facts dd { margin: 0; font-weight: var(--weight-bold); }
 .plates { margin: 8px 0; padding-left: 18px; }
 
 .cat { border-collapse: separate; border-spacing: 0; width: 100%; min-width: 960px; }
-.cat th { font-weight: 600; font-size: 12px; color: #4d535c; text-align: left; padding: 10px 12px; border-bottom: 1px solid #d9dde3; background: #f8f9fb; }
+.cat th { font-weight: var(--weight-bold); font-size: var(--text-sm); color: var(--ink-2); text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--line); background: var(--band); }
 .cat td { padding: 10px 12px 4px; vertical-align: top; }
-.cat tr.nodes td { padding: 0 12px 10px; border-bottom: 1px solid #e6e9ee; }
+.cat tr.nodes td { padding: 0 12px 10px; border-bottom: 1px solid var(--line); }
 .cat tbody:last-child tr.nodes td { border-bottom: none; }
-.cat summary { cursor: pointer; color: #5f6570; font-size: 12px; }
+.cat summary { cursor: pointer; color: var(--muted); font-size: var(--text-sm); }
 .cat ul { margin: 6px 0 0; padding-left: 18px; }
-.parameters { display: inline-flex; flex-wrap: wrap; gap: 4px 10px; margin-left: 6px; color: #4d535c; }
+.parameters { display: inline-flex; flex-wrap: wrap; gap: 4px 10px; margin-left: 6px; color: var(--ink-2); }
 
 /* The explorer of one table, after the mock "2 · Explore a feature table". */
-h3 { font-size: 14px; margin: 0 0 6px; }
+h3 { font-size: var(--text-md); margin: 0 0 6px; }
 .explore-shell { display: grid; gap: 16px; }
 .explore-head { display: flex; gap: 16px; align-items: end; flex-wrap: wrap; }
-.explore-head label { display: grid; gap: 4px; font-size: 12px; font-weight: 600; color: #4d535c; flex: 1 1 360px; }
-.explore-head select, .select select, .export-row select { font: inherit; padding: 5px 8px; border: 1px solid #cfd4db; border-radius: 6px; background: #fff; }
-.explore-head > button, .export-row button, .add-range button { font: inherit; padding: 6px 14px; border-radius: 6px; border: 1px solid #1757ac; background: #fff; color: #1757ac; cursor: pointer; }
-button.link { background: none; border: none; padding: 0; color: #1757ac; cursor: pointer; font: inherit; }
-button.link:disabled { color: #9aa1ab; cursor: default; }
-.warning { background: #fff8e6; border: 1px solid #f0d58a; border-radius: 8px; padding: 10px 14px; margin: 0; }
+.explore-head label { display: grid; gap: 4px; font-size: var(--text-sm); font-weight: var(--weight-bold); color: var(--ink-2); flex: 1 1 360px; }
+.explore-head select, .select select, .export-row select { font: inherit; padding: 5px 8px; border: 1px solid var(--edge); border-radius: var(--radius); background: var(--card); }
+/* A button is white with an outline; "Export" is the main action of the page: coral. */
+.explore-head > button, .export-row button, .add-range button { font: inherit; padding: 6px 14px; border-radius: var(--radius); border: 1px solid var(--edge); background: var(--card); color: var(--ink); cursor: pointer; }
+.explore-head > button:hover, .export-row button:hover:not(:disabled), .add-range button:hover { border-color: var(--ink); }
+.export-row button { border-color: var(--main); background: var(--main); color: var(--card); font-weight: var(--weight-bold); }
+.export-row button:disabled { opacity: 0.5; cursor: default; }
+/* A button in a text looks like a link: dark, with the thin grey underline. */
+button.link { background: none; border: none; padding: 0; color: var(--ink); cursor: pointer; font: inherit; text-decoration: underline; text-decoration-color: var(--underline); text-decoration-thickness: 1px; text-underline-offset: 3px; }
+button.link:hover:not(:disabled) { text-decoration-color: var(--ink); }
+button.link:disabled { color: var(--muted); text-decoration: none; opacity: 0.5; cursor: default; }
+.warning { background: var(--warn-soft); border: 1px solid var(--warn-soft); color: var(--warn); border-radius: var(--radius-lg); padding: 10px 14px; margin: 0; }
 .explore { display: grid; grid-template-columns: 320px 1fr; gap: 16px; align-items: start; }
 .side, .plots { display: grid; gap: 16px; min-width: 0; }
 .plot-head { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; margin-bottom: 6px; }
 .plot-head h3 { margin: 0; }
-.select { display: inline-flex; gap: 6px; align-items: center; font-size: 12px; color: #4d535c; }
+.select { display: inline-flex; gap: 6px; align-items: center; font-size: var(--text-sm); color: var(--ink-2); }
 .plot { width: 100%; }
 .filters { list-style: none; margin: 0 0 10px; padding: 0; display: grid; gap: 4px; }
-.filters li { display: grid; grid-template-columns: 1fr auto auto; gap: 8px; align-items: baseline; padding: 4px 0; border-bottom: 1px solid #eef0f3; font-size: 13px; }
-.filters li.kept { border-bottom: none; font-weight: 600; }
+.filters li { display: grid; grid-template-columns: 1fr auto auto; gap: 8px; align-items: baseline; padding: 4px 6px; border-bottom: 1px solid var(--line); font-size: var(--text-md); }
+/* A filter that is set: the petrol, as a bar on its fill. Not the first row (all the rows) nor the last. */
+.filters li:not(:first-child):not(.kept) { background: var(--accent-soft); box-shadow: inset 3px 0 0 var(--accent); }
+/* The cross that removes a filter is a mark, not a word: no underline. */
+.filters button.link { text-decoration: none; }
+.filters li.kept { border-bottom: none; font-weight: var(--weight-bold); }
 .add-range { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
-.add-range input { width: 70px; font: inherit; padding: 4px 6px; border: 1px solid #cfd4db; border-radius: 6px; }
-#root select[multiple] { width: 100%; font: inherit; border: 1px solid #cfd4db; border-radius: 6px; }
+.add-range input { width: 70px; font: inherit; padding: 4px 6px; border: 1px solid var(--edge); border-radius: var(--radius); }
+#root select[multiple] { width: 100%; font: inherit; border: 1px solid var(--edge); border-radius: var(--radius); }
 .export-row { display: flex; gap: 8px; margin-top: 8px; }
 @media (max-width: 900px) { .explore { grid-template-columns: 1fr; } }
-.badge { display: inline-block; margin-left: 8px; padding: 1px 7px; border-radius: 9px; font-size: 11px; font-weight: 600; vertical-align: 1px; }
-.badge.fresh { background: #e7f6ec; color: #1f7a3d; }
-.badge.stale { background: #fff1d6; color: #8a5a00; }
-.small.stale { color: #8a5a00; }
-.by-condition { width: 100%; border-collapse: collapse; font-size: 13px; }
-.by-condition th, .by-condition td { text-align: left; padding: 5px 8px; border-bottom: 1px solid #eef0f3; }
-.by-condition th { font-weight: 600; color: #5b6472; }
+.badge { display: inline-block; margin-left: 8px; padding: 1px 7px; border-radius: 9px; font-size: var(--text-xs); font-weight: var(--weight-bold); vertical-align: 1px; }
+.badge.fresh { background: var(--ok-soft); color: var(--ok); }
+.badge.stale { background: var(--warn-soft); color: var(--warn); }
+.small.stale { color: var(--warn); }
+.by-condition { width: 100%; border-collapse: collapse; font-size: var(--text-md); }
+.by-condition th, .by-condition td { text-align: left; padding: 5px 8px; border-bottom: 1px solid var(--line); }
+.by-condition th { font-weight: var(--weight-bold); color: var(--muted); }
 .by-condition .number { text-align: right; font-variant-numeric: tabular-nums; }
 .swatch { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 7px; vertical-align: -1px; }
 
@@ -88,7 +143,7 @@ button.link:disabled { color: #9aa1ab; cursor: default; }
 	gap: 4px;
 }
 .values dt {
-	color: var(--muted, #4d535c);
+	color: var(--muted);
 }
 .values dd {
 	margin: 0;
@@ -97,52 +152,58 @@ button.link:disabled { color: #9aa1ab; cursor: default; }
 .viewer {
 	position: relative;
 	height: 400px;
-	border-radius: 6px;
+	border-radius: var(--radius);
 	overflow: hidden;
-	background: #000;
+	background: var(--ink);
 }
 
 /* The tabs of a dataset: its tables, its tree. */
-.tabs { display: flex; gap: 4px; border-bottom: 1px solid #d9dde3; }
-.tabs button { font: inherit; padding: 7px 14px; border: none; border-bottom: 2px solid transparent; background: none; color: #4d535c; cursor: pointer; }
-.tabs button[aria-pressed='true'] { color: #191919; font-weight: 600; border-bottom-color: #1757ac; }
+.tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); }
+.tabs button { font: inherit; padding: 7px 14px; border: none; border-bottom: 2px solid transparent; background: none; color: var(--ink-2); cursor: pointer; }
+/* The tab that is chosen: the petrol. */
+.tabs button[aria-pressed='true'] { color: var(--ink); font-weight: var(--weight-bold); border-bottom-color: var(--accent); }
 
 /* The tree of the dataset, after the mock "0 · Dataset tree". */
-.mono { font-family: 'JetBrains Mono', 'SF Mono', Menlo, Consolas, monospace; font-size: 12.5px; }
+.mono { font-family: var(--mono); font-size: var(--text-sm); }
 .tree-shell { display: grid; grid-template-columns: minmax(320px, 2fr) 3fr; gap: 16px; align-items: start; }
 .tree-pane { display: grid; gap: 10px; }
-.tree-search { font: inherit; padding: 7px 9px; border: 1px solid #cfd4db; border-radius: 6px; }
+.tree-search { font: inherit; padding: 7px 9px; border: 1px solid var(--edge); border-radius: var(--radius); }
 .tree-kinds { display: flex; flex-wrap: wrap; gap: 6px; }
-.chip { font: inherit; font-size: 12px; padding: 3px 10px; border-radius: 999px; border: 1px solid #cfd4db; background: #fff; color: #4d535c; cursor: pointer; }
-.chip[aria-pressed='true'] { background: #eef4fc; border-color: #b6d5f8; color: #0e3d7e; }
+.chip { font: inherit; font-size: var(--text-sm); padding: 3px 10px; border-radius: 999px; border: 1px solid var(--edge); background: var(--card); color: var(--ink-2); cursor: pointer; }
+/* On: the petrol, as a fill and a border; the text stays the ink. */
+.chip[aria-pressed='true'] { background: var(--accent-soft); border-color: var(--accent); color: var(--ink); }
 .tree-rows { list-style: none; margin: 0; padding: 0; max-height: 560px; overflow: auto; }
-.tree-row { display: flex; align-items: center; gap: 6px; width: 100%; padding: 3px 6px; border: none; border-radius: 4px; background: none; font: inherit; text-align: left; cursor: pointer; color: inherit; }
-.tree-row:hover { background: #f4f5f7; }
-[aria-selected='true'] > .tree-row { background: #eef4fc; font-weight: 600; }
-.caret { width: 12px; color: #5f6570; flex: none; }
-.badge { display: inline-grid; place-items: center; min-width: 20px; height: 18px; padding: 0 3px; border-radius: 4px; font-size: 10px; font-weight: 700; flex: none; }
-.kind-dataset { background: #191919; color: #fff; }
-.kind-plate { background: #1757ac; color: #fff; }
-.kind-well { background: #cce3fd; color: #0e3d7e; }
-.kind-image { background: #e7ecf3; color: #191919; }
-.kind-label { background: #fde3d4; color: #7a2e08; }
-.kind-table { background: #f1f2f4; color: #4d535c; }
-.kind-group { background: #fff; color: #4d535c; border: 1px solid #d9dde3; }
+.tree-row { display: flex; align-items: center; gap: 6px; width: 100%; padding: 3px 6px; border: none; border-radius: var(--radius-sm); background: none; font: inherit; text-align: left; cursor: pointer; color: inherit; }
+.tree-row:hover { background: var(--band); }
+[aria-selected='true'] > .tree-row { background: var(--accent-soft); font-weight: var(--weight-bold); }
+.caret { width: 12px; color: var(--muted); flex: none; }
+.badge { display: inline-grid; place-items: center; min-width: 20px; height: 18px; padding: 0 3px; border-radius: var(--radius-sm); font-size: var(--text-xs); font-weight: 700; flex: none; }
+/* The kinds of the nodes: the neutrals, from the dataset down. The letter tells them apart. */
+.kind-dataset { background: var(--ink); color: var(--card); }
+.kind-plate { background: var(--ink-2); color: var(--card); }
+.kind-well { background: var(--muted); color: var(--card); }
+.kind-image { background: var(--edge); color: var(--ink); }
+.kind-label { background: var(--line); color: var(--ink); }
+.kind-table { background: var(--band); color: var(--ink-2); }
+.kind-group { background: var(--card); color: var(--ink-2); border: 1px solid var(--line); }
 .tree-label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.tree-meta { margin-left: auto; color: #5f6570; font-size: 12px; white-space: nowrap; font-weight: 400; }
+.tree-meta { margin-left: auto; color: var(--muted); font-size: var(--text-sm); white-space: nowrap; font-weight: 400; }
 .tree-details { display: grid; gap: 10px; }
-.tree-details h3 { font-size: 13px; margin: 6px 0 0; }
+.tree-details h3 { font-size: var(--text-md); margin: 6px 0 0; }
 .tree-head { display: flex; gap: 10px; align-items: start; }
-.tree-head .badge { min-width: 28px; height: 24px; font-size: 12px; margin-top: 2px; }
+.tree-head .badge { min-width: 28px; height: 24px; font-size: var(--text-sm); margin-top: 2px; }
 .tree-head h2 { margin: 0; }
 .tree-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-.tree-actions .button, .tree-actions button { font: inherit; padding: 6px 14px; border-radius: 6px; border: 1px solid #cfd4db; background: #fff; color: #191919; cursor: pointer; text-decoration: none; }
-.tree-actions .button.primary { background: #1757ac; border-color: #1757ac; color: #fff; }
+.tree-actions .button, .tree-actions button { font: inherit; padding: 6px 14px; border-radius: var(--radius); border: 1px solid var(--edge); background: var(--card); color: var(--ink); cursor: pointer; text-decoration: none; }
+.tree-actions .button:hover, .tree-actions button:hover { border-color: var(--ink); }
+.tree-actions button[aria-pressed='true'] { background: var(--accent-soft); border-color: var(--accent); }
+/* The main action of a node: coral. */
+.tree-actions .button.primary { background: var(--main); border-color: var(--main); color: var(--card); font-weight: var(--weight-bold); }
 .record { display: grid; grid-template-columns: max-content 1fr; gap: 3px 16px; margin: 0; }
 .record div { display: contents; }
-.record dt { color: #5f6570; }
+.record dt { color: var(--muted); }
 .record dd { margin: 0; overflow-wrap: anywhere; }
-.json { background: #f4f5f7; border-radius: 6px; padding: 10px; font-size: 12px; max-height: 320px; overflow: auto; margin: 8px 0 0; }
+.json { background: var(--band); border-radius: var(--radius); padding: 10px; font-size: var(--text-sm); max-height: 320px; overflow: auto; margin: 8px 0 0; }
 @media (max-width: 900px) { .tree-shell { grid-template-columns: 1fr; } }
 
 /* The panel that floats over the page: the object of a clicked point. */
@@ -152,10 +213,10 @@ button.link:disabled { color: #9aa1ab; cursor: default; }
 	z-index: 1100; /* over the bar of Plotly */
 	display: flex;
 	flex-direction: column;
-	background: #fff;
-	border: 1px solid #cfd4db;
-	border-radius: 8px;
-	box-shadow: 0 8px 28px rgba(25, 25, 25, 0.22);
+	background: var(--card);
+	border: 1px solid var(--edge);
+	border-radius: var(--radius-lg);
+	box-shadow: 0 8px 28px color-mix(in srgb, var(--ink) 22%, transparent);
 	overflow: hidden;
 	resize: both;
 	min-width: 320px;
@@ -167,16 +228,16 @@ button.link:disabled { color: #9aa1ab; cursor: default; }
 	align-items: center;
 	gap: 8px;
 	padding: 6px 8px 6px 12px;
-	background: #f4f5f7;
-	border-bottom: 1px solid #d9dde3;
+	background: var(--band);
+	border-bottom: 1px solid var(--line);
 	cursor: move;
 	user-select: none;
 	touch-action: none;
 }
 .floating.folded .floating-head { border-bottom: none; }
-.floating-title { flex: 1; min-width: 0; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.floating-button { font: inherit; font-size: 15px; line-height: 1; width: 26px; height: 26px; border: none; border-radius: 4px; background: none; color: #4d535c; cursor: pointer; }
-.floating-button:hover { background: #e4e7eb; color: #191919; }
+.floating-title { flex: 1; min-width: 0; font-size: var(--text-md); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.floating-button { font: inherit; font-size: var(--text-lg); line-height: 1; width: 26px; height: 26px; border: none; border-radius: var(--radius-sm); background: none; color: var(--ink-2); cursor: pointer; }
+.floating-button:hover { background: var(--line); color: var(--ink); }
 .floating-body { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 8px 12px 10px; }
 .object-body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .object-body .viewer-wrap { flex: 1; min-height: 0; display: flex; flex-direction: column; }

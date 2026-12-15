@@ -6,24 +6,44 @@
 // range from the histogram, a well from the heatmap. The page makes filters of them.
 import Plotly from './plotly.js';
 
-const KEPT = '#1757ac';
-const OUT = '#cfd4db';
-const SELECTED = '#e8590c';
 // The colours of the values of a condition, in this order: the categorical palette of
 // the dataviz reference (8 slots, checked for colour blindness on white). The rows
 // with no value are grey. With colours, the selected well is a dark ring: orange is
 // slot 2.
 export const CATEGORIES = ['#257de0', '#f47230', '#00b894', '#f2a600', '#ee7fac', '#008a17', '#6a4ce2', '#ec4647'];
 const MISSING = '#9aa1ab';
-const RING = '#191919';
-const FONT = { family: 'Inter, system-ui, sans-serif', size: 12, color: '#191919' };
+// A ring is a line with no fill.
+const NO_FILL = 'rgba(0,0,0,0)';
 const CONFIG = { displaylogo: false, responsive: true, modeBarButtonsToRemove: ['toImage', 'autoScale2d'] };
 
-const layout = (extra) => ({
-	font: FONT,
+/**
+ * The look of the page, read where the plot is drawn: the variables of explorer.css,
+ * which are the ones of the app, and the type of the page. No colour of the look is
+ * written here, so the plots follow the style sheet. The petrol for the kept points,
+ * the grey of an edge for the ones a filter leaves out, the coral for the selected
+ * ones, the ink for a ring and for the text, the line for the grid.
+ */
+function lookOf(element) {
+	const style = getComputedStyle(element);
+	const read = (name) => style.getPropertyValue(name).trim();
+	return {
+		kept: read('--accent'),
+		keptSoft: read('--accent-soft'),
+		out: read('--edge'),
+		selected: read('--main'),
+		ring: read('--ink'),
+		grid: read('--line'),
+		card: read('--card'),
+		font: { family: style.fontFamily, size: parseFloat(read('--text-sm')), color: read('--ink') },
+		small: parseFloat(read('--text-xs'))
+	};
+}
+
+const layout = (look, extra) => ({
+	font: look.font,
 	margin: { l: 56, r: 12, t: 8, b: 44 },
-	paper_bgcolor: '#fff',
-	plot_bgcolor: '#fff',
+	paper_bgcolor: look.card,
+	plot_bgcolor: look.card,
 	showlegend: false,
 	uirevision: 'keep',
 	...extra
@@ -44,6 +64,7 @@ function handle(element, event, callback) {
  * point of the object that the viewer shows: a ring.
  */
 export async function drawScatter(element, data, { x, y, onLasso, onPoint = null, marked = null, colours = null }) {
+	const look = lookOf(element);
 	const traces = [];
 	if (data.mode === 'density') {
 		const { z, bins, x0, y0, wx, wy } = data.density;
@@ -55,7 +76,11 @@ export async function drawScatter(element, data, { x, y, onLasso, onPoint = null
 			y0: y0 + wy / 2,
 			dy: wy,
 			z: rows,
-			colorscale: 'Blues',
+			// The petrol, from the cells with few rows to its soft fill for the ones with many.
+			colorscale: [
+				[0, look.kept],
+				[1, look.keptSoft]
+			],
 			showscale: false,
 			hovertemplate: `${x} %{x:.3g}<br>${y} %{y:.3g}<br>%{z} rows<extra></extra>`
 		});
@@ -69,14 +94,14 @@ export async function drawScatter(element, data, { x, y, onLasso, onPoint = null
 			hoverinfo: 'skip'
 		});
 	} else {
-		if (data.out) traces.push({ ...points(data.out, OUT, 'filtered out', x, y), showlegend: !!data.parts });
+		if (data.out) traces.push({ ...points(data.out, look.out, 'filtered out', x, y), showlegend: !!data.parts });
 		if (data.parts) {
 			for (const part of data.parts) traces.push(points(part, colours?.[part.label] ?? MISSING, part.label, x, y));
-		} else traces.push(points(data.kept, KEPT, 'kept', x, y));
+		} else traces.push(points(data.kept, look.kept, 'kept', x, y));
 	}
 	if (data.selected) {
-		const ring = data.parts ? { marker: { color: 'rgba(0,0,0,0)', size: 7, line: { color: RING, width: 1.5 } } } : {};
-		traces.push({ ...points(data.selected, SELECTED, 'selected well', x, y, 5), ...ring });
+		const ring = data.parts ? { marker: { color: NO_FILL, size: 7, line: { color: look.ring, width: 1.5 } } } : {};
+		traces.push({ ...points(data.selected, look.selected, 'selected well', x, y, 5), ...ring });
 	}
 	if (marked && Number.isFinite(marked.x) && Number.isFinite(marked.y)) {
 		traces.push({
@@ -85,7 +110,7 @@ export async function drawScatter(element, data, { x, y, onLasso, onPoint = null
 			name: 'in the viewer',
 			x: [marked.x],
 			y: [marked.y],
-			marker: { color: 'rgba(0,0,0,0)', size: 14, line: { color: RING, width: 2 } },
+			marker: { color: NO_FILL, size: 14, line: { color: look.ring, width: 2 } },
 			hoverinfo: 'skip',
 			showlegend: false
 		});
@@ -97,13 +122,13 @@ export async function drawScatter(element, data, { x, y, onLasso, onPoint = null
 	await Plotly.react(
 		element,
 		traces,
-		layout({
+		layout(look, {
 			dragmode: 'lasso',
 			// With colours by condition, a legend names each one: colour is not alone.
 			showlegend: !!data.parts,
-			legend: { orientation: 'h', y: -0.18, font: { size: 11 } },
-			xaxis: { title: { text: x }, range: pad(data.range.x), zeroline: false, gridcolor: '#eef0f3' },
-			yaxis: { title: { text: y }, range: pad(data.range.y), zeroline: false, gridcolor: '#eef0f3' }
+			legend: { orientation: 'h', y: -0.18, font: { size: look.small } },
+			xaxis: { title: { text: x }, range: pad(data.range.x), zeroline: false, gridcolor: look.grid },
+			yaxis: { title: { text: y }, range: pad(data.range.y), zeroline: false, gridcolor: look.grid }
 		}),
 		CONFIG
 	);
@@ -146,10 +171,11 @@ function points(part, color, name, x, y, size = 3) {
 }
 
 /**
- * The histogram of a feature: all rows in grey, the kept rows in blue. A drag along
+ * The histogram of a feature: all rows in grey, the kept rows in petrol. A drag along
  * the axis calls `onRange(min, max)`.
  */
 export async function drawHistogram(element, data, { column, onRange }) {
+	const look = lookOf(element);
 	const centers = data.kept.map((_, b) => (data.edges[b] + data.edges[b + 1]) / 2);
 	const width = data.edges[1] - data.edges[0];
 	const bar = (counts, color, name) => ({
@@ -163,14 +189,14 @@ export async function drawHistogram(element, data, { column, onRange }) {
 	});
 	await Plotly.react(
 		element,
-		[bar(data.all, OUT, 'all rows'), bar(data.kept, KEPT, 'kept')],
-		layout({
+		[bar(data.all, look.out, 'all rows'), bar(data.kept, look.kept, 'kept')],
+		layout(look, {
 			barmode: 'overlay',
 			bargap: 0,
 			dragmode: 'select',
 			selectdirection: 'h',
-			xaxis: { title: { text: column }, gridcolor: '#eef0f3' },
-			yaxis: { title: { text: 'rows' }, gridcolor: '#eef0f3' }
+			xaxis: { title: { text: column }, gridcolor: look.grid },
+			yaxis: { title: { text: 'rows' }, gridcolor: look.grid }
 		}),
 		CONFIG
 	);
@@ -185,6 +211,7 @@ export async function drawHistogram(element, data, { column, onRange }) {
  * calls `onWell(name)`.
  */
 export async function drawHeatmap(element, data, { label, selected, onWell }) {
+	const look = lookOf(element);
 	const names = data.rows.map((row) => data.columns.map((column) => `${row}${String(column).padStart(2, '0')}`));
 	const traces = [
 		{
@@ -206,13 +233,13 @@ export async function drawHeatmap(element, data, { label, selected, onWell }) {
 		const r = data.rows.indexOf(selected.slice(0, -2));
 		const c = data.columns.indexOf(Number(selected.slice(-2)));
 		if (r >= 0 && c >= 0) {
-			shapes.push({ type: 'rect', x0: c - 0.5, x1: c + 0.5, y0: r - 0.5, y1: r + 0.5, line: { color: SELECTED, width: 3 } });
+			shapes.push({ type: 'rect', x0: c - 0.5, x1: c + 0.5, y0: r - 0.5, y1: r + 0.5, line: { color: look.selected, width: 3 } });
 		}
 	}
 	await Plotly.react(
 		element,
 		traces,
-		layout({
+		layout(look, {
 			margin: { l: 36, r: 12, t: 30, b: 8 },
 			xaxis: { type: 'category', side: 'top', fixedrange: true },
 			yaxis: { type: 'category', autorange: 'reversed', fixedrange: true },
