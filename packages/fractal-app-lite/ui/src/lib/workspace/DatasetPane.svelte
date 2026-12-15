@@ -3,9 +3,10 @@
 	// a lens that marks the nodes of one question. A node that the person chooses goes
 	// to the centre, with its record (`centre/NodeView.svelte`). The tree
 	// holds each node that exists and, with a lens, the nodes that the next run
-	// creates. The icon of a node says its type, in the colour of the step that made
-	// it: faint for a node whose data a clear removed, dashed for a node that does not
-	// exist yet. A node that a run of an agent made has the mark of the agent (A5). The
+	// creates. The icon of a node says its type: grey, and on a square in the colour of
+	// the step that made it when the lens picks the node ("Show all" picks every node
+	// that a step made). Faint for a node whose data a clear removed, dashed for a node
+	// that does not exist yet. A node that a run of an agent made has the mark of the agent (A5). The
 	// foot counts the nodes, and the ones that the next run makes again.
 	import { untrack } from 'svelte';
 	import { sync } from '../stores/actions.js';
@@ -71,6 +72,10 @@
 		const at = madeBy(node, flow.draft?.steps || []);
 		return at < 0 ? undefined : stepColour(at);
 	}
+
+	// The lens picks a row: the row has its mark. "Show all" has no mark, and picks
+	// every node that a step made.
+	const pickedRow = (row) => (lens.kind === 'all' ? Boolean(colourOf(row.node)) : Boolean(row.mark));
 
 	// The runs of an agent among the runs that the page holds: the nodes that they made
 	// have its mark.
@@ -279,27 +284,12 @@
 					{#each names as name}<option>{name}</option>{/each}
 				</select>
 			{/if}
-		</div>
-		{#if view === 'tree'}
-			<!-- How the tree shows: two switches, in one line of their own. -->
-			<div class="row shows small">
-				<label class="row" title={DATASET.stepColoursTitle}
-					><input
-						type="checkbox"
-						class="switch"
-						role="switch"
-						checked={layout.stepColours}
-						data-testid="step-colours"
-						onchange={(event) => set('stepColours', event.target.checked)}
-					/>{DATASET.stepColours}</label
+			{#if lens.kind !== 'all' && view === 'tree'}
+				<label class="row small only" title={DATASET.onlyTitle}
+					><input type="checkbox" class="switch" role="switch" bind:checked={lens.only} data-testid="lens-only" />{DATASET.only}</label
 				>
-				{#if lens.kind !== 'all'}
-					<label class="row" title={DATASET.onlyTitle}
-						><input type="checkbox" class="switch" role="switch" bind:checked={lens.only} data-testid="lens-only" />{DATASET.only}</label
-					>
-				{/if}
-			</div>
-		{/if}
+			{/if}
+		</div>
 		{#if found.words}
 			<!-- data-count: the marked nodes, for a test (the words are the lens's). -->
 			<div class="small words" class:stale={flow.stale} data-testid="lens-words" data-count={found.marks.size}
@@ -377,8 +367,8 @@
 						onclick={(event) => (event.stopPropagation(), toggle(row.key))}
 						style:visibility={row.below && !only ? 'visible' : 'hidden'}>{row.closed ? '▸' : '▾'}</button
 					>
-					<!-- The step that made the node: the colour of its icon, and its name at the right. -->
-					<NodeDot type={one.type} hollow={one.state === 'no_data'} dashed={one.ghost} colour={colourOf(one)} full={layout.stepColours} />
+					<!-- The step that made the node: the colour of the square of a node that the lens picks, and its name at the right. -->
+					<NodeDot type={one.type} hollow={one.state === 'no_data'} dashed={one.ghost} colour={colourOf(one)} picked={pickedRow(row)} />
 					<span class="name" title={one.id ?? one.name} data-testid="tree-name">{one.id ?? one.name}</span>
 					<span class="muted small kind">{one.fractal?.role || one.type}</span>
 					{#if one.state === 'no_data'}<span class="chip temp" title={DATASET.noDataTitle}>{DATASET.noData}</span>{/if}
@@ -448,10 +438,7 @@
 		align-items: center;
 		gap: 4px;
 	}
-	.shows {
-		gap: 16px;
-	}
-	.shows label {
+	.only {
 		gap: 6px;
 		cursor: pointer;
 	}

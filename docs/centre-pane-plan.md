@@ -210,16 +210,16 @@ otherwise, this wins:
 - A band of a step is its colour at 16% on white, its line at 40% (`--step-band`,
   `--step-line`). The head of the step editor takes the band, with a line of the
   colour under it.
-- "Step colours", a switch of the dataset pane, off at first, kept by the browser:
-  on, the icon of a node is white on a small square of the full colour of its step.
-  Off, every icon is the grey of a plate, with no colour of a step (the user,
-  2026-12-15; before, the colour of the step half mixed with grey). (Board U1-C gave the whole row
-  the band of the step: the user found it weak, the bands alike, and chose the square
-  on 2026-12-15.)
-- "Step colours" and "Only these" are switches, not checkboxes (the user,
-  2026-12-15): each turns a view on or off at once. On is the petrol. The two are in one line of
-  their own, under the lenses of the dataset pane.
-  A value of a form stays a checkbox.
+- The lens of the dataset pane picks the nodes that have colour (the user,
+  2026-12-15). A node that the lens picks has its icon white on a small square of the
+  full colour of the step that made it, or of the grey of a scan where no step did.
+  Every other icon is the grey of a plate. The lens "None" is "Show all": it picks
+  every node that a step made. There is no switch "Step colours" (the board U1-C and
+  a first build had one, with the band of the step on the whole row: the user found
+  the band weak and the bands alike). The mark of the lens at the right of a row
+  stays.
+- "Only these" is a switch, not a checkbox: it turns a view on or off at once. On is
+  the petrol. A value of a form stays a checkbox.
 - The contrasts: white on the petrol 4.7 to 1, white on the coral 4.8 to 1.
 
 Boards T1 to T10. The values below are the ones of the boards; step L puts them in
@@ -229,7 +229,7 @@ Boards T1 to T10. The values below are the ones of the boards; step L puts them 
 
 - **The steps bring the colour.** A step has one colour, by its order, in every place:
   the small square and the pale band of its card (in the list and in the graph), the
-  icon of the nodes that it made in the tree (there only with "Step colours" on, since 2026-12-15:
+  icon of the nodes that it made in the tree (there on the nodes that the lens picks, since 2026-12-15:
   the note at the top), its name in a table. The colours of the
   steps have one lightness and one strength, so none is louder than another, and none
   is louder than the petrol. Red, amber and green stay strong: they are few, and they
