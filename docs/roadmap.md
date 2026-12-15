@@ -394,6 +394,16 @@ Started on 2026-12-08. Each item below has its state.
   that the runner starts and that ends when nothing reads from it: the application
   still opens no file of a dataset. No three dimensions, no tables
   (note 52, `docs/viewer.md`) (`packages/fractal-app-lite/ui/tests/viewer.spec.js`).
+- The centre pane: done on 2026-12-15 (`docs/centre-pane-plan.md`, pull requests 58
+  to 62). The centre of the workspace shows what is selected, one thing at a time: a
+  step, the workflow, a run, a node, the history, the changes between two workflows,
+  or a comparison of two results. The page says what an agent does, and "Hands off"
+  stops its writes and its runs.
+- The review of the centre pane by the user, on 2026-12-14, left two lists. The small
+  one is a plan: `docs/follow-ups-plan.md` (CI, two points of the explorer, a table
+  in CSV, the projects in the MCP). The colours that the user picks for a step are a
+  pull request of their own. The large one is items 8 to 11 below: not started, and
+  each needs a discussion or a plan with mocks before a line of code.
 - The done check, a person who did not write the app runs the real plate from the
   README alone: not done yet. What they stumble on goes here.
 
@@ -413,6 +423,22 @@ Started on 2026-12-08. Each item below has its state.
 7. **Three places.** A home for the projects, where a project is a dataset with its
    workflow and its runs; a workspace that holds the workflow, the dataset and the
    runs in one page; and a page to manage the task packages.
+8. **The lenses of the dataset tree** (Next run, Inputs, Outputs, Run, Show all).
+   Settled on 2026-12-15 (pull request 62): the lens picks the nodes that have the
+   colour of their step, "None" is "Show all", "Only these" stays. Open: whether the
+   switch stays at all. The proposal: no switch; the tree always shows what the next
+   run changes, and the inputs are marked only while a binding is edited. The foot of
+   the tree ("made again · 47") and "Only these" depend on the answer. A short
+   discussion, not a plan.
+9. **Projects: creation, tags, search.** A shorter creation (the title and the folder
+   first, the rest folded), tags on a project, and a search and a filter of the list.
+   One plan with mocks for the three. Tags need a field in the project record.
+10. **Copy a step, add an arm, grid search.** The largest of the four. A design comes
+    first: what an arm is in the workflow document, how a grid of values becomes
+    steps or runs, and how the results are compared (the comparison in the centre is
+    a base). Its own plan and its own mocks.
+11. **The Tasks page.** A redo in the look of the workspace, with its own mocks and a
+    small plan. Until then it keeps the colours that it got through the variables.
 
 Done when: a person who did not write the app completes the story of phase 2 with no
 help.
